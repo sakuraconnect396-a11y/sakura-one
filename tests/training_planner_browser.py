@@ -1,0 +1,263 @@
+"""Browser regressions for the training planner, with all external requests intercepted."""
+
+from datetime import datetime, timezone
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+TEST_TIME = datetime(2026, 12, 11, 3, tzinfo=timezone.utc)
+TRAINING_DAY = "2026-12-05"
+LONG_MENU = "10kmジョグ＋流し200m×2本\n" + "長い練習メニューを全文で表示します。" * 12
+
+
+class TrainingApi:
+    def __init__(self):
+        self.role = "coach"
+        self.conflict_id = None
+        self.patches = []
+        self.athletes = {
+            "fixture-team": [
+                dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
+                dict(id="b", name="架空B", grade="中2", event="長距離", status="paused"),
+                dict(id="c", name="架空C", grade="中2", event="短距離", status="active"),
+            ],
+            "fixture-other-team": [
+                dict(id="d", name="別チーム選手", grade="高1", event="跳躍", status="active"),
+            ],
+        }
+        self.rows = [
+            dict(id="initial", training_date=TRAINING_DAY, detail=LONG_MENU, notes="備考", draft=True),
+            dict(id="month-end", training_date="2026-12-31", detail="休み", notes=None, draft=False),
+        ]
+
+    def respond(self, route):
+        request = route.request
+        url = urlsplit(request.url)
+        if url.path == "/auth/v1/token":
+            route.fulfill(json={"access_token": "fixture-token", "user": {"id": "fixture-user"}})
+            return
+        assert request.headers["authorization"] == "Bearer fixture-token"
+        if url.path == "/auth/v1/logout":
+            route.fulfill(status=204)
+        elif url.path == "/rest/v1/team_members":
+            route.fulfill(json=[
+                {"role": self.role, "teams": {"id": team, "name": team}}
+                for team in self.athletes
+            ])
+        elif url.path == "/rest/v1/athletes":
+            team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
+            route.fulfill(json=self.athletes[team])
+        elif url.path == "/rest/v1/training_menus":
+            self.training_menus(route, parse_qs(url.query))
+        else:
+            raise AssertionError(f"Unexpected mock endpoint: {url.path}")
+
+    def training_menus(self, route, query):
+        request = route.request
+        if request.method == "POST":
+            payload = request.post_data_json
+            assert isinstance(payload, list)
+            assert all(row["team_id"] == "fixture-team" and row["draft"] for row in payload)
+            saved = []
+            for row in payload:
+                stored = dict(row, id=f"new-{len(self.rows)}")
+                self.rows.append(stored)
+                saved.append({"id": stored["id"]})
+            route.fulfill(json=saved)
+            return
+
+        if query["team_id"] == ["eq.fixture-other-team"]:
+            assert request.method == "GET"
+            route.fulfill(json=[])
+            return
+        assert query["team_id"] == ["eq.fixture-team"]
+        if "id" in query:
+            row_id = query["id"][0].removeprefix("eq.")
+            row = next(item for item in self.rows if item["id"] == row_id)
+            assert query["draft"] == ["eq.true"]
+            if request.method == "GET":
+                response = dict(row, notes="他のコーチが更新") if row_id == self.conflict_id else row
+                route.fulfill(json=[response])
+            else:
+                assert request.method == "PATCH" and row["draft"]
+                self.patches.append(row_id)
+                row.update(request.post_data_json)
+                route.fulfill(json=[{"id": row_id}])
+            return
+
+        assert request.method == "GET"
+        first, end = query["training_date"]
+        offset = int(query["offset"][0])
+        limit = int(query["limit"][0])
+        assert first.startswith("gte.") and end.startswith("lt.")
+        matching = [
+            row for row in self.rows
+            if first.removeprefix("gte.") <= row["training_date"] < end.removeprefix("lt.")
+        ]
+        matching.sort(key=lambda item: (item["training_date"], item["id"]))
+        route.fulfill(json=matching[offset:offset + limit])
+
+
+def login(page):
+    page.locator("#email20").fill("test@example.invalid")
+    page.locator("#password20").fill("fixture-password")
+    page.locator("#login20 button").click()
+    expect(page.locator("#account20")).to_be_visible()
+
+
+def check_athlete_filters(page):
+    cards = page.locator("#list21 .item:visible")
+    expect(cards).to_have_count(3)
+    page.locator("#athleteNameFilter30").fill("架空a")
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("架空 Ａ")
+    page.locator("#athleteFilterReset30").click()
+    page.locator("#athleteFilterDetails30 summary").click()
+    page.locator("#athleteOptions30").get_by_label("中2").check()
+    page.locator("#athleteOptions30").get_by_label("在籍", exact=True).check()
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("架空C")
+    page.locator("#athleteOptions30").get_by_label("休会").check()
+    expect(cards).to_have_count(2)
+    page.locator("#athleteOptions30").get_by_label("短距離").check()
+    expect(cards).to_have_count(1)
+    page.locator("#refresh21").click()
+    expect(cards).to_have_count(1)
+    expect(page.locator("#athleteCount30")).to_contain_text("取得した選手 3名")
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("別チーム選手")
+    expect(page.locator("#athleteFilterReset30")).to_be_hidden()
+    page.locator("#team21").select_option("fixture-team")
+    expect(cards).to_have_count(3)
+
+
+def check_views(page):
+    expect(page.locator("#plannerPeriod26")).to_have_text("2026年12月")
+    expect(page.locator(".planner-day")).to_have_count(31)
+    expect(page.locator(".planner-date").first).to_have_attribute("datetime", "2026-12-01")
+    expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    page.get_by_role("button", name="翌月").click()
+    expect(page.locator("#plannerPeriod26")).to_have_text("2027年1月")
+    expect(page.locator("#menuStatus23")).to_contain_text("ありません")
+    page.get_by_role("button", name="前月").click()
+    expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
+    page.get_by_role("button", name="週間一覧").click()
+    expect(page.locator(".planner-day")).to_have_count(7)
+    page.get_by_role("button", name="カレンダー").click()
+    expect(page.locator("#plannerGrid26")).to_be_visible()
+    expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
+
+    page.locator("#plannerJump28 summary").click()
+    page.locator("#plannerJumpMonth28").fill("2030-03")
+    page.locator("#plannerJumpForm28 button[type=submit]").click()
+    expect(page.locator("#plannerPeriod26")).to_have_text("2030年3月")
+    page.locator("#plannerJump28 summary").click()
+    page.locator("#plannerCurrent28").click()
+    expect(page.locator("#plannerPeriod26")).to_have_text("2026年12月")
+    page.get_by_role("button", name="月間一覧").click()
+
+
+def check_copy_and_bulk_edit(page, api):
+    day = page.locator("#training-day-" + TRAINING_DAY)
+    day.get_by_role("button", name="編集").click()
+    page.locator("#menuDetail24").fill("400m×3本")
+    page.locator("#menuKind29").select_option("jog")
+    page.locator("#menuForm24 button[type=submit]").click()
+    expect(day.locator(".planner-kind")).to_have_text("ジョグ")
+    assert api.rows[0]["detail"] == "種別：ジョグ\n400m×3本"
+
+    page.locator("#plannerBulk26 summary").click()
+    page.locator("#plannerCopyMonth28").fill("2027-02")
+    page.locator("#plannerCopy26").click()
+    expect(page.locator("#plannerBulkStatus26")).to_contain_text("1件は対象外")
+    expect(page.locator("#plannerPaste26")).to_have_value('2027-02-05\t"種別：ジョグ\n400m×3本"\t"備考"')
+    page.locator("#plannerPaste26").fill("2027/02/30\t休み")
+    page.locator("#plannerCheck26").click()
+    expect(page.locator("#plannerBulkStatus26")).to_contain_text("無効")
+    page.locator("#plannerPaste26").fill(
+        f'日付\t練習内容\t備考\n{TRAINING_DAY}\t"種別：大会\n1500m"\t"メモ ""確認"""\n'
+        f"{TRAINING_DAY}\t休み"
+    )
+    page.locator("#plannerCheck26").click()
+    expect(page.locator("#plannerPreview26 li")).to_have_count(2)
+    page.locator("#plannerSave26").click()
+    expect(page.locator("#plannerBulkStatus26")).to_contain_text("2件の下書きを保存")
+    expect(day.locator(".planner-menu")).to_have_count(3)
+    assert api.rows[2]["notes"] == 'メモ "確認"'
+
+    page.locator("#plannerEdit27 summary").click()
+    page.locator("#plannerEditLoad27").click()
+    edits = page.locator(".planner-edit-row")
+    expect(edits).to_have_count(3)
+    edits.nth(0).get_by_label("練習内容").fill("45分間ジョグ")
+    edits.nth(1).get_by_label("備考").fill("入力した備考")
+    edits.nth(2).get_by_label("練習内容").fill("未送信の練習")
+    api.conflict_id = "new-2"
+    page.locator("#plannerEditForm27 button[type=submit]").click()
+    expect(page.locator("#plannerEditStatus27")).to_contain_text("残り1件は未送信")
+    expect(edits.nth(2).get_by_label("練習内容")).to_have_value("未送信の練習")
+    assert api.patches == ["initial", "initial"]
+    assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
+
+
+def main():
+    handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_port}"
+            api = TrainingApi()
+            browser = pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
+            page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id="Asia/Tokyo")
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+            def restrict_route(route):
+                url = urlsplit(route.request.url)
+                if f"{url.scheme}://{url.netloc}" == base:
+                    route.continue_()
+                elif url.hostname and url.hostname.endswith(".supabase.co"):
+                    api.respond(route)
+                else:
+                    route.abort()
+
+            page.route("**/*", restrict_route)
+            page.clock.set_fixed_time(TEST_TIME)
+            page.goto(base + "/")
+            version = page.locator("footer").inner_text()
+            login(page)
+            check_athlete_filters(page)
+            check_views(page)
+            check_copy_and_bulk_edit(page, api)
+            page.locator("#logout20").click()
+            expect(page.locator("#login20")).to_be_visible()
+            api.role = "parent"
+            login(page)
+            expect(page.locator("#planner26")).to_be_hidden()
+            expect(page.locator("#athleteFilters30")).to_be_hidden()
+            expect(page.locator("#menuList23")).to_be_empty()
+            page.evaluate("navigator.serviceWorker.ready")
+            page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
+            cache = "sakura-one-" + version.rsplit(" ", 1)[-1].replace(".", "")
+            assert cache in page.evaluate("caches.keys()")
+            page.context.set_offline(True)
+            page.reload()
+            expect(page.locator("footer")).to_have_text(version)
+            assert not errors, errors
+        finally:
+            server.shutdown()
+    print("Training planner browser checks passed.")
+
+
+if __name__ == "__main__":
+    main()
