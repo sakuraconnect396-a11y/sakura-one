@@ -1367,13 +1367,17 @@ async function loadDiary39(){
   status.textContent='取得中…';
   try{
     const [athletes,metrics]=await Promise.all([
-      request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc'})),
-      request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc,label.asc'}))
+      request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name,event',order:'name.asc'})),
+      request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc,label.asc'}))
     ]);
     if(!current())return;
     $('diaryAthlete39').add(new Option('選手を選択',''));
     for(const athlete of athletes)$('diaryAthlete39').add(new Option(athlete.name,athlete.id));
-    for(const metric of metrics){
+    const renderMetrics=()=>{
+    if(!current())return;
+    $('diaryMetrics39').replaceChildren();
+    const athlete=athletes.find(a=>a.id===$('diaryAthlete39').value);
+    for(const metric of metrics.filter(m=>athlete&&metricMatchesEvent43(m,athlete.event))){
       const label=document.createElement('label');
       label.textContent=metric.label+'（'+metric.unit+'）';
       const input=document.createElement('input');
@@ -1381,6 +1385,9 @@ async function loadDiary39(){
       input.placeholder='未入力';
       label.append(input);$('diaryMetrics39').append(label);
     }
+    }
+    $('diaryAthlete39').onchange=renderMetrics;
+    renderMetrics();
     if(!$('diaryDate39').value)$('diaryDate39').value=plannerIso26(new Date());
     $('diarySave39').disabled=!athletes.length;
     status.textContent=athletes.length?'':'在籍選手がいません。';
