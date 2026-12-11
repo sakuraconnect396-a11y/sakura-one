@@ -1197,11 +1197,20 @@ function appendMemberDiary40(panel,team,athlete,role,session){
             }
             const hint=document.createElement('p');hint.textContent='数値を空欄にすると、その項目の記録を削除します。';
             form.append(date,detail,fields,hint,save,cancel,feedback);item.append(form);
+            const original=new Map([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value]));
+            request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc'})).then(rows=>{
+              if(!current()||!form.isConnected)return;
+              for(const metric of rows){
+                if(original.has(metric.id))continue;
+                const label=document.createElement('label');label.textContent=metric.label+'（'+metric.unit+'）';
+                const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;original.set(metric.id,'');label.append(input);fields.append(label);
+              }
+            }).catch(()=>{if(current()&&form.isConnected)feedback.textContent='追加項目を取得できませんでした。';});
             form.onsubmit=async ev=>{
               ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
               save.disabled=true;cancel.disabled=true;
               try{
-                await request('/rest/v1/rpc/edit_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
+                await request('/rest/v1/rpc/edit_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
                 if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
               }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
               finally{if(current()){save.disabled=false;cancel.disabled=false;}}
