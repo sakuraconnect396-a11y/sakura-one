@@ -21,6 +21,18 @@ create index athlete_locations_by_location on public.athlete_locations(team_id,l
 alter table public.training_logs add column location_id uuid;
 alter table public.training_logs add constraint training_logs_location_fk foreign key(team_id,location_id) references public.team_locations(team_id,id);
 create index training_logs_location_date on public.training_logs(team_id,location_id,log_date,athlete_id);
+grant insert(location_id),update(location_id) on public.training_logs to authenticated;
+create function public.validate_training_log_location() returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+ if new.location_id is null then return new; end if;
+ if tg_op='UPDATE' then
+  if old.location_id is not distinct from new.location_id and old.team_id=new.team_id then return new; end if;
+ end if;
+ if not exists(select 1 from public.team_locations l where l.team_id=new.team_id and l.id=new.location_id and l.is_active) then raise exception 'Invalid or inactive training location'; end if;
+ return new;
+end $$;
+revoke all on function public.validate_training_log_location() from public,anon,authenticated;
+create trigger validate_training_log_location before insert or update of location_id,team_id on public.training_logs for each row execute function public.validate_training_log_location();
 commit;
 -- Historical records remain NULL; no automatic location inference/backfill.
 -- Validate helper semantics, existing policies, grants and role access before applying.
