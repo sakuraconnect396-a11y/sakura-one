@@ -45,6 +45,17 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <p id="registerStatus23" role="status"></p>
 </details><div id="account20" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p><div id="list21"></div>
 <h2>クラウド練習メニュー</h2>
+<form id="menuForm24">
+<fieldset id="menuFields24">
+<legend id="menuFormTitle24">新しい下書き</legend>
+<label>練習日<input id="menuDate24" type="date" required></label>
+<label>練習内容<textarea id="menuDetail24" required></textarea></label>
+<label>備考<textarea id="menuNotes24"></textarea></label>
+<button class="primary" type="submit">下書きを保存</button>
+<button class="soft" id="menuCancel24" type="button">入力をクリア</button>
+</fieldset>
+</form>
+<p id="menuSaveStatus24" role="status"></p>
 <button id="refreshMenus23" class="soft" type="button">練習メニューを取得</button>
 <p id="menuStatus23" role="status"></p>
 <div id="menuList23"></div>
@@ -98,7 +109,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.23</footer>
+</main><footer>SAKURA ONE · 0.24</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -381,17 +392,98 @@ $('register23').onsubmit=async event=>{
 };
 
 let menuGeneration23=0;
+let menuContext24=0;
+let editingMenu24=null;
+const menuPath24='/rest/v1/training_menus';
+
+function resetMenuForm24(){
+  editingMenu24=null;
+  $('menuForm24').reset();
+  $('menuFormTitle24').textContent='新しい下書き';
+  $('menuSaveStatus24').textContent='';
+}
+
+$('menuCancel24').onclick=resetMenuForm24;
+
+function fillMenuForm24(row, copy){
+  if($('menuFields24').disabled)return;
+  editingMenu24=copy?null:row.id;
+  $('menuFormTitle24').textContent=copy?'コピーして新しい下書き':'下書きを編集';
+  $('menuDate24').value=row.training_date;
+  $('menuDetail24').value=row.detail??'';
+  $('menuNotes24').value=row.notes??'';
+  $('menuSaveStatus24').textContent='';
+  $('menuForm24').scrollIntoView({block:'start'});
+}
+
+$('menuForm24').onsubmit=async event=>{
+  event.preventDefault();
+  const fields=$('menuFields24');
+  const team=$('team21').value;
+  if(!token||$('athletes21').hidden||!team||fields.disabled)return;
+  const status=$('menuSaveStatus24');
+  const detail=$('menuDetail24').value.trim();
+  if(!detail){
+    status.textContent='練習内容を入力してください。';
+    return;
+  }
+  const id=editingMenu24;
+  const context=menuContext24;
+  const data={
+    training_date:$('menuDate24').value,
+    detail,
+    notes:$('menuNotes24').value.trim()||null,
+    draft:true
+  };
+  const query=new URLSearchParams({select:'id'});
+  if(id){
+    query.set('team_id','eq.'+team);
+    query.set('id','eq.'+id);
+    query.set('draft','eq.true');
+  }
+  fields.disabled=true;
+  status.textContent='保存中…';
+  try{
+    const rows=await request(menuPath24+'?'+query,{
+      method:id?'PATCH':'POST',
+      prefer:'return=representation',
+      body:JSON.stringify(id?data:{...data,team_id:team})
+    });
+    if(context!==menuContext24)return;
+    if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.id){
+      status.textContent='保存を確認できませんでした。権限や公開状態が変わった可能性があります。一覧を確認してください。';
+      await loadMenus23();
+      return;
+    }
+    resetMenuForm24();
+    status.textContent='下書きを保存しました。';
+    await loadMenus23();
+  }catch{
+    if(context===menuContext24){
+      status.textContent='保存を確認できませんでした。再度保存する前に、一覧を更新して結果を確認してください。';
+    }
+  }finally{
+    if(context===menuContext24)fields.disabled=false;
+  }
+};
 function clearMenus23(){
+  menuContext24++;
+  resetMenuForm24();
+  $('menuFields24').disabled=false;
+  clearMenuList23();
+}
+function clearMenuList23(){
   menuGeneration23++;
   $('menuList23').replaceChildren();
   $('menuStatus23').textContent='';
   $('refreshMenus23').disabled=false;
 }
-$('refreshMenus23').onclick=async()=>{
+$('refreshMenus23').onclick=()=>loadMenus23();
+async function loadMenus23(){
   const team=$('team21').value;
   const button=$('refreshMenus23');
-  if(!token||$('athletes21').hidden||!team||button.disabled)return;
-  clearMenus23();
+  if(!token||$('athletes21').hidden||!team)return;
+  clearMenuList23();
   const generation=menuGeneration23;
   const status=$('menuStatus23');
   const list=$('menuList23');
@@ -404,7 +496,7 @@ $('refreshMenus23').onclick=async()=>{
       order:'training_date.desc,id.asc',
       limit:'31'
     });
-    const rows=await request('/rest/v1/training_menus?'+query);
+    const rows=await request(menuPath24+'?'+query);
     if(generation!==menuGeneration23)return;
     status.textContent=rows.length
       ? (rows.length>30?'直近30件を表示しています。':rows.length+'件')
@@ -425,6 +517,17 @@ $('refreshMenus23').onclick=async()=>{
         notes.style.whiteSpace='pre-wrap';
         card.append(notes);
       }
+      const actions=row.draft?['編集','コピー']:['コピー'];
+      for(const action of actions){
+        const control=document.createElement('button');
+        control.type='button';
+        control.className='soft';
+        control.textContent=action;
+        control.onclick=()=>{
+          if(generation===menuGeneration23)fillMenuForm24(row,action==='コピー');
+        };
+        card.append(control);
+      }
       list.append(card);
     }
   }catch{
@@ -432,7 +535,7 @@ $('refreshMenus23').onclick=async()=>{
   }finally{
     if(generation===menuGeneration23)button.disabled=false;
   }
-};
+}
 
 $('demo20').onclick=()=>{if(token)return;document.body.classList.add('demo20');};$('back20').onclick=()=>document.body.classList.remove('demo20');
 })();
