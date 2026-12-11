@@ -28,7 +28,7 @@ class Page(HTMLParser):
 
 page = Page()
 html = Path('index.html').read_text(encoding='utf-8')
-assert 'shared_distance_ranking' not in html, 'Shared distance ranking requires a verified canonical source'
+assert 'shared_distance_ranking' in html and 'create_training_diary_with_venue' in html and 'edit_training_diary_with_venue' in html, 'Ranking requires canonical venue-aware diary endpoints'
 page.feed(html)
 duplicates = [key for key, count in Counter(page.ids).items() if count > 1]
 assert not duplicates, duplicates
