@@ -27,11 +27,19 @@ grant anon,authenticated to fixture_gateway;
 create extension pgcrypto;
 alter table public.teams add column name text not null default 'Synthetic Team';
 alter table public.athletes add column grade text;
+create function public.can_manage_attendance(t uuid,a uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_member(t) and exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.status='active' and (x.user_id=auth.uid() or exists(select 1 from public.parent_links l where l.team_id=t and l.athlete_id=a and l.parent_user_id=auth.uid())))$$;
 alter table public.team_members add foreign key (team_id) references public.teams(id);
 alter table public.team_members enable row level security;
 grant select on public.teams,public.team_members to authenticated;
 create policy own_fixture_memberships on public.team_members for select to authenticated using (user_id=auth.uid());
 
+SQL
+psql_fixture < drafts/team_locations.sql
+psql_fixture < drafts/training_diary_venue.sql
+psql_fixture < drafts/training_ranking_preferences.sql
+psql_fixture < drafts/shared_distance_ranking.sql
+psql_fixture <<'SQL'
+insert into public.team_locations(id,team_id,name) values ('51000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','Fixture East');
 SQL
 key=isolated-diary-fixture-jwt-key-not-for-production
 auth=$(docker run -d --rm --network "container:$db" \
