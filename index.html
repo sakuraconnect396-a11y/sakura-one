@@ -121,7 +121,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 #loginHeading31[hidden],#cloudHeading31[hidden],#login20[hidden],#signup23[hidden],#account20[hidden]{display:none!important}
 @media(max-width:350px){.login-brand31 p{gap:.38rem;margin-bottom:1.35rem}.login-brand31 p::before,.login-brand31 p::after{max-width:12px}.login-demo31 p{font-size:.82rem}}
 </style>
-</head>
+<style>#cloudNav49{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;justify-content:space-around;background:white;border-top:1px solid #ddd;padding:8px 4px calc(8px + env(safe-area-inset-bottom));gap:2px}#cloudNav49 button{flex:1;min-width:0;font-size:12px;padding:12px 2px}#cloudNav49 button[aria-pressed=true]{color:#b91c69;font-weight:bold}#account20{padding-bottom:85px}#planner26[data-cloud-tab=records]>:not(#ranking41):not(#diary39){display:none!important}#planner26[data-cloud-tab=schedule]>#ranking41,#planner26[data-cloud-tab=schedule]>#diary39{display:none!important}#account20 [hidden]{display:none!important}</style></head>
 <body><section id="cloud20">
 <div class="login-brand31">
 <h1><img src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024" fetchpriority="high"></h1>
@@ -149,7 +149,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><nav aria-label="クラウド画面" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="homeTab45" class="primary">ホーム</button><button type="button" id="manageTab45" class="soft">登録・管理</button></nav><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45">ホーム</button><button type="button" id="scheduleTab49">予定</button><button type="button" id="recordsTab49">記録</button><button type="button" id="contactTab49">連絡</button><button type="button" id="manageTab45">その他</button></nav><div id="tabContent49" hidden></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
 <div id="athleteFilters30" hidden>
 <label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
 <details id="athleteFilterDetails30">
@@ -694,13 +694,27 @@ async function appendAttendance44(panel,team,athlete,session){
  });
 }
 let homeGeneration45=0;
-function showHome45(manage){
- $('home45').hidden=manage;$('manage45').hidden=!manage;
- $('homeTab45').className=manage?'soft':'primary';$('manageTab45').className=manage?'primary':'soft';
- $('homeTab45').setAttribute('aria-pressed',String(!manage));$('manageTab45').setAttribute('aria-pressed',String(manage));
+function showHome45(manage){showCloudTab49(manage?'manage':'home');}
+function showCloudTab49(tab){
+ const home=$('home45'),manage=$('manage45'),extra=$('tabContent49'),coach=$('team21').options.length>0;
+ home.hidden=tab!=='home';manage.hidden=tab==='home'||tab==='contact';extra.hidden=tab!=='contact';
+ const ids={home:'homeTab45',schedule:'scheduleTab49',records:'recordsTab49',contact:'contactTab49',manage:'manageTab45'};
+ for(const [key,id] of Object.entries(ids)){$(id).className=key===tab?'primary':'soft';$(id).setAttribute('aria-pressed',String(key===tab));}
+ const other=tab==='manage';
+ for(const el of Array.from(manage.children)){if(el.id!=='athletes21'&&el.id!=='member22')el.hidden=!other;}
+ $('member22').hidden=other;
+ const coachPanel=$('athletes21');coachPanel.hidden=!coach;
+ for(const el of Array.from(coachPanel.children)){if(el.id==='events46')el.hidden=tab!=='schedule';else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(el.id!=='athleteFilters30')el.hidden=!other;}
+ $('planner26').dataset.cloudTab=tab;
+ for(const el of Array.from($('member22').children)){if(el.tagName==='DETAILS')el.hidden=tab==='schedule'?!el.querySelector('summary')?.textContent.includes('出欠'):tab==='records'?!!el.querySelector('summary')?.textContent.includes('出欠'):true;}
+ const notices=$('notices48');if(tab==='contact'){extra.append(notices);notices.open=true;loadNotices48();}else home.prepend(notices);
+ if(tab==='home')loadHome45();
 }
-$('homeTab45').onclick=()=>{showHome45(false);loadHome45();};
-$('manageTab45').onclick=()=>showHome45(true);
+$('homeTab45').onclick=()=>showCloudTab49('home');
+$('manageTab45').onclick=()=>showCloudTab49('manage');
+$('scheduleTab49').onclick=()=>showCloudTab49('schedule');
+$('recordsTab49').onclick=()=>showCloudTab49('records');
+$('contactTab49').onclick=()=>showCloudTab49('contact');
 let noticeGeneration48=0;
 async function loadNotices48(){
  const session=token,user=uid,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48');
@@ -748,7 +762,7 @@ async function loadHome45(){
  for(const row of rows){const item=document.createElement('div');item.className='item';const date=document.createElement('strong');date.textContent=row.training_date;const detail=document.createElement('p');detail.style.whiteSpace='pre-wrap';detail.textContent=row.detail;item.append(date,detail);root.append(item);}
  }catch(e){if(current())root.textContent='取得できませんでした。'+e.message;}
 }
-async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;showHome45(!rows.length);if(!rows.length)$('homeMenus45').textContent='チームに参加してください。';signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);appendMemberDiary40(panel,r.teams.id,a,r.role,session);appendAttendance44(panel,r.teams.id,a,session);}}if(rows.length)await loadHome45();}
+async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;if(!rows.length)$('homeMenus45').textContent='チームに参加してください。';signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);appendMemberDiary40(panel,r.teams.id,a,r.role,session);appendAttendance44(panel,r.teams.id,a,session);}}showCloudTab49(rows.length?'home':'manage');}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!inviteCodePattern32.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();}catch{
