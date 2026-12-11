@@ -627,7 +627,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -1156,6 +1156,15 @@ $('addMenuKind37').onclick=()=>{
   $('menuKindStatus37').textContent='種別を選択しました。下書きを保存すると記録に残ります。';
 };
 
+const diaryRetryIds42=new Map();
+async function saveDiaryOnce42(payload){
+ const key=JSON.stringify([uid,payload]);
+ let id=diaryRetryIds42.get(key);
+ if(!id){id=crypto.randomUUID();diaryRetryIds42.set(key,id);}
+ const result=await request('/rest/v1/rpc/create_training_diary_once',{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
+ diaryRetryIds42.delete(key);
+ return result;
+}
 function appendMemberDiary40(panel,team,athlete,role,session){
   const section=document.createElement('details');
   const summary=document.createElement('summary');summary.textContent=athlete.name+'の練習日誌';
@@ -1312,7 +1321,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     }
     save.disabled=true;
     try{
-      await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics})});
+      await saveDiaryOnce42({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics});
       if(current()){detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{if(current())save.disabled=false;}
@@ -1414,7 +1423,7 @@ $('diaryForm39').onsubmit=async ev=>{
   }
   button.disabled=true;
   try{
-    await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete,p_log_date:date,p_detail:detail,p_metrics:metrics})});
+    await saveDiaryOnce42({p_team_id:team,p_athlete_id:athlete,p_log_date:date,p_detail:detail,p_metrics:metrics});
     if(current()){
       $('diaryDetail39').value='';
       for(const input of $('diaryMetrics39').querySelectorAll('input'))input.value='';
@@ -1564,7 +1573,7 @@ $('diaryForm39').onsubmit=async ev=>{
   button.disabled=true;
   $('diaryStatus39').textContent='保存中…';
   try{
-    await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:$('diaryAthlete39').value,p_log_date:$('diaryDate39').value,p_detail:detail,p_metrics:metrics})});
+    await saveDiaryOnce42({p_team_id:team,p_athlete_id:$('diaryAthlete39').value,p_log_date:$('diaryDate39').value,p_detail:detail,p_metrics:metrics});
     if(current()){
       $('diaryDetail39').value='';
       for(const input of $('diaryMetrics39').querySelectorAll('input'))input.value='';
