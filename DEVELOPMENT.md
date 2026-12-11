@@ -55,3 +55,8 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 - Implementation default: one training-volume visibility preference per athlete across aggregation periods; no implicit publication. Shared ranking endpoint must apply the preference before returning results. Preference changes must take effect on subsequent reads.
 
 - Owner approved the three visibility choices and opt-in default. For conflicting athlete/guardian choices, proposed implementation uses the more restrictive preference until consent rules are finalized; no coach override of shared visibility. Implement and test server-side before enabling shared rankings.
+
+## Ranking scope and location model
+- Ranking UI offers all-team scope and a location-specific scope. Location-specific scope remains disabled until location master data, athlete assignments and training-log location attribution are migrated and tested.
+- Team locations are configurable; athletes may belong to multiple locations. A log must be attributed to one actual training location to avoid duplicate totals. Legacy logs without location attribution remain in all-team totals but are excluded from location-specific totals until backfilled.
+- Location assignment and management are coach-only, with team-scoped RLS. Verify all-team de-duplication, historical data backfill, and cross-team isolation before enabling.
