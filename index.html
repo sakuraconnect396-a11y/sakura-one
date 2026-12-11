@@ -686,7 +686,42 @@ async function appendAttendance44(panel,team,athlete,session){
   }catch(e){if(current())root.textContent='取得できませんでした。'+e.message;}
  });
 }
-async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);appendMemberDiary40(panel,r.teams.id,a,r.role,session);appendAttendance44(panel,r.teams.id,a,session);}}}
+function setupHome45(){
+ const account=$('account20'),planner=$('planner26'),athletes=$('athletes21'),team=$('team21'),member=$('member22');
+ if($('homeTabs45'))return;
+ const tabs=document.createElement('nav');tabs.id='homeTabs45';tabs.style.cssText='display:flex;gap:8px;margin:12px 0;flex-wrap:wrap';
+ const home=document.createElement('div');home.id='home45';
+ const manage=document.createElement('div');manage.id='manage45';
+ const selector=team.parentElement;
+ const original=[...account.children];
+ for(const node of original){if(node===athletes||node===member||node.id==='logout20')continue;manage.append(node);}
+ account.prepend(tabs,home,manage);
+ home.append(selector,planner,member);
+ manage.append(athletes);
+ const buttons=[];
+ function show(isHome){home.hidden=!isHome;manage.hidden=isHome;buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===0?isHome:!isHome)));}
+ for(const [label,isHome] of [['練習メニュー',true],['管理・設定',false]]){const button=document.createElement('button');button.type='button';button.className='soft';button.textContent=label;button.onclick=()=>show(isHome);tabs.append(button);buttons.push(button);}
+ show(true);
+}
+async function refreshHome45(rows,session){
+ setupHome45();
+ const home=$('home45'),coach=rows.some(r=>r.role==='coach'&&r.teams?.id);
+ $('planner26').hidden=!coach;$('team21').parentElement.hidden=!coach;
+ let latest=$('latest45');if(!latest){latest=document.createElement('section');latest.id='latest45';home.prepend(latest);}
+ latest.replaceChildren();
+ if(!rows.length){latest.textContent='所属チームがありません。管理・設定から招待コードで参加してください。';return;}
+ if(coach)return;
+ const heading=document.createElement('h2');heading.textContent='最新の練習メニュー';latest.append(heading);
+ for(const team of [...new Set(rows.filter(r=>r.teams?.id).map(r=>r.teams.id))]){
+ try{
+ const menus=await request('/rest/v1/training_menus?'+new URLSearchParams({team_id:'eq.'+team,draft:'eq.false',training_date:'gte.'+plannerIso26(new Date()),select:'training_date,detail,notes',order:'training_date.asc',limit:'7'}));
+ if(session!==token)return;
+ for(const menu of menus){const p=document.createElement('p');p.style.whiteSpace='pre-wrap';p.textContent=menu.training_date+'　'+menu.detail+(menu.notes?'\\n'+menu.notes:'');latest.append(p);}
+ }catch(e){if(session===token){const p=document.createElement('p');p.textContent='メニュー取得失敗：'+e.message;latest.append(p);}}
+ }
+ if(latest.children.length===1){const p=document.createElement('p');p.textContent='今後の公開メニューはありません。';latest.append(p);}
+}
+async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);appendMemberDiary40(panel,r.teams.id,a,r.role,session);appendAttendance44(panel,r.teams.id,a,session);}}await refreshHome45(rows,session);}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!inviteCodePattern32.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();}catch{
