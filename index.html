@@ -1444,12 +1444,13 @@ async function saveDiaryOnce42(payload){
  const key=JSON.stringify([uid,payload]);
  let id=diaryRetryIds42.get(key);
  if(!id){id=crypto.randomUUID();diaryRetryIds42.set(key,id);}
- const result=await request('/rest/v1/rpc/'+(Object.prototype.hasOwnProperty.call(payload,'p_scores')?'create_training_diary_once_with_scores':'create_training_diary_once'),{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
+ const result=await request('/rest/v1/rpc/'+(Object.prototype.hasOwnProperty.call(payload,'p_location_id')?'create_training_diary_with_venue':Object.prototype.hasOwnProperty.call(payload,'p_scores')?'create_training_diary_once_with_scores':'create_training_diary_once'),{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
  diaryRetryIds42.delete(key);
  return result;
 }
 function diaryScores64(initial={}){const root=document.createElement('div'),state={intensity:initial.intensity??null,condition:initial.condition??null},groups=[];for(const [key,label,left,right] of [['intensity','練習強度','楽','非常にきつい'],['condition','体調','非常に悪い','非常に良い']]){const group=document.createElement('fieldset'),legend=document.createElement('legend'),status=document.createElement('small'),buttons=document.createElement('div');legend.textContent=label+'（任意）';buttons.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px';group.append(legend,status,buttons);const refresh=()=>{status.textContent=state[key]==null?'未入力':state[key]+'/10';for(const button of buttons.children){const active=Number(button.dataset.score)===state[key];button.setAttribute('aria-pressed',String(active));button.className=active?'primary':'soft';}};for(let n=1;n<=10;n++){const button=document.createElement('button');button.type='button';button.textContent=n;button.dataset.score=n;button.onclick=()=>{state[key]=state[key]===n?null:n;refresh();};buttons.append(button);}const hint=document.createElement('p');hint.textContent='1：'+left+' ／ 10：'+right;group.append(hint);root.append(group);groups.push(refresh);refresh();}return {root,values:()=>({...state}),clear:()=>{state.intensity=state.condition=null;groups.forEach(f=>f());}};}
 function diaryDistance035(initial=null){const root=document.createElement('label'),input=document.createElement('input');root.textContent='実走距離（km・任意）';input.type='number';input.min='0';input.max='999999';input.step='0.001';input.value=initial??'';input.setAttribute('aria-label','実走距離（km）');root.append(input);return {root,value:()=>input.value===''?null:Number(input.value),clear:()=>{input.value='';}};}
+function diaryVenue035(team,initial=null,name=''){const root=document.createElement('label'),select=document.createElement('select');root.textContent='実際の練習拠点（任意）';select.setAttribute('aria-label','実際の練習拠点');select.add(new Option('指定なし',''));if(initial)select.add(new Option(name||'登録済み拠点',initial));select.value=initial||'';root.append(select);const session=token;request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})).then(rows=>{if(session!==token)return;for(const row of rows){if(![...select.options].some(o=>o.value===row.id))select.add(new Option(row.name,row.id));}}).catch(()=>{if(session===token){const hint=document.createElement('small');hint.textContent='拠点一覧を取得できませんでした。';root.append(hint);}});return {root,value:()=>select.value||null,clear:()=>{select.value='';}};}
 function appendMemberDiary40(panel,team,athlete,role,session){
   const section=document.createElement('details');
   const summary=document.createElement('summary');summary.textContent=athlete.name+'の練習日誌';
@@ -1460,13 +1461,13 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     if(!current())return;
     history.replaceChildren();status.textContent='取得中…';
     try{
-      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,condition,distance_km,training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
+      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,condition,distance_km,location_id,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
       if(!current())return;
       for(const row of rows){
         const item=document.createElement('div');
         const date=document.createElement('strong');date.textContent=row.log_date;
         const detail=document.createElement('p');detail.textContent=row.detail;
-        item.append(date,detail);if(row.distance_km!=null){const p=document.createElement('p');p.textContent='実走距離：'+row.distance_km+' km';item.append(p);}for(const [label,value] of [['練習強度',row.intensity],['体調',row.condition]]){if(value!=null){const p=document.createElement('p');p.textContent=label+'：'+value+'/10';item.append(p);}}
+        item.append(date,detail);if(row.location_id){const v=document.createElement('p');v.textContent='練習拠点：'+(row.team_locations?.name||'登録済み拠点');item.append(v);}if(row.distance_km!=null){const p=document.createElement('p');p.textContent='実走距離：'+row.distance_km+' km';item.append(p);}for(const [label,value] of [['練習強度',row.intensity],['体調',row.condition]]){if(value!=null){const p=document.createElement('p');p.textContent=label+'：'+value+'/10';item.append(p);}}
         for(const metric of row.training_metric_values||[]){
           const p=document.createElement('p');const def=metric.training_metric_definitions;
           p.textContent=(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'');item.append(p);
@@ -1490,7 +1491,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
               label.append(input);fields.append(label);
             }
             const hint=document.createElement('p');hint.textContent='数値を空欄にすると、その項目の記録を削除します。';
-            const scores=diaryScores64(row);const distance=diaryDistance035(row.distance_km);form.append(date,detail,distance.root,scores.root,fields,hint,save,cancel,feedback);item.append(form);
+            const scores=diaryScores64(row);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name);form.append(date,detail,distance.root,venue.root,scores.root,fields,hint,save,cancel,feedback);item.append(form);
             const original=new Map([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value]));
             request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc'})).then(rows=>{
               if(!current()||!form.isConnected)return;
@@ -1504,7 +1505,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
               ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
               save.disabled=true;cancel.disabled=true;
               try{
-                await request('/rest/v1/rpc/edit_training_diary_with_scores',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{...scores.values(),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
+                await request('/rest/v1/rpc/edit_training_diary_with_venue',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_location_id:venue.value(),p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{...scores.values(),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
                 if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
               }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
               finally{if(current()){save.disabled=false;cancel.disabled=false;}}
@@ -1580,7 +1581,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const fields=document.createElement('div');
   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='日誌を保存';save.disabled=true;
   const feedback=document.createElement('p');feedback.setAttribute('role','status');
-  const scores=diaryScores64();const distance=diaryDistance035();form.append(date,detail,distance.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
+  const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);form.append(date,detail,distance.root,venue.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;
@@ -1606,8 +1607,8 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     }
     save.disabled=true;
     try{
-      await saveDiaryOnce42({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_scores:{...scores.values(),distance_km:distance.value()}});
-      if(current()){scores.clear();distance.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
+      await saveDiaryOnce42({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
+      if(current()){scores.clear();distance.clear();venue.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{if(current())save.disabled=false;}
   };
