@@ -60,3 +60,5 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 - Ranking UI offers all-team scope and a location-specific scope. Location-specific scope remains disabled until location master data, athlete assignments and training-log location attribution are migrated and tested.
 - Team locations are configurable; athletes may belong to multiple locations. A log must be attributed to one actual training location to avoid duplicate totals. Legacy logs without location attribution remain in all-team totals but are excluded from location-specific totals until backfilled.
 - Location assignment and management are coach-only, with team-scoped RLS. Verify all-team de-duplication, historical data backfill, and cross-team isolation before enabling.
+
+- Implemented initial coach UI for creating/deactivating team locations and assigning multiple locations to individual athletes. UI expects `team_locations` and `athlete_locations` tables; SQL remains a draft and has not been applied. Location-specific ranking remains disabled until migration, historical attribution, and tests are complete.
