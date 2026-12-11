@@ -21,6 +21,8 @@ class TrainingApi:
     def __init__(self):
         self.role = "coach"
         self.revoke_denied = True
+        self.publishes = []
+        self.publish_denied = True
         self.accept_denied = True
         self.member_menu_response = "published"
         self.accept_calls = 0
@@ -81,6 +83,17 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path == "/rest/v1/rpc/publish_training_draft":
+            payload = request.post_data_json
+            assert self.role == "coach" and payload["p_team"] == "fixture-team"
+            self.publishes.append(payload)
+            if self.publish_denied:
+                route.fulfill(status=403, json={"code": "42501"})
+            else:
+                row = next(row for row in self.rows if row["id"] == payload["p_menu"])
+                assert row["draft"]
+                row["draft"] = False
+                route.fulfill(status=204)
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
@@ -374,6 +387,45 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
+def check_publish_controls(page, api):
+    menu = page.locator("#training-day-" + TRAINING_DAY).locator(".planner-menu").first
+    menu.get_by_role("button", name="配信先を指定").click()
+    form = page.locator("#plannerPublishForm36")
+    status = page.locator("#plannerPublishStatus36")
+    review = form.get_by_role("button", name="配信内容を確認")
+    send = form.get_by_role("button", name="この宛先に公開する")
+
+    review.click()
+    expect(status).to_contain_text("配信先を選んでください")
+    form.get_by_label("選手を指定").check()
+    review.click()
+    expect(status).to_contain_text("1名以上")
+    form.get_by_label("架空 Ａ", exact=False).check()
+    expect(form.get_by_label("架空B", exact=False)).to_have_count(0)
+    review.click()
+    expect(form.locator("#plannerPublishSummary36")).to_contain_text("1名：架空 Ａ")
+    assert api.publishes == []
+
+    form.get_by_label("チーム全体").check()
+    expect(send).to_be_hidden()
+    review.click()
+    expect(form.locator("#plannerPublishSummary36")).to_contain_text("配信先：チーム全体")
+    send.click()
+    expect(status).to_contain_text("アクセス権限")
+    assert api.publishes[-1]["p_selected"] == []
+    assert api.rows[0]["draft"]
+
+    api.publish_denied = False
+    form.get_by_label("選手を指定").check()
+    review.click()
+    send.click()
+    expect(status).to_contain_text("練習メニューを公開しました")
+    expect(menu.get_by_role("button", name="配信先を指定")).to_have_count(0)
+    assert api.publishes[-1] == {
+        "p_team": "fixture-team", "p_menu": "initial", "p_audience": "selected", "p_selected": ["a"],
+    }
+
+
 def check_member_training(page, api):
     panel = page.locator("#memberPlanner35")
     expect(panel).to_be_visible()
@@ -444,6 +496,7 @@ def main():
             check_invites(page, api)
             check_views(page)
             check_copy_and_bulk_edit(page, api)
+            check_publish_controls(page, api)
             page.locator("#logout20").click()
             expect(page.locator("#login20")).to_be_visible()
             login(page)
