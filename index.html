@@ -880,7 +880,36 @@ async function loadHomeAttendance35(team,generation){
     for(const row of active.filter(r=>r.status==='absent')){const p=document.createElement('p');p.textContent=row.athletes.name+'：'+(row.reason||'理由未入力');details.append(p);}
    }catch(e){if(valid()&&rev===revision)details.textContent='出欠を取得できませんでした。';}
   }
-  picker.onchange=show;await show();
+  const register=document.createElement('details');const summary=document.createElement('summary');summary.textContent='参加対象選手を追加';register.append(summary);
+  const choices=document.createElement('div');const save=document.createElement('button');save.type='button';save.className='primary';save.textContent='選択した選手を参加予定に登録';save.disabled=true;
+  const msg=document.createElement('p');msg.setAttribute('role','status');register.append(choices,save,msg);panel.append(register);
+  register.ontoggle=async()=>{
+   if(!register.open||!valid())return;
+   choices.replaceChildren();save.disabled=true;msg.textContent='選手を取得中…';
+   try{
+    const aq=new URLSearchParams({select:'id,name',team_id:'eq.'+team,status:'eq.active',order:'name.asc,id.asc',limit:'1000'});
+    const athletes=await request('/rest/v1/athletes?'+aq);
+    if(!valid()||!register.open)return;
+    if(athletes.length>=1000){msg.textContent='選手一覧を確定できません。';return;}
+    for(const a of athletes){const label=document.createElement('label');const box=document.createElement('input');box.type='checkbox';box.value=a.id;box.style.width='auto';label.append(box,document.createTextNode(' '+a.name));choices.append(label);}
+    msg.textContent=athletes.length?'対象選手を選択してください。既存の欠席回答は上書きしません。':'在籍選手がいません。';save.disabled=!athletes.length;
+   }catch(e){if(valid())msg.textContent='選手を取得できませんでした。';}
+  };
+  save.onclick=async()=>{
+   if(!valid()||save.disabled)return;
+   const ids=Array.from(choices.querySelectorAll('input:checked'),x=>x.value),event=picker.value;
+   if(!ids.length){msg.textContent='対象選手を選択してください。';return;}
+   if(!confirm(picker.selectedOptions[0].textContent+' に '+ids.length+' 名を登録しますか？'))return;
+   save.disabled=true;picker.disabled=true;
+   try{
+    const n=await request('/rest/v1/rpc/register_event_athletes',{method:'POST',body:JSON.stringify({p_team_id:team,p_event_id:event,p_athlete_ids:ids})});
+    if(!valid())return;
+    if(!Number.isInteger(n))throw Error('unconfirmed');
+    msg.textContent=n+'名を新規登録しました。';await show();
+   }catch(e){if(valid())msg.textContent='登録結果を確認できませんでした。出欠一覧を更新して確認してください。';}
+   finally{save.disabled=false;picker.disabled=false;}
+  };
+  picker.onchange=()=>{register.open=false;choices.replaceChildren();save.disabled=true;msg.textContent='';show();};await show();
  }catch(e){if(valid())panel.textContent='出欠を取得できませんでした。';}
 }
 async function load21(){
