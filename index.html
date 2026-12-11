@@ -1076,6 +1076,18 @@ $('eventForm47').onsubmit=async e=>{
  finally{button.disabled=false;}
 };
 
+async function loadIndividual54(root,team,athlete,generation){
+ const session=token;const current=()=>session===token&&generation===epoch&&team===$('team21').value&&root.isConnected;
+ if(!current())return;root.textContent='取得中…';
+ const heading=document.createElement('h3');heading.textContent=athlete.name+'の個人ページ';root.replaceChildren(heading);
+ const planned=document.createElement('section'),history=document.createElement('section');root.append(planned,history);
+ const title=(el,label)=>{el.replaceChildren();const h=document.createElement('h4');h.textContent=label;el.append(h);};
+ title(planned,'個別練習予定');title(history,'実施記録（最新30件）');
+ const today=plannerIso26(new Date());
+ const plans=request('/rest/v1/training_targets?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'training_menus!inner(id,training_date,detail,notes,draft)', 'training_menus.draft':'eq.false','training_menus.training_date':'gte.'+today,limit:'100'})).then(rows=>{if(!current())return;const menus=rows.map(x=>x.training_menus).filter(Boolean).sort((a,b)=>a.training_date.localeCompare(b.training_date));if(!menus.length)planned.append('公開済みの個別予定はありません。');for(const m of menus){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');s.textContent=m.training_date+' '+m.detail.split('\n')[0];p.textContent=m.detail+(m.notes?'\n'+m.notes:'');p.style.whiteSpace='pre-wrap';d.append(s,p);planned.append(d);}if(rows.length===100)planned.append('最大100件を表示しています。');}).catch(()=>{if(current())planned.append('予定を取得できませんでした。');});
+ const logs=request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail',order:'log_date.desc,id.desc',limit:'30'})).then(rows=>{if(!current())return;if(!rows.length)history.append('練習記録はありません。');for(const row of rows){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');s.textContent=row.log_date;p.textContent=row.detail;p.style.whiteSpace='pre-wrap';d.append(s,p);history.append(d);}const hint=document.createElement('p');hint.textContent='コーチによる修正・変更履歴は準備中です。';history.append(hint);}).catch(()=>{if(current())history.append('練習記録を取得できませんでした。');});
+ await Promise.all([plans,logs]);
+}
 async function load21(){
   loadEvents46();
   const generation=++epoch;
@@ -1113,7 +1125,7 @@ async function load21(){
       const inviteCodes=document.createElement('div');
       const inviteStatus=document.createElement('div');
       inviteStatus.setAttribute('role','status');
-      card.append(name,edit,inviteActions,inviteCodes,inviteStatus);
+      const individual=document.createElement('details');individual.className='item';const individualTitle=document.createElement('summary');individualTitle.textContent='個別練習・記録';individual.append(individualTitle);const individualBody=document.createElement('div');individual.append(individualBody);individual.addEventListener('toggle',()=>{if(individual.open)loadIndividual54(individualBody,team,athlete,generation);});card.append(name,edit,individual,inviteActions,inviteCodes,inviteStatus);
       list.append(card);
       athleteCards30.push({athlete,card,inviteActions,inviteCodes,inviteStatus});
       renderInvites32(team,athlete,inviteActions,inviteCodes,inviteStatus);
