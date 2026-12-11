@@ -224,6 +224,17 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </form>
 <p id="diaryStatus39" role="status"></p>
 </details>
+<details id="diary39">
+<summary>練習日誌（試作）</summary>
+<form id="diaryForm39">
+<label>選手<select id="diaryAthlete39" required></select></label>
+<label>練習日<input id="diaryDate39" type="date" required></label>
+<label>練習内容<textarea id="diaryDetail39" maxlength="20000" required></textarea></label>
+<div id="diaryMetrics39"></div>
+<button class="primary" type="submit" id="diarySave39" disabled>日誌を保存</button>
+</form>
+<p id="diaryStatus39" role="status"></p>
+</details>
 <details id="trainingSettings38">
 <summary>練習種別・集計項目の設定</summary>
 <p>チーム共通の設定です。非表示にしても過去の記録は削除されません。</p>
@@ -1140,6 +1151,74 @@ $('addMenuKind37').onclick=()=>{
   $('menuKind29').value=kind;
   input.value='';
   $('menuKindStatus37').textContent='種別を選択しました。下書きを保存すると記録に残ります。';
+};
+
+let diaryGeneration39=0;
+function clearDiary39(){
+  diaryGeneration39++;
+  $('diary39').open=false;
+  $('diaryForm39').reset();
+  $('diaryAthlete39').replaceChildren();
+  $('diaryMetrics39').replaceChildren();
+  $('diarySave39').disabled=true;
+  $('diaryStatus39').textContent='';
+}
+async function loadDiary39(){
+  const team=$('team21').value,session=token,generation=++diaryGeneration39;
+  const current=()=>generation===diaryGeneration39&&team===$('team21').value&&session===token;
+  const status=$('diaryStatus39');
+  $('diarySave39').disabled=true;
+  $('diaryAthlete39').replaceChildren();
+  $('diaryMetrics39').replaceChildren();
+  if(!session||!team)return;
+  status.textContent='取得中…';
+  try{
+    const [athletes,metrics]=await Promise.all([
+      request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc'})),
+      request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc,label.asc'}))
+    ]);
+    if(!current())return;
+    $('diaryAthlete39').add(new Option('選手を選択',''));
+    for(const athlete of athletes)$('diaryAthlete39').add(new Option(athlete.name,athlete.id));
+    for(const metric of metrics){
+      const label=document.createElement('label');
+      label.textContent=metric.label+'（'+metric.unit+'）';
+      const input=document.createElement('input');
+      input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;
+      input.placeholder='未入力';
+      label.append(input);$('diaryMetrics39').append(label);
+    }
+    if(!$('diaryDate39').value)$('diaryDate39').value=plannerIso26(new Date());
+    $('diarySave39').disabled=!athletes.length;
+    status.textContent=athletes.length?'':'在籍選手がいません。';
+  }catch(e){if(current())status.textContent='取得できませんでした。'+e.message;}
+}
+$('diary39').addEventListener('toggle',()=>{if($('diary39').open)loadDiary39();});
+$('diaryForm39').onsubmit=async ev=>{
+  ev.preventDefault();
+  const team=$('team21').value,session=token,generation=diaryGeneration39;
+  const current=()=>generation===diaryGeneration39&&team===$('team21').value&&session===token;
+  const button=$('diarySave39'),status=$('diaryStatus39');
+  if(!session||!team||button.disabled)return;
+  const athlete=$('diaryAthlete39').value,date=$('diaryDate39').value,detail=$('diaryDetail39').value.trim();
+  if(!athlete||!date||!detail)return;
+  const metrics={};
+  for(const input of $('diaryMetrics39').querySelectorAll('input[data-metric-id]')){
+    if(input.value==='')continue;
+    const value=Number(input.value);
+    if(!input.validity.valid||!Number.isFinite(value)||value<0){status.textContent='集計値を確認してください。';return;}
+    metrics[input.dataset.metricId]=value;
+  }
+  button.disabled=true;
+  try{
+    await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete,p_log_date:date,p_detail:detail,p_metrics:metrics})});
+    if(current()){
+      $('diaryDetail39').value='';
+      for(const input of $('diaryMetrics39').querySelectorAll('input'))input.value='';
+      status.textContent='日誌を保存しました。';
+    }
+  }catch(e){if(current())status.textContent='保存結果を確認できませんでした。再送信前に履歴を確認してください。'+e.message;}
+  finally{if(current())button.disabled=false;}
 };
 
 const settingsTables38=['training_categories','training_metric_definitions'];
