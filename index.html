@@ -213,6 +213,8 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </form>
 <p id="menuSaveStatus24" role="status"></p>
 </details>
+<details id="ranking41"><summary>練習量ランキング（コーチ限定）</summary>
+<form id="rankingForm41"><label>集計項目<select id="rankingMetric41" required></select></label><label>開始日<input type="date" id="rankingFrom41" required></label><label>終了日（当日含む）<input type="date" id="rankingTo41" required></label><div id="rankingAthletes41"></div><button type="submit" id="rankingRun41" disabled>集計</button></form><div id="rankingResult41" role="status"></div><p>練習量は競技力の順位ではありません。</p></details>
 <details id="diary39">
 <summary>選手の練習日誌（試作）</summary>
 <form id="diaryForm39">
@@ -1028,6 +1030,7 @@ $('menuForm24').onsubmit=async event=>{
   }
 };
 function clearMenus23(){
+  clearRanking41();
   clearDiary39();
   clearTrainingSettings38();
   menuContext24++;
@@ -1275,6 +1278,43 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   };
 }
 
+let rankingGeneration41=0;
+function clearRanking41(){
+ rankingGeneration41++;$('ranking41').open=false;$('rankingForm41').reset();$('rankingMetric41').replaceChildren();$('rankingAthletes41').replaceChildren();$('rankingResult41').replaceChildren();$('rankingRun41').disabled=true;
+}
+$('ranking41').addEventListener('toggle',async()=>{
+ if(!$('ranking41').open)return;
+ const team=$('team21').value,session=token,g=++rankingGeneration41;
+ const current=()=>g===rankingGeneration41&&team===$('team21').value&&session===token;
+ $('rankingRun41').disabled=true;$('rankingResult41').replaceChildren();$('rankingMetric41').replaceChildren();$('rankingAthletes41').replaceChildren();
+ try{
+ const [metrics,athletes]=await Promise.all([
+ request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,select:'id,label,unit',order:'sort_order.asc'})),
+ request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc'}))]);
+ if(!current())return;
+ for(const m of metrics)$('rankingMetric41').add(new Option(m.label+'（'+m.unit+'）',m.id));
+ for(const a of athletes){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=a.id;l.append(c,document.createTextNode(a.name));$('rankingAthletes41').append(l);}
+ const now=new Date();$('rankingFrom41').value=plannerIso26(new Date(now.getFullYear(),now.getMonth(),1));$('rankingTo41').value=plannerIso26(now);
+ $('rankingRun41').disabled=!metrics.length||!athletes.length;
+ }catch(e){if(current())$('rankingResult41').textContent=e.message;}
+});
+$('rankingForm41').onsubmit=async ev=>{
+ ev.preventDefault();const team=$('team21').value,session=token,g=++rankingGeneration41;
+ const current=()=>g===rankingGeneration41&&team===$('team21').value&&session===token;
+ const out=$('rankingResult41'),button=$('rankingRun41');if(button.disabled||!session||!team)return;
+ const ids=[...$('rankingAthletes41').querySelectorAll('input:checked')].map(x=>x.value);
+ const from=$('rankingFrom41').value,end=$('rankingTo41').value;
+ if(!ids.length||!from||!end||end<from){out.textContent='選手と期間を確認してください。';return;}
+ const to=new Date(end+'T00:00:00');to.setDate(to.getDate()+1);
+ if((Date.parse(end)-Date.parse(from))/86400000>=366){out.textContent='期間は366日以内にしてください。';return;}
+ button.disabled=true;out.textContent='集計中…';
+ try{
+ const rows=await request('/rest/v1/rpc/preview_training_metric_ranking',{method:'POST',body:JSON.stringify({p_team_id:team,p_metric_id:$('rankingMetric41').value,p_athlete_ids:ids,p_from:from,p_to:plannerIso26(to)})});
+ if(!current())return;out.replaceChildren();
+ for(const row of rows){const p=document.createElement('p');p.textContent=row.position+'位 '+row.athlete_name+'：'+row.total;out.append(p);}
+ if(!rows.length)out.textContent='記録がありません。';
+ }catch(e){if(current())out.textContent=e.message;}finally{if(current())button.disabled=false;}
+};
 let diaryGeneration39=0;
 function clearDiary39(){
   diaryGeneration39++;
