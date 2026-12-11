@@ -1,0 +1,7 @@
+-- Extend the diary fixture for combined schema compatibility; synthetic only.
+alter table public.athletes add column grade text;
+create table auth.users(id uuid primary key);
+create table public.team_events(team_id uuid,id uuid,event_type text,cancelled boolean,attendance_required boolean,event_date date,primary key(team_id,id));
+create table public.event_attendance(team_id uuid,event_id uuid,athlete_id uuid,status text,updated_by uuid,primary key(team_id,event_id,athlete_id));
+create table public.notifications(team_id uuid,user_id uuid,notification_type text,title text,body text,reference_id uuid);
+create function public.can_manage_attendance(t uuid,a uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_member(t) and exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.status='active' and (x.user_id=auth.uid() or exists(select 1 from public.parent_links l where l.team_id=t and l.athlete_id=a and l.parent_user_id=auth.uid())))$$;
