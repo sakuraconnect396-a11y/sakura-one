@@ -1,5 +1,11 @@
 -- Extend the diary fixture for combined schema compatibility; synthetic only.
 alter table public.athletes add column grade text;
+-- Match production's column-level access rather than granting future columns implicitly.
+revoke select,insert on public.training_logs from authenticated;
+grant select(id,team_id,athlete_id,log_date,detail,times,distance_km,intensity,condition),insert(id,team_id,athlete_id,log_date,detail,times,distance_km,intensity,condition) on public.training_logs to authenticated;
+revoke select on public.athletes from authenticated;
+grant select(id,team_id,user_id,status,name,event,grade) on public.athletes to authenticated;
+
 create table auth.users(id uuid primary key);
 -- Constraints observed in the production catalog; user identities below are fabricated.
 insert into auth.users(id)
