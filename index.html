@@ -56,7 +56,11 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 </fieldset>
 </form>
 <p id="menuSaveStatus24" role="status"></p>
-<button id="refreshMenus23" class="soft" type="button">練習メニューを取得</button>
+<form id="menuSearch25">
+<label>表示する練習日<input id="menuSearchDate25" type="date"></label>
+<button id="refreshMenus23" class="soft" type="submit">練習メニューを取得</button>
+<button id="menuSearchReset25" class="soft" type="button" hidden>すべての日付</button>
+</form>
 <p id="menuStatus23" role="status"></p>
 <div id="menuList23"></div>
 </div><button class="soft" id="logout20">ログアウト</button></div><p id="status20" role="status" aria-live="polite"></p><p class="muted">テスト専用。架空の選手のみ登録してください。コーチはクラウドに保存された練習メニューを確認できます。</p></div><button class="soft" id="demo20">従来の端末内デモを開く</button><p class="muted">デモは本人確認なし・架空データ専用です。</p></section>
@@ -109,7 +113,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.24</footer>
+</main><footer>SAKURA ONE · 0.25</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -433,6 +437,7 @@ $('register23').onsubmit=async event=>{
 let menuGeneration23=0;
 let menuContext24=0;
 let editingMenu24=null;
+let menuSearchDate25='';
 const menuPath24='/rest/v1/training_menus';
 
 function resetMenuForm24(){
@@ -468,6 +473,7 @@ $('menuForm24').onsubmit=async event=>{
   }
   const id=editingMenu24;
   const context=menuContext24;
+  const searchDate=menuSearchDate25;
   const data={
     training_date:$('menuDate24').value,
     detail,
@@ -495,6 +501,9 @@ $('menuForm24').onsubmit=async event=>{
       return;
     }
     resetMenuForm24();
+    if(searchDate&&menuSearchDate25===searchDate&&searchDate!==data.training_date&&$('menuSearchDate25').value===searchDate){
+      setMenuSearch25(data.training_date);
+    }
     status.textContent='下書きを保存しました。';
     await loadMenus23();
   }catch(error){
@@ -509,6 +518,7 @@ function clearMenus23(){
   menuContext24++;
   resetMenuForm24();
   $('menuFields24').disabled=false;
+  setMenuSearch25('');
   clearMenuList23();
 }
 function clearMenuList23(){
@@ -517,7 +527,20 @@ function clearMenuList23(){
   $('menuStatus23').textContent='';
   $('refreshMenus23').disabled=false;
 }
-$('refreshMenus23').onclick=()=>loadMenus23();
+function setMenuSearch25(date){
+  menuSearchDate25=date;
+  $('menuSearchDate25').value=date;
+  $('menuSearchReset25').hidden=!date;
+}
+$('menuSearch25').onsubmit=event=>{
+  event.preventDefault();
+  setMenuSearch25($('menuSearchDate25').value);
+  loadMenus23();
+};
+$('menuSearchReset25').onclick=()=>{
+  setMenuSearch25('');
+  loadMenus23();
+};
 async function loadMenus23(){
   const team=$('team21').value;
   const button=$('refreshMenus23');
@@ -535,10 +558,11 @@ async function loadMenus23(){
       order:'training_date.desc,id.asc',
       limit:'31'
     });
+    if(menuSearchDate25)query.set('training_date','eq.'+menuSearchDate25);
     const rows=await request(menuPath24+'?'+query);
     if(generation!==menuGeneration23)return;
     status.textContent=rows.length
-      ? (rows.length>30?'直近30件を表示しています。':rows.length+'件')
+      ? (rows.length>30?'30件を表示しています。':rows.length+'件')
       : '練習メニューがありません。';
     for(const row of rows.slice(0,30)){
       const card=document.createElement('div');
