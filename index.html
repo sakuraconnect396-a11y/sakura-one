@@ -213,6 +213,19 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </form>
 <p id="menuSaveStatus24" role="status"></p>
 </details>
+<details id="trainingSettings38">
+<summary>練習種別・集計項目の設定</summary>
+<p>チーム共通の設定です。非表示にしても過去の記録は削除されません。</p>
+<button class="soft" type="button" id="reloadTrainingSettings38">設定を読み込む</button>
+<div id="trainingSettingsRows38"></div>
+<form id="trainingSettingsForm38">
+<label>設定の種類<select id="trainingSettingType38"><option value="training_categories">練習種別</option><option value="training_metric_definitions">集計項目</option></select></label>
+<label>名称<input id="trainingSettingLabel38" maxlength="60" required></label>
+<label>集計単位（集計項目のみ）<input id="trainingSettingUnit38" maxlength="20" placeholder="本、km、回など"></label>
+<button class="primary" type="submit">追加</button>
+</form>
+<p id="trainingSettingsStatus38" role="status"></p>
+</details>
 <details id="plannerEdit27">
 <summary>月内の下書きをまとめて編集</summary>
 <button id="plannerEditLoad27" class="soft" type="button" disabled>表示中の月の下書きを開く</button>
@@ -993,6 +1006,7 @@ $('menuForm24').onsubmit=async event=>{
   }
 };
 function clearMenus23(){
+  clearTrainingSettings38();
   menuContext24++;
   resetMenuForm24();
   $('menuFields24').disabled=false;
@@ -1114,6 +1128,72 @@ $('addMenuKind37').onclick=()=>{
   $('menuKind29').value=kind;
   input.value='';
   $('menuKindStatus37').textContent='種別を選択しました。下書きを保存すると記録に残ります。';
+};
+
+const settingsTables38=['training_categories','training_metric_definitions'];
+let settingsGeneration38=0;
+function clearTrainingSettings38(){
+  settingsGeneration38++;
+  $('trainingSettings38').open=false;
+  $('trainingSettingsRows38').replaceChildren();
+  $('trainingSettingsForm38').reset();
+  $('trainingSettingsStatus38').textContent='';
+  for(const kind of Array.from(menuKindLabels29.keys())){
+    if(kind.startsWith('custom:'))menuKindLabels29.delete(kind);
+  }
+  for(const option of Array.from($('menuKind29').options)){
+    if(option.value.startsWith('custom:'))option.remove();
+  }
+}
+async function loadTrainingSettings38(){
+  const team=$('team21').value, session=token, generation=++settingsGeneration38;
+  if(!session||!team||$('athletes21').hidden)return;
+  const current=()=>generation===settingsGeneration38&&session===token&&team===$('team21').value;
+  const status=$('trainingSettingsStatus38'), root=$('trainingSettingsRows38');
+  root.replaceChildren();status.textContent='取得中…';
+  try{
+    const results=await Promise.all(settingsTables38.map(table=>request('/rest/v1/'+table+'?'+new URLSearchParams({team_id:'eq.'+team,select:'*',order:'sort_order.asc,label.asc'}))));
+    if(!current())return;
+    results.forEach((rows,i)=>{
+      const h=document.createElement('h4');h.textContent=i?'集計項目':'練習種別';root.append(h);
+      for(const row of rows){
+        const line=document.createElement('div');
+        const label=document.createElement('input');label.value=row.label;label.maxLength=60;label.setAttribute('aria-label','名称');
+        const order=document.createElement('input');order.type='number';order.step='1';order.value=String(row.sort_order);order.setAttribute('aria-label','表示順');
+        const active=document.createElement('input');active.type='checkbox';active.checked=row.active;
+        const caption=document.createElement('label');caption.append(active,document.createTextNode(' 表示する'));
+        const save=document.createElement('button');save.type='button';save.className='soft';save.textContent='変更を保存';
+        save.onclick=async()=>{
+          if(!current()||!label.value.trim()||!Number.isInteger(Number(order.value)))return;
+          save.disabled=true;
+          try{
+            await request('/rest/v1/'+settingsTables38[i]+'?'+new URLSearchParams({team_id:'eq.'+team,id:'eq.'+row.id}),{method:'PATCH',body:JSON.stringify({label:label.value.trim(),sort_order:Number(order.value),active:active.checked})});
+            if(current())await loadTrainingSettings38();
+          }catch(e){if(current())status.textContent='保存できませんでした。'+e.message;}
+          finally{save.disabled=false;}
+        };
+        line.append(label,order,caption);
+        if(i)line.append(document.createTextNode(' 単位：'+row.unit));
+        line.append(save);root.append(line);
+      }
+    });
+    status.textContent='設定を取得しました。';
+  }catch(e){if(current())status.textContent='設定を取得できませんでした。'+e.message;}
+}
+$('reloadTrainingSettings38').onclick=loadTrainingSettings38;
+$('trainingSettings38').addEventListener('toggle',()=>{if($('trainingSettings38').open)loadTrainingSettings38();});
+$('trainingSettingsForm38').onsubmit=async ev=>{
+  ev.preventDefault();
+  const team=$('team21').value,session=token,generation=settingsGeneration38;
+  const table=$('trainingSettingType38').value,label=$('trainingSettingLabel38').value.trim(),unit=$('trainingSettingUnit38').value.trim();
+  if(!session||!team||!settingsTables38.includes(table)||!label||(table===settingsTables38[1]&&!unit))return;
+  const button=ev.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
+  const current=()=>session===token&&team===$('team21').value&&generation===settingsGeneration38;
+  try{
+    await request('/rest/v1/'+table,{method:'POST',body:JSON.stringify({team_id:team,label,...(table===settingsTables38[1]?{unit}:{})})});
+    if(current()){$('trainingSettingsForm38').reset();await loadTrainingSettings38();}
+  }catch(e){if(current())$('trainingSettingsStatus38').textContent='追加できませんでした。'+e.message;}
+  finally{button.disabled=false;}
 };
 
 function readMenuKind29(detail){
