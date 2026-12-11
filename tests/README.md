@@ -11,3 +11,7 @@ python tests/training_planner_browser.py
 インストール済みのChromiumを使う場合は、環境変数 `SAKURA_TEST_CHROMIUM` に実行ファイルのパスを指定します。テスト時にアプリはローカルHTTPサーバーで開き、Supabaseには架空の応答を返します。月間・週間・カレンダー、月移動、種別、貼り付け、コピー、競合時の未送信入力、ログアウト、オフライン起動を確認します。
 
 実際のSupabaseアクセス権限は [配信のアクセス検証](https://github.com/sakuraconnect396-a11y/sakura-one/pull/5) で別途確認します。
+
+## 0.35の日誌権限テスト（無料・ローカル）
+
+Dockerで `bash tests/run_diary_local_auth.sh` を実行します。外部ネットワークへ接続しない一時DB、Supabase Auth、PostgRESTで、架空の6アカウントを使います。Authが実際に発行したトークンで、コーチ・選手・紐づく保護者・別チーム・紐づかない保護者・所属解除済みの閲覧範囲と、日誌編集の拒否・成功を確認します。匿名と不正署名も拒否されることを確認します。Supabaseの新規プロジェクト、外部メール、本番接続は不要です。
