@@ -21,11 +21,18 @@ class TrainingApi:
     def __init__(self):
         self.role = "coach"
         self.revoke_denied = True
+        self.publishes = []
+        self.publish_denied = True
         self.accept_denied = True
+        self.member_menu_response = "published"
         self.accept_calls = 0
         self.signups = 0
+        self.recovery_verifications = 0
+        self.recovery_updates = 0
         self.conflict_id = None
         self.patches = []
+        self.diary = []
+        self.diary_wrong_scope = False
         self.athletes = {
             "fixture-team": [
                 dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
@@ -54,6 +61,34 @@ class TrainingApi:
             self.signups += 1
             route.fulfill(json={"user": {"id": "fixture-signup"}})
             return
+        if url.path == "/auth/v1/recover":
+            assert "authorization" not in request.headers
+            assert request.post_data_json == {"email": "recovery@example.invalid"}
+            route.fulfill(json={})
+            return
+        if url.path == "/auth/v1/verify":
+            assert "authorization" not in request.headers
+            data = request.post_data_json
+            assert data["type"] == "recovery" and data["email"] == "recovery@example.invalid"
+            self.recovery_verifications += 1
+            if data["token"] != "123456":
+                route.fulfill(status=403, json={"error_code": "otp_expired"})
+            else:
+                route.fulfill(json={"access_token": "fixture-recovery-token"})
+            return
+        if url.path == "/auth/v1/user" and request.method == "PUT":
+            assert request.headers["authorization"] == "Bearer fixture-recovery-token"
+            self.recovery_updates += 1
+            if self.recovery_updates == 1:
+                route.fulfill(status=422, json={"error_code": "same_password"})
+            else:
+                assert request.post_data_json == {"password": "new-fixture-password"}
+                route.fulfill(json={"id": "fixture-user"})
+            return
+        if url.path == "/auth/v1/logout" and request.headers.get("authorization") == "Bearer fixture-recovery-token":
+            assert url.query == "scope=local"
+            route.fulfill(status=204)
+            return
         assert request.headers["authorization"] == "Bearer fixture-token"
         if url.path == "/auth/v1/logout":
             route.fulfill(status=204)
@@ -63,8 +98,17 @@ class TrainingApi:
                 for team in self.athletes
             ])
         elif url.path == "/rest/v1/athletes":
-            team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
-            route.fulfill(json=self.athletes[team])
+            filters = parse_qs(url.query)
+            team = filters["team_id"][0].removeprefix("eq.")
+            if "user_id" in filters:
+                assert self.role == "athlete" and filters["user_id"] == ["eq.fixture-user"]
+                route.fulfill(json=[{
+                    "id": "a", "team_id": team, "user_id": "fixture-user", "status": "active",
+                }] if team == "fixture-team" else [])
+            else:
+                route.fulfill(json=self.athletes[team])
+        elif url.path == "/rest/v1/training_logs":
+            self.training_logs(route, parse_qs(url.query))
         elif url.path == "/rest/v1/rpc/accept_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             self.accept_calls += 1
@@ -80,10 +124,48 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path == "/rest/v1/rpc/publish_training_draft":
+            payload = request.post_data_json
+            assert self.role == "coach" and payload["p_team"] == "fixture-team"
+            self.publishes.append(payload)
+            if self.publish_denied:
+                route.fulfill(status=403, json={"code": "42501"})
+            else:
+                row = next(row for row in self.rows if row["id"] == payload["p_menu"])
+                assert row["draft"]
+                row["draft"] = False
+                route.fulfill(status=204)
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
             raise AssertionError(f"Unexpected mock endpoint: {url.path}")
+
+    def training_logs(self, route, query):
+        request = route.request
+        assert self.role == "athlete"
+        if request.method == "POST":
+            assert query["on_conflict"] == ["team_id,athlete_id,log_date"]
+            assert "resolution=ignore-duplicates" in request.headers["prefer"]
+            data = request.post_data_json
+            assert set(data) == {"team_id", "athlete_id", "log_date", "detail", "distance_km"}
+            assert data["team_id"] == "fixture-team" and data["athlete_id"] == "a"
+            record = dict(data, id="new-diary")
+            self.diary.append(record)
+            route.fulfill(json=[record])
+            return
+
+        assert query["team_id"] == ["eq.fixture-team"] and query["athlete_id"] == ["eq.a"]
+        rows = [row for row in self.diary if "eq." + row["log_date"] == query["log_date"][0]]
+        if request.method == "GET":
+            if self.diary_wrong_scope and rows:
+                route.fulfill(json=[dict(rows[0], athlete_id="other", detail="他の選手の記録")])
+            else:
+                route.fulfill(json=rows)
+        else:
+            assert request.method == "PATCH" and rows
+            assert query["id"] == ["eq.new-diary"]
+            rows[0].update(request.post_data_json)
+            route.fulfill(json=rows)
 
     def training_menus(self, route, query):
         request = route.request
@@ -97,6 +179,34 @@ class TrainingApi:
                 self.rows.append(stored)
                 saved.append({"id": stored["id"]})
             route.fulfill(json=saved)
+            return
+
+        if self.role in ("parent", "athlete"):
+            assert request.method == "GET"
+            assert query["draft"] == ["eq.false"]
+            assert query["select"] == ["id,team_id,training_date,detail,draft"]
+            if self.member_menu_response == "denied":
+                route.fulfill(status=403, json={"code": "42501"})
+                return
+            team = query["team_id"][0].removeprefix("eq.")
+            if team == "fixture-other-team":
+                route.fulfill(json=[])
+                return
+            assert team == "fixture-team"
+            first, end = query["training_date"]
+            published = {
+                "id": "published", "team_id": team, "training_date": TRAINING_DAY,
+                "detail": "配信された練習", "draft": False,
+            }
+            if self.member_menu_response == "invalid":
+                route.fulfill(json=[published, dict(published, draft=True, detail="下書き本文")])
+                return
+            if self.member_menu_response == "wrong-team":
+                route.fulfill(json=[dict(published, team_id="foreign", detail="別チームの本文")])
+                return
+            route.fulfill(json=[
+                published
+            ] if first.removeprefix("gte.") <= TRAINING_DAY < end.removeprefix("lt.") else [])
             return
 
         if query["team_id"] == ["eq.fixture-other-team"]:
@@ -182,6 +292,40 @@ def check_login_design(page):
     expect(page.locator("#cloud20")).to_be_visible()
     expect(password).to_have_attribute("type", "password")
     expect(password).to_have_value("")
+
+
+def check_password_recovery(page, api):
+    recovery = page.locator("#passwordRecovery37")
+    recovery.locator("summary").click()
+    recovery.locator("#recoveryEmail37").fill("recovery@example.invalid")
+    recovery.get_by_role("button", name="確認コードを送る").click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("登録済みのアドレスであれば")
+    code = recovery.locator("#recoveryCode37")
+    password = recovery.locator("#recoveryPassword37")
+    update = recovery.get_by_role("button", name="パスワードを再設定")
+    code.fill("000000")
+    password.fill("fixture-password")
+    update.click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("確認コードを確認できません")
+    assert api.recovery_updates == 0
+
+    code.fill("123456")
+    password.fill("fixture-password")
+    update.click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("別のパスワード")
+    expect(code).to_be_hidden()
+    password.fill("new-fixture-password")
+    update.click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("パスワードを変更しました")
+    expect(page.locator("#login20")).to_be_visible()
+    expect(page.locator("#account20")).to_be_hidden()
+    expect(page.locator("#email20")).to_have_value("recovery@example.invalid")
+    assert api.recovery_verifications == 2 and api.recovery_updates == 2
+    assert page.evaluate(
+        """() => ![localStorage, sessionStorage].some(storage =>
+          Object.values(storage).some(value => String(value).includes('fixture-recovery-token')))"""
+    )
+    recovery.locator("summary").click()
 
 
 def check_signup_invite(page, api):
@@ -345,6 +489,152 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
+def check_publish_controls(page, api):
+    menu = page.locator("#training-day-" + TRAINING_DAY).locator(".planner-menu").first
+    menu.get_by_role("button", name="配信先を指定").click()
+    form = page.locator("#plannerPublishForm36")
+    status = page.locator("#plannerPublishStatus36")
+    review = form.get_by_role("button", name="配信内容を確認")
+    send = form.get_by_role("button", name="この宛先に公開する")
+
+    review.click()
+    expect(status).to_contain_text("配信先を選んでください")
+    form.get_by_label("選手を指定").check()
+    review.click()
+    expect(status).to_contain_text("1名以上")
+    form.get_by_label("架空 Ａ", exact=False).check()
+    expect(form.get_by_label("架空B", exact=False)).to_have_count(0)
+    review.click()
+    expect(form.locator("#plannerPublishSummary36")).to_contain_text("1名：架空 Ａ")
+    assert api.publishes == []
+
+    form.get_by_label("チーム全体").check()
+    expect(send).to_be_hidden()
+    review.click()
+    expect(form.locator("#plannerPublishSummary36")).to_contain_text("配信先：チーム全体")
+    send.click()
+    expect(status).to_contain_text("アクセス権限")
+    assert api.publishes[-1]["p_selected"] == []
+    assert api.rows[0]["draft"]
+
+    api.publish_denied = False
+    form.get_by_label("選手を指定").check()
+    review.click()
+    send.click()
+    expect(status).to_contain_text("練習メニューを公開しました")
+    expect(menu.get_by_role("button", name="配信先を指定")).to_have_count(0)
+    assert api.publishes[-1] == {
+        "p_team": "fixture-team", "p_menu": "initial", "p_audience": "selected", "p_selected": ["a"],
+    }
+
+
+def check_member_training(page, api):
+    panel = page.locator("#memberPlanner35")
+    expect(panel).to_be_visible()
+    expect(panel.locator(".planner-day")).to_have_count(31)
+    expect(panel).to_contain_text("配信された練習")
+    expect(panel.locator("time[datetime='2026-12-05']")).to_have_text("05土")
+    expect(panel.get_by_role("button", name="編集", exact=True)).to_have_count(0)
+    panel.get_by_role("button", name="翌月").click()
+    expect(panel).to_contain_text("2027年1月")
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("ありません")
+    panel.get_by_role("button", name="前月").click()
+    expect(panel.locator(".planner-menu")).to_contain_text("配信された練習")
+
+    panel.locator("#memberPlannerTeam35").select_option("fixture-other-team")
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("ありません")
+    expect(panel.locator(".planner-menu")).to_have_count(0)
+    panel.locator("#memberPlannerTeam35").select_option("fixture-team")
+    expect(panel.locator(".planner-menu")).to_have_count(1)
+
+    api.member_menu_response = "invalid"
+    panel.get_by_role("button", name="一覧を更新").click()
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("取得できませんでした")
+    expect(panel.locator(".planner-menu")).to_have_count(0)
+    expect(panel).not_to_contain_text("下書き本文")
+    api.member_menu_response = "wrong-team"
+    panel.get_by_role("button", name="一覧を更新").click()
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("取得できませんでした")
+    expect(panel).not_to_contain_text("別チームの本文")
+    api.member_menu_response = "denied"
+    panel.get_by_role("button", name="一覧を更新").click()
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("アクセス権限")
+    expect(panel.locator(".planner-menu")).to_have_count(0)
+    page.locator("#logout20").click()
+    expect(panel).to_be_hidden()
+    expect(panel.locator("#memberPlannerRows35")).to_be_empty()
+
+
+def check_athlete_diary(page, api):
+    diary = page.locator("#athleteDiary")
+    expect(diary).to_be_visible()
+    expect(diary.locator("#athleteDiaryDate")).to_have_value("2026-12-11")
+    expect(diary).to_contain_text("日誌はまだありません")
+    detail = diary.locator("#athleteDiaryDetail")
+    distance = diary.locator("#athleteDiaryDistance")
+    save = diary.get_by_role("button", name="練習日誌を保存")
+    detail.fill("ジョグと流し")
+    distance.fill("5.25")
+    save.click()
+    expect(diary).to_contain_text("練習日誌を保存しました")
+    assert api.diary[0]["distance_km"] == 5.25
+
+    diary.get_by_role("button", name="選んだ日の日誌を読み込む").click()
+    expect(detail).to_have_value("ジョグと流し")
+    detail.fill("ジョグとストレッチ")
+    distance.fill("")
+    save.click()
+    expect(diary).to_contain_text("練習日誌を保存しました")
+    assert api.diary[0]["detail"] == "ジョグとストレッチ"
+    assert api.diary[0]["distance_km"] is None
+
+    api.diary_wrong_scope = True
+    diary.get_by_role("button", name="選んだ日の日誌を読み込む").click()
+    expect(diary).to_contain_text("一意に確認できませんでした")
+    expect(diary.locator("#athleteDiaryForm")).to_be_hidden()
+    expect(detail).to_have_value("")
+    api.diary_wrong_scope = False
+    diary.locator("#athleteDiaryTeam").select_option("fixture-other-team")
+    expect(diary).to_contain_text("自分の在籍選手情報を確認できませんでした")
+    expect(diary.locator("#athleteDiaryForm")).to_be_hidden()
+
+    page.locator("#logout20").click()
+    expect(diary).to_be_hidden()
+    expect(detail).to_have_value("")
+
+
+def check_pilot_connection_guard(browser, base):
+    for settings in (
+        None,
+        {"url": "https://svpuclllwqcyqyvfsrse.supabase.co", "publishableKey": "sb_publishable_fixture"},
+    ):
+        blocked = browser.new_page()
+        if settings:
+            blocked.add_init_script(script=(
+                "globalThis.SAKURA_PILOT_SUPABASE = {"
+                f"url: '{settings['url']}', publishableKey: '{settings['publishableKey']}'"
+                "};"
+            ))
+        network_requests = []
+
+        def guard_route(route):
+            if route.request.url.startswith(base + "/"):
+                route.continue_()
+            else:
+                network_requests.append(route.request.url)
+                route.abort()
+
+        blocked.route("**/*", guard_route)
+        blocked.goto(base + "/")
+        expect(blocked.locator("#pilotConfigStatus")).to_be_visible()
+        blocked.locator("#email20").fill("test@example.invalid")
+        blocked.locator("#password20").fill("fixture-password")
+        blocked.locator("#login20 button[type=submit]").click()
+        expect(blocked.locator("#status20")).to_contain_text("接続先が設定されていません")
+        assert not network_requests
+        blocked.close()
+
+
 def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
@@ -354,7 +644,13 @@ def main():
             base = f"http://127.0.0.1:{server.server_port}"
             api = TrainingApi()
             browser = pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
+            check_pilot_connection_guard(browser, base)
             page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id="Asia/Tokyo")
+            page.add_init_script("""
+              globalThis.SAKURA_PILOT_SUPABASE = {
+                url: 'https://fixture.supabase.co', publishableKey: 'sb_publishable_fixture'
+              };
+            """)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
 
@@ -372,12 +668,15 @@ def main():
             page.goto(base + "/")
             version = page.locator("footer").inner_text()
             check_login_design(page)
+            check_password_recovery(page, api)
             check_signup_invite(page, api)
             login(page)
+            expect(page.locator("#athleteDiary")).to_be_hidden()
             check_athlete_filters(page)
             check_invites(page, api)
             check_views(page)
             check_copy_and_bulk_edit(page, api)
+            check_publish_controls(page, api)
             page.locator("#logout20").click()
             expect(page.locator("#login20")).to_be_visible()
             login(page)
@@ -390,9 +689,17 @@ def main():
             expect(page.locator("#planner26")).to_be_hidden()
             expect(page.locator("#athleteFilters30")).to_be_hidden()
             expect(page.locator("#menuList23")).to_be_empty()
+            expect(page.locator("#athleteDiary")).to_be_hidden()
+            check_member_training(page, api)
+            api.role = "athlete"
+            api.member_menu_response = "published"
+            login(page)
+            expect(page.locator("#memberPlannerRows35")).to_contain_text("配信された練習")
+            check_athlete_diary(page, api)
+            expect(page.locator("#planner26")).to_be_hidden()
             page.evaluate("navigator.serviceWorker.ready")
             page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
-            cache = "sakura-one-" + version.rsplit(" ", 1)[-1].replace(".", "")
+            cache = "sakura-one-pilot-" + version.rsplit(" ", 1)[-1].replace(".", "")
             assert cache in page.evaluate("caches.keys()")
             page.context.set_offline(True)
             page.reload()
