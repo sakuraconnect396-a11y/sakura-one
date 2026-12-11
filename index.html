@@ -669,16 +669,22 @@ async function appendAttendance44(panel,team,athlete,session){
     const form=document.createElement('form'),title=document.createElement('p'),reason=document.createElement('input'),status=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
     title.textContent=row.team_events.event_date+' '+row.team_events.title;
     for(const [v,l] of [['attending','参加'],['absent','不参加'],['undecided','未定']])status.add(new Option(l,v));
-    status.value=row.status;reason.value=row.reason||'';reason.placeholder='不参加の理由';reason.setAttribute('aria-label','不参加の理由');
+    status.value=row.status;
+    const category=document.createElement('select');category.setAttribute('aria-label','欠席理由');
+    const categories=['体調不良','怪我','学校行事','家庭の都合','その他'];
+    category.add(new Option('欠席理由を選択',''));for(const c of categories)category.add(new Option(c,c));
+    const previous=row.reason||'', matched=categories.find(c=>previous===c||previous.startsWith(c+'：'));
+    category.value=matched||(previous?'その他':'');reason.value=matched?previous.slice(matched.length).replace(/^：/,''):previous;
+    reason.placeholder='補足コメント（任意）';reason.setAttribute('aria-label','欠席理由の補足');
     save.textContent='出欠を保存';save.type='submit';
-    const sync=()=>{reason.required=status.value==='absent';reason.hidden=status.value!=='absent';};status.onchange=sync;sync();
-    form.append(title,status,reason,save,msg);root.append(form);
-    if(athlete.status!=='active'){status.disabled=true;reason.disabled=true;save.disabled=true;}
+    const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=sync;sync();
+    form.append(title,status,category,reason,save,msg);root.append(form);
+    if(athlete.status!=='active'){status.disabled=true;category.disabled=true;reason.disabled=true;save.disabled=true;}
     form.onsubmit=async e=>{
      e.preventDefault();if(!current()||save.disabled)return;
-     if(status.value==='absent'&&!reason.value.trim()){msg.textContent='理由を入力してください。';return;}
+     if(status.value==='absent'&&!category.value){msg.textContent='理由を入力してください。';return;}
      save.disabled=true;
-     try{await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,event_id:'eq.'+row.event_id,athlete_id:'eq.'+athlete.id}),{method:'PATCH',prefer:'return=representation',body:JSON.stringify({status:status.value,reason:status.value==='absent'?reason.value.trim():null})}).then(result=>{if(!Array.isArray(result)||result.length!==1)throw Error('更新対象を確認できません');});if(current())msg.textContent='保存しました。';}
+     try{await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,event_id:'eq.'+row.event_id,athlete_id:'eq.'+athlete.id}),{method:'PATCH',prefer:'return=representation',body:JSON.stringify({status:status.value,reason:status.value==='absent'?category.value+(reason.value.trim()?'：'+reason.value.trim():''):null})}).then(result=>{if(!Array.isArray(result)||result.length!==1)throw Error('更新対象を確認できません');});if(current())msg.textContent='保存しました。';}
      catch(e){if(current())msg.textContent='保存できませんでした。'+e.message;}
      finally{if(current())save.disabled=false;}
     };
