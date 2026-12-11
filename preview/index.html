@@ -325,7 +325,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
-const safeStore={getItem(k){try{return window.localStorage.getItem(k)}catch(e){return null}},setItem(k,v){try{window.localStorage.setItem(k,v);return true}catch(e){return false}},removeItem(k){try{window.localStorage.removeItem(k)}catch(e){}}};
+const safeStore={getItem(k){try{return window.localStorage.getItem('preview035:'+k)}catch(e){return null}},setItem(k,v){try{window.localStorage.setItem('preview035:'+k,v);return true}catch(e){return false}},removeItem(k){try{window.localStorage.removeItem('preview035:'+k)}catch(e){}}};
 const newId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>new Date().toISOString().slice(0,10);
 const month=()=>today().slice(0,7);
@@ -538,7 +538,7 @@ function saveDue17(){if(currentRole!=='coach')return;db.dueRules17={};['銀行�
 const oldRender17=render;render=function(){oldRender17();if(comm17.classList.contains('active'))draw17();['銀行振込','現金手渡し'].forEach((m,i)=>{let r=db.dueRules17?.[m]||{mode:'currentDay',day:db.feeDue16||10};document.getElementById('dueMode17_'+i).value=r.mode;document.getElementById('dueDay17_'+i).value=r.day})};setRole(currentRole);render();
 // 0.18: media stored separately in IndexedDB, not localStorage.
 let albumSelected18='', albumEpoch18=0, mediaDB18;
-function mediaOpen18(){return mediaDB18||=(new Promise((resolve,reject)=>{let q=indexedDB.open('sakura_one_media18',1);q.onupgradeneeded=()=>q.result.createObjectStore('media',{keyPath:'id'});q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)}))}
+function mediaOpen18(){return mediaDB18||=(new Promise((resolve,reject)=>{let q=indexedDB.open('preview035_sakura_one_media18',1);q.onupgradeneeded=()=>q.result.createObjectStore('media',{keyPath:'id'});q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)}))}
 async function media18(mode,fn){let d=await mediaOpen18();return new Promise((resolve,reject)=>{let t=d.transaction('media',mode),q=fn(t.objectStore('media'));t.oncomplete=()=>resolve(q.result);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}
 function canPost18(){return currentRole==='coach'||(!!activeAthlete()&&!!db.albumRights18?.[currentRole])}
 let urls18=[];function clearUrls18(){urls18.forEach(u=>URL.revokeObjectURL(u));urls18=[]}
