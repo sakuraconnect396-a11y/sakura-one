@@ -24,7 +24,7 @@ create function private.guard_coach_training_edit()
 returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  if current_user in ('authenticated','anon') and public.is_team_coach(old.team_id)
- and (old.detail is distinct from new.detail or old.times is distinct from new.times or old.distance_km is distinct from new.distance_km)
+ and (old.log_date is distinct from new.log_date or old.detail is distinct from new.detail or old.times is distinct from new.times or old.distance_km is distinct from new.distance_km)
  then raise exception 'Use audited correction RPC' using errcode='42501'; end if;
  return new;
 end $$;
@@ -56,4 +56,5 @@ grant execute on function public.correct_training_log(uuid,uuid,uuid,jsonb,text,
 commit;
 -- Release blockers: verify private schema exposure and privileged legacy RPCs,
 -- custom metric integration, role isolation, and concurrent edits. Direct client coach
--- changes to detail/times/distance require the audited RPC.
+-- changes to detail/times/distance require the audited RPC. The training date
+-- is editable only through the athlete self-edit path.

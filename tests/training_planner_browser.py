@@ -80,6 +80,23 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path in {
+            "/rest/v1/training_categories",
+            "/rest/v1/training_metric_definitions",
+            "/rest/v1/team_events",
+            "/rest/v1/notifications",
+            "/rest/v1/athlete_locations",
+            "/rest/v1/competition_records",
+            "/rest/v1/event_attendance",
+            "/rest/v1/makeup_requests",
+            "/rest/v1/team_locations",
+            "/rest/v1/training_log_corrections",
+            "/rest/v1/training_logs",
+            "/rest/v1/training_ranking_preferences",
+            "/rest/v1/training_targets",
+        }:
+            assert request.method == "GET"
+            route.fulfill(json=[])
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
@@ -120,8 +137,8 @@ class TrainingApi:
 
         assert request.method == "GET"
         first, end = query["training_date"]
-        offset = int(query["offset"][0])
-        limit = int(query["limit"][0])
+        offset = int(query.get("offset", ["0"])[0])
+        limit = int(query.get("limit", ["1000"])[0])
         assert first.startswith("gte.") and end.startswith("lt.")
         matching = [
             row for row in self.rows

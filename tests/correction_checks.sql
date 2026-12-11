@@ -9,6 +9,16 @@ begin
  raise exception 'direct coach edit succeeded' using errcode='XX000';
  exception when insufficient_privilege then null;
  end;
+ begin
+ update public.training_logs set log_date=log_date+1 where id=l;
+ raise exception 'direct coach date edit succeeded' using errcode='XX000';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+ perform public.edit_training_diary(t,a,l,'2026-12-12','edited','{}');
+ raise exception 'legacy RPC allowed a coach to edit a diary' using errcode='XX000';
+ exception when insufficient_privilege then null;
+ end;
  cid:=public.correct_training_log(t,a,l,old_values,'corrected','3:20',5,null);
  if cid is null or not exists(select 1 from public.training_log_corrections c where c.id=cid and c.log_id=l and c.corrected_by=auth.uid() and c.before_values=old_values and c.after_values=new_values and c.reason is null) then raise exception 'audit missing'; end if;
  if public.correct_training_log(t,a,l,new_values,'corrected','3:20',5,null) is not null then raise exception 'noop created audit'; end if;

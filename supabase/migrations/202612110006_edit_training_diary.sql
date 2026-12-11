@@ -5,6 +5,10 @@ as $$
 declare m record; affected uuid;
 begin
  if auth.uid() is null then raise exception 'Authentication required'; end if;
+ if not public.is_team_member(p_team_id) or not exists(
+  select 1 from public.athletes a
+  where a.team_id=p_team_id and a.id=p_athlete_id and a.user_id=auth.uid() and a.status='active'
+ ) then raise exception 'Not authorized' using errcode='42501'; end if;
  if p_log_date is null or p_detail is null or char_length(btrim(p_detail)) not between 1 and 20000 then raise exception 'Invalid diary'; end if;
  if p_metrics is null or jsonb_typeof(p_metrics)<>'object' then raise exception 'Invalid metrics'; end if;
  if (select count(*) from jsonb_each(p_metrics))>100 then raise exception 'Too many metrics'; end if;
