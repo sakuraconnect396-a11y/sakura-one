@@ -738,7 +738,7 @@ function showCloudTab49(tab){
  $('planner26').dataset.cloudTab=tab;
  for(const el of Array.from($('member22').children)){if(el.tagName==='DETAILS')el.hidden=tab==='schedule'?!/出欠|振替/.test(el.querySelector('summary')?.textContent||''):tab==='records'?!!/出欠|振替/.test(el.querySelector('summary')?.textContent||''):true;}
  const notices=$('notices48');if(tab==='contact'){extra.append(notices);notices.open=true;loadNotices48();}else home.prepend(notices);
- if(tab==='home')loadHome45();if(admin)loadDashboard51();
+ if(tab==='home')loadHome45();if(admin){loadDashboard51();loadLocations58();}
 }
 $('adminTab51').onclick=()=>showCloudTab49('admin');
 async function loadDashboard51(){const team=$('team21').value,session=token,root=$('dashboardCounts51');root.textContent='取得中…';try{const rows=await request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id',limit:'1000'}));if(session===token&&team===$('team21').value)root.textContent='在籍選手：'+rows.length+'名（取得分）';}catch(e){if(session===token&&team===$('team21').value)root.textContent='取得できませんでした。';}}
