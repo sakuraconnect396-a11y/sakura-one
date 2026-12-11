@@ -929,13 +929,35 @@ async function loadEvents46(){
  const current=()=>session===token&&team===$('team21').value&&generation===eventsGeneration46;
  root.textContent='取得中…';
  try{
-  const events=await request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,select:'id,title,event_date,event_type,location,start_time',cancelled:'eq.false',attendance_required:'eq.true',event_date:'gte.'+plannerIso26(new Date()),order:'event_date.asc,id.asc',limit:'100'}));
+  const events=await request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,select:'id,title,event_date,end_date,event_type,location,start_time,notes,cancelled',attendance_required:'eq.true',event_date:'gte.'+plannerIso26(new Date()),order:'event_date.asc,id.asc',limit:'100'}));
   if(!current())return;root.replaceChildren();
   if(!events.length){root.textContent='今後の出欠対象予定はありません。';return;}
   if(events.length===100)root.append('先頭100件を表示しています。');
   for(const event of events){
    const card=document.createElement('details'),head=document.createElement('summary'),body=document.createElement('div');
-   head.textContent=[event.event_date,event.start_time?.slice(0,5),event.title,event.location].filter(Boolean).join(' ／ ');card.append(head,body);root.append(card);
+   head.textContent=[event.cancelled?'【中止】':'',event.event_date,event.start_time?.slice(0,5),event.title,event.location].filter(Boolean).join(' ／ ');card.append(head,body);root.append(card);
+   const edit=document.createElement('form'),editMsg=document.createElement('p'),editSave=document.createElement('button'),cancel=document.createElement('button');
+   const fields={};
+   for(const [key,label,type] of [['title','名称','text'],['event_date','開催日','date'],['end_date','終了日','date'],['start_time','開始時刻','time'],['location','会場','text'],['notes','備考','text']]){
+    const l=document.createElement('label'),input=document.createElement('input');input.type=type;input.value=type==='time'?(event[key]||'').slice(0,5):event[key]||'';input.required=['title','event_date'].includes(key);l.append(document.createTextNode(label),input);edit.append(l);fields[key]=input;
+   }
+   editSave.type='submit';editSave.textContent='変更を保存';cancel.type='button';cancel.textContent='予定を中止';editMsg.setAttribute('role','status');edit.append(editSave,cancel,editMsg);card.insertBefore(edit,body);
+   if(event.cancelled){edit.hidden=true;}
+   async function change(patch){
+    if(!current()||editSave.disabled||event.cancelled)return;
+    editSave.disabled=cancel.disabled=true;
+    try{
+     const q=new URLSearchParams({team_id:'eq.'+team,id:'eq.'+event.id,cancelled:'eq.false',select:'id'});
+     for(const key of ['title','event_date','end_date','start_time','location','notes'])q.set(key,event[key]==null?'is.null':'eq.'+event[key]);
+     const result=await request('/rest/v1/team_events?'+q,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(patch)});
+     if(!current())return;
+     if(!Array.isArray(result)||result.length!==1)throw Error('変更未確認');
+     await loadEvents46();loadHome45();
+    }catch(e){if(current())editMsg.textContent='変更結果を確認できません。予定一覧を更新してください。';}
+    finally{editSave.disabled=cancel.disabled=false;}
+   }
+   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}change(patch);};
+   cancel.onclick=()=>{if(confirm('この予定を中止しますか？出欠履歴は残ります。'))change({cancelled:true});};
    let revision=0;
    async function refresh(){
     const rev=++revision;body.textContent='出欠取得中…';
@@ -947,6 +969,7 @@ async function loadEvents46(){
      const active=rows.filter(x=>x.athletes?.status==='active');
      const p=document.createElement('p');p.textContent=active.length?'参加予定 '+active.filter(x=>x.status==='attending').length+'名 ／ 欠席 '+active.filter(x=>x.status==='absent').length+'名 ／ 未定 '+active.filter(x=>x.status==='undecided').length+'名':'参加対象選手が未登録です。';body.append(p);
      for(const row of active){const line=document.createElement('p');line.textContent=row.athletes.name+' ／ '+({attending:'参加予定',absent:'欠席',undecided:'未定'}[row.status]||'未確認')+(row.reason?' ／ '+row.reason:'');body.append(line);}
+     if(event.cancelled){body.append('中止済み：出欠履歴のみ表示');return;}
      const athletes=await request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc,id.asc',limit:'1000'}));
      if(!current()||rev!==revision||!card.isConnected)return;
      if(athletes.length>=1000){body.append('選手一覧の上限に達しました。');return;}
