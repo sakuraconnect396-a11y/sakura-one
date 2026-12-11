@@ -11,7 +11,7 @@ as $$
  group by l.log_date order by l.log_date;
 $$;
 create function public.preview_training_metric_ranking(p_team_id uuid,p_metric_id uuid,p_athlete_ids uuid[],p_from date,p_to date)
-returns table(athlete_id uuid,athlete_name text,total numeric,position bigint)
+returns table(athlete_id uuid,athlete_name text,total numeric,"position" bigint)
 language sql stable security invoker set search_path=''
 as $$
  select a.id,a.name,sum(v.value),dense_rank() over(order by sum(v.value) desc)
