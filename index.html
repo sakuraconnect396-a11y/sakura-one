@@ -820,23 +820,33 @@ function refreshInviteCard32(team,athleteId,message){
 async function loadHomeAttendance35(team,generation){
  const panel=$('homeAttendance35');panel.textContent='出欠を取得中…';
  const counts=$('coachHome35').querySelectorAll('div[style*="grid-template-columns"] strong');
- counts.forEach(n=>n.textContent='—');
+ const clear=()=>counts.forEach(n=>n.textContent='—');clear();
  const day=plannerIso26(new Date());
  const valid=()=>generation===epoch&&token&&$('team21').value===team;
  try{
-  const q=new URLSearchParams({select:'id,title',team_id:'eq.'+team,event_date:'eq.'+day,event_type:'eq.practice',cancelled:'eq.false',attendance_required:'eq.true',limit:'2'});
+  const q=new URLSearchParams({select:'id,title,location,start_time',team_id:'eq.'+team,event_date:'eq.'+day,event_type:'eq.practice',cancelled:'eq.false',attendance_required:'eq.true',order:'start_time.asc,id.asc',limit:'100'});
   const events=await request('/rest/v1/team_events?'+q);
   if(!valid())return;
-  if(events.length!==1){panel.textContent=events.length?'本日は複数の練習があります。個別集計は準備中です。':'本日の出欠対象練習はありません。';return;}
-  const aq=new URLSearchParams({select:'athlete_id,status,reason,athletes(name,status)',team_id:'eq.'+team,event_id:'eq.'+events[0].id,limit:'1001'});
-  const rows=await request('/rest/v1/event_attendance?'+aq);
-  if(!valid())return;
-  if(!rows.length||rows.length>=1000){panel.textContent='対象選手の出欠を確定できません。';return;}
-  const active=rows.filter(r=>r.athletes?.status==='active');
-  ['attending','absent','undecided'].forEach((s,i)=>counts[i].textContent=active.filter(r=>r.status===s).length+'名');
+  if(!events.length||events.length>=100){panel.textContent=events.length?'練習一覧を確定できません。':'本日の出欠対象練習はありません。';return;}
   panel.replaceChildren();
-  const title=document.createElement('p');title.textContent=events[0].title+'（登録済み出欠のみ）';panel.append(title);
-  for(const row of active.filter(r=>r.status==='absent')){const p=document.createElement('p');p.textContent=row.athletes.name+'：'+(row.reason||'理由未入力');panel.append(p);}
+  const picker=document.createElement('select');picker.setAttribute('aria-label','出欠を確認する練習');
+  for(const event of events){const o=document.createElement('option');o.value=event.id;o.textContent=[event.start_time?.slice(0,5),event.title,event.location].filter(Boolean).join(' ／ ');picker.append(o);}
+  const details=document.createElement('div');panel.append(picker,details);
+  let revision=0;
+  async function show(){
+   const rev=++revision,id=picker.value;clear();details.textContent='出欠を取得中…';
+   try{
+    const aq=new URLSearchParams({select:'athlete_id,status,reason,athletes(name,status)',team_id:'eq.'+team,event_id:'eq.'+id,limit:'1001'});
+    const rows=await request('/rest/v1/event_attendance?'+aq);
+    if(!valid()||rev!==revision)return;
+    if(!rows.length||rows.length>=1000){details.textContent='対象選手の出欠を確定できません。';return;}
+    const active=rows.filter(r=>r.athletes?.status==='active');
+    ['attending','absent','undecided'].forEach((s,i)=>counts[i].textContent=active.filter(r=>r.status===s).length+'名');
+    details.textContent='登録済み出欠のみ';
+    for(const row of active.filter(r=>r.status==='absent')){const p=document.createElement('p');p.textContent=row.athletes.name+'：'+(row.reason||'理由未入力');details.append(p);}
+   }catch(e){if(valid()&&rev===revision)details.textContent='出欠を取得できませんでした。';}
+  }
+  picker.onchange=show;await show();
  }catch(e){if(valid())panel.textContent='出欠を取得できませんでした。';}
 }
 async function load21(){
