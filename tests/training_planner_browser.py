@@ -22,6 +22,7 @@ class TrainingApi:
         self.role = "coach"
         self.revoke_denied = True
         self.accept_denied = True
+        self.member_menu_response = "published"
         self.accept_calls = 0
         self.signups = 0
         self.conflict_id = None
@@ -97,6 +98,34 @@ class TrainingApi:
                 self.rows.append(stored)
                 saved.append({"id": stored["id"]})
             route.fulfill(json=saved)
+            return
+
+        if self.role in ("parent", "athlete"):
+            assert request.method == "GET"
+            assert query["draft"] == ["eq.false"]
+            assert query["select"] == ["id,team_id,training_date,detail,draft"]
+            if self.member_menu_response == "denied":
+                route.fulfill(status=403, json={"code": "42501"})
+                return
+            team = query["team_id"][0].removeprefix("eq.")
+            if team == "fixture-other-team":
+                route.fulfill(json=[])
+                return
+            assert team == "fixture-team"
+            first, end = query["training_date"]
+            published = {
+                "id": "published", "team_id": team, "training_date": TRAINING_DAY,
+                "detail": "配信された練習", "draft": False,
+            }
+            if self.member_menu_response == "invalid":
+                route.fulfill(json=[published, dict(published, draft=True, detail="下書き本文")])
+                return
+            if self.member_menu_response == "wrong-team":
+                route.fulfill(json=[dict(published, team_id="foreign", detail="別チームの本文")])
+                return
+            route.fulfill(json=[
+                published
+            ] if first.removeprefix("gte.") <= TRAINING_DAY < end.removeprefix("lt.") else [])
             return
 
         if query["team_id"] == ["eq.fixture-other-team"]:
@@ -345,6 +374,43 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
+def check_member_training(page, api):
+    panel = page.locator("#memberPlanner35")
+    expect(panel).to_be_visible()
+    expect(panel.locator(".planner-day")).to_have_count(31)
+    expect(panel).to_contain_text("配信された練習")
+    expect(panel.locator("time[datetime='2026-12-05']")).to_have_text("05土")
+    expect(panel.get_by_role("button", name="編集", exact=True)).to_have_count(0)
+    panel.get_by_role("button", name="翌月").click()
+    expect(panel).to_contain_text("2027年1月")
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("ありません")
+    panel.get_by_role("button", name="前月").click()
+    expect(panel.locator(".planner-menu")).to_contain_text("配信された練習")
+
+    panel.locator("#memberPlannerTeam35").select_option("fixture-other-team")
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("ありません")
+    expect(panel.locator(".planner-menu")).to_have_count(0)
+    panel.locator("#memberPlannerTeam35").select_option("fixture-team")
+    expect(panel.locator(".planner-menu")).to_have_count(1)
+
+    api.member_menu_response = "invalid"
+    panel.get_by_role("button", name="一覧を更新").click()
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("取得できませんでした")
+    expect(panel.locator(".planner-menu")).to_have_count(0)
+    expect(panel).not_to_contain_text("下書き本文")
+    api.member_menu_response = "wrong-team"
+    panel.get_by_role("button", name="一覧を更新").click()
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("取得できませんでした")
+    expect(panel).not_to_contain_text("別チームの本文")
+    api.member_menu_response = "denied"
+    panel.get_by_role("button", name="一覧を更新").click()
+    expect(panel.locator("#memberPlannerStatus35")).to_contain_text("アクセス権限")
+    expect(panel.locator(".planner-menu")).to_have_count(0)
+    page.locator("#logout20").click()
+    expect(panel).to_be_hidden()
+    expect(panel.locator("#memberPlannerRows35")).to_be_empty()
+
+
 def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
@@ -390,6 +456,12 @@ def main():
             expect(page.locator("#planner26")).to_be_hidden()
             expect(page.locator("#athleteFilters30")).to_be_hidden()
             expect(page.locator("#menuList23")).to_be_empty()
+            check_member_training(page, api)
+            api.role = "athlete"
+            api.member_menu_response = "published"
+            login(page)
+            expect(page.locator("#memberPlannerRows35")).to_contain_text("配信された練習")
+            expect(page.locator("#planner26")).to_be_hidden()
             page.evaluate("navigator.serviceWorker.ready")
             page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
             cache = "sakura-one-" + version.rsplit(" ", 1)[-1].replace(".", "")
