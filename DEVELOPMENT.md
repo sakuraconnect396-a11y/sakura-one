@@ -49,5 +49,7 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 
 ## Ranking privacy — owner requirement
 - Training volume rankings (including running distance) support per-athlete named, anonymous, or excluded participation. Excluded athletes do not occupy ranks; personal totals and authorized coach management remain available.
-- Proposed safe default: excluded until an explicit preference is saved. Allow athlete/linked guardian preference management subject to resolving minor consent and conflicting preferences. Coach management access is separate from shared ranking visibility.
+- Owner approved: excluded until an explicit preference is saved. Owner approved athlete/linked guardian preference management; resolve minor consent and conflicting preferences before release. Coach management access is separate from shared ranking visibility.
 - Enforce disclosure server-side: anonymous shared results must not include athlete IDs, names or other identifying metadata; excluded results must not be returned. Consider inference in small groups and changes of preference. Separate competition/historical record consent from training volume preferences. Test independent roles and cross-team access before release.
+
+- Implementation default: one training-volume visibility preference per athlete across aggregation periods; no implicit publication. Shared ranking endpoint must apply the preference before returning results. Preference changes must take effect on subsequent reads.
