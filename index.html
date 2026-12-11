@@ -1177,6 +1177,30 @@ function appendMemberDiary40(panel,team,athlete,role,session){
           const p=document.createElement('p');const def=metric.training_metric_definitions;
           p.textContent=(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'');item.append(p);
         }
+        if(role==='athlete'&&athlete.user_id===uid&&athlete.status==='active'){
+          const edit=document.createElement('button');edit.type='button';edit.textContent='編集';
+          edit.onclick=()=>{
+            edit.disabled=true;
+            const form=document.createElement('form');
+            const date=document.createElement('input');date.type='date';date.required=true;date.value=row.log_date;
+            const detail=document.createElement('textarea');detail.required=true;detail.maxLength=20000;detail.value=row.detail||'';
+            const save=document.createElement('button');save.type='submit';save.textContent='変更を保存';
+            const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消';
+            const feedback=document.createElement('p');feedback.setAttribute('role','status');
+            cancel.onclick=()=>{form.remove();edit.disabled=false;};
+            form.append(date,detail,save,cancel,feedback);item.append(form);
+            form.onsubmit=async ev=>{
+              ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
+              save.disabled=true;cancel.disabled=true;
+              try{
+                await request('/rest/v1/rpc/edit_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:{}})});
+                if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
+              }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
+              finally{if(current()){save.disabled=false;cancel.disabled=false;}}
+            };
+          };
+          item.append(edit);
+        }
         history.append(item);
       }
       status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
