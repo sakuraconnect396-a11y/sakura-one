@@ -1,0 +1,29 @@
+-- Synthetic IDs, no real member data.
+insert into public.teams values ('10000000-0000-0000-0000-000000000001'),('10000000-0000-0000-0000-000000000002');
+insert into public.athletes(team_id,id,user_id,status,name,grade,competition_category)
+select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||i)::uuid,('30000000-0000-0000-0000-00000000000'||i)::uuid,'active','Fixture '||i,'中学１年',case when i=4 then 'female' else 'male' end from generate_series(1,4) i;
+insert into public.team_members select team_id,user_id,'athlete' from public.athletes;
+insert into public.team_members values ('10000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000009','athlete');
+insert into public.training_ranking_preferences(team_id,athlete_id,user_id,visibility) select team_id,id,user_id,case when name='Fixture 1' then 'anonymous' when name='Fixture 4' then 'excluded' else 'named' end from public.athletes;
+insert into public.training_logs(team_id,athlete_id,log_date,distance_km) select team_id,id,'2026-12-01',10 from public.athletes;
+set role authenticated;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
+do $$ declare n integer; begin
+ select count(*) into n from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','junior','male',null);
+ if n<>3 then raise exception 'expected three eligible athletes, got %',n; end if;
+ if exists(select 1 from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null) where display_name in ('Fixture 1','Fixture 4') or rank<>1) then raise exception 'privacy or tie failure'; end if;
+ if not exists(select 1 from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null) where display_name='匿名') then raise exception 'anonymous row missing'; end if;
+ begin perform public.shared_distance_ranking('10000000-0000-0000-0000-000000000002','2026-12-01','2026-12-31','all','all',null); raise exception 'cross-team access unexpectedly allowed'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from public.team_members where user_id='30000000-0000-0000-0000-000000000001';
+set role authenticated;
+do $$ begin
+ begin perform public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null); raise exception 'revoked access unexpectedly allowed'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set role anon;
+do $$ begin
+ begin perform public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null); raise exception 'anonymous access unexpectedly allowed'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
