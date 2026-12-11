@@ -24,6 +24,7 @@ jobs:
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql -v ON_ERROR_STOP=1 -f drafts/training_diary_scores.sql -f tests/diary_checks.sql
+          psql -v ON_ERROR_STOP=1 -f drafts/training_log_corrections.sql -f tests/correction_checks.sql
         env:
           PGHOST: localhost
           PGUSER: postgres
