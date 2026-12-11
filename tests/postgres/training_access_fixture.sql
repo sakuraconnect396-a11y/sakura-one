@@ -193,6 +193,51 @@ REVOKE ALL ON FUNCTION sakura_fixture.publish_training_draft(integer, text, text
 GRANT EXECUTE ON FUNCTION sakura_fixture.publish_training_draft(integer, text, text, integer[])
     TO sakura_fixture_authenticated;
 
+CREATE TABLE sakura_fixture.training_logs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    team_id integer NOT NULL,
+    athlete_id integer NOT NULL,
+    log_date date NOT NULL,
+    detail text NOT NULL CHECK (btrim(detail) <> ''),
+    distance_km numeric CHECK (distance_km >= 0),
+    UNIQUE (team_id, athlete_id, log_date),
+    FOREIGN KEY (team_id, athlete_id)
+        REFERENCES sakura_fixture_private.athletes (team_id, athlete_id)
+);
+ALTER TABLE sakura_fixture.training_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE FUNCTION sakura_fixture_private.owns_active_diary(di_team integer, di_athlete integer)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $function$
+    SELECT EXISTS (
+        SELECT 1
+        FROM sakura_fixture_private.athletes AS athlete
+        JOIN sakura_fixture_private.memberships AS member
+          ON member.team_id = athlete.team_id AND member.user_id = athlete.user_id
+        WHERE athlete.team_id = di_team AND athlete.athlete_id = di_athlete
+          AND athlete.active AND member.active AND member.role = 'athlete'
+          AND member.user_id = sakura_fixture_private.viewer_identity()
+    );
+$function$;
+REVOKE ALL ON FUNCTION sakura_fixture_private.owns_active_diary(integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sakura_fixture_private.owns_active_diary(integer, integer)
+    TO sakura_fixture_authenticated;
+GRANT SELECT ON sakura_fixture.training_logs TO sakura_fixture_authenticated;
+GRANT INSERT (team_id, athlete_id, log_date, detail, distance_km)
+    ON sakura_fixture.training_logs TO sakura_fixture_authenticated;
+GRANT UPDATE (detail, distance_km) ON sakura_fixture.training_logs TO sakura_fixture_authenticated;
+
+CREATE POLICY fixture_diary_read ON sakura_fixture.training_logs
+    FOR SELECT TO sakura_fixture_authenticated
+    USING (sakura_fixture_private.owns_active_diary(team_id, athlete_id));
+CREATE POLICY fixture_diary_create ON sakura_fixture.training_logs
+    FOR INSERT TO sakura_fixture_authenticated
+    WITH CHECK (sakura_fixture_private.owns_active_diary(team_id, athlete_id));
+CREATE POLICY fixture_diary_edit ON sakura_fixture.training_logs
+    FOR UPDATE TO sakura_fixture_authenticated
+    USING (sakura_fixture_private.owns_active_diary(team_id, athlete_id))
+    WITH CHECK (sakura_fixture_private.owns_active_diary(team_id, athlete_id));
+
 INSERT INTO sakura_fixture_private.memberships VALUES
     (1, 'coach', 'coach', true),
     (1, 'athlete_a', 'athlete', true),
@@ -223,6 +268,9 @@ INSERT INTO sakura_fixture.menus VALUES
 INSERT INTO sakura_fixture_private.targets VALUES
     (1, 'selected_a', 1),
     (1, 'selected_b', 2);
+
+INSERT INTO sakura_fixture.training_logs (team_id, athlete_id, log_date, detail)
+    VALUES (1, 3, '2026-12-05', '所属解除前の架空記録');
 
 \if :{?start_api_fixture}
 -- The non-superuser gateway can only switch to the two fixture API roles.
