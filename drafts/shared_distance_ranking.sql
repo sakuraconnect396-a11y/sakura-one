@@ -31,6 +31,7 @@ begin
  select e.id,e.name,e.visibility,round(sum(l.distance_km),2) as total
  from eligible e join public.training_logs l on l.team_id=p_team and l.athlete_id=e.id
  where l.log_date between p_from and p_to and l.distance_km is not null
+ and (p_location is null or l.location_id=p_location)
  group by e.id,e.name,e.visibility having sum(l.distance_km)>0
  )
  select rank() over(order by t.total desc),case when t.visibility=2 then t.name else '匿名' end,t.total
