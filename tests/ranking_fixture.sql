@@ -5,7 +5,7 @@ create schema auth;
 grant usage on schema auth to authenticated,anon;
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 create table public.teams(id uuid primary key);
-create table public.team_members(team_id uuid,user_id uuid,role text,primary key(team_id,user_id));
+create table public.team_members(team_id uuid,user_id uuid,role text,primary key(team_id,user_id,role));
 create table public.athletes(team_id uuid,id uuid,user_id uuid,status text,name text,grade text,primary key(team_id,id));
 create table public.parent_links(team_id uuid,athlete_id uuid,parent_user_id uuid);
 create table public.training_logs(team_id uuid,athlete_id uuid,log_date date,distance_km numeric);
