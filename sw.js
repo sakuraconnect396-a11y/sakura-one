@@ -1,4 +1,4 @@
-const CACHE='sakura-one-031';
+const CACHE='sakura-one-032';
 const LOGO=new URL('./sakura-one-logo.png',self.location.href).href;
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE)
