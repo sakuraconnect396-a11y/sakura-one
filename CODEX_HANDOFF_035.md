@@ -1,0 +1,23 @@
+# Codex handoff — SAKURA ONE 0.35 — 2026-12-11 JST
+
+## Owner priority
+Finish and release 0.35 safely before adding features. Owner wants actual code/test results, not repeated progress-only replies or individual preview releases. Keep existing mobile-first UI and agreed workflows. Read AGENTS.md and SAKURA_ONE_SPEC.md in full.
+
+## Starting point
+- Draft PR #24: https://github.com/sakuraconnect396-a11y/sakura-one/pull/24
+- Branch chatgpt/custom-training-kind-prototype; last tested head 54b74d13120ebfacaf18119dc73720530ffd6c27. Recheck current head and main before editing.
+- Last reported public version 0.34; branch 0.35-dev. Verify actual deployed version, do not assume.
+- Separate pilot PR #19 codex/pilot-staging and member-transition branch contain work; reconcile deliberately, never overwrite newer main or merge older prototype wholesale.
+- Latest code: 49b41274555f159df403d09dfc84adee531f74f9 adds direct coach objective edit guard in drafts/training_log_corrections.sql; 840b04f8baa81fa4ebd0dba53925833b613f4a0d extends fixture; 2579281c77ebc0e9e4b6300215db2c7b5daa804d adds tests/correction_checks.sql; 54b74d13120ebfacaf18119dc73720530ffd6c27 wires CI.
+- Verified GitHub Actions on last tested head: Training static 48775904447, Diary REST authorization 48775904467, Makeup isolated 48775904477, Diary isolated integration (including correction checks) 48775904455, Ranking isolated 48775904400: all completed success. Synthetic fixtures and signed test JWTs, NOT real Supabase Auth/browser E2E or production verification.
+
+## Release gate / next actions
+1. Inspect actual schema-only catalog, current main, current PR diff and deployment. No secrets or actual children's data in tests. Check current production grants and every privileged legacy RPC that can modify training_logs: the new guard blocks direct authenticated coach updates, but privileged RPCs may bypass it. Validate optional reason, no-op, stale/concurrent edit, revoked roles, no cross-team data, audit integrity. If needed replace guard with reliable database audit trigger that records real before/after/actor without duplicate rows. Existing correction tests passed; do not claim broader coverage than tested.
+2. Review ordered migrations 202612110001–009 and SQL drafts: training_diary_scores, athlete_competition_category, team_locations, training_ranking_preferences, shared_distance_ranking, makeup_requests_schema/submit/decide, training_log_corrections. Resolve dependencies, grants and private schema exposure. Consolidate into versioned reviewed migration(s), with rollback/backup plan; validate on isolated production-compatible schema. Current production was previously observed without these new tables/columns; recheck. No production DB changes performed by this handoff.
+3. Resolve canonical distance source (custom diary metric vs training_logs.distance_km) and actual practice location attribution before enabling shared distance ranks. Keep all-school/all-gender views and compatible event/unit rules; protect historical names and consent. Previously observed legacy get_team_rankings historical access may leak departed athletes' names; verify and fix before exposing it. Test actual competition submit/approve and location assignment.
+4. Run real test Auth accounts (coach/athlete/linked parent/unlinked parent/other team/anon/revoked) in isolated staging, mobile/browser flows, migration compatibility, PWA install/offline/logout/privacy. Preserve UI. Reconcile divergent main and PR, rerun all checks.
+5. Obtain owner approval for actual production migration/deploy as required by AGENTS.md; do not deploy prematurely. Once gates pass, update index version and service worker cache together to 0.35, verify GitHub Pages deployment and public app functionality. Report evidence and any remaining blockers.
+6. Graduation/withdrawal/annual promotion, general runner features, additional new functionality are deferred until 0.35. Preserve separate work.
+
+## User communication
+Japanese, concise, concrete changes/commits/tests, no repeated "almost done", no preview for every small change. Do not claim background work or release without evidence.
