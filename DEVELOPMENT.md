@@ -44,3 +44,5 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 
 ## Coach individual training review and correction
 - Coach can open an authorized athlete's individual planned menus, completed training diary, history and growth charts without impersonating the athlete or parent. Coach may correct objective entry errors (times, distance, etc.), adjust individual planned menus, and add coaching comments. Preserve original athlete-reported subjective condition/fatigue by default; use separate coach comments rather than silently overwriting. Record actor, timestamp, before/after values and correction reason; enforce team-scoped authorization server-side. Define notification and audit visibility before release. Implementation and permission tests pending.
+
+- Owner clarification: correction reason is optional; actor, timestamp and before/after values remain mandatory audit data.
