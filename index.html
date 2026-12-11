@@ -1179,7 +1179,29 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
     }catch(e){if(current())status.textContent='取得できませんでした。'+e.message;}
   }
-  section.append(summary,status,history);panel.append(section);
+  const totals=document.createElement('div');
+  const period=document.createElement('select');period.setAttribute('aria-label','集計期間');
+  for(const [value,label] of [['week','今週'],['month','今月'],['year','今年']])period.add(new Option(label,value));
+  period.value='month';
+  let totalGeneration=0;
+  async function loadTotals(){
+    const generation=++totalGeneration;
+    const now=new Date(),from=new Date(now.getFullYear(),now.getMonth(),1);
+    let to=new Date(now.getFullYear(),now.getMonth()+1,1);
+    if(period.value==='week'){from.setMonth(now.getMonth(),now.getDate()-((now.getDay()+6)%7));to=new Date(from);to.setDate(to.getDate()+7);}
+    if(period.value==='year'){from.setMonth(0,1);to=new Date(now.getFullYear()+1,0,1);}
+    totals.textContent='集計中…';
+    try{
+      const rows=await request('/rest/v1/rpc/get_training_metric_totals',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_from:plannerIso26(from),p_to:plannerIso26(to)})});
+      if(!current()||generation!==totalGeneration)return;
+      totals.replaceChildren();
+      for(const row of rows){const p=document.createElement('p');p.textContent=row.label+'：'+row.total+' '+row.unit;totals.append(p);}
+      if(!rows.length)totals.textContent='集計データはありません。';
+    }catch(e){if(current()&&generation===totalGeneration)totals.textContent='集計できませんでした。'+e.message;}
+  }
+  period.onchange=loadTotals;
+  section.addEventListener('toggle',()=>{if(section.open)loadTotals();});
+  section.append(summary,status,period,totals,history);panel.append(section);
   section.addEventListener('toggle',()=>{if(section.open)load();});
   if(role!=='athlete'||athlete.user_id!==uid||athlete.status!=='active')return;
   const form=document.createElement('form');
@@ -1215,7 +1237,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     save.disabled=true;
     try{
       await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics})});
-      if(current()){detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await load();}
+      if(current()){detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{if(current())save.disabled=false;}
   };
