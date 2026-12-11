@@ -40,3 +40,7 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 ## Role preview versus production access
 - Fictional-data design preview may retain coach/athlete/parent switching for testing only.
 - Production must derive views from authenticated membership and server-enforced permissions; no coach impersonation of athlete or parent, no arbitrary account switching. Coach management may display authorized athlete/parent information by location. A parent may switch only among their own linked athletes. Legitimate separately granted memberships must remain independently authorized. Verify role isolation before release.
+
+
+## Coach individual training review and correction
+- Coach can open an authorized athlete's individual planned menus, completed training diary, history and growth charts without impersonating the athlete or parent. Coach may correct objective entry errors (times, distance, etc.), adjust individual planned menus, and add coaching comments. Preserve original athlete-reported subjective condition/fatigue by default; use separate coach comments rather than silently overwriting. Record actor, timestamp, before/after values and correction reason; enforce team-scoped authorization server-side. Define notification and audit visibility before release. Implementation and permission tests pending.
