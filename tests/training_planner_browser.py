@@ -42,6 +42,10 @@ class TrainingApi:
         if url.path == "/auth/v1/token":
             route.fulfill(json={"access_token": "fixture-token", "user": {"id": "fixture-user"}})
             return
+        if url.path == "/auth/v1/signup":
+            assert request.post_data_json["email"] == "new@example.invalid"
+            route.fulfill(json={"user": {"id": "fixture-signup"}})
+            return
         assert request.headers["authorization"] == "Bearer fixture-token"
         if url.path == "/auth/v1/logout":
             route.fulfill(status=204)
@@ -107,8 +111,44 @@ class TrainingApi:
 def login(page):
     page.locator("#email20").fill("test@example.invalid")
     page.locator("#password20").fill("fixture-password")
-    page.locator("#login20 button").click()
+    page.locator("#login20 button[type=submit]").click()
     expect(page.locator("#account20")).to_be_visible()
+
+
+def check_login_design(page):
+    logo = page.get_by_role("img", name="SAKURA ONE", exact=True)
+    expect(logo).to_be_visible()
+    assert logo.evaluate("image => image.naturalWidth === 1536 && image.naturalHeight === 1024")
+    for width in (320, 375, 412):
+        page.set_viewport_size({"width": width, "height": 850})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(page.get_by_role("heading", name="ログイン", exact=True)).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    if os.environ.get("SAKURA_TEST_LOGIN_SCREENSHOT"):
+        page.screenshot(path=os.environ["SAKURA_TEST_LOGIN_SCREENSHOT"], full_page=True)
+    password = page.locator("#password20")
+    password.fill("fixture-password")
+    toggle = page.locator("#passwordToggle31")
+    toggle.click()
+    expect(password).to_have_attribute("type", "text")
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    expect(password).to_have_value("fixture-password")
+    toggle.click()
+    expect(password).to_have_attribute("type", "password")
+
+    page.locator("#signup23 summary").click()
+    page.locator("#registerEmail23").fill("new@example.invalid")
+    page.locator("#registerPassword23").fill("fixture-password")
+    page.locator("#register23 button[type=submit]").click()
+    expect(page.locator("#registerStatus23")).to_contain_text("確認メール")
+    expect(page.locator("#email20")).to_have_value("new@example.invalid")
+    toggle.click()
+    page.locator("#demo20").click()
+    expect(page.locator("#cloud20")).to_be_hidden()
+    page.locator("#back20").click()
+    expect(page.locator("#cloud20")).to_be_visible()
+    expect(password).to_have_attribute("type", "password")
+    expect(password).to_have_value("")
 
 
 def check_athlete_filters(page):
@@ -235,6 +275,7 @@ def main():
             page.clock.set_fixed_time(TEST_TIME)
             page.goto(base + "/")
             version = page.locator("footer").inner_text()
+            check_login_design(page)
             login(page)
             check_athlete_filters(page)
             check_views(page)
@@ -253,6 +294,7 @@ def main():
             page.context.set_offline(True)
             page.reload()
             expect(page.locator("footer")).to_have_text(version)
+            page.wait_for_function("document.querySelector('.login-brand31 img').naturalWidth === 1536")
             assert not errors, errors
         finally:
             server.shutdown()
