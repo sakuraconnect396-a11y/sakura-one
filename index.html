@@ -103,16 +103,16 @@ body:not(.signed-in31) #cloudCard31{padding:clamp(1.15rem,5vw,1.75rem);border:1p
 #loginHeading31::after{content:"";display:block;width:3.1rem;height:4px;border-radius:4px;background:#e61568;margin:.52rem auto 0}
 .login-field31{display:block;margin:0;color:#242024;font-weight:750}
 #login20 input{height:50px;margin:6px 0 15px;padding:.65rem .8rem;border:1px solid #cdc7cd;background:#fff;border-radius:12px;color:#211c21;font-size:16px}
-#login20 input:focus-visible,#cloud20 .login-toggle31:focus-visible,#cloud20 .login-submit31:focus-visible,#signup23 summary:focus-visible,#demo20:focus-visible{outline:2px solid #b41155;outline-offset:2px}
+#login20 input:focus-visible,#cloud20 .login-toggle31:focus-visible,#cloud20 .login-submit31:focus-visible,#signup23 summary:focus-visible,#passwordRecovery37 summary:focus-visible,#demo20:focus-visible{outline:2px solid #b41155;outline-offset:2px}
 .login-password31{position:relative}
 #login20 #password20{padding-right:5.1rem}
 #cloud20 .login-toggle31{position:absolute;right:.3rem;top:9px;min-height:44px;min-width:64px;padding:.4rem;margin:0;border:0;border-radius:8px;background:#fff;color:#654354;font-size:.82rem;font-weight:700}
 #cloud20 .login-submit31{position:relative;min-height:54px;margin:.4rem 0 0;border:0;border-radius:30px;color:white;background:linear-gradient(100deg,#bd004b,#e41563 57%,#d60054);font-size:1.1rem;font-weight:800;letter-spacing:.05em;box-shadow:0 6px 15px #cd005124}
 .login-submit31::after{content:"→";position:absolute;right:1rem;top:50%;transform:translateY(-50%);font-size:1.35rem}
-#signup23 summary{padding:12px 0;min-height:44px;text-align:center;color:#ad0c50;font-weight:750;cursor:pointer}
+:is(#signup23,#passwordRecovery37) summary{padding:12px 0;min-height:44px;text-align:center;color:#ad0c50;font-weight:750;cursor:pointer}
 #signup23:not([open]){margin-bottom:-.45rem}
 #signup23[open] form{border-top:1px solid #f0e6ed;padding-top:.85rem}
-#status20:empty,#registerStatus23:empty{display:none}
+#status20:empty,#registerStatus23:empty,#recoveryStatus37:empty{display:none}
 #cloudNote31{display:none}
 .signed-in31 #cloudNote31{display:block}
 .signed-in31 .login-brand31 img{width:min(100%,16rem)}
@@ -121,7 +121,7 @@ body:not(.signed-in31) #cloudCard31{padding:clamp(1.15rem,5vw,1.75rem);border:1p
 #cloud20 #demo20{min-height:44px;padding:.5rem 1rem;border:0;border-radius:24px;background:#fce6ef;color:#a90b4d;font-weight:750}
 .signed-in31 .login-demo31{display:none}
 body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;border:0;padding:.4rem 1rem max(1.7rem,env(safe-area-inset-bottom));background:transparent;color:#655963}
-#loginHeading31[hidden],#cloudHeading31[hidden],#login20[hidden],#signup23[hidden],#account20[hidden]{display:none!important}
+#loginHeading31[hidden],#cloudHeading31[hidden],#login20[hidden],#signup23[hidden],#account20[hidden],#passwordRecovery37[hidden],#passwordRecovery37 [hidden]{display:none!important}
 @media(max-width:350px){.login-brand31 p{gap:.38rem;margin-bottom:1.35rem}.login-brand31 p::before,.login-brand31 p::after{max-width:12px}.login-demo31 p{font-size:.82rem}}
 </style>
 </head>
@@ -132,6 +132,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </div>
 <div class="card" id="cloudCard31">
 <h2 id="loginHeading31">ログイン</h2>
+<p id="pilotConfigStatus" class="muted" role="status" hidden>試験運用候補です。テスト用Supabaseの接続先を設定してください。</p>
 <h2 id="cloudHeading31" hidden>クラウド選手管理</h2>
 <form id="login20">
 <label class="login-field31" for="email20">メールアドレス</label>
@@ -143,6 +144,21 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </div>
 <button class="primary login-submit31" type="submit">ログイン</button>
 </form>
+<details id="passwordRecovery37">
+<summary>パスワードを忘れた方</summary>
+<form id="recoverySend37">
+<label>登録済みのメールアドレス<input id="recoveryEmail37" type="email" autocomplete="email" required></label>
+<button class="soft" type="submit">確認コードを送る</button>
+</form>
+<form id="recoveryUpdate37" hidden>
+<label id="recoveryCodeLabel37">メールの確認コード
+<input id="recoveryCode37" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
+</label>
+<label>新しいパスワード<input id="recoveryPassword37" type="password" autocomplete="new-password" minlength="8" required></label>
+<button class="primary" type="submit">パスワードを再設定</button>
+</form>
+<p id="recoveryStatus37" role="status"></p>
+</details>
 <details id="signup23">
 <summary>初めての方はアカウントを作成</summary>
 <form id="register23">
@@ -327,7 +343,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.34</footer>
+</main><footer>SAKURA ONE 試験運用候補 · 0.34</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -558,23 +574,43 @@ function csv18(rows){return '\ufeff'+rows.map(r=>r.map(v=>{let t=String(v??'');i
 function export18(type){let a=currentRole==='coach'?athleteById(document.getElementById('exportAthlete').value):activeAthlete();if(!a)return alert('選手を選択してください');let logs=db.dailyLogs.filter(r=>r.athlete===a.id),records=db.records.filter(r=>r.athlete===a.id),name=(a.name||'athlete').replace(/[\\/:*?"<>|]/g,'_');if(type==='json'){dl(name+'_競技データ.json',JSON.stringify({profile:{name:a.name,grade:a.grade,event:a.event},training:logs,records},null,2),'application/json');return}let keys=type==='logs'?['date','detail','times','distance','condition','intensity','fatigue','sleep','weather','comment','custom']:['date','meet','event','mark','rank','status','pending15'];let labels=type==='logs'?['日付','練習内容','タイム','距離km','体調','強度','疲労','睡眠','天候','コメント','追加項目']:['日付','大会','種目','記録','順位','公認区分','承認待ち'];dl(name+'_'+type+'.csv',csv18([labels,...(type==='logs'?logs:records).map(r=>keys.map(k=>k==='custom'?JSON.stringify(r[k]||{}):r[k]))]),'text/csv')}
 for(let id of ['settings','studentRecords','parentHome']){let e=document.getElementById(id);if(e)e.insertAdjacentHTML('beforeend','<div class="card"><h2>個人競技データ出力</h2><button class="soft" onclick="export18(\'logs\')">練習日誌 CSV</button> <button class="soft" onclick="export18(\'records\')">大会記録 CSV</button> <button class="soft" onclick="export18(\'json\')">競技データ JSON</button></div>')}
 const render18=render;render=function(){render18();document.getElementById('albumStudent18').checked=!!db.albumRights18?.student;document.getElementById('albumParent18').checked=!!db.albumRights18?.parent};render();
-</script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));}</script><script>
+</script><script src="./pilot-config.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));}</script><script>
 (()=>{
-const base='https://svpuclllwqcyqyvfsrse.supabase.co';
-const key='sb_publishable_lKqLFVQGQL4nBDAXpyuotg_t-LP5fN2';
+function pilotSupabase(){
+  const config=globalThis.SAKURA_PILOT_SUPABASE;
+  if(!config||typeof config.url!=='string'||typeof config.publishableKey!=='string'||
+     !config.publishableKey.startsWith('sb_publishable_')||
+     location.hostname==='sakuraconnect396-a11y.github.io')return null;
+  try{
+    const url=new URL(config.url);
+    if(url.protocol!=='https:'||!/^[-a-z0-9]+\.supabase\.co$/.test(url.hostname)||
+       url.hostname==='svpuclllwqcyqyvfsrse.supabase.co'||url.host!==url.hostname||
+       url.username||url.password||url.pathname!=='/'||url.search||url.hash)return null;
+    return {base:url.origin,key:config.publishableKey};
+  }catch{
+    return null;
+  }
+}
+const pilotConnection=pilotSupabase();
 const $=id=>document.getElementById(id);let token=null, editing=null, epoch=0, uid=null;
 const inviteCodePattern32=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionInvites32=[];
 const issuingInvites32=new Set();
 let signupInvite34=null;
-async function request(path,opts={}){
+$('pilotConfigStatus').hidden=Boolean(pilotConnection);
+async function request(path,{authToken=token,...opts}={}){
+  if(!pilotConnection){
+    const error=new Error('テスト用Supabaseの接続先が設定されていません。');
+    error.isAccessError=true;
+    throw error;
+  }
   const headers={
-    apikey:key,
+    apikey:pilotConnection.key,
     ...(opts.prefer?{Prefer:opts.prefer}:{}),
-    ...(token?{Authorization:'Bearer '+token}:{}),
+    ...(authToken?{Authorization:'Bearer '+authToken}:{}),
     ...(opts.body?{'Content-Type':'application/json'}:{})
   };
-  const response=await fetch(base+path,{...opts,headers,cache:'no-store'});
+  const response=await fetch(pilotConnection.base+path,{...opts,headers,cache:'no-store',redirect:'error'});
   const raw=await response.text();
   if(!response.ok){
     let code;
@@ -617,10 +653,121 @@ function showPassword31(show){
 }
 $('passwordToggle31').onclick=()=>showPassword31($('password20').type==='password');
 
+let recoveryEmail37='';
+let recoverySession37=null;
+let recoveryAttempt37=0;
+
+function revokeRecovery37(session){
+  if(session){
+    request('/auth/v1/logout?scope=local',{method:'POST',authToken:session}).catch(()=>{});
+  }
+}
+
+function resetRecovery37(){
+  recoveryAttempt37++;
+  recoveryEmail37='';
+  revokeRecovery37(recoverySession37);
+  recoverySession37=null;
+  $('recoverySend37').reset();
+  $('recoveryUpdate37').reset();
+  $('recoveryUpdate37').hidden=true;
+  $('recoveryCodeLabel37').hidden=false;
+  $('recoveryCode37').required=false;
+  $('recoverySend37').querySelector('button').disabled=false;
+  $('recoveryUpdate37').querySelector('button').disabled=false;
+  $('recoveryStatus37').textContent='';
+}
+
+$('passwordRecovery37').ontoggle=()=>{
+  if(!$('passwordRecovery37').open)resetRecovery37();
+};
+
+$('recoverySend37').onsubmit=async event=>{
+  event.preventDefault();
+  const email=$('recoveryEmail37').value.trim();
+  const send=event.currentTarget.querySelector('button');
+  if(token||send.disabled||$('recoveryUpdate37').querySelector('button').disabled)return;
+  resetRecovery37();
+  const attempt=recoveryAttempt37;
+  $('recoveryEmail37').value=email;
+  send.disabled=true;
+  $('recoveryStatus37').textContent='送信を受け付けています…';
+  try{
+    await request('/auth/v1/recover',{
+      method:'POST',authToken:null,body:JSON.stringify({email})
+    });
+  }catch{
+    // Use the same response state for registered and unknown addresses.
+  }
+  if(attempt!==recoveryAttempt37)return;
+  send.disabled=false;
+  recoveryEmail37=email;
+  $('recoveryUpdate37').hidden=false;
+  $('recoveryCode37').required=true;
+  $('recoveryStatus37').textContent='登録済みのアドレスであれば確認コードが届きます。メールを確認してください。';
+};
+
+$('recoveryUpdate37').onsubmit=async event=>{
+  event.preventDefault();
+  const update=event.currentTarget.querySelector('button');
+  const send=$('recoverySend37').querySelector('button');
+  const password=$('recoveryPassword37').value;
+  const status=$('recoveryStatus37');
+  if(token||!recoveryEmail37||update.disabled||send.disabled)return;
+  const attempt=recoveryAttempt37;
+  update.disabled=true;
+  send.disabled=true;
+  status.textContent='再設定中…';
+  try{
+    if(!recoverySession37){
+      const code=$('recoveryCode37').value.trim();
+      const result=await request('/auth/v1/verify',{
+        method:'POST',authToken:null,
+        body:JSON.stringify({type:'recovery',email:recoveryEmail37,token:code})
+      });
+      const session=result?.access_token;
+      if(attempt!==recoveryAttempt37){
+        revokeRecovery37(session);
+        return;
+      }
+      if(!session)throw new Error('確認コードを確認できませんでした。');
+      recoverySession37=session;
+      $('recoveryCode37').value='';
+      $('recoveryCode37').required=false;
+      $('recoveryCodeLabel37').hidden=true;
+    }
+    await request('/auth/v1/user',{
+      method:'PUT',authToken:recoverySession37,body:JSON.stringify({password})
+    });
+    if(attempt!==recoveryAttempt37)return;
+    $('email20').value=recoveryEmail37;
+    resetRecovery37();
+    status.textContent='パスワードを変更しました。新しいパスワードでログインしてください。';
+  }catch(error){
+    if(attempt!==recoveryAttempt37)return;
+    if(!recoverySession37){
+      status.textContent='確認コードを確認できませんでした。入力を見直すか、新しいコードを送ってください。';
+    }else if(error.isAccessError){
+      resetRecovery37();
+      status.textContent='再設定の有効期限を確認できませんでした。確認コードを送り直してください。';
+    }else{
+      status.textContent='パスワードを変更できませんでした。別のパスワードで再試行できます。';
+    }
+  }finally{
+    if(attempt===recoveryAttempt37){
+      update.disabled=false;
+      send.disabled=false;
+      $('recoveryPassword37').value='';
+    }
+  }
+};
+
 function signedIn31(active){
   document.body.classList.toggle('signed-in31',active);
   $('loginHeading31').hidden=active;
   $('cloudHeading31').hidden=!active;
+  $('passwordRecovery37').hidden=active;
+  if(active)$('passwordRecovery37').open=false;
   showPassword31(false);
 }
 
@@ -630,6 +777,7 @@ $('login20').onsubmit=async event=>{
   const button=event.currentTarget.querySelector('button[type=submit]');
   if(button.disabled)return;
   const email=$('email20').value.trim();
+  resetRecovery37();
   showPassword31(false);
   button.disabled=true;
   $('status20').textContent='接続中…';
@@ -1788,6 +1936,6 @@ async function loadMenus23(append=false){
   }
 }
 
-$('demo20').onclick=()=>{if(token)return;signupInvite34=null;$('registerInvite34').value='';showPassword31(false);$('password20').value='';document.body.classList.add('demo20');};$('back20').onclick=()=>document.body.classList.remove('demo20');
+$('demo20').onclick=()=>{if(token)return;resetRecovery37();$('passwordRecovery37').open=false;signupInvite34=null;$('registerInvite34').value='';showPassword31(false);$('password20').value='';document.body.classList.add('demo20');};$('back20').onclick=()=>document.body.classList.remove('demo20');
 })();
 </script></body></html>
