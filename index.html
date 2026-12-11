@@ -1154,6 +1154,24 @@ async function loadTrainingSettings38(){
   try{
     const results=await Promise.all(settingsTables38.map(table=>request('/rest/v1/'+table+'?'+new URLSearchParams({team_id:'eq.'+team,select:'*',order:'sort_order.asc,label.asc'}))));
     if(!current())return;
+    const select=$('menuKind29');
+    const previous=select.value;
+    for(const option of Array.from(select.options)){
+      if(option.value.startsWith('custom:'))option.remove();
+    }
+    for(const row of results[0]){
+      const kind='custom:'+row.label;
+      menuKindLabels29.set(kind,row.label);
+      if(row.active&&!Array.from(select.options).some(option=>option.text===row.label)){
+        select.add(new Option(row.label,kind));
+      }
+    }
+    if(Array.from(select.options).some(option=>option.value===previous))select.value=previous;
+    else if(previous&&menuKindLabels29.has(previous)){
+      const historical=new Option(menuKindLabels29.get(previous)+'（過去の種別）',previous);
+      historical.disabled=true;
+      select.add(historical);select.value=previous;
+    }
     results.forEach((rows,i)=>{
       const h=document.createElement('h4');h.textContent=i?'集計項目':'練習種別';root.append(h);
       for(const row of rows){
@@ -1209,6 +1227,7 @@ function readMenuKind29(detail){
     const select=$('menuKind29');
     if(!Array.from(select.options).some(option=>option.value===kind)){
       const option=new Option(match[1],kind);
+      option.disabled=true;
       select.add(option);
     }
     return {kind,detail:detail.slice(match[0].length)};
@@ -1572,7 +1591,7 @@ async function loadMenus23(append=false){
   const team=$('team21').value;
   const button=$('refreshMenus23');
   if(!token||$('athletes21').hidden||!team)return;
-  if(!append)clearMenuList23();
+  if(!append){clearMenuList23();loadTrainingSettings38();}
   const offset=append?menuNextOffset25:0;
   const generation=menuGeneration23;
   const status=$('menuStatus23');
