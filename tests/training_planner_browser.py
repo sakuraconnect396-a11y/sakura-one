@@ -21,6 +21,16 @@ class TrainingApi:
         self.role = "coach"
         self.conflict_id = None
         self.patches = []
+        self.athletes = {
+            "fixture-team": [
+                dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
+                dict(id="b", name="架空B", grade="中2", event="長距離", status="paused"),
+                dict(id="c", name="架空C", grade="中2", event="短距離", status="active"),
+            ],
+            "fixture-other-team": [
+                dict(id="d", name="別チーム選手", grade="高1", event="跳躍", status="active"),
+            ],
+        }
         self.rows = [
             dict(id="initial", training_date=TRAINING_DAY, detail=LONG_MENU, notes="備考", draft=True),
             dict(id="month-end", training_date="2026-12-31", detail="休み", notes=None, draft=False),
@@ -36,9 +46,13 @@ class TrainingApi:
         if url.path == "/auth/v1/logout":
             route.fulfill(status=204)
         elif url.path == "/rest/v1/team_members":
-            route.fulfill(json=[{"role": self.role, "teams": {"id": "fixture-team", "name": "架空チーム"}}])
+            route.fulfill(json=[
+                {"role": self.role, "teams": {"id": team, "name": team}}
+                for team in self.athletes
+            ])
         elif url.path == "/rest/v1/athletes":
-            route.fulfill(json=[])
+            team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
+            route.fulfill(json=self.athletes[team])
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
@@ -58,6 +72,10 @@ class TrainingApi:
             route.fulfill(json=saved)
             return
 
+        if query["team_id"] == ["eq.fixture-other-team"]:
+            assert request.method == "GET"
+            route.fulfill(json=[])
+            return
         assert query["team_id"] == ["eq.fixture-team"]
         if "id" in query:
             row_id = query["id"][0].removeprefix("eq.")
@@ -91,6 +109,33 @@ def login(page):
     page.locator("#password20").fill("fixture-password")
     page.locator("#login20 button").click()
     expect(page.locator("#account20")).to_be_visible()
+
+
+def check_athlete_filters(page):
+    cards = page.locator("#list21 .item:visible")
+    expect(cards).to_have_count(3)
+    page.locator("#athleteNameFilter30").fill("架空a")
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("架空 Ａ")
+    page.locator("#athleteFilterReset30").click()
+    page.locator("#athleteFilterDetails30 summary").click()
+    page.locator("#athleteOptions30").get_by_label("中2").check()
+    page.locator("#athleteOptions30").get_by_label("在籍", exact=True).check()
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("架空C")
+    page.locator("#athleteOptions30").get_by_label("休会").check()
+    expect(cards).to_have_count(2)
+    page.locator("#athleteOptions30").get_by_label("短距離").check()
+    expect(cards).to_have_count(1)
+    page.locator("#refresh21").click()
+    expect(cards).to_have_count(1)
+    expect(page.locator("#athleteCount30")).to_contain_text("取得した選手 3名")
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(cards).to_have_count(1)
+    expect(cards.first).to_contain_text("別チーム選手")
+    expect(page.locator("#athleteFilterReset30")).to_be_hidden()
+    page.locator("#team21").select_option("fixture-team")
+    expect(cards).to_have_count(3)
 
 
 def check_views(page):
@@ -191,6 +236,7 @@ def main():
             page.goto(base + "/")
             version = page.locator("footer").inner_text()
             login(page)
+            check_athlete_filters(page)
             check_views(page)
             check_copy_and_bulk_edit(page, api)
             page.locator("#logout20").click()
@@ -198,6 +244,7 @@ def main():
             api.role = "parent"
             login(page)
             expect(page.locator("#planner26")).to_be_hidden()
+            expect(page.locator("#athleteFilters30")).to_be_hidden()
             expect(page.locator("#menuList23")).to_be_empty()
             page.evaluate("navigator.serviceWorker.ready")
             page.wait_for_function("Boolean(navigator.serviceWorker.controller)")

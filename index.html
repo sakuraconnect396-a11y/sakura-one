@@ -36,6 +36,10 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>body:not(.demo20)>header,body:not(.demo20)>nav,body:not(.demo20)>main{display:none!important}body.demo20>#cloud20{display:none}#cloud20{max-width:520px;margin:auto;padding:28px 16px}#cloud20 input{width:100%;margin:6px 0 14px}#cloud20 button{margin:6px 0}#cloud20 .primary{width:100%}#back20{display:none}body.demo20 #back20{display:block}</style>
 <style>
+#athleteFilters30[hidden],#athleteFilterReset30[hidden],#list21 .item[hidden]{display:none!important}
+#athleteOptions30 fieldset{margin:.45rem 0;min-width:0}
+#athleteOptions30 .athlete-filter-choice{display:inline-flex;align-items:center;gap:.3rem;margin:.2rem .65rem .2rem 0;min-height:36px}
+#athleteOptions30 input{width:auto;margin:0}
 #planner26{margin-top:1rem;min-width:0}
 #planner26 [hidden]{display:none!important}
 .planner-nav,.planner-modes{display:grid;align-items:center;gap:.35rem}
@@ -80,7 +84,17 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p><div id="list21"></div>
+</details><div id="account20" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+<div id="athleteFilters30" hidden>
+<label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
+<details id="athleteFilterDetails30">
+<summary>学年・種目・在籍状況で絞り込む</summary>
+<div id="athleteOptions30"></div>
+</details>
+<button class="soft" id="athleteFilterReset30" type="button" hidden>絞り込みを解除</button>
+<p id="athleteCount30" role="status"></p>
+</div>
+<div id="list21"></div>
 <section id="planner26" aria-labelledby="plannerTitle26">
 <h2 id="plannerTitle26">クラウド練習メニュー</h2>
 <div class="planner-nav">
@@ -208,7 +222,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.29</footer>
+</main><footer>SAKURA ONE · 0.30</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -484,10 +498,10 @@ async function request(path,opts={}){
   }
   return raw?JSON.parse(raw):null;
 }
-function reset(){token=null;uid=null;clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){token=null;uid=null;clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('status20').textContent='接続中…';try{const a=await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email20').value.trim(),password:$('password20').value})});token=a.access_token;if(!token||!a.user?.id)throw Error('認証情報なし');$('password20').value='';uid=a.user.id;await membership22();}catch(err){reset();$('status20').textContent=err.isKnownAuthError||err.isAccessError?err.message:'接続できませんでした。通信状態を確認し、再度お試しください。';}finally{b.disabled=false;}};
 
-async function membership22(){clear21();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
+async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();}catch{
@@ -496,8 +510,94 @@ $('joinStatus22').textContent='チームに参加しました。所属一覧を�
 }catch(e){$('joinStatus22').textContent='参加を確認できませんでした（'+e.message+'）。招待コードと通信状態を確認してください。';}finally{b.disabled=false;$('logout20').disabled=false;}};
 function clear21(){editing=null;$('form21').reset();$('save21').textContent='選手を登録';$('cancel21').hidden=true;}
 const labels21={active:'在籍',paused:'休会',graduated:'卒業',withdrawn:'退会'};
-async function load21(){const e=++epoch,t=$('team21').value;$('list21').replaceChildren();$('message21').textContent='取得中…';try{const rows=await request('/rest/v1/athletes?select=id,name,grade,event,status&team_id=eq.'+encodeURIComponent(t)+'&order=name.asc,id.asc');if(e!==epoch||!token)return;$('message21').textContent=rows.length+'名（取得した一覧）';for(const a of rows){const d=document.createElement('div');d.className='item';const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event,labels21[a.status]].filter(Boolean).join(' ／ ');const b=document.createElement('button');b.className='soft';b.textContent='編集';b.onclick=()=>{if(e!==epoch||!token)return;editing=a.id;$('name21').value=a.name;$('grade21').value=a.grade||'';$('event21').value=a.event||'';$('state21').value=a.status;$('save21').textContent='変更を保存';$('cancel21').hidden=false;$('form21').scrollIntoView({block:'start'});};d.append(p,b);if(a.status==='active'){for(const role of ['athlete','parent']){const ib=document.createElement('button');ib.className='soft';ib.textContent=(role==='athlete'?'生徒':'保護者')+'用招待コード';ib.onclick=async()=>{if(e!==epoch||!token)return;ib.disabled=true;try{const code=await request('/rest/v1/rpc/create_invite',{method:'POST',body:JSON.stringify({p_team_id:t,p_athlete_id:a.id,p_role:role})});if(e!==epoch||!token)return;const box=document.createElement('div');const info=document.createElement('p');info.textContent='招待コード（7日間・1回限り。対象者だけに共有）';const field=document.createElement('input');field.readOnly=true;field.value=code;const copy=document.createElement('button');copy.className='soft';copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);copy.textContent='コピー済み';}catch{field.select();}};const revoke=document.createElement('button');revoke.className='soft';revoke.textContent='招待を取消';revoke.onclick=async()=>{if(e!==epoch||!token)return;try{const ok=await request('/rest/v1/rpc/revoke_invite',{method:'POST',body:JSON.stringify({p_code:code})});if(ok)box.remove();else alert('取消できませんでした');}catch(err){alert(err.message);}};box.append(info,field,copy,revoke);d.append(box);}catch(err){if(e===epoch)alert('発行失敗（'+err.message+'）');}finally{ib.disabled=false;}};d.append(ib);}}$('list21').append(d);}}catch(err){if(e===epoch)$('message21').textContent='取得失敗（'+err.message+'）';}}
-$('team21').onchange=()=>{clear21();clearMenus23();load21();loadMenus23()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
+let athleteCards30=[];
+const athleteFacets30=[
+  {key:'grade',label:'学年'},
+  {key:'event',label:'種目'},
+  {key:'status',label:'在籍状況'}
+];
+
+function clearAthleteFilters30(){
+  athleteCards30=[];
+  $('athleteFilters30').hidden=true;
+  $('athleteFilterDetails30').open=false;
+  $('athleteNameFilter30').value='';
+  $('athleteOptions30').replaceChildren();
+  $('athleteCount30').textContent='';
+}
+
+function selectedAthleteFacets30(){
+  const selections=new Map(athleteFacets30.map(({key})=>[key,new Set()]));
+  for(const control of $('athleteOptions30').querySelectorAll('input:checked')){
+    selections.get(control.name).add(control.value);
+  }
+  return selections;
+}
+
+function applyAthleteFilters30(){
+  const normalize=value=>String(value??'').normalize('NFKC').replace(/\s+/g,'').toLocaleLowerCase('ja');
+  const name=normalize($('athleteNameFilter30').value);
+  const selected=selectedAthleteFacets30();
+  const hasFilters=name!==''||[...selected.values()].some(values=>values.size);
+  let count=0;
+  for(const {athlete,card} of athleteCards30){
+    const matchesName=normalize(athlete.name).includes(name);
+    const matchesFacets=athleteFacets30.every(({key})=>{
+      const values=selected.get(key);
+      return !values.size||values.has(athlete[key]??'');
+    });
+    card.hidden=!(matchesName&&matchesFacets);
+    if(!card.hidden)count++;
+  }
+  $('athleteFilterReset30').hidden=!hasFilters;
+  $('athleteCount30').textContent=count+'名を表示（取得した選手 '+athleteCards30.length+'名）';
+}
+
+function renderAthleteFilters30(){
+  const selected=selectedAthleteFacets30();
+  const container=$('athleteOptions30');
+  container.replaceChildren();
+  const collator=new Intl.Collator('ja',{numeric:true});
+  for(const {key,label} of athleteFacets30){
+    const values=[...new Set(athleteCards30.map(({athlete})=>athlete[key]??''))];
+    if(key==='status'){
+      const order=Object.keys(labels21);
+      const rank=value=>order.includes(value)?order.indexOf(value):order.length;
+      values.sort((a,b)=>rank(a)-rank(b));
+    }else{
+      values.sort(collator.compare);
+    }
+    const group=document.createElement('fieldset');
+    const legend=document.createElement('legend');
+    legend.textContent=label;
+    group.append(legend);
+    for(const value of values){
+      const choice=document.createElement('label');
+      choice.className='athlete-filter-choice';
+      const control=document.createElement('input');
+      control.type='checkbox';
+      control.name=key;
+      control.value=value;
+      control.checked=selected.get(key).has(value);
+      choice.append(control,value?(key==='status'?(labels21[value]??value):value):'未設定');
+      group.append(choice);
+    }
+    container.append(group);
+  }
+  $('athleteFilters30').hidden=athleteCards30.length===0;
+  applyAthleteFilters30();
+}
+
+$('athleteNameFilter30').oninput=applyAthleteFilters30;
+$('athleteOptions30').onchange=applyAthleteFilters30;
+$('athleteFilterReset30').onclick=()=>{
+  $('athleteNameFilter30').value='';
+  for(const control of $('athleteOptions30').querySelectorAll('input:checked'))control.checked=false;
+  applyAthleteFilters30();
+};
+
+async function load21(){const e=++epoch,t=$('team21').value;$('list21').replaceChildren();athleteCards30=[];$('athleteFilters30').hidden=true;$('message21').textContent='取得中…';try{const rows=await request('/rest/v1/athletes?select=id,name,grade,event,status&team_id=eq.'+encodeURIComponent(t)+'&order=name.asc,id.asc');if(e!==epoch||!token)return;$('message21').textContent=rows.length?'':'登録済みの選手はいません。';for(const a of rows){const d=document.createElement('div');d.className='item';const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event,labels21[a.status]].filter(Boolean).join(' ／ ');const b=document.createElement('button');b.className='soft';b.textContent='編集';b.onclick=()=>{if(e!==epoch||!token)return;editing=a.id;$('name21').value=a.name;$('grade21').value=a.grade||'';$('event21').value=a.event||'';$('state21').value=a.status;$('save21').textContent='変更を保存';$('cancel21').hidden=false;$('form21').scrollIntoView({block:'start'});};d.append(p,b);if(a.status==='active'){for(const role of ['athlete','parent']){const ib=document.createElement('button');ib.className='soft';ib.textContent=(role==='athlete'?'生徒':'保護者')+'用招待コード';ib.onclick=async()=>{if(e!==epoch||!token)return;ib.disabled=true;try{const code=await request('/rest/v1/rpc/create_invite',{method:'POST',body:JSON.stringify({p_team_id:t,p_athlete_id:a.id,p_role:role})});if(e!==epoch||!token)return;const box=document.createElement('div');const info=document.createElement('p');info.textContent='招待コード（7日間・1回限り。対象者だけに共有）';const field=document.createElement('input');field.readOnly=true;field.value=code;const copy=document.createElement('button');copy.className='soft';copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);copy.textContent='コピー済み';}catch{field.select();}};const revoke=document.createElement('button');revoke.className='soft';revoke.textContent='招待を取消';revoke.onclick=async()=>{if(e!==epoch||!token)return;try{const ok=await request('/rest/v1/rpc/revoke_invite',{method:'POST',body:JSON.stringify({p_code:code})});if(ok)box.remove();else alert('取消できませんでした');}catch(err){alert(err.message);}};box.append(info,field,copy,revoke);d.append(box);}catch(err){if(e===epoch)alert('発行失敗（'+err.message+'）');}finally{ib.disabled=false;}};d.append(ib);}}$('list21').append(d);athleteCards30.push({athlete:a,card:d});}renderAthleteFilters30();}catch(err){if(e===epoch)$('message21').textContent='取得失敗（'+err.message+'）';}}
+$('team21').onchange=()=>{clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
 $('form21').onsubmit=async ev=>{ev.preventDefault();if(!token||$('logout20').disabled)return;const t=$('team21').value,id=editing,b=$('save21');const data={name:$('name21').value.trim(),grade:$('grade21').value.trim()||null,event:$('event21').value.trim()||null,status:$('state21').value};if(!data.name)return;const e=epoch;b.disabled=true;$('team21').disabled=true;$('refresh21').disabled=true;$('cancel21').disabled=true;$('logout20').disabled=true;try{const path='/rest/v1/athletes'+(id?'?id=eq.'+encodeURIComponent(id)+'&team_id=eq.'+encodeURIComponent(t):'');const rows=await request(path,{method:id?'PATCH':'POST',body:JSON.stringify(id?data:{...data,team_id:t}),prefer:'return=representation'});if(!Array.isArray(rows)||rows.length!==1)throw Error('保存結果を確認できません');if(e===epoch){clear21();await load21();}}catch(err){$('message21').textContent='保存失敗（'+err.message+'）。一覧を更新して確認してください。';}finally{b.disabled=false;$('team21').disabled=false;$('refresh21').disabled=false;$('cancel21').disabled=false;$('logout20').disabled=false;}};
 $('logout20').onclick=async()=>{const b=$('logout20');b.disabled=true;try{await request('/auth/v1/logout?scope=local',{method:'POST'});$('status20').textContent='ログアウトしました';}catch(e){$('status20').textContent='端末の認証情報を破棄しました。サーバー側ログアウトは未確認です。';}finally{reset();b.disabled=false;}};
 
