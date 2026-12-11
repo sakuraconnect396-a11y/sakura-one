@@ -1188,9 +1188,9 @@ function appendMemberDiary40(panel,team,athlete,role,session){
             const hint=document.createElement('p');hint.textContent='数値を空欄にすると、その項目の記録を削除します。';
             form.append(date,detail,fields,hint,save,cancel,feedback);item.append(form);
             const original=new Map([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value]));
-            request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc'})).then(rows=>{
+            request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc'})).then(rows=>{
               if(!current()||!form.isConnected)return;
-              for(const metric of rows){
+              for(const metric of rows.filter(m=>metricMatchesEvent43(m,athlete.event))){
                 if(original.has(metric.id))continue;
                 const label=document.createElement('label');label.textContent=metric.label+'（'+metric.unit+'）';
                 const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;original.set(metric.id,'');label.append(input);fields.append(label);
@@ -1282,9 +1282,9 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     if(!section.open||loaded||loading||!current())return;
     loading=true;
     try{
-      const metrics=await request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc,label.asc'}));
+      const metrics=await request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc,label.asc'}));
       if(!current())return;
-      for(const metric of metrics){
+      for(const metric of metrics.filter(m=>metricMatchesEvent43(m,athlete.event))){
         const label=document.createElement('label');label.textContent=metric.label+'（'+metric.unit+'）';
         const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;label.append(input);fields.append(label);
       }
@@ -1414,6 +1414,8 @@ $('diaryForm39').onsubmit=async ev=>{
   finally{if(current())button.disabled=false;}
 };
 
+function parseEventScope43(value){return [...new Set(value.split(/[,、]/).map(x=>x.trim()).filter(Boolean))];}
+function metricMatchesEvent43(metric,event){return !metric.event_scope?.length||metric.event_scope.includes((event||'').trim());}
 const settingsTables38=['training_categories','training_metric_definitions'];
 let settingsGeneration38=0;
 function clearTrainingSettings38(){
@@ -1464,18 +1466,19 @@ async function loadTrainingSettings38(){
         const order=document.createElement('input');order.type='number';order.step='1';order.value=String(row.sort_order);order.setAttribute('aria-label','表示順');
         const active=document.createElement('input');active.type='checkbox';active.checked=row.active;
         const caption=document.createElement('label');caption.append(active,document.createTextNode(' 表示する'));
+        const scope=document.createElement('input');scope.value=(row.event_scope||[]).join('、');scope.placeholder='対象種目（空欄＝全種目）';scope.setAttribute('aria-label','対象種目');
         const save=document.createElement('button');save.type='button';save.className='soft';save.textContent='変更を保存';
         save.onclick=async()=>{
           if(!current()||!label.value.trim()||!Number.isInteger(Number(order.value)))return;
           save.disabled=true;
           try{
-            await request('/rest/v1/'+settingsTables38[i]+'?'+new URLSearchParams({team_id:'eq.'+team,id:'eq.'+row.id}),{method:'PATCH',body:JSON.stringify({label:label.value.trim(),sort_order:Number(order.value),active:active.checked})});
+            await request('/rest/v1/'+settingsTables38[i]+'?'+new URLSearchParams({team_id:'eq.'+team,id:'eq.'+row.id}),{method:'PATCH',body:JSON.stringify({label:label.value.trim(),sort_order:Number(order.value),active:active.checked,...(i?{event_scope:parseEventScope43(scope.value)}:{})})});
             if(current())await loadTrainingSettings38();
           }catch(e){if(current())status.textContent='保存できませんでした。'+e.message;}
           finally{save.disabled=false;}
         };
         line.append(label,order,caption);
-        if(i)line.append(document.createTextNode(' 単位：'+row.unit));
+        if(i)line.append(document.createTextNode(' 単位：'+row.unit),scope);
         line.append(save);root.append(line);
       }
     });
