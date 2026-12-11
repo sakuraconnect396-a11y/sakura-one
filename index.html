@@ -345,9 +345,48 @@ const render18=render;render=function(){render18();document.getElementById('albu
 const base='https://svpuclllwqcyqyvfsrse.supabase.co';
 const key='sb_publishable_lKqLFVQGQL4nBDAXpyuotg_t-LP5fN2';
 const $=id=>document.getElementById(id);let token=null, editing=null, epoch=0, uid=null;
-async function request(path,opts={}){const headers={apikey:key,...(opts.prefer?{Prefer:opts.prefer}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(opts.body?{'Content-Type':'application/json'}:{})};const r=await fetch(base+path,{...opts,headers,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const raw=await r.text();return raw?JSON.parse(raw):null;}
+async function request(path,opts={}){
+  const headers={
+    apikey:key,
+    ...(opts.prefer?{Prefer:opts.prefer}:{}),
+    ...(token?{Authorization:'Bearer '+token}:{}),
+    ...(opts.body?{'Content-Type':'application/json'}:{})
+  };
+  const response=await fetch(base+path,{...opts,headers,cache:'no-store'});
+  const raw=await response.text();
+  if(!response.ok){
+    let code;
+    try{
+      const body=JSON.parse(raw);
+      code=body?.error_code??body?.code;
+    }catch{
+      // A gateway or proxy can return a non-JSON error page.
+    }
+    const messages={
+      invalid_credentials:'メールアドレスまたはパスワードを確認してください。',
+      email_not_confirmed:'確認メールのリンクを開いてからログインしてください。',
+      signup_disabled:'現在、新規登録は受け付けていません。チームのコーチにご相談ください。',
+      over_email_send_rate_limit:'確認メールの送信上限に達しました。時間をおいて再度お試しください。',
+      PGRST301:'ログインの有効期限または認証情報を確認できません。ログインし直してください。',
+      PGRST303:'ログインの有効期限または認証情報を確認できません。ログインし直してください。'
+    };
+    const error=new Error(
+      code==='42501' || response.status===403
+        ? 'この操作に必要なアクセス権限がありません。所属や権限をコーチにご確認ください。'
+        : Object.hasOwn(messages,code)
+          ? messages[code]
+          : response.status===401
+            ? '認証を確認できませんでした。ログインし直しても解決しない場合は、管理者にご連絡ください。'
+            : '通信またはサーバーでエラーが発生しました。'
+    );
+    error.isAccessError=code==='42501'||[401,403].includes(response.status);
+    error.isKnownAuthError=Object.hasOwn(messages,code);
+    throw error;
+  }
+  return raw?JSON.parse(raw):null;
+}
 function reset(){token=null;uid=null;clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
-$('login20').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('status20').textContent='接続中…';try{const a=await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email20').value.trim(),password:$('password20').value})});token=a.access_token;if(!token||!a.user?.id)throw Error('認証情報なし');$('password20').value='';uid=a.user.id;await membership22();}catch(err){reset();$('status20').textContent='接続できませんでした（'+err.message+'）。メール・パスワード・通信・設定を確認してください。';}finally{b.disabled=false;}};
+$('login20').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('status20').textContent='接続中…';try{const a=await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email20').value.trim(),password:$('password20').value})});token=a.access_token;if(!token||!a.user?.id)throw Error('認証情報なし');$('password20').value='';uid=a.user.id;await membership22();}catch(err){reset();$('status20').textContent=err.isKnownAuthError||err.isAccessError?err.message:'接続できませんでした。通信状態を確認し、再度お試しください。';}finally{b.disabled=false;}};
 
 async function membership22(){clear21();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
@@ -384,8 +423,8 @@ $('register23').onsubmit=async event=>{
     status.textContent=result?.access_token
       ? '登録しました。ログインして、招待コードで参加してください。'
       : '確認メールが届いたら、認証後にログインして、招待コードで参加してください。';
-  }catch{
-    if(!token)status.textContent='登録手続きを完了できませんでした。入力内容と通信状態を確認してください。';
+  }catch(error){
+    if(!token)status.textContent=error.isKnownAuthError?error.message:'登録手続きを完了できませんでした。入力内容と通信状態を確認してください。';
   }finally{
     button.disabled=false;
   }
@@ -458,9 +497,9 @@ $('menuForm24').onsubmit=async event=>{
     resetMenuForm24();
     status.textContent='下書きを保存しました。';
     await loadMenus23();
-  }catch{
+  }catch(error){
     if(context===menuContext24){
-      status.textContent='保存を確認できませんでした。再度保存する前に、一覧を更新して結果を確認してください。';
+      status.textContent=error.isAccessError?error.message:'保存を確認できませんでした。再度保存する前に、一覧を更新して結果を確認してください。';
     }
   }finally{
     if(context===menuContext24)fields.disabled=false;
@@ -530,8 +569,8 @@ async function loadMenus23(){
       }
       list.append(card);
     }
-  }catch{
-    if(generation===menuGeneration23)status.textContent='練習メニューを取得できませんでした。時間をおいて再度お試しください。';
+  }catch(error){
+    if(generation===menuGeneration23)status.textContent=error.isAccessError?error.message:'練習メニューを取得できませんでした。時間をおいて再度お試しください。';
   }finally{
     if(generation===menuGeneration23)button.disabled=false;
   }
