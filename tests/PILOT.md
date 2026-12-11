@@ -14,3 +14,13 @@
 ## 練習日誌候補
 
 選手本人の日付・練習内容・距離のみを対象にしています。テスト環境で `training_logs` の列、`(team_id, athlete_id, log_date)` の一意制約、他の選手・退会済み・未ログインの読み書き拒否を確認するまで公開しません。保護者・コーチの日誌閲覧や体調などの項目は、閲覧範囲を確定してから対応します。
+
+## 統合された確認手順
+
+[Chromiumの準備](README.md)とDockerの準備を済ませてから、以下を実行します。
+
+```sh
+sh tests/run_pilot_checks.sh
+```
+
+ブラウザの主要操作、隔離PostgRESTでの配信と日誌、隔離Supabase Authでのメール再設定を順に実行します。どれも公開サイト・実Supabase・外部メールには接続しません。個別実行や前提条件は [PostgreSQL・PostgREST](postgres/README.md) と [再設定メール](auth/README.md) にあります。
