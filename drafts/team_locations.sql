@@ -22,6 +22,7 @@ alter table public.training_logs add column location_id uuid;
 alter table public.training_logs add constraint training_logs_location_fk foreign key(team_id,location_id) references public.team_locations(team_id,id);
 create index training_logs_location_date on public.training_logs(team_id,location_id,log_date,athlete_id);
 grant insert(location_id),update(location_id) on public.training_logs to authenticated;
+grant select(location_id) on public.training_logs to authenticated;
 create function public.validate_training_log_location() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  if new.location_id is null then return new; end if;
