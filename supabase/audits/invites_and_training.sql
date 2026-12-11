@@ -8,7 +8,7 @@ JOIN pg_namespace AS n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public'
   AND c.relname IN (
     'teams', 'team_members', 'athletes', 'parent_links',
-    'team_invites', 'training_menus', 'training_targets'
+    'team_invites', 'training_menus', 'training_targets', 'training_logs'
   )
 ORDER BY relation;
 
@@ -16,7 +16,7 @@ SELECT table_name, ordinal_position, column_name, data_type, is_nullable,
        column_default IS NOT NULL AS has_default
 FROM information_schema.columns
 WHERE table_schema = 'public'
-  AND table_name IN ('team_invites', 'training_menus', 'training_targets')
+  AND table_name IN ('team_invites', 'training_menus', 'training_targets', 'training_logs')
 ORDER BY table_name, ordinal_position;
 
 SELECT tablename, policyname, permissive, roles, cmd, qual, with_check
@@ -24,7 +24,7 @@ FROM pg_policies
 WHERE schemaname = 'public'
   AND tablename IN (
     'teams', 'team_members', 'athletes', 'parent_links',
-    'team_invites', 'training_menus', 'training_targets'
+    'team_invites', 'training_menus', 'training_targets', 'training_logs'
   )
 ORDER BY tablename, policyname;
 
@@ -38,9 +38,15 @@ JOIN pg_namespace AS n ON n.oid = c.relnamespace
 JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
 CROSS JOIN pg_roles AS r
 WHERE n.nspname = 'public'
-  AND c.relname IN ('athletes', 'team_invites', 'training_menus', 'training_targets')
+  AND c.relname IN ('athletes', 'team_invites', 'training_menus', 'training_targets', 'training_logs')
   AND r.rolname IN ('anon', 'authenticated')
 ORDER BY relation, a.attnum, role;
+
+SELECT tablename, indexname, indexdef
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND tablename IN ('training_logs', 'training_targets')
+ORDER BY tablename, indexname;
 
 SELECT p.proname AS function, pg_get_function_identity_arguments(p.oid) AS arguments,
        p.prosecdef AS security_definer,

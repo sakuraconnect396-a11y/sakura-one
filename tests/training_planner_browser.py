@@ -31,6 +31,8 @@ class TrainingApi:
         self.recovery_updates = 0
         self.conflict_id = None
         self.patches = []
+        self.diary = []
+        self.diary_wrong_scope = False
         self.athletes = {
             "fixture-team": [
                 dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
@@ -96,8 +98,17 @@ class TrainingApi:
                 for team in self.athletes
             ])
         elif url.path == "/rest/v1/athletes":
-            team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
-            route.fulfill(json=self.athletes[team])
+            filters = parse_qs(url.query)
+            team = filters["team_id"][0].removeprefix("eq.")
+            if "user_id" in filters:
+                assert self.role == "athlete" and filters["user_id"] == ["eq.fixture-user"]
+                route.fulfill(json=[{
+                    "id": "a", "team_id": team, "user_id": "fixture-user", "status": "active",
+                }] if team == "fixture-team" else [])
+            else:
+                route.fulfill(json=self.athletes[team])
+        elif url.path == "/rest/v1/training_logs":
+            self.training_logs(route, parse_qs(url.query))
         elif url.path == "/rest/v1/rpc/accept_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             self.accept_calls += 1
@@ -128,6 +139,33 @@ class TrainingApi:
             self.training_menus(route, parse_qs(url.query))
         else:
             raise AssertionError(f"Unexpected mock endpoint: {url.path}")
+
+    def training_logs(self, route, query):
+        request = route.request
+        assert self.role == "athlete"
+        if request.method == "POST":
+            assert query["on_conflict"] == ["team_id,athlete_id,log_date"]
+            assert "resolution=ignore-duplicates" in request.headers["prefer"]
+            data = request.post_data_json
+            assert set(data) == {"team_id", "athlete_id", "log_date", "detail", "distance_km"}
+            assert data["team_id"] == "fixture-team" and data["athlete_id"] == "a"
+            record = dict(data, id="new-diary")
+            self.diary.append(record)
+            route.fulfill(json=[record])
+            return
+
+        assert query["team_id"] == ["eq.fixture-team"] and query["athlete_id"] == ["eq.a"]
+        rows = [row for row in self.diary if "eq." + row["log_date"] == query["log_date"][0]]
+        if request.method == "GET":
+            if self.diary_wrong_scope and rows:
+                route.fulfill(json=[dict(rows[0], athlete_id="other", detail="他の選手の記録")])
+            else:
+                route.fulfill(json=rows)
+        else:
+            assert request.method == "PATCH" and rows
+            assert query["id"] == ["eq.new-diary"]
+            rows[0].update(request.post_data_json)
+            route.fulfill(json=rows)
 
     def training_menus(self, route, query):
         request = route.request
@@ -527,6 +565,44 @@ def check_member_training(page, api):
     expect(panel.locator("#memberPlannerRows35")).to_be_empty()
 
 
+def check_athlete_diary(page, api):
+    diary = page.locator("#athleteDiary")
+    expect(diary).to_be_visible()
+    expect(diary.locator("#athleteDiaryDate")).to_have_value("2026-12-11")
+    expect(diary).to_contain_text("日誌はまだありません")
+    detail = diary.locator("#athleteDiaryDetail")
+    distance = diary.locator("#athleteDiaryDistance")
+    save = diary.get_by_role("button", name="練習日誌を保存")
+    detail.fill("ジョグと流し")
+    distance.fill("5.25")
+    save.click()
+    expect(diary).to_contain_text("練習日誌を保存しました")
+    assert api.diary[0]["distance_km"] == 5.25
+
+    diary.get_by_role("button", name="選んだ日の日誌を読み込む").click()
+    expect(detail).to_have_value("ジョグと流し")
+    detail.fill("ジョグとストレッチ")
+    distance.fill("")
+    save.click()
+    expect(diary).to_contain_text("練習日誌を保存しました")
+    assert api.diary[0]["detail"] == "ジョグとストレッチ"
+    assert api.diary[0]["distance_km"] is None
+
+    api.diary_wrong_scope = True
+    diary.get_by_role("button", name="選んだ日の日誌を読み込む").click()
+    expect(diary).to_contain_text("一意に確認できませんでした")
+    expect(diary.locator("#athleteDiaryForm")).to_be_hidden()
+    expect(detail).to_have_value("")
+    api.diary_wrong_scope = False
+    diary.locator("#athleteDiaryTeam").select_option("fixture-other-team")
+    expect(diary).to_contain_text("自分の在籍選手情報を確認できませんでした")
+    expect(diary.locator("#athleteDiaryForm")).to_be_hidden()
+
+    page.locator("#logout20").click()
+    expect(diary).to_be_hidden()
+    expect(detail).to_have_value("")
+
+
 def check_pilot_connection_guard(browser, base):
     for settings in (
         None,
@@ -595,6 +671,7 @@ def main():
             check_password_recovery(page, api)
             check_signup_invite(page, api)
             login(page)
+            expect(page.locator("#athleteDiary")).to_be_hidden()
             check_athlete_filters(page)
             check_invites(page, api)
             check_views(page)
@@ -612,11 +689,13 @@ def main():
             expect(page.locator("#planner26")).to_be_hidden()
             expect(page.locator("#athleteFilters30")).to_be_hidden()
             expect(page.locator("#menuList23")).to_be_empty()
+            expect(page.locator("#athleteDiary")).to_be_hidden()
             check_member_training(page, api)
             api.role = "athlete"
             api.member_menu_response = "published"
             login(page)
             expect(page.locator("#memberPlannerRows35")).to_contain_text("配信された練習")
+            check_athlete_diary(page, api)
             expect(page.locator("#planner26")).to_be_hidden()
             page.evaluate("navigator.serviceWorker.ready")
             page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
