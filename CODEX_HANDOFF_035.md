@@ -21,3 +21,9 @@ Finish and release 0.35 safely before adding features. Owner wants actual code/t
 
 ## User communication
 Japanese, concise, concrete changes/commits/tests, no repeated "almost done", no preview for every small change. Do not claim background work or release without evidence.
+
+## Latest verified combined migration milestone
+- Main's unique preview/index.html preserved byte-for-byte at 08b5265f04ac25fbb62b501341d6ee5c053dac59 (blob aa97636b61789bec0f90c349bcc60d213a0b7995). This does not merge main ancestry.
+- Combined synthetic fixture and workflow added at af0a619e2cdf4d9ae6302249d8191ae329ac7d16 and f0f86a9ab0fff07fd20c496961ebfe149adc20e3.
+- All six Actions runs on f0f86a9ab0fff07fd20c496961ebfe149adc20e3 completed successfully: combined schema 48784695563, static 48784695117, REST 48784695054, diary/corrections 48784695115, ranking 48784695254, makeup 48784695098. Combined workflow applies all nine migrations and nine draft SQL files to one disposable synthetic DB, then runs diary and correction checks; ranking and makeup behavior are still tested separately. This is not production schema compatibility or real Auth/browser verification.
+- Next: read-only production schema compatibility and full staging tests, resolve distance attribution and ranking privacy, then owner-approved release. No production changes.
