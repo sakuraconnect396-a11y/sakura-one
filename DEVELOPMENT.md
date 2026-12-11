@@ -35,3 +35,8 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 
 ## Location switching requirement
 - Coach can switch all locations or a club-defined location; athlete and parent lists follow selected location. Parent visibility derives from linked athletes, not arbitrary account selection. Support multiple locations per athlete and deduplicate all-location counts. Location names configurable by club (e.g. 世田谷 / 横浜). Extend location filters to attendance, training menus, fees and chat where appropriate; preserve independent authorization and avoid duplicate fee obligations. Athlete/parent access remains limited to own or linked athlete data. Schema, permission model and UI implementation pending.
+
+
+## Role preview versus production access
+- Fictional-data design preview may retain coach/athlete/parent switching for testing only.
+- Production must derive views from authenticated membership and server-enforced permissions; no coach impersonation of athlete or parent, no arbitrary account switching. Coach management may display authorized athlete/parent information by location. A parent may switch only among their own linked athletes. Legitimate separately granted memberships must remain independently authorized. Verify role isolation before release.
