@@ -21,6 +21,9 @@ class TrainingApi:
     def __init__(self):
         self.role = "coach"
         self.revoke_denied = True
+        self.accept_denied = True
+        self.accept_calls = 0
+        self.signups = 0
         self.conflict_id = None
         self.patches = []
         self.athletes = {
@@ -45,7 +48,10 @@ class TrainingApi:
             route.fulfill(json={"access_token": "fixture-token", "user": {"id": "fixture-user"}})
             return
         if url.path == "/auth/v1/signup":
-            assert request.post_data_json["email"] == "new@example.invalid"
+            assert request.post_data_json == {
+                "email": "new@example.invalid", "password": "fixture-password"
+            }
+            self.signups += 1
             route.fulfill(json={"user": {"id": "fixture-signup"}})
             return
         assert request.headers["authorization"] == "Bearer fixture-token"
@@ -59,6 +65,13 @@ class TrainingApi:
         elif url.path == "/rest/v1/athletes":
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             route.fulfill(json=self.athletes[team])
+        elif url.path == "/rest/v1/rpc/accept_invite":
+            assert request.post_data_json == {"p_code": INVITE_CODE}
+            self.accept_calls += 1
+            if self.accept_denied:
+                route.fulfill(status=400, json={"code": "P0001"})
+            else:
+                route.fulfill(status=204)
         elif url.path == "/rest/v1/rpc/create_invite":
             assert request.post_data_json == {
                 "p_team_id": "fixture-team", "p_athlete_id": "a", "p_role": "athlete"
@@ -169,6 +182,39 @@ def check_login_design(page):
     expect(page.locator("#cloud20")).to_be_visible()
     expect(password).to_have_attribute("type", "password")
     expect(password).to_have_value("")
+
+
+def check_signup_invite(page, api):
+    details = page.locator("#signup23")
+    if not details.evaluate("node => node.open"):
+        details.locator("summary").click()
+    page.locator("#registerEmail23").fill("new@example.invalid")
+    page.locator("#registerPassword23").fill("fixture-password")
+    page.locator("#registerInvite34").fill("invalid")
+    page.locator("#register23 button[type=submit]").click()
+    expect(page.locator("#registerStatus23")).to_contain_text("形式を確認")
+    assert api.signups == 1
+
+    page.locator("#registerInvite34").fill(INVITE_CODE)
+    page.locator("#register23 button[type=submit]").click()
+    expect(page.locator("#registerStatus23")).to_contain_text("このタブでログイン")
+    expect(page.locator("#registerInvite34")).to_have_value("")
+    expect(page.locator("#email20")).to_have_value("new@example.invalid")
+    page.locator("#password20").fill("fixture-password")
+    page.locator("#login20 button[type=submit]").click()
+    expect(page.locator("#code22")).to_have_value(INVITE_CODE)
+    assert api.accept_calls == 0
+
+    page.locator("#join22 button").click()
+    expect(page.locator("#joinStatus22")).to_contain_text("参加を確認できませんでした")
+    expect(page.locator("#code22")).to_have_value(INVITE_CODE)
+    api.accept_denied = False
+    page.locator("#join22 button").click()
+    expect(page.locator("#joinStatus22")).to_contain_text("チームに参加しました")
+    expect(page.locator("#code22")).to_have_value("")
+    assert api.accept_calls == 2
+    page.locator("#logout20").click()
+    expect(page.locator("#login20")).to_be_visible()
 
 
 def check_athlete_filters(page):
@@ -326,6 +372,7 @@ def main():
             page.goto(base + "/")
             version = page.locator("footer").inner_text()
             check_login_design(page)
+            check_signup_invite(page, api)
             login(page)
             check_athlete_filters(page)
             check_invites(page, api)
