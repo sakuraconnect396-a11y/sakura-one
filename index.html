@@ -660,7 +660,7 @@ $('login20').onsubmit=async event=>{
   }
 };
 
-async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
+async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);appendMemberDiary40(panel,r.teams.id,a,r.role,session);}}}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!inviteCodePattern32.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();}catch{
@@ -1152,6 +1152,74 @@ $('addMenuKind37').onclick=()=>{
   input.value='';
   $('menuKindStatus37').textContent='種別を選択しました。下書きを保存すると記録に残ります。';
 };
+
+function appendMemberDiary40(panel,team,athlete,role,session){
+  const section=document.createElement('details');
+  const summary=document.createElement('summary');summary.textContent=athlete.name+'の練習日誌';
+  const status=document.createElement('p');status.setAttribute('role','status');
+  const history=document.createElement('div');
+  const current=()=>session===token&&section.isConnected;
+  async function load(){
+    if(!current())return;
+    history.replaceChildren();status.textContent='取得中…';
+    try{
+      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,training_metric_values(value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
+      if(!current())return;
+      for(const row of rows){
+        const item=document.createElement('div');
+        const date=document.createElement('strong');date.textContent=row.log_date;
+        const detail=document.createElement('p');detail.textContent=row.detail;
+        item.append(date,detail);
+        for(const metric of row.training_metric_values||[]){
+          const p=document.createElement('p');const def=metric.training_metric_definitions;
+          p.textContent=(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'');item.append(p);
+        }
+        history.append(item);
+      }
+      status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
+    }catch(e){if(current())status.textContent='取得できませんでした。'+e.message;}
+  }
+  section.append(summary,status,history);panel.append(section);
+  section.addEventListener('toggle',()=>{if(section.open)load();});
+  if(role!=='athlete'||athlete.user_id!==uid||athlete.status!=='active')return;
+  const form=document.createElement('form');
+  const date=document.createElement('input');date.type='date';date.required=true;date.value=plannerIso26(new Date());date.setAttribute('aria-label','練習日');
+  const detail=document.createElement('textarea');detail.required=true;detail.maxLength=20000;detail.placeholder='練習内容';detail.setAttribute('aria-label','練習内容');
+  const fields=document.createElement('div');
+  const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='日誌を保存';save.disabled=true;
+  const feedback=document.createElement('p');feedback.setAttribute('role','status');
+  form.append(date,detail,fields,save,feedback);section.insertBefore(form,history);
+  let loaded=false,loading=false;
+  section.addEventListener('toggle',async()=>{
+    if(!section.open||loaded||loading||!current())return;
+    loading=true;
+    try{
+      const metrics=await request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc,label.asc'}));
+      if(!current())return;
+      for(const metric of metrics){
+        const label=document.createElement('label');label.textContent=metric.label+'（'+metric.unit+'）';
+        const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;label.append(input);fields.append(label);
+      }
+      loaded=true;save.disabled=false;
+    }catch(e){if(current())feedback.textContent='集計項目を取得できませんでした。'+e.message;}
+    finally{loading=false;}
+  });
+  form.onsubmit=async ev=>{
+    ev.preventDefault();if(!current()||save.disabled||!loaded||!detail.value.trim())return;
+    const metrics={};
+    for(const input of fields.querySelectorAll('input')){
+      if(input.value==='')continue;
+      if(!input.validity.valid||!Number.isFinite(Number(input.value)))return;
+      metrics[input.dataset.metricId]=Number(input.value);
+    }
+    save.disabled=true;
+    try{
+      await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics})});
+      if(current()){detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await load();}
+    }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
+    finally{if(current())save.disabled=false;}
+  };
+}
 
 let diaryGeneration39=0;
 function clearDiary39(){
