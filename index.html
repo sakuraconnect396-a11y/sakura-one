@@ -1199,9 +1199,41 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       if(!rows.length)totals.textContent='集計データはありません。';
     }catch(e){if(current()&&generation===totalGeneration)totals.textContent='集計できませんでした。'+e.message;}
   }
+  const graphMetric=document.createElement('select');graphMetric.setAttribute('aria-label','グラフの集計項目');
+  const graph=document.createElement('div');
+  let graphGeneration=0;
+  async function loadGraph(){
+    const generation=++graphGeneration;
+    graph.replaceChildren();
+    if(!graphMetric.value)return;
+    const now=new Date(),from=new Date(now.getFullYear(),now.getMonth(),1),to=new Date(now.getFullYear(),now.getMonth()+1,1);
+    try{
+      const rows=await request('/rest/v1/rpc/get_training_metric_series',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_metric_id:graphMetric.value,p_from:plannerIso26(from),p_to:plannerIso26(to)})});
+      if(!current()||generation!==graphGeneration)return;
+      if(!rows.length){graph.textContent='今月の記録はありません。';return;}
+      const max=Math.max(1,...rows.map(r=>Number(r.total)));
+      for(const row of rows){
+        const label=document.createElement('div');label.textContent=row.log_date+'：'+row.total;
+        const bar=document.createElement('progress');bar.max=max;bar.value=Number(row.total);bar.style.width='100%';bar.setAttribute('aria-label',label.textContent);
+        graph.append(label,bar);
+      }
+    }catch(e){if(current()&&generation===graphGeneration)graph.textContent='グラフ取得失敗：'+e.message;}
+  }
+  graphMetric.onchange=loadGraph;
+  section.addEventListener('toggle',async()=>{
+    if(!section.open||!current())return;
+    try{
+      const rows=await request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,select:'id,label,unit',order:'sort_order.asc,label.asc'}));
+      if(!current())return;
+      const previous=graphMetric.value;graphMetric.replaceChildren();
+      for(const m of rows)graphMetric.add(new Option(m.label+'（'+m.unit+'）',m.id));
+      if(rows.some(m=>m.id===previous))graphMetric.value=previous;
+      await loadGraph();
+    }catch(e){if(current())graph.textContent='集計項目取得失敗：'+e.message;}
+  });
   period.onchange=loadTotals;
   section.addEventListener('toggle',()=>{if(section.open)loadTotals();});
-  section.append(summary,status,period,totals,history);panel.append(section);
+  section.append(summary,status,period,totals,graphMetric,graph,history);panel.append(section);
   section.addEventListener('toggle',()=>{if(section.open)load();});
   if(role!=='athlete'||athlete.user_id!==uid||athlete.status!=='active')return;
   const form=document.createElement('form');
@@ -1237,7 +1269,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     save.disabled=true;
     try{
       await request('/rest/v1/rpc/create_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics})});
-      if(current()){detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals()]);}
+      if(current()){detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{if(current())save.disabled=false;}
   };
