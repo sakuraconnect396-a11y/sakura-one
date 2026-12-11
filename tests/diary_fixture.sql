@@ -1,0 +1,23 @@
+-- Disposable synthetic schema, not a production schema dump.
+create role anon;
+create role authenticated;
+create schema auth;
+grant usage on schema auth to anon,authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table public.teams(id uuid primary key);
+create table public.team_members(team_id uuid,user_id uuid,role text,primary key(team_id,user_id));
+create table public.athletes(id uuid primary key,team_id uuid not null,user_id uuid,status text,name text,event text,unique(team_id,id));
+create table public.parent_links(team_id uuid,athlete_id uuid,parent_user_id uuid);
+create table public.training_logs(id uuid primary key default gen_random_uuid(),team_id uuid not null,athlete_id uuid not null,log_date date not null,detail text,intensity integer check(intensity between 1 and 10),condition integer check(condition between 1 and 10),foreign key(team_id,athlete_id) references public.athletes(team_id,id));
+create function public.is_team_member(t uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.team_members m where m.team_id=t and m.user_id=auth.uid())$$;
+create function public.is_team_coach(t uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.team_members m where m.team_id=t and m.user_id=auth.uid() and m.role='coach')$$;
+create function public.fixture_read(t uuid,a uuid) returns boolean language sql stable security definer set search_path='' as $$select public.is_team_member(t) and (public.is_team_coach(t) or exists(select 1 from public.athletes x where x.team_id=t and x.id=a and (x.user_id=auth.uid() or exists(select 1 from public.parent_links p where p.team_id=t and p.athlete_id=a and p.parent_user_id=auth.uid()))))$$;
+create function public.fixture_write(t uuid,a uuid) returns boolean language sql stable security definer set search_path='' as $$select public.is_team_member(t) and (public.is_team_coach(t) or exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.user_id=auth.uid() and x.status='active'))$$;
+alter table public.athletes enable row level security;
+grant select on public.athletes to authenticated;
+create policy fixture_athlete_read on public.athletes for select to authenticated using(public.fixture_read(team_id,id));
+alter table public.training_logs enable row level security;
+grant select,insert,update on public.training_logs to authenticated;
+create policy fixture_log_read on public.training_logs for select to authenticated using(public.fixture_read(team_id,athlete_id));
+create policy fixture_log_insert on public.training_logs for insert to authenticated with check(public.fixture_write(team_id,athlete_id));
+create policy fixture_log_update on public.training_logs for update to authenticated using(public.fixture_write(team_id,athlete_id)) with check(public.fixture_write(team_id,athlete_id));
