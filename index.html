@@ -1166,7 +1166,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     if(!current())return;
     history.replaceChildren();status.textContent='取得中…';
     try{
-      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,training_metric_values(value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
+      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
       if(!current())return;
       for(const row of rows){
         const item=document.createElement('div');
@@ -1188,12 +1188,20 @@ function appendMemberDiary40(panel,team,athlete,role,session){
             const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消';
             const feedback=document.createElement('p');feedback.setAttribute('role','status');
             cancel.onclick=()=>{form.remove();edit.disabled=false;};
-            form.append(date,detail,save,cancel,feedback);item.append(form);
+            const fields=document.createElement('div');
+            for(const metric of row.training_metric_values||[]){
+              const label=document.createElement('label');
+              label.textContent=(metric.training_metric_definitions?.label||'集計項目')+'（'+(metric.training_metric_definitions?.unit||'')+'）';
+              const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.value=metric.value;input.dataset.metricId=metric.metric_id;
+              label.append(input);fields.append(label);
+            }
+            const hint=document.createElement('p');hint.textContent='数値を空欄にすると、その項目の記録を削除します。';
+            form.append(date,detail,fields,hint,save,cancel,feedback);item.append(form);
             form.onsubmit=async ev=>{
               ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
               save.disabled=true;cancel.disabled=true;
               try{
-                await request('/rest/v1/rpc/edit_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:{}})});
+                await request('/rest/v1/rpc/edit_training_diary',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
                 if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
               }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
               finally{if(current()){save.disabled=false;cancel.disabled=false;}}
