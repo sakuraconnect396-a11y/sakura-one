@@ -78,3 +78,7 @@ Deferred: not required for the current club-team release. Do not implement or en
 
 ## Diary condition fields — owner decision
 - Simplify subjective diary inputs to two optional 1–10 scores: training intensity (1 easy, 10 extremely hard) and overall condition (1 very poor, 10 very good, incorporating fatigue and general physical condition). Remove the separate fatigue input from new UI; preserve historical fatigue values, without automatically converting or deleting them. Do not use an unanswered score as a default numeric value. Update create/edit/read flows and validation together before release. Weight remains deferred pending privacy review; duration/load remain opt-in per prior specification.
+
+## Ranking school categories — owner decision
+- Club competition rankings use elementary school, junior high school and senior high school categories rather than individual grades. Current coach-only active ranking uses existing grade text to derive these categories; unrecognized grades are excluded until corrected. Preserve original grade fields. Historical ranking must eventually use category at the time of the result, not current school status; category snapshot and consent controls remain unimplemented.
+- Deferred national individual-runner edition: elementary, junior high, senior high, general/adult and masters categories; friend-based rankings rather than unrestricted public rankings. Friend consent, visibility, age/category rules and masters subcategories remain to be designed. Do not release this feature with the current club version.
