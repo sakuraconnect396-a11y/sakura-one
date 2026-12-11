@@ -289,7 +289,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.31</footer>
+</main><footer>SAKURA ONE · 0.32</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -525,6 +525,9 @@ const render18=render;render=function(){render18();document.getElementById('albu
 const base='https://svpuclllwqcyqyvfsrse.supabase.co';
 const key='sb_publishable_lKqLFVQGQL4nBDAXpyuotg_t-LP5fN2';
 const $=id=>document.getElementById(id);let token=null, editing=null, epoch=0, uid=null;
+const inviteCodePattern32=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sessionInvites32=[];
+const issuingInvites32=new Set();
 async function request(path,opts={}){
   const headers={
     apikey:key,
@@ -582,11 +585,11 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){token=null;uid=null;signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button[type=submit]');if(b.disabled)return;showPassword31(false);b.disabled=true;$('status20').textContent='接続中…';try{const a=await request('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email20').value.trim(),password:$('password20').value})});token=a.access_token;if(!token||!a.user?.id)throw Error('認証情報なし');$('password20').value='';uid=a.user.id;await membership22();}catch(err){reset();$('status20').textContent=err.isKnownAuthError||err.isAccessError?err.message:'接続できませんでした。通信状態を確認し、再度お試しください。';}finally{b.disabled=false;}};
 
 async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
-$('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
+$('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!inviteCodePattern32.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();}catch{
 $('joinStatus22').textContent='チームに参加しました。所属一覧を更新できなかったため、再ログインしてください。';
@@ -680,7 +683,152 @@ $('athleteFilterReset30').onclick=()=>{
   applyAthleteFilters30();
 };
 
-async function load21(){const e=++epoch,t=$('team21').value;$('list21').replaceChildren();athleteCards30=[];$('athleteFilters30').hidden=true;$('message21').textContent='取得中…';try{const rows=await request('/rest/v1/athletes?select=id,name,grade,event,status&team_id=eq.'+encodeURIComponent(t)+'&order=name.asc,id.asc');if(e!==epoch||!token)return;$('message21').textContent=rows.length?'':'登録済みの選手はいません。';for(const a of rows){const d=document.createElement('div');d.className='item';const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event,labels21[a.status]].filter(Boolean).join(' ／ ');const b=document.createElement('button');b.className='soft';b.textContent='編集';b.onclick=()=>{if(e!==epoch||!token)return;editing=a.id;$('name21').value=a.name;$('grade21').value=a.grade||'';$('event21').value=a.event||'';$('state21').value=a.status;$('save21').textContent='変更を保存';$('cancel21').hidden=false;$('form21').scrollIntoView({block:'start'});};d.append(p,b);if(a.status==='active'){for(const role of ['athlete','parent']){const ib=document.createElement('button');ib.className='soft';ib.textContent=(role==='athlete'?'生徒':'保護者')+'用招待コード';ib.onclick=async()=>{if(e!==epoch||!token)return;ib.disabled=true;try{const code=await request('/rest/v1/rpc/create_invite',{method:'POST',body:JSON.stringify({p_team_id:t,p_athlete_id:a.id,p_role:role})});if(e!==epoch||!token)return;const box=document.createElement('div');const info=document.createElement('p');info.textContent='招待コード（7日間・1回限り。対象者だけに共有）';const field=document.createElement('input');field.readOnly=true;field.value=code;const copy=document.createElement('button');copy.className='soft';copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);copy.textContent='コピー済み';}catch{field.select();}};const revoke=document.createElement('button');revoke.className='soft';revoke.textContent='招待を取消';revoke.onclick=async()=>{if(e!==epoch||!token)return;try{const ok=await request('/rest/v1/rpc/revoke_invite',{method:'POST',body:JSON.stringify({p_code:code})});if(ok)box.remove();else alert('取消できませんでした');}catch(err){alert(err.message);}};box.append(info,field,copy,revoke);d.append(box);}catch(err){if(e===epoch)alert('発行失敗（'+err.message+'）');}finally{ib.disabled=false;}};d.append(ib);}}$('list21').append(d);athleteCards30.push({athlete:a,card:d});}renderAthleteFilters30();}catch(err){if(e===epoch)$('message21').textContent='取得失敗（'+err.message+'）';}}
+function inviteButton32(label,action){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='soft';
+  button.textContent=label;
+  button.onclick=action;
+  return button;
+}
+
+function renderInvites32(team,athlete,actions,codes,status){
+  const isCurrent=()=>token&&$('team21').value===team&&actions.isConnected;
+  actions.replaceChildren();
+  codes.replaceChildren();
+  for(const [role,label] of [['athlete','生徒'],['parent','保護者']]){
+    if(athlete.status!=='active')continue;
+    const key=team+'/'+athlete.id+'/'+role;
+    const issue=inviteButton32(label+'用招待コード',async()=>{
+      if(!isCurrent()||issuingInvites32.has(key)||$('logout20').disabled)return;
+      const session=token;
+      issuingInvites32.add(key);
+      issue.disabled=true;
+      try{
+        const code=await request('/rest/v1/rpc/create_invite',{
+          method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_role:role})
+        });
+        if(session!==token)return;
+        if(typeof code!=='string'||!inviteCodePattern32.test(code))throw new Error('発行結果を確認できません。');
+        sessionInvites32.push({team,athleteId:athlete.id,label,code,revoking:false});
+        refreshInviteCard32(team,athlete.id,label+'用招待コードを発行しました。');
+      }catch(error){
+        if(session===token)refreshInviteCard32(team,athlete.id,'招待を発行できませんでした。'+error.message);
+      }finally{
+        if(session===token){
+          issuingInvites32.delete(key);
+          refreshInviteCard32(team,athlete.id);
+        }
+      }
+    });
+    issue.disabled=issuingInvites32.has(key);
+    actions.append(issue);
+  }
+  for(const invite of sessionInvites32){
+    if(invite.team!==team||invite.athleteId!==athlete.id)continue;
+    const group=document.createElement('div');
+    const label=document.createElement('label');
+    label.textContent=invite.label+'用招待コード（7日間・1回限り）';
+    const field=document.createElement('input');
+    field.type='text';
+    field.readOnly=true;
+    field.autocomplete='off';
+    field.value=invite.code;
+    label.append(field);
+    const copy=inviteButton32('コピー',async()=>{
+      if(!isCurrent()||$('logout20').disabled)return;
+      try{
+        await navigator.clipboard.writeText(invite.code);
+        if(isCurrent())status.textContent='招待コードをコピーしました。';
+      }catch{
+        if(isCurrent()){
+          field.select();
+          status.textContent='招待コードを選択しました。端末のコピー操作でコピーできます。';
+        }
+      }
+    });
+    const revoke=inviteButton32('招待を取消',async()=>{
+      if(!isCurrent()||invite.revoking||$('logout20').disabled)return;
+      const session=token;
+      invite.revoking=true;
+      revoke.disabled=true;
+      try{
+        const result=await request('/rest/v1/rpc/revoke_invite',{
+          method:'POST',body:JSON.stringify({p_code:invite.code})
+        });
+        if(session!==token)return;
+        if(result!==true)throw new Error('すでに利用済み、期限切れ、または権限が変わった可能性があります。');
+        sessionInvites32.splice(sessionInvites32.indexOf(invite),1);
+        refreshInviteCard32(team,athlete.id,'招待コードを取り消しました。');
+      }catch(error){
+        if(session===token)refreshInviteCard32(team,athlete.id,'招待を取り消せませんでした。'+error.message);
+      }finally{
+        if(session===token){
+          invite.revoking=false;
+          refreshInviteCard32(team,athlete.id);
+        }
+      }
+    });
+    revoke.disabled=invite.revoking;
+    group.append(label,copy,revoke);
+    codes.append(group);
+  }
+}
+
+function refreshInviteCard32(team,athleteId,message){
+  if($('team21').value!==team)return;
+  const card=athleteCards30.find(({athlete})=>athlete.id===athleteId);
+  if(!card)return;
+  if(message)card.inviteStatus.textContent=message;
+  renderInvites32(team,card.athlete,card.inviteActions,card.inviteCodes,card.inviteStatus);
+}
+
+async function load21(){
+  const generation=++epoch;
+  const team=$('team21').value;
+  const list=$('list21');
+  const status=$('message21');
+  list.replaceChildren();
+  athleteCards30=[];
+  $('athleteFilters30').hidden=true;
+  status.textContent='取得中…';
+  try{
+    const query=new URLSearchParams({
+      select:'id,name,grade,event,status',team_id:'eq.'+team,order:'name.asc,id.asc'
+    });
+    const rows=await request('/rest/v1/athletes?'+query);
+    if(generation!==epoch||!token)return;
+    status.textContent=rows.length?'':'登録済みの選手はいません。';
+    for(const athlete of rows){
+      const card=document.createElement('div');
+      card.className='item';
+      const name=document.createElement('p');
+      name.textContent=[athlete.name,athlete.grade,athlete.event,labels21[athlete.status]].filter(Boolean).join(' ／ ');
+      const edit=inviteButton32('編集',()=>{
+        if(generation!==epoch||!token)return;
+        editing=athlete.id;
+        $('name21').value=athlete.name;
+        $('grade21').value=athlete.grade||'';
+        $('event21').value=athlete.event||'';
+        $('state21').value=athlete.status;
+        $('save21').textContent='変更を保存';
+        $('cancel21').hidden=false;
+        $('form21').scrollIntoView({block:'start'});
+      });
+      const inviteActions=document.createElement('div');
+      const inviteCodes=document.createElement('div');
+      const inviteStatus=document.createElement('div');
+      inviteStatus.setAttribute('role','status');
+      card.append(name,edit,inviteActions,inviteCodes,inviteStatus);
+      list.append(card);
+      athleteCards30.push({athlete,card,inviteActions,inviteCodes,inviteStatus});
+      renderInvites32(team,athlete,inviteActions,inviteCodes,inviteStatus);
+    }
+    renderAthleteFilters30();
+  }catch(error){
+    if(generation===epoch)status.textContent='取得失敗（'+error.message+'）';
+  }
+}
 $('team21').onchange=()=>{clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
 $('form21').onsubmit=async ev=>{ev.preventDefault();if(!token||$('logout20').disabled)return;const t=$('team21').value,id=editing,b=$('save21');const data={name:$('name21').value.trim(),grade:$('grade21').value.trim()||null,event:$('event21').value.trim()||null,status:$('state21').value};if(!data.name)return;const e=epoch;b.disabled=true;$('team21').disabled=true;$('refresh21').disabled=true;$('cancel21').disabled=true;$('logout20').disabled=true;try{const path='/rest/v1/athletes'+(id?'?id=eq.'+encodeURIComponent(id)+'&team_id=eq.'+encodeURIComponent(t):'');const rows=await request(path,{method:id?'PATCH':'POST',body:JSON.stringify(id?data:{...data,team_id:t}),prefer:'return=representation'});if(!Array.isArray(rows)||rows.length!==1)throw Error('保存結果を確認できません');if(e===epoch){clear21();await load21();}}catch(err){$('message21').textContent='保存失敗（'+err.message+'）。一覧を更新して確認してください。';}finally{b.disabled=false;$('team21').disabled=false;$('refresh21').disabled=false;$('cancel21').disabled=false;$('logout20').disabled=false;}};
 $('logout20').onclick=async()=>{const b=$('logout20');b.disabled=true;try{await request('/auth/v1/logout?scope=local',{method:'POST'});$('status20').textContent='ログアウトしました';}catch(e){$('status20').textContent='端末の認証情報を破棄しました。サーバー側ログアウトは未確認です。';}finally{reset();b.disabled=false;}};

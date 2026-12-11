@@ -13,12 +13,14 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 TEST_TIME = datetime(2026, 12, 11, 3, tzinfo=timezone.utc)
 TRAINING_DAY = "2026-12-05"
+INVITE_CODE = "12345678-1234-1234-1234-123456789abc"
 LONG_MENU = "10kmジョグ＋流し200m×2本\n" + "長い練習メニューを全文で表示します。" * 12
 
 
 class TrainingApi:
     def __init__(self):
         self.role = "coach"
+        self.revoke_denied = True
         self.conflict_id = None
         self.patches = []
         self.athletes = {
@@ -57,6 +59,14 @@ class TrainingApi:
         elif url.path == "/rest/v1/athletes":
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             route.fulfill(json=self.athletes[team])
+        elif url.path == "/rest/v1/rpc/create_invite":
+            assert request.post_data_json == {
+                "p_team_id": "fixture-team", "p_athlete_id": "a", "p_role": "athlete"
+            }
+            route.fulfill(json=INVITE_CODE)
+        elif url.path == "/rest/v1/rpc/revoke_invite":
+            assert request.post_data_json == {"p_code": INVITE_CODE}
+            route.fulfill(json=not self.revoke_denied)
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
@@ -178,6 +188,36 @@ def check_athlete_filters(page):
     expect(cards).to_have_count(3)
 
 
+def check_invites(page, api):
+    invite = page.get_by_label("生徒用招待コード（7日間・1回限り）")
+    issue = page.locator("#list21 .item").filter(has_text="架空 Ａ").get_by_role(
+        "button", name="生徒用招待コード"
+    )
+    issue.click()
+    expect(invite).to_have_value(INVITE_CODE)
+    page.locator("#refresh21").click()
+    expect(invite).to_have_value(INVITE_CODE)
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(page.locator("#list21")).to_contain_text("別チーム選手")
+    expect(invite).to_have_count(0)
+    page.locator("#team21").select_option("fixture-team")
+    expect(invite).to_have_value(INVITE_CODE)
+    page.get_by_role("button", name="招待を取消").click()
+    expect(page.get_by_text("招待を取り消せませんでした。", exact=False)).to_be_visible()
+    expect(invite).to_have_value(INVITE_CODE)
+    api.revoke_denied = False
+    page.get_by_role("button", name="招待を取消").click()
+    expect(page.get_by_text("招待コードを取り消しました。", exact=True)).to_be_visible()
+    expect(invite).to_have_count(0)
+    issue.click()
+    expect(invite).to_have_value(INVITE_CODE)
+    assert page.evaluate(
+        """code => ![localStorage, sessionStorage].some(storage =>
+          Object.values(storage).some(value => String(value).includes(code)))""",
+        INVITE_CODE,
+    )
+
+
 def check_views(page):
     expect(page.locator("#plannerPeriod26")).to_have_text("2026年12月")
     expect(page.locator(".planner-day")).to_have_count(31)
@@ -278,8 +318,14 @@ def main():
             check_login_design(page)
             login(page)
             check_athlete_filters(page)
+            check_invites(page, api)
             check_views(page)
             check_copy_and_bulk_edit(page, api)
+            page.locator("#logout20").click()
+            expect(page.locator("#login20")).to_be_visible()
+            login(page)
+            expect(page.locator("#list21")).to_contain_text("架空 Ａ")
+            expect(page.get_by_label("生徒用招待コード（7日間・1回限り）")).to_have_count(0)
             page.locator("#logout20").click()
             expect(page.locator("#login20")).to_be_visible()
             api.role = "parent"
