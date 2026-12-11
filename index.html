@@ -160,7 +160,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <p id="athleteCount30" role="status"></p>
 </div>
 <div id="list21"></div>
-<section id="events46"><h2>大会・練習の出欠管理</h2><button type="button" class="soft" id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div></section>
+<section id="events46"><h2>大会・練習の出欠管理</h2><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option></select></label><label>名称<input name="title" required maxlength="100"></label><label>開催日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div></section>
 <section id="planner26" aria-labelledby="plannerTitle26">
 <h2 id="plannerTitle26">クラウド練習メニュー</h2>
 <div class="planner-nav">
@@ -618,7 +618,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -963,6 +963,22 @@ async function loadEvents46(){
  }catch(e){if(current())root.textContent='予定取得失敗：'+e.message;}
 }
 $('eventsRefresh46').onclick=loadEvents46;
+$('eventForm47').onsubmit=async e=>{
+ e.preventDefault();const form=e.currentTarget,button=form.querySelector('button'),msg=$('eventStatus47'),team=$('team21').value,session=token;
+ if(!session||!team||button.disabled)return;
+ const data=new FormData(form),title=String(data.get('title')).trim(),date=String(data.get('date')),end=String(data.get('end')),kind=String(data.get('kind'));
+ if(!title||!date||(end&&end<date)||!['competition','practice','camp'].includes(kind)){msg.textContent='名称・開催日・終了日を確認してください。';return;}
+ const current=()=>session===token&&team===$('team21').value;
+ button.disabled=true;msg.textContent='登録中…';
+ try{
+ const result=await request('/rest/v1/team_events?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify({team_id:team,title,event_type:kind,event_date:date,end_date:end||null,start_time:data.get('time')||null,location:String(data.get('location')).trim()||null,notes:String(data.get('notes')).trim()||null,attendance_required:true,cancelled:false})});
+ if(!current())return;
+ if(!Array.isArray(result)||result.length!==1||!result[0].id)throw Error('登録未確認');
+ form.reset();msg.textContent='登録しました。予定一覧から参加対象選手を設定してください。';await loadEvents46();
+ }catch(error){if(current())msg.textContent='登録結果を確認できません。再登録前に予定一覧を更新してください。';}
+ finally{button.disabled=false;}
+};
+
 async function load21(){
   loadEvents46();
   const generation=++epoch;
@@ -1010,7 +1026,7 @@ async function load21(){
     if(generation===epoch)status.textContent='取得失敗（'+error.message+'）';
   }
 }
-$('team21').onchange=()=>{clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
+$('team21').onchange=()=>{$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
 $('form21').onsubmit=async ev=>{ev.preventDefault();if(!token||$('logout20').disabled)return;const t=$('team21').value,id=editing,b=$('save21');const data={name:$('name21').value.trim(),grade:$('grade21').value.trim()||null,event:$('event21').value.trim()||null,status:$('state21').value};if(!data.name)return;const e=epoch;b.disabled=true;$('team21').disabled=true;$('refresh21').disabled=true;$('cancel21').disabled=true;$('logout20').disabled=true;try{const path='/rest/v1/athletes'+(id?'?id=eq.'+encodeURIComponent(id)+'&team_id=eq.'+encodeURIComponent(t):'');const rows=await request(path,{method:id?'PATCH':'POST',body:JSON.stringify(id?data:{...data,team_id:t}),prefer:'return=representation'});if(!Array.isArray(rows)||rows.length!==1)throw Error('保存結果を確認できません');if(e===epoch){clear21();await load21();}}catch(err){$('message21').textContent='保存失敗（'+err.message+'）。一覧を更新して確認してください。';}finally{b.disabled=false;$('team21').disabled=false;$('refresh21').disabled=false;$('cancel21').disabled=false;$('logout20').disabled=false;}};
 $('logout20').onclick=async()=>{signupInvite34=null;const b=$('logout20');b.disabled=true;try{await request('/auth/v1/logout?scope=local',{method:'POST'});$('status20').textContent='ログアウトしました';}catch(e){$('status20').textContent='端末の認証情報を破棄しました。サーバー側ログアウトは未確認です。';}finally{reset();b.disabled=false;}};
 
