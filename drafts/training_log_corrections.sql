@@ -8,7 +8,7 @@ create table public.training_log_corrections (
  log_id uuid not null,
  corrected_by uuid not null,
  corrected_at timestamptz not null default now(),
- reason text not null check (length(btrim(reason)) between 1 and 1000),
+ reason text check (reason is null or length(btrim(reason)) between 1 and 1000),
  before_values jsonb not null,
  after_values jsonb not null,
  foreign key (team_id,athlete_id) references public.athletes(team_id,id)
@@ -22,13 +22,13 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare old_row public.training_logs%rowtype; old_values jsonb; new_values jsonb; correction_id uuid;
 begin
  if auth.uid() is null or not public.is_team_coach(p_team) then raise exception 'Not authorized' using errcode='42501'; end if;
- if p_detail is null or length(btrim(p_detail)) not between 1 and 20000 or length(coalesce(p_times,''))>20000 or p_distance<0 or p_reason is null or length(btrim(p_reason)) not between 1 and 1000 then raise exception 'Invalid correction'; end if;
+ if p_detail is null or length(btrim(p_detail)) not between 1 and 20000 or length(coalesce(p_times,''))>20000 or p_distance<0 or length(btrim(coalesce(p_reason,'')))>1000 then raise exception 'Invalid correction'; end if;
  select * into strict old_row from public.training_logs where id=p_log and team_id=p_team and athlete_id=p_athlete for update;
  old_values:=jsonb_build_object('detail',old_row.detail,'times',old_row.times,'distance_km',old_row.distance_km);
  if old_values is distinct from p_expected then raise exception 'Record changed; reload'; end if;
  update public.training_logs set detail=btrim(p_detail),times=p_times,distance_km=p_distance where id=p_log and team_id=p_team and athlete_id=p_athlete returning jsonb_build_object('detail',detail,'times',times,'distance_km',distance_km) into new_values;
  if old_values=new_values then return null; end if;
- insert into public.training_log_corrections(team_id,athlete_id,log_id,corrected_by,reason,before_values,after_values) values(p_team,p_athlete,p_log,auth.uid(),btrim(p_reason),old_values,new_values) returning id into correction_id;
+ insert into public.training_log_corrections(team_id,athlete_id,log_id,corrected_by,reason,before_values,after_values) values(p_team,p_athlete,p_log,auth.uid(),nullif(btrim(p_reason),''),old_values,new_values) returning id into correction_id;
  return correction_id;
 end $$;
 revoke all on function private.correct_training_log(uuid,uuid,uuid,jsonb,text,text,numeric,text) from public,anon,authenticated;
