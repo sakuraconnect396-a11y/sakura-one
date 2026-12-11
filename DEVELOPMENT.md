@@ -23,3 +23,11 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 
 ## 開発ルール
 最新コードを起点にし、既存機能を維持。SQL変更はマイグレーションとして管理し、実際の適用状況を別途記録。秘密鍵・実データをリポジトリに保存しない。権限検証を伴う機能は隔離環境で検証してから公開。UI更新時はバージョンとサービスワーカーのキャッシュを整合させる。各作業後に本ファイルへ実装・テスト・公開状況、残課題、コミットを追記する。
+
+
+## 2026-12-11: Approved navigation design
+- Coach: six fixed tabs — ホーム / 予定 / 記録 / 連絡 / 管理 / その他.
+- Athlete and parent: five fixed tabs — ホーム / 予定 / 記録 / 連絡 / その他.
+- 管理 is coach-only: team dashboard, athlete management, fees, makeup approvals, invitations and registration, team settings. Keep server-side authorization independent of tab visibility.
+- Home opens after login: coach daily attendance counts and absence reasons, monthly training menu with month navigation; athlete/parent own schedule and absence reporting.
+- Existing dashboard is retained under 管理, not the default home. Implement and verify in development branch before publishing a cloud preview. Offline preview is not equivalent to cloud integration.
