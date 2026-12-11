@@ -73,3 +73,23 @@ do $$ begin
  begin perform public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null); raise exception 'anonymous access unexpectedly allowed'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+
+-- Production membership supports multiple roles. Revocation must invalidate consent
+-- even if another role survives, and rejoining must not restore old consent.
+do $$begin
+ if exists(select 1 from public.training_ranking_preferences where user_id='30000000-0000-0000-0000-000000000001') then raise exception 'revoked consent retained'; end if;
+end $$;
+insert into public.team_members values ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','athlete');
+set role authenticated;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
+do $$begin
+ if exists(select 1 from public.training_ranking_preferences) then raise exception 'old consent restored on rejoin'; end if;
+ insert into public.training_ranking_preferences(team_id,athlete_id,visibility) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','named');
+end $$;
+reset role;
+insert into public.team_members values ('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','coach');
+delete from public.team_members where team_id='10000000-0000-0000-0000-000000000001' and user_id='30000000-0000-0000-0000-000000000001' and role='athlete';
+do $$begin
+ if exists(select 1 from public.training_ranking_preferences where user_id='30000000-0000-0000-0000-000000000001') then raise exception 'consent retained after partial role revocation'; end if;
+ if not exists(select 1 from public.team_members where user_id='30000000-0000-0000-0000-000000000001' and role='coach') then raise exception 'unrelated role removed'; end if;
+end $$;
