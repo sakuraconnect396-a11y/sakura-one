@@ -203,7 +203,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <option value="rest">休養</option>
 </select></label>
 <label>独自の練習種別<input id="customMenuKind37" maxlength="60" placeholder="例：跳躍練習"></label>
-<button class="soft" type="button" id="addMenuKind37">種別を追加（試作）</button>
+<button class="soft" type="button" id="addMenuKind37">種別の登録設定へ</button>
 <p id="menuKindStatus37" role="status"></p>
 <label>練習内容<textarea id="menuDetail24" required></textarea></label>
 <label>備考<textarea id="menuNotes24"></textarea></label>
@@ -1130,20 +1130,11 @@ const menuKindLabels29=new Map([
 ]);
 
 $('addMenuKind37').onclick=()=>{
-  const input=$('customMenuKind37');
-  const label=input.value.trim();
-  if(!label||label.length>60||/[\r\n]/.test(label)){
-    $('menuKindStatus37').textContent='1〜60文字の種別を入力してください。';return;
-  }
-  let kind=Array.from(menuKindLabels29).find(entry=>entry[1]===label)?.[0];
-  if(!kind){
-    kind='custom:'+label;
-    menuKindLabels29.set(kind,label);
-    $('menuKind29').add(new Option(label,kind));
-  }
-  $('menuKind29').value=kind;
-  input.value='';
-  $('menuKindStatus37').textContent='種別を選択しました。下書きを保存すると記録に残ります。';
+  $('trainingSettings38').open=true;
+  $('trainingSettingType38').value='training_categories';
+  $('trainingSettingLabel38').value=$('customMenuKind37').value.trim();
+  $('trainingSettingLabel38').focus();
+  $('menuKindStatus37').textContent='チーム設定から種別を登録してください。';
 };
 
 const diaryRetryIds42=new Map();
