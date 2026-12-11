@@ -73,7 +73,10 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .planner-edit-row label{display:block}
 #plannerBulk26 textarea{width:100%;max-width:100%}
 #plannerPreview26 li{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0}
-#menuFields24{min-width:0}
+#menuFields24,#plannerPublishFields36,#plannerPublishRoster36{min-width:0}
+#plannerPublishForm36 label{display:block;min-height:36px}
+#plannerPublishForm36 input{width:auto;margin:0}
+#plannerPublishDetail36,#plannerPublishSummary36{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 
 <style>
@@ -200,6 +203,27 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </div>
 <p id="menuStatus23" role="status"></p>
 <div id="plannerGrid26" class="planner-grid" hidden></div>
+<form id="plannerPublishForm36" class="item" hidden>
+<fieldset id="plannerPublishFields36">
+<legend id="plannerPublishTitle36">配信先を指定</legend>
+<p id="plannerPublishDetail36"></p>
+<div id="plannerPublishAudience36" role="group" aria-label="配信先">
+<label><input type="radio" name="publishAudience" value="team"> チーム全体</label>
+<label><input type="radio" name="publishAudience" value="selected"> 選手を指定</label>
+</div>
+<fieldset id="plannerPublishRoster36" hidden>
+<legend>対象選手</legend>
+<div id="plannerPublishOptions36"></div>
+</fieldset>
+<button class="soft" type="submit">配信内容を確認</button>
+<button id="plannerPublishCancel36" class="soft" type="button">閉じる</button>
+<div id="plannerPublishReview36" hidden>
+<p id="plannerPublishSummary36"></p>
+<button id="plannerPublishSend36" class="primary" type="button">この宛先に公開する</button>
+</div>
+</fieldset>
+</form>
+<p id="plannerPublishStatus36" role="status"></p>
 <div id="menuList23"></div>
 <button id="menuMore25" class="soft" type="button" hidden>さらに表示</button>
 <button id="refreshMenus23" class="soft" type="button">一覧を更新</button>
@@ -1004,6 +1028,7 @@ $('menuForm24').onsubmit=async event=>{
 };
 function clearMenus23(){
   menuContext24++;
+  clearPlannerPublish36();
   resetMenuForm24();
   $('menuFields24').disabled=false;
   $('plannerJump28').open=false;
@@ -1337,6 +1362,16 @@ function renderPlanner26(generation){
         };
         item.append(control);
       }
+      if(row.draft){
+        const publish=document.createElement('button');
+        publish.type='button';
+        publish.className='soft';
+        publish.textContent='配信先を指定';
+        publish.onclick=()=>{
+          if(generation===menuGeneration23)openPlannerPublish36(row);
+        };
+        item.append(publish);
+      }
       contents.append(item);
     }
     line.append(plannerDayLabel35(day),contents);
@@ -1352,6 +1387,113 @@ function renderPlanner26(generation){
     }
   }
 }
+let plannerPublishDraft36=null;
+let plannerPublishRequest36=null;
+
+function clearPlannerPublish36(){
+  plannerPublishDraft36=null;
+  plannerPublishRequest36=null;
+  $('plannerPublishForm36').reset();
+  $('plannerPublishForm36').hidden=true;
+  $('plannerPublishFields36').disabled=false;
+  $('plannerPublishOptions36').replaceChildren();
+  $('plannerPublishRoster36').hidden=true;
+  $('plannerPublishReview36').hidden=true;
+  $('plannerPublishSummary36').textContent='';
+  $('plannerPublishDetail36').textContent='';
+  $('plannerPublishStatus36').textContent='';
+}
+
+function openPlannerPublish36(row){
+  if($('plannerPublishFields36').disabled)return;
+  clearPlannerPublish36();
+  plannerPublishDraft36={id:row.id,team:$('team21').value,date:row.training_date};
+  $('plannerPublishTitle36').textContent=row.training_date+'の配信先';
+  $('plannerPublishDetail36').textContent=row.detail??'';
+  const options=$('plannerPublishOptions36');
+  for(const {athlete} of athleteCards30){
+    if(athlete.status!=='active')continue;
+    const label=document.createElement('label');
+    const input=document.createElement('input');
+    input.type='checkbox';
+    input.value=athlete.id;
+    const name=[athlete.name,athlete.grade,athlete.event].filter(Boolean).join(' ／ ');
+    label.append(input,' '+name);
+    options.append(label);
+  }
+  if(!options.children.length)options.textContent='選択できる在籍選手がいません。';
+  $('plannerPublishForm36').hidden=false;
+  $('plannerPublishForm36').scrollIntoView({block:'start'});
+}
+
+$('plannerPublishCancel36').onclick=clearPlannerPublish36;
+$('plannerPublishForm36').onchange=()=>{
+  plannerPublishRequest36=null;
+  $('plannerPublishReview36').hidden=true;
+  $('plannerPublishSummary36').textContent='';
+  $('plannerPublishStatus36').textContent='';
+  const audience=new FormData($('plannerPublishForm36')).get('publishAudience');
+  $('plannerPublishRoster36').hidden=audience!=='selected';
+};
+
+$('plannerPublishForm36').onsubmit=event=>{
+  event.preventDefault();
+  const draft=plannerPublishDraft36;
+  const status=$('plannerPublishStatus36');
+  if(!token||$('athletes21').hidden||!draft||draft.team!==$('team21').value||
+      $('plannerPublishFields36').disabled)return;
+  const audience=new FormData(event.currentTarget).get('publishAudience');
+  if(audience!=='team'&&audience!=='selected'){
+    status.textContent='配信先を選んでください。';
+    return;
+  }
+  const selected=audience==='selected'
+    ? [...$('plannerPublishOptions36').querySelectorAll('input:checked')]:[];
+  if(audience==='selected'&&!selected.length){
+    status.textContent='対象選手を1名以上選んでください。';
+    return;
+  }
+  plannerPublishRequest36={
+    p_team:draft.team,p_menu:draft.id,p_audience:audience,
+    p_selected:selected.map(input=>input.value)
+  };
+  const names=selected.map(input=>input.closest('label').textContent.trim());
+  const team=$('team21').selectedOptions[0].textContent;
+  const scope=audience==='team'?'チーム全体':names.length+'名：'+names.join('、');
+  $('plannerPublishSummary36').textContent=draft.date+' ／ '+team+'\n配信先：'+scope;
+  $('plannerPublishReview36').hidden=false;
+  status.textContent='';
+};
+
+$('plannerPublishSend36').onclick=async()=>{
+  const payload=plannerPublishRequest36;
+  const draft=plannerPublishDraft36;
+  const fields=$('plannerPublishFields36');
+  if(!token||$('athletes21').hidden||!payload||!draft||
+      draft.team!==$('team21').value||fields.disabled)return;
+  fields.disabled=true;
+  const status=$('plannerPublishStatus36');
+  status.textContent='公開中…';
+  try{
+    // Candidate transaction contract. Verify against staging before deploying this branch.
+    await request('/rest/v1/rpc/publish_training_draft',{
+      method:'POST',body:JSON.stringify(payload)
+    });
+    if(plannerPublishDraft36!==draft)return;
+    clearPlannerPublish36();
+    status.textContent='練習メニューを公開しました。';
+    await loadMenus23();
+  }catch(error){
+    if(plannerPublishDraft36!==draft)return;
+    plannerPublishRequest36=null;
+    $('plannerPublishReview36').hidden=true;
+    status.textContent=error.isAccessError?error.message:
+      '公開を確認できませんでした。再試行する前に一覧を確認してください。';
+  }finally{
+    if(plannerPublishDraft36===draft)fields.disabled=false;
+  }
+};
+
 let plannerEdits27=[];
 function clearPlannerEdit27(){
   plannerEdits27=[];
