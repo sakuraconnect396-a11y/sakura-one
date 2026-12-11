@@ -1,0 +1,27 @@
+name: Makeup isolated checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: makeup_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/makeup_fixture.sql -f drafts/makeup_requests_schema.sql -f drafts/makeup_request_submit.sql -f drafts/makeup_request_decide.sql -f tests/makeup_checks.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+          PGDATABASE: makeup_fixture
