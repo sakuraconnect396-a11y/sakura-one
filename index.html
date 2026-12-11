@@ -40,18 +40,18 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #athleteOptions30 fieldset{margin:.45rem 0;min-width:0}
 #athleteOptions30 .athlete-filter-choice{display:inline-flex;align-items:center;gap:.3rem;margin:.2rem .65rem .2rem 0;min-height:36px}
 #athleteOptions30 input{width:auto;margin:0}
-#planner26{margin-top:1rem;min-width:0}
-#planner26 [hidden]{display:none!important}
+:is(#planner26,#memberPlanner35){margin-top:1rem;min-width:0}
+:is(#planner26,#memberPlanner35) [hidden],#memberPlanner35[hidden]{display:none!important}
 .planner-nav,.planner-modes{display:grid;align-items:center;gap:.35rem}
 .planner-nav{grid-template-columns:44px 1fr 44px;text-align:center}
 .planner-modes{grid-template-columns:repeat(3,minmax(0,1fr))}
-#planner26 .planner-nav button,#planner26 .planner-modes button{min-height:44px;margin:0;padding:4px}
+:is(#planner26,#memberPlanner35) .planner-nav button,#planner26 .planner-modes button{min-height:44px;margin:0;padding:4px}
 .planner-modes button[aria-pressed=true]{background:#b8286b;color:#fff}
 .planner-legend{display:flex;flex-wrap:wrap;gap:.3rem .8rem;margin:.7rem 0;font-size:.82rem}
-#planner26 [data-kind=meet]{--kind:#ca4a53}
-#planner26 [data-kind=quality]{--kind:#bb3979}
-#planner26 [data-kind=jog]{--kind:#328362}
-#planner26 [data-kind=rest]{--kind:#777478}
+:is(#planner26,#memberPlanner35) [data-kind=meet]{--kind:#ca4a53}
+:is(#planner26,#memberPlanner35) [data-kind=quality]{--kind:#bb3979}
+:is(#planner26,#memberPlanner35) [data-kind=jog]{--kind:#328362}
+:is(#planner26,#memberPlanner35) [data-kind=rest]{--kind:#777478}
 .planner-legend span::before{content:"";display:inline-block;background:var(--kind);width:.58em;height:.58em;border-radius:50%;margin-right:.28em}
 .planner-day{display:grid;grid-template-columns:3rem minmax(0,1fr);gap:.5rem;padding:.55rem 0;border-bottom:1px solid #e9e4ea}
 .planner-date{text-align:center;font-size:.8rem}
@@ -149,7 +149,20 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+</details><div id="account20" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div>
+<section id="memberPlanner35" aria-labelledby="memberPlannerTitle35" hidden>
+<h2 id="memberPlannerTitle35">配信された練習メニュー</h2>
+<label>チーム<select id="memberPlannerTeam35"></select></label>
+<div class="planner-nav">
+<button id="memberPlannerPrev35" class="soft" type="button" aria-label="前月">‹</button>
+<strong id="memberPlannerPeriod35" aria-live="polite"></strong>
+<button id="memberPlannerNext35" class="soft" type="button" aria-label="翌月">›</button>
+</div>
+<p id="memberPlannerStatus35" role="status"></p>
+<div id="memberPlannerRows35"></div>
+<button id="memberPlannerMore35" class="soft" type="button" hidden>さらに表示</button>
+<button id="memberPlannerRefresh35" class="soft" type="button">一覧を更新</button>
+</section><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
 <div id="athleteFilters30" hidden>
 <label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
 <details id="athleteFilterDetails30">
@@ -587,7 +600,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){token=null;uid=null;clearMemberPlanner35();sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -622,7 +635,7 @@ $('login20').onsubmit=async event=>{
   }
 };
 
-async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
+async function membership22(){clear21();clearMemberPlanner35();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;signedIn31(true);configureMemberPlanner35(rows);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);for(const a of list){const p=document.createElement('p');p.textContent=[a.name,a.grade,a.event].filter(Boolean).join(' ／ ');panel.append(p);}}}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!inviteCodePattern32.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();}catch{
@@ -1120,6 +1133,155 @@ function menuKind26(detail=''){
   return '';
 }
 
+function plannerDayLabel35(day){
+  const date=document.createElement('time');
+  date.className='planner-date';
+  date.dataset.weekday=day.getDay();
+  date.dateTime=plannerIso26(day);
+  const number=document.createElement('b');
+  number.textContent=String(day.getDate()).padStart(2,'0');
+  date.append(number,weekdays26[day.getDay()]);
+  return date;
+}
+
+function plannerMenuBody35(detailText){
+  const item=document.createElement('div');
+  item.className='planner-menu';
+  const category=readMenuKind29(detailText);
+  item.dataset.kind=category.kind||menuKind26(category.detail);
+  if(category.kind){
+    const label=document.createElement('small');
+    label.className='planner-kind';
+    label.textContent=menuKindLabels29.get(category.kind);
+    item.append(label);
+  }
+  const detail=document.createElement('p');
+  detail.textContent=category.detail;
+  item.append(detail);
+  return item;
+}
+
+let memberPlannerDate35=new Date();
+let memberPlannerGeneration35=0;
+let memberPlannerRows35=[];
+let memberPlannerHasMore35=false;
+
+function clearMemberPlanner35(){
+  memberPlannerGeneration35++;
+  memberPlannerRows35=[];
+  memberPlannerHasMore35=false;
+  $('memberPlanner35').hidden=true;
+  $('memberPlannerTeam35').replaceChildren();
+  $('memberPlannerRows35').replaceChildren();
+  $('memberPlannerStatus35').textContent='';
+  $('memberPlannerMore35').hidden=true;
+}
+
+function configureMemberPlanner35(memberships){
+  const teamSelect=$('memberPlannerTeam35');
+  for(const membership of memberships){
+    if(!['athlete','parent'].includes(membership.role)||!membership.teams?.id)continue;
+    const option=document.createElement('option');
+    option.value=membership.teams.id;
+    option.textContent=membership.teams.name;
+    teamSelect.append(option);
+  }
+  if(!teamSelect.options.length)return;
+  memberPlannerDate35=new Date();
+  $('memberPlanner35').hidden=false;
+  loadMemberPlanner35();
+}
+
+function moveMemberPlanner35(step){
+  memberPlannerDate35=new Date(
+    memberPlannerDate35.getFullYear(),memberPlannerDate35.getMonth()+step,1
+  );
+  loadMemberPlanner35();
+}
+
+$('memberPlannerPrev35').onclick=()=>moveMemberPlanner35(-1);
+$('memberPlannerNext35').onclick=()=>moveMemberPlanner35(1);
+$('memberPlannerTeam35').onchange=()=>loadMemberPlanner35();
+$('memberPlannerRefresh35').onclick=()=>loadMemberPlanner35();
+$('memberPlannerMore35').onclick=()=>loadMemberPlanner35(true);
+
+function renderMemberPlanner35(first,end){
+  const list=$('memberPlannerRows35');
+  list.replaceChildren();
+  const rowsByDay=new Map();
+  for(const row of memberPlannerRows35){
+    if(!rowsByDay.has(row.training_date))rowsByDay.set(row.training_date,[]);
+    rowsByDay.get(row.training_date).push(row);
+  }
+  for(const day=new Date(first);day<end;day.setDate(day.getDate()+1)){
+    const row=document.createElement('div');
+    row.className='planner-day';
+    const content=document.createElement('div');
+    const menus=rowsByDay.get(plannerIso26(day))??[];
+    if(menus.length){
+      for(const menu of menus)content.append(plannerMenuBody35(menu.detail));
+    }else{
+      content.className='muted';
+      content.textContent='—';
+    }
+    row.append(plannerDayLabel35(day),content);
+    list.append(row);
+  }
+}
+
+async function loadMemberPlanner35(append=false){
+  const team=$('memberPlannerTeam35').value;
+  const more=$('memberPlannerMore35');
+  if(!token||!team||$('memberPlanner35').hidden||
+      (append&&(!memberPlannerHasMore35||more.disabled)))return;
+  const generation=++memberPlannerGeneration35;
+  const status=$('memberPlannerStatus35');
+  if(!append){
+    memberPlannerRows35=[];
+    memberPlannerHasMore35=false;
+    $('memberPlannerRows35').replaceChildren();
+    more.hidden=true;
+  }
+  more.disabled=true;
+  status.textContent='取得中…';
+  const year=memberPlannerDate35.getFullYear();
+  const month=memberPlannerDate35.getMonth();
+  $('memberPlannerPeriod35').textContent=year+'年'+(month+1)+'月';
+  const first=new Date(year,month,1);
+  const end=new Date(year,month+1,1);
+  const startDate=plannerIso26(first);
+  const endDate=plannerIso26(end);
+  try{
+    // The existing database policy must enforce viewer and audience access.
+    const query=new URLSearchParams({
+      select:'id,team_id,training_date,detail,draft',team_id:'eq.'+team,
+      draft:'eq.false',order:'training_date.asc,id.asc',
+      offset:String(memberPlannerRows35.length),limit:String(menuPageSize25+1)
+    });
+    query.append('training_date','gte.'+startDate);
+    query.append('training_date','lt.'+endDate);
+    const rows=await request(menuPath24+'?'+query);
+    if(generation!==memberPlannerGeneration35)return;
+    if(!Array.isArray(rows)||rows.some(row=>
+      !row||row.team_id!==team||row.draft!==false||typeof row.detail!=='string'||
+      typeof row.training_date!=='string'||row.training_date<startDate||row.training_date>=endDate
+    ))throw new Error('配信データの範囲を確認できませんでした。');
+    memberPlannerRows35.push(...rows.slice(0,menuPageSize25));
+    memberPlannerHasMore35=rows.length>menuPageSize25;
+    more.hidden=!memberPlannerHasMore35;
+    renderMemberPlanner35(first,end);
+    status.textContent=memberPlannerRows35.length
+      ? memberPlannerRows35.length+'件を表示しています。'
+      : 'この月に配信された練習メニューはありません。';
+  }catch(error){
+    if(generation===memberPlannerGeneration35){
+      status.textContent=error.isAccessError?error.message:'配信された練習メニューを取得できませんでした。';
+    }
+  }finally{
+    if(generation===memberPlannerGeneration35)more.disabled=false;
+  }
+}
+
 function renderPlanner26(generation){
   const list=$('menuList23');
   const grid=$('plannerGrid26');
@@ -1146,32 +1308,13 @@ function renderPlanner26(generation){
     const line=document.createElement('div');
     line.className='planner-day';
     line.id='training-day-'+key;
-    const date=document.createElement('time');
-    date.className='planner-date';
-    date.dataset.weekday=day.getDay();
-    date.dateTime=key;
-    const number=document.createElement('b');
-    number.textContent=String(day.getDate()).padStart(2,'0');
-    date.append(number,weekdays26[day.getDay()]);
     const contents=document.createElement('div');
     if(!rows.length){
       contents.className='muted';
       contents.textContent='—';
     }
     for(const row of rows){
-      const item=document.createElement('div');
-      item.className='planner-menu';
-      const category=readMenuKind29(row.detail??'');
-      item.dataset.kind=category.kind||menuKind26(category.detail);
-      if(category.kind){
-        const label=document.createElement('small');
-        label.className='planner-kind';
-        label.textContent=menuKindLabels29.get(category.kind);
-        item.append(label);
-      }
-      const detail=document.createElement('p');
-      detail.textContent=category.detail;
-      item.append(detail);
+      const item=plannerMenuBody35(row.detail??'');
       if(row.notes){
         const notes=document.createElement('p');
         notes.className='muted';
@@ -1196,7 +1339,7 @@ function renderPlanner26(generation){
       }
       contents.append(item);
     }
-    line.append(date,contents);
+    line.append(plannerDayLabel35(day),contents);
     list.append(line);
     if(!grid.hidden){
       const button=document.createElement('button');
