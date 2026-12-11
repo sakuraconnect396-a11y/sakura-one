@@ -129,6 +129,16 @@ def check_login_design(page):
     logo = page.get_by_role("img", name="SAKURA ONE", exact=True)
     expect(logo).to_be_visible()
     assert logo.evaluate("image => image.naturalWidth === 1536 && image.naturalHeight === 1024")
+    expect(logo).to_have_attribute("src", "./sakura-one-logo-transparent.png")
+    assert logo.evaluate("""image => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, 1, 1).data[3] === 0 &&
+        ctx.getImageData(650, 250, 1, 1).data[3] === 255;
+    }""")
     for width in (320, 375, 412):
         page.set_viewport_size({"width": width, "height": 850})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
