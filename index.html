@@ -57,6 +57,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .planner-menu{border-left:4px solid var(--kind,#dfd9df);padding-left:.55rem;margin:.15rem 0 .4rem;min-width:0}
 .planner-menu p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .planner-menu small{display:block}
+.planner-menu .planner-kind{font-weight:bold;color:var(--kind,#403442)}
 #planner26 .planner-menu button{margin:.22rem .4rem 0 0;padding:.25rem .55rem}
 .planner-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:.2rem;margin-bottom:.6rem}
 #planner26 .planner-grid button{margin:0;padding:.15rem;min-height:36px}
@@ -101,7 +102,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <p id="plannerJumpStatus28" role="status"></p>
 </form>
 </details>
-<div class="planner-legend" aria-label="本文から判定した種別の色分け">
+<div class="planner-legend" aria-label="練習種別の色分け">
 <span data-kind="meet">大会</span><span data-kind="quality">ポイント練習</span>
 <span data-kind="jog">ジョグ</span><span data-kind="rest">休養</span>
 </div>
@@ -115,6 +116,13 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <fieldset id="menuFields24">
 <legend id="menuFormTitle24">新しい下書き</legend>
 <label>練習日<input id="menuDate24" type="date" required></label>
+<label>種別<select id="menuKind29">
+<option value="">本文から自動判定</option>
+<option value="meet">大会</option>
+<option value="quality">ポイント練習</option>
+<option value="jog">ジョグ</option>
+<option value="rest">休養</option>
+</select></label>
 <label>練習内容<textarea id="menuDetail24" required></textarea></label>
 <label>備考<textarea id="menuNotes24"></textarea></label>
 <button class="primary" type="submit">下書きを保存</button>
@@ -200,7 +208,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.28</footer>
+</main><footer>SAKURA ONE · 0.29</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -547,7 +555,9 @@ function fillMenuForm24(row, copy){
   editingMenu24=copy?null:row.id;
   $('menuFormTitle24').textContent=copy?'コピーして新しい下書き':'下書きを編集';
   $('menuDate24').value=row.training_date;
-  $('menuDetail24').value=row.detail??'';
+  const category=readMenuKind29(row.detail??'');
+  $('menuKind29').value=category.kind;
+  $('menuDetail24').value=category.detail;
   $('menuNotes24').value=row.notes??'';
   $('menuSaveStatus24').textContent='';
   $('menuForm24').scrollIntoView({block:'start'});
@@ -568,7 +578,7 @@ $('menuForm24').onsubmit=async event=>{
   const context=menuContext24;
   const data={
     training_date:$('menuDate24').value,
-    detail,
+    detail:writeMenuKind29($('menuKind29').value,detail),
     notes:$('menuNotes24').value.trim()||null,
     draft:true
   };
@@ -708,6 +718,25 @@ for(const button of $('planner26').querySelectorAll('[data-view]')){
 }
 updatePlannerHeading26();
 
+const menuKindLabels29=new Map([
+  ['meet','大会'],['quality','ポイント練習'],['jog','ジョグ'],['rest','休養']
+]);
+
+function readMenuKind29(detail){
+  const match=/^種別：([^\r\n]+)\r?\n/.exec(detail);
+  if(match){
+    for(const [kind,label] of menuKindLabels29){
+      if(match[1]===label)return {kind,detail:detail.slice(match[0].length)};
+    }
+  }
+  return {kind:'',detail};
+}
+
+function writeMenuKind29(kind,detail){
+  const label=menuKindLabels29.get(kind);
+  return label?'種別：'+label+'\n'+detail:detail;
+}
+
 function menuKind26(detail=''){
   if(/大会|記録会|選手権|競技会|駅伝/.test(detail))return 'meet';
   if(/ポイント|インターバル|ペース走|レペティション|ビルドアップ/i.test(detail))return 'quality';
@@ -758,9 +787,16 @@ function renderPlanner26(generation){
     for(const row of rows){
       const item=document.createElement('div');
       item.className='planner-menu';
-      item.dataset.kind=menuKind26(row.detail??'');
+      const category=readMenuKind29(row.detail??'');
+      item.dataset.kind=category.kind||menuKind26(category.detail);
+      if(category.kind){
+        const label=document.createElement('small');
+        label.className='planner-kind';
+        label.textContent=menuKindLabels29.get(category.kind);
+        item.append(label);
+      }
       const detail=document.createElement('p');
-      detail.textContent=row.detail;
+      detail.textContent=category.detail;
       item.append(detail);
       if(row.notes){
         const notes=document.createElement('p');
@@ -810,8 +846,8 @@ function clearPlannerEdit27(){
 }
 
 $('plannerEditLoad27').onclick=()=>{
-  if(plannerEdits27.some(({original,detail,notes})=>
-    detail.value!==(original.detail??'')||notes.value!==(original.notes??''))
+  if(plannerEdits27.some(({original,detail,notes,category})=>
+    detail.value!==category.detail||notes.value!==(original.notes??''))
     &&!confirm('一括編集の入力を破棄して、一覧の内容を開き直しますか？'))return;
   const list=$('plannerEditRows27');
   list.replaceChildren();
@@ -827,7 +863,8 @@ $('plannerEditLoad27').onclick=()=>{
     const detail=document.createElement('textarea');
     detail.rows=3;
     detail.required=true;
-    detail.value=original.detail??'';
+    const category=readMenuKind29(original.detail??'');
+    detail.value=category.detail;
     detailLabel.append(detail);
     const notesLabel=document.createElement('label');
     notesLabel.textContent='備考';
@@ -835,9 +872,14 @@ $('plannerEditLoad27').onclick=()=>{
     notes.rows=2;
     notes.value=original.notes??'';
     notesLabel.append(notes);
+    if(category.kind){
+      const label=document.createElement('small');
+      label.textContent=' 種別：'+menuKindLabels29.get(category.kind);
+      date.append(label);
+    }
     item.append(date,detailLabel,notesLabel);
     list.append(item);
-    return {original,detail,notes};
+    return {original,detail,notes,category};
   });
   $('plannerEditForm27').hidden=false;
   $('plannerEditStatus27').textContent='';
@@ -851,15 +893,15 @@ $('plannerEditForm27').onsubmit=async event=>{
   const status=$('plannerEditStatus27');
   const changes=[];
   for(const entry of plannerEdits27){
-    const {original,detail,notes}=entry;
+    const {original,detail,notes,category}=entry;
     const data={};
-    if(detail.value!==(original.detail??'')){
+    if(detail.value!==category.detail){
       if(!detail.value.trim()){
         status.textContent=original.training_date+'の練習内容を入力してください。';
         detail.focus();
         return;
       }
-      data.detail=detail.value.trim();
+      data.detail=writeMenuKind29(category.kind,detail.value.trim());
     }
     if(notes.value!==(original.notes??''))data.notes=notes.value.trim()||null;
     if(Object.keys(data).length)changes.push({entry,data});
@@ -895,7 +937,8 @@ $('plannerEditForm27').onsubmit=async event=>{
       if(context!==menuContext24)return;
       if(!Array.isArray(result)||result.length!==1||result[0].id!==original.id)break;
       entry.original={...original,...data};
-      entry.detail.value=entry.original.detail??'';
+      entry.category=readMenuKind29(entry.original.detail??'');
+      entry.detail.value=entry.category.detail;
       entry.notes.value=entry.original.notes??'';
       saved++;
     }
