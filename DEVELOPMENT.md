@@ -31,3 +31,7 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 - 管理 is coach-only: team dashboard, athlete management, fees, makeup approvals, invitations and registration, team settings. Keep server-side authorization independent of tab visibility.
 - Home opens after login: coach daily attendance counts and absence reasons, monthly training menu with month navigation; athlete/parent own schedule and absence reporting.
 - Existing dashboard is retained under 管理, not the default home. Implement and verify in development branch before publishing a cloud preview. Offline preview is not equivalent to cloud integration.
+
+
+## Location switching requirement
+- Coach can switch all locations or a club-defined location; athlete and parent lists follow selected location. Parent visibility derives from linked athletes, not arbitrary account selection. Support multiple locations per athlete and deduplicate all-location counts. Location names configurable by club (e.g. 世田谷 / 横浜). Extend location filters to attendance, training menus, fees and chat where appropriate; preserve independent authorization and avoid duplicate fee obligations. Athlete/parent access remains limited to own or linked athlete data. Schema, permission model and UI implementation pending.
