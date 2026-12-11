@@ -7,6 +7,16 @@ CREATE ROLE sakura_fixture_anonymous NOLOGIN;
 CREATE SCHEMA sakura_fixture;
 CREATE SCHEMA sakura_fixture_private;
 
+CREATE FUNCTION sakura_fixture_private.viewer_identity()
+RETURNS text LANGUAGE sql STABLE SET search_path = ''
+AS $function$
+    SELECT coalesce(
+        nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub',
+        current_setting('sakura_fixture.user', true)
+    );
+$function$;
+REVOKE ALL ON FUNCTION sakura_fixture_private.viewer_identity() FROM PUBLIC;
+
 CREATE TABLE sakura_fixture_private.memberships (
     team_id integer NOT NULL,
     user_id text NOT NULL,
@@ -41,6 +51,8 @@ CREATE TABLE sakura_fixture.menus (
     id text NOT NULL,
     audience text NOT NULL CHECK (audience IN ('team', 'selected')),
     draft boolean NOT NULL,
+    training_date date NOT NULL DEFAULT '2026-12-05',
+    detail text NOT NULL DEFAULT '検証用の練習メニュー',
     PRIMARY KEY (team_id, id)
 );
 
@@ -66,7 +78,7 @@ AS $function$
         SELECT 1
         FROM sakura_fixture_private.memberships AS viewer
         WHERE viewer.team_id = menu_team
-          AND viewer.user_id = current_setting('sakura_fixture.user', true)
+          AND viewer.user_id = sakura_fixture_private.viewer_identity()
           AND viewer.active
           AND (
               viewer.role = 'coach'
@@ -115,7 +127,7 @@ CREATE POLICY fixture_menu_read ON sakura_fixture.menus
     USING (sakura_fixture_private.can_read_menu(team_id, id, audience, draft));
 
 -- A single operation publishes a draft and its complete audience together.
-CREATE FUNCTION sakura_fixture.publish_draft(
+CREATE FUNCTION sakura_fixture.publish_training_draft(
     p_team integer, p_menu text, p_audience text, p_selected integer[]
 )
 RETURNS void
@@ -127,7 +139,7 @@ BEGIN
     PERFORM 1
     FROM sakura_fixture_private.memberships AS member
     WHERE member.team_id = p_team
-      AND member.user_id = current_setting('sakura_fixture.user', true)
+      AND member.user_id = sakura_fixture_private.viewer_identity()
       AND member.role = 'coach'
       AND member.active
     FOR SHARE;
@@ -177,9 +189,54 @@ BEGIN
     WHERE team_id = p_team AND id = p_menu;
 END;
 $function$;
-REVOKE ALL ON FUNCTION sakura_fixture.publish_draft(integer, text, text, integer[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION sakura_fixture.publish_draft(integer, text, text, integer[])
+REVOKE ALL ON FUNCTION sakura_fixture.publish_training_draft(integer, text, text, integer[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sakura_fixture.publish_training_draft(integer, text, text, integer[])
     TO sakura_fixture_authenticated;
+
+CREATE TABLE sakura_fixture.training_logs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    team_id integer NOT NULL,
+    athlete_id integer NOT NULL,
+    log_date date NOT NULL,
+    detail text NOT NULL CHECK (btrim(detail) <> ''),
+    distance_km numeric CHECK (distance_km >= 0),
+    UNIQUE (team_id, athlete_id, log_date),
+    FOREIGN KEY (team_id, athlete_id)
+        REFERENCES sakura_fixture_private.athletes (team_id, athlete_id)
+);
+ALTER TABLE sakura_fixture.training_logs ENABLE ROW LEVEL SECURITY;
+
+CREATE FUNCTION sakura_fixture_private.owns_active_diary(di_team integer, di_athlete integer)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $function$
+    SELECT EXISTS (
+        SELECT 1
+        FROM sakura_fixture_private.athletes AS athlete
+        JOIN sakura_fixture_private.memberships AS member
+          ON member.team_id = athlete.team_id AND member.user_id = athlete.user_id
+        WHERE athlete.team_id = di_team AND athlete.athlete_id = di_athlete
+          AND athlete.active AND member.active AND member.role = 'athlete'
+          AND member.user_id = sakura_fixture_private.viewer_identity()
+    );
+$function$;
+REVOKE ALL ON FUNCTION sakura_fixture_private.owns_active_diary(integer, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sakura_fixture_private.owns_active_diary(integer, integer)
+    TO sakura_fixture_authenticated;
+GRANT SELECT ON sakura_fixture.training_logs TO sakura_fixture_authenticated;
+GRANT INSERT (team_id, athlete_id, log_date, detail, distance_km)
+    ON sakura_fixture.training_logs TO sakura_fixture_authenticated;
+GRANT UPDATE (detail, distance_km) ON sakura_fixture.training_logs TO sakura_fixture_authenticated;
+
+CREATE POLICY fixture_diary_read ON sakura_fixture.training_logs
+    FOR SELECT TO sakura_fixture_authenticated
+    USING (sakura_fixture_private.owns_active_diary(team_id, athlete_id));
+CREATE POLICY fixture_diary_create ON sakura_fixture.training_logs
+    FOR INSERT TO sakura_fixture_authenticated
+    WITH CHECK (sakura_fixture_private.owns_active_diary(team_id, athlete_id));
+CREATE POLICY fixture_diary_edit ON sakura_fixture.training_logs
+    FOR UPDATE TO sakura_fixture_authenticated
+    USING (sakura_fixture_private.owns_active_diary(team_id, athlete_id))
+    WITH CHECK (sakura_fixture_private.owns_active_diary(team_id, athlete_id));
 
 INSERT INTO sakura_fixture_private.memberships VALUES
     (1, 'coach', 'coach', true),
@@ -212,6 +269,15 @@ INSERT INTO sakura_fixture_private.targets VALUES
     (1, 'selected_a', 1),
     (1, 'selected_b', 2);
 
+INSERT INTO sakura_fixture.training_logs (team_id, athlete_id, log_date, detail)
+    VALUES (1, 3, '2026-12-05', '所属解除前の架空記録');
+
+\if :{?start_api_fixture}
+-- The non-superuser gateway can only switch to the two fixture API roles.
+CREATE ROLE sakura_fixture_gateway LOGIN NOINHERIT;
+GRANT sakura_fixture_authenticated, sakura_fixture_anonymous TO sakura_fixture_gateway;
+COMMIT;
+\else
 CREATE FUNCTION sakura_fixture.assert_visible(identity text, expected text[])
 RETURNS void
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
@@ -245,7 +311,7 @@ DO $test$
 BEGIN
     PERFORM set_config('sakura_fixture.user', 'athlete_a', true);
     BEGIN
-        PERFORM sakura_fixture.publish_draft(1, 'draft', 'team', '{}'::integer[]);
+        PERFORM sakura_fixture.publish_training_draft(1, 'draft', 'team', '{}'::integer[]);
         RAISE EXCEPTION 'athlete unexpectedly published a draft';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'athlete publish denied: PASS';
@@ -286,7 +352,7 @@ DECLARE
 BEGIN
     PERFORM set_config('sakura_fixture.user', 'other_coach', true);
     BEGIN
-        PERFORM sakura_fixture.publish_draft(1, 'draft', 'team', '{}'::integer[]);
+        PERFORM sakura_fixture.publish_training_draft(1, 'draft', 'team', '{}'::integer[]);
         RAISE EXCEPTION 'coach unexpectedly published a different team menu';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'other team publish denied: PASS';
@@ -301,7 +367,7 @@ BEGIN
     ) AS cases(audience, recipients)
     LOOP
         BEGIN
-            PERFORM sakura_fixture.publish_draft(1, 'draft', bad.audience, bad.recipients);
+            PERFORM sakura_fixture.publish_training_draft(1, 'draft', bad.audience, bad.recipients);
             RAISE EXCEPTION 'invalid audience unexpectedly published';
         EXCEPTION WHEN invalid_parameter_value THEN
             RAISE NOTICE 'invalid audience %, % denied: PASS', bad.audience, bad.recipients;
@@ -326,12 +392,12 @@ $test$;
 INSERT INTO sakura_fixture.menus VALUES (1, 'all_new', 'team', true);
 SET LOCAL ROLE sakura_fixture_authenticated;
 SELECT set_config('sakura_fixture.user', 'coach', true);
-SELECT sakura_fixture.publish_draft(1, 'draft', 'selected', ARRAY[1]);
-SELECT sakura_fixture.publish_draft(1, 'all_new', 'team', '{}'::integer[]);
+SELECT sakura_fixture.publish_training_draft(1, 'draft', 'selected', ARRAY[1]);
+SELECT sakura_fixture.publish_training_draft(1, 'all_new', 'team', '{}'::integer[]);
 DO $test$
 BEGIN
     BEGIN
-        PERFORM sakura_fixture.publish_draft(1, 'draft', 'team', '{}'::integer[]);
+        PERFORM sakura_fixture.publish_training_draft(1, 'draft', 'team', '{}'::integer[]);
         RAISE EXCEPTION 'a repeated request unexpectedly broadened an existing audience';
     EXCEPTION WHEN object_not_in_prerequisite_state THEN
         RAISE NOTICE 'repeat publish denied: PASS';
@@ -353,3 +419,4 @@ SELECT sakura_fixture.assert_visible('parent', '{all_new,selected_b,team}');
 RESET ROLE;
 
 ROLLBACK;
+\endif
