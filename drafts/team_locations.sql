@@ -6,7 +6,15 @@ alter table public.team_locations enable row level security; alter table public.
 create policy team_location_read on public.team_locations for select to authenticated using(public.is_team_member(team_id));
 create policy team_location_coach_insert on public.team_locations for insert to authenticated with check(public.is_team_coach(team_id));
 create policy team_location_coach_update on public.team_locations for update to authenticated using(public.is_team_coach(team_id)) with check(public.is_team_coach(team_id));
-create policy athlete_location_read on public.athlete_locations for select to authenticated using(public.is_team_member(team_id));
+create policy athlete_location_read on public.athlete_locations for select to authenticated using(
+ public.is_team_member(team_id) and (public.is_team_coach(team_id) or public.can_manage_attendance(team_id,athlete_id))
+);
+revoke all on public.team_locations,public.athlete_locations from public,anon,authenticated;
+grant select on public.team_locations,public.athlete_locations to authenticated;
+grant insert(team_id,name,is_active) on public.team_locations to authenticated;
+grant update(name,is_active) on public.team_locations to authenticated;
+grant insert(team_id,athlete_id,location_id) on public.athlete_locations to authenticated;
+grant delete on public.athlete_locations to authenticated;
 create policy athlete_location_coach_insert on public.athlete_locations for insert to authenticated with check(public.is_team_coach(team_id));
 create policy athlete_location_coach_delete on public.athlete_locations for delete to authenticated using(public.is_team_coach(team_id));
 create index athlete_locations_by_location on public.athlete_locations(team_id,location_id,athlete_id);
