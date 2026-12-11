@@ -121,7 +121,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 #loginHeading31[hidden],#cloudHeading31[hidden],#login20[hidden],#signup23[hidden],#account20[hidden]{display:none!important}
 @media(max-width:350px){.login-brand31 p{gap:.38rem;margin-bottom:1.35rem}.login-brand31 p::before,.login-brand31 p::after{max-width:12px}.login-demo31 p{font-size:.82rem}}
 </style>
-<style>#cloudNav49{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;justify-content:space-around;background:white;border-top:1px solid #ddd;padding:8px 4px calc(8px + env(safe-area-inset-bottom));gap:2px}#cloudNav49 button{flex:1;min-width:0;font-size:12px;padding:12px 2px}#cloudNav49 button[aria-pressed=true]{color:#b91c69;font-weight:bold}#account20{padding-bottom:85px}#planner26[data-cloud-tab=records]>:not(#ranking41):not(#diary39){display:none!important}#planner26[data-cloud-tab=schedule]>#ranking41,#planner26[data-cloud-tab=schedule]>#diary39{display:none!important}#account20 [hidden]{display:none!important}</style></head>
+<style>#cloudNav49{position:fixed;bottom:0;left:0;right:0;z-index:100;display:flex;justify-content:space-around;background:white;border-top:1px solid #ddd;padding:8px 4px calc(8px + env(safe-area-inset-bottom));gap:2px}#cloudNav49 button{flex:1;min-width:0;font-size:12px;padding:12px 2px}#cloudNav49 button[aria-pressed=true]{color:#b91c69;font-weight:bold}#account20{padding-bottom:85px}#planner26[data-cloud-tab=records]>:not(#ranking41):not(#diary39){display:none!important}#planner26[data-cloud-tab=schedule]>#ranking41,#planner26[data-cloud-tab=schedule]>#diary39{display:none!important}#manage45:not([data-cloud-tab=manage]) #athleteFilters30{display:none!important}#account20 [hidden]{display:none!important}</style></head>
 <body><section id="cloud20">
 <div class="login-brand31">
 <h1><img src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024" fetchpriority="high"></h1>
@@ -618,7 +618,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -661,7 +661,7 @@ async function appendAttendance44(panel,team,athlete,session){
   if(!section.open||!current())return;
   root.textContent='取得中…';
   try{
-   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!inner(title,event_date,event_type,cancelled,attendance_required)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
+   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,cancelled,attendance_required)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
    if(!current())return;
    root.replaceChildren();
    rows.sort((a,b)=>a.team_events.event_date.localeCompare(b.team_events.event_date));
@@ -730,11 +730,11 @@ function showCloudTab49(tab){
  home.hidden=tab!=='home';manage.hidden=tab==='home'||tab==='contact';extra.hidden=tab!=='contact';
  const ids={home:'homeTab45',schedule:'scheduleTab49',records:'recordsTab49',contact:'contactTab49',manage:'manageTab45'};
  for(const [key,id] of Object.entries(ids)){$(id).className=key===tab?'primary':'soft';$(id).setAttribute('aria-pressed',String(key===tab));}
- const other=tab==='manage';
+ const other=tab==='manage';manage.dataset.cloudTab=tab;
  for(const el of Array.from(manage.children)){if(el.id!=='athletes21'&&el.id!=='member22')el.hidden=!other;}
  $('member22').hidden=other;
  const coachPanel=$('athletes21');coachPanel.hidden=!coach;
- for(const el of Array.from(coachPanel.children)){if(el.id==='events46')el.hidden=tab!=='schedule';else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(el.id!=='athleteFilters30')el.hidden=!other;}
+ for(const el of Array.from(coachPanel.children)){if(el.id==='events46')el.hidden=tab!=='schedule';else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!other;}
  $('planner26').dataset.cloudTab=tab;
  for(const el of Array.from($('member22').children)){if(el.tagName==='DETAILS')el.hidden=tab==='schedule'?!/出欠|振替/.test(el.querySelector('summary')?.textContent||''):tab==='records'?!!/出欠|振替/.test(el.querySelector('summary')?.textContent||''):true;}
  const notices=$('notices48');if(tab==='contact'){extra.append(notices);notices.open=true;loadNotices48();}else home.prepend(notices);
@@ -780,7 +780,7 @@ async function loadHome45(){
  if(team){
  const box=document.createElement('section');root.append(box);box.textContent='本日の出欠を取得中…';
  try{
- const attendance=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,select:'status,reason,athletes(name),team_events!inner(title,event_date,cancelled,attendance_required)','team_events.event_date':'eq.'+plannerIso26(now),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
+ const attendance=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,select:'status,reason,athletes(name),team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,cancelled,attendance_required)','team_events.event_date':'eq.'+plannerIso26(now),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
  if(!current())return;box.replaceChildren();const h=document.createElement('h3');h.textContent='本日の出欠状況';box.append(h);
  const p=document.createElement('p');p.textContent=attendance.length?'参加 '+attendance.filter(x=>x.status==='attending').length+'件 ／ 欠席 '+attendance.filter(x=>x.status==='absent').length+'件 ／ 未定 '+attendance.filter(x=>x.status==='undecided').length+'件':'本日の出欠対象予定はありません。';box.append(p);
  for(const row of attendance.filter(x=>x.status==='absent')){const line=document.createElement('p');line.textContent=(row.athletes?.name||'選手')+' ／ '+row.team_events.title+' ／ '+(row.reason||'理由未入力');box.append(line);}
