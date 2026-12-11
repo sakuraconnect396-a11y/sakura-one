@@ -149,7 +149,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><nav aria-label="クラウド画面" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="homeTab45" class="primary">ホーム</button><button type="button" id="manageTab45" class="soft">登録・管理</button></nav><section id="home45"><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+</details><div id="account20" hidden><nav aria-label="クラウド画面" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="homeTab45" class="primary">ホーム</button><button type="button" id="manageTab45" class="soft">登録・管理</button></nav><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
 <div id="athleteFilters30" hidden>
 <label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
 <details id="athleteFilterDetails30">
@@ -618,7 +618,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -701,7 +701,28 @@ function showHome45(manage){
 }
 $('homeTab45').onclick=()=>{showHome45(false);loadHome45();};
 $('manageTab45').onclick=()=>showHome45(true);
+let noticeGeneration48=0;
+async function loadNotices48(){
+ const session=token,user=uid,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48');
+ root.replaceChildren();count.textContent='';if(!session||!user)return;
+ const current=()=>session===token&&user===uid&&generation===noticeGeneration48;
+ root.textContent='取得中…';
+ try{
+ const rows=await request('/rest/v1/notifications?'+new URLSearchParams({user_id:'eq.'+user,select:'id,title,body,read_at,created_at,teams(name)',order:'created_at.desc,id.desc',limit:'50'}));
+ if(!current())return;
+ root.replaceChildren();const unread=rows.filter(x=>!x.read_at).length;count.textContent=unread?'（直近の未読 '+unread+'件）':'';
+ if(!rows.length)root.textContent='お知らせはありません。';
+ for(const row of rows){
+ const card=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('p'),meta=document.createElement('small');card.className='item';title.textContent=(row.read_at?'':'【未読】')+row.title;body.textContent=row.body||'';meta.textContent=[row.teams?.name,new Date(row.created_at).toLocaleString('ja-JP')].filter(Boolean).join(' ／ ');card.append(title,body,meta);root.append(card);
+ if(!row.read_at){const button=document.createElement('button'),msg=document.createElement('p');button.type='button';button.textContent='既読にする';card.append(button,msg);button.onclick=async()=>{if(!current()||button.disabled)return;button.disabled=true;try{await request('/rest/v1/rpc/mark_notification_read',{method:'POST',body:JSON.stringify({p_notification_id:row.id})});if(current())await loadNotices48();}catch(e){if(current())msg.textContent='既読の更新を確認できません。';}finally{button.disabled=false;}};}
+ }
+ if(rows.length===50)root.append('最新50件を表示しています。');
+ }catch(e){if(current())root.textContent='通知取得失敗：'+e.message;}
+}
+$('noticeRefresh48').onclick=loadNotices48;
+$('notices48').ontoggle=()=>{if($('notices48').open)loadNotices48();};
 async function loadHome45(){
+ loadNotices48();
  const session=token,generation=++homeGeneration45,root=$('homeMenus45'),team=$('team21').value;
  const current=()=>session===token&&generation===homeGeneration45;
  root.textContent='取得中…';
@@ -956,7 +977,7 @@ async function loadEvents46(){
     }catch(e){if(current())editMsg.textContent='変更結果を確認できません。予定一覧を更新してください。';}
     finally{editSave.disabled=cancel.disabled=false;}
    }
-   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}change(patch);};
+   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}if(Object.entries(patch).every(([k,v])=>(k==='start_time'?(event[k]||'').slice(0,5)||null:event[k]??null)===v)){editMsg.textContent='変更はありません。';return;}change(patch);};
    cancel.onclick=()=>{if(confirm('この予定を中止しますか？出欠履歴は残ります。'))change({cancelled:true});};
    let revision=0;
    async function refresh(){
