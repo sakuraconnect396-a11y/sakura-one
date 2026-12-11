@@ -5,3 +5,7 @@ create table public.team_events(team_id uuid,id uuid,event_type text,cancelled b
 create table public.event_attendance(team_id uuid,event_id uuid,athlete_id uuid,status text,updated_by uuid,primary key(team_id,event_id,athlete_id));
 create table public.notifications(team_id uuid,user_id uuid,notification_type text,title text,body text,reference_id uuid);
 create function public.can_manage_attendance(t uuid,a uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_member(t) and exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.status='active' and (x.user_id=auth.uid() or exists(select 1 from public.parent_links l where l.team_id=t and l.athlete_id=a and l.parent_user_id=auth.uid())))$$;
+create table public.competition_records(
+ id uuid primary key default gen_random_uuid(),team_id uuid,athlete_id uuid,event text,
+ result_value numeric,result_unit text,competition_date date,approval_status text,official boolean
+);

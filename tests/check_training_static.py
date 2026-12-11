@@ -27,7 +27,9 @@ class Page(HTMLParser):
             self.scripts[-1] += data
 
 page = Page()
-page.feed(Path('index.html').read_text(encoding='utf-8'))
+html = Path('index.html').read_text(encoding='utf-8')
+assert 'shared_distance_ranking' not in html, 'Shared distance ranking requires a verified canonical source'
+page.feed(html)
 duplicates = [key for key, count in Counter(page.ids).items() if count > 1]
 assert not duplicates, duplicates
 assert page.scripts, 'No inline JavaScript found'

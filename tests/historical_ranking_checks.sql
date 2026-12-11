@@ -5,7 +5,7 @@ INSERT INTO public.teams(id) VALUES
 INSERT INTO public.team_members VALUES
     ('61000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000001','parent'),
     ('61000000-0000-0000-0000-000000000002','62000000-0000-0000-0000-000000000002','coach');
-INSERT INTO public.athletes VALUES
+INSERT INTO public.athletes(team_id,id,user_id,status,name,grade) VALUES
     ('61000000-0000-0000-0000-000000000001','63000000-0000-0000-0000-000000000001',NULL,'active','Fixture Active',''),
     ('61000000-0000-0000-0000-000000000001','63000000-0000-0000-0000-000000000002',NULL,'withdrawn','Fixture Withdrawn','');
 INSERT INTO public.competition_records(team_id, athlete_id, event, result_value, result_unit, competition_date, approval_status, official)
