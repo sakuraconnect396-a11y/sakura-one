@@ -27,3 +27,9 @@ Japanese, concise, concrete changes/commits/tests, no repeated "almost done", no
 - Combined synthetic fixture and workflow added at af0a619e2cdf4d9ae6302249d8191ae329ac7d16 and f0f86a9ab0fff07fd20c496961ebfe149adc20e3.
 - All six Actions runs on f0f86a9ab0fff07fd20c496961ebfe149adc20e3 completed successfully: combined schema 48784695563, static 48784695117, REST 48784695054, diary/corrections 48784695115, ranking 48784695254, makeup 48784695098. Combined workflow applies all nine migrations and nine draft SQL files to one disposable synthetic DB, then runs diary and correction checks; ranking and makeup behavior are still tested separately. This is not production schema compatibility or real Auth/browser verification.
 - Next: read-only production schema compatibility and full staging tests, resolve distance attribution and ranking privacy, then owner-approved release. No production changes.
+
+## Release-validation branch
+- `codex/035-release-validation` includes PR #24 and the reviewed main baseline. It adds the coach diary write guard and mobile invite fix, plus reproducible zero-cost Auth/PostgREST checks.
+- Use free Supabase and GitHub Pages or local containers only. Obtain owner approval before any cost, production migration, or production deployment.
+- `drafts/protect_historical_competition_rankings.sql` is an unapplied candidate. Preserve the existing RPC signature and active ranking; temporarily exclude past members from historical results until a consent policy is approved. Synthetic ranking tests cover non-member and anonymous denial and excluding departed competitors without altering active best-record ordering.
+- Before production approval, align the migration bundle with the live schema in an isolated environment, confirm the canonical distance and venue sources, and validate remaining role-specific browser flows. No production writes or deployment were performed.
