@@ -23,8 +23,8 @@ jobs:
           for migration in supabase/migrations/20261211*.sql; do
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
-          psql -v ON_ERROR_STOP=1 -f drafts/training_diary_scores.sql -f drafts/athlete_competition_category.sql -f drafts/team_locations.sql -f drafts/training_ranking_preferences.sql -f drafts/makeup_requests_schema.sql -f drafts/makeup_request_submit.sql -f drafts/makeup_request_decide.sql -f drafts/training_log_corrections.sql
-          psql -v ON_ERROR_STOP=1 -f tests/diary_checks.sql -f tests/correction_checks.sql -f drafts/protect_historical_competition_rankings.sql -f tests/historical_ranking_checks.sql -f tests/release_035_scope_checks.sql
+          psql -v ON_ERROR_STOP=1 -f drafts/training_diary_scores.sql -f drafts/athlete_competition_category.sql -f drafts/team_locations.sql -f drafts/training_diary_venue.sql -f drafts/training_ranking_preferences.sql -f drafts/shared_distance_ranking.sql -f drafts/makeup_requests_schema.sql -f drafts/makeup_request_submit.sql -f drafts/makeup_request_decide.sql -f drafts/training_log_corrections.sql
+          psql -v ON_ERROR_STOP=1 -f tests/diary_checks.sql -f tests/correction_checks.sql -f drafts/protect_historical_competition_rankings.sql -f tests/historical_ranking_checks.sql -f tests/release_035_scope_checks.sql -f tests/diary_venue_checks.sql
         env:
           PGHOST: localhost
           PGUSER: postgres
