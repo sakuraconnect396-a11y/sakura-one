@@ -1,0 +1,34 @@
+name: Diary REST authorization
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eu
+          db=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+          trap 'docker rm -f "$db" ${api:-} >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          psql_fixture() { docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres; }
+          psql_fixture < tests/diary_fixture.sql
+          for migration in supabase/migrations/20261211*.sql; do psql_fixture < "$migration"; done
+          psql_fixture < drafts/training_diary_scores.sql
+          # Seed using the already-tested synthetic SQL checks, then restore the revoked fixture membership.
+          psql_fixture < tests/diary_checks.sql
+          psql_fixture <<'SQL'
+          insert into team_members values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','athlete');
+          create or replace function auth.uid() returns uuid language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid$$;
+          create role fixture_gateway login;
+          grant anon,authenticated to fixture_gateway;
+          SQL
+          key=isolated-diary-fixture-jwt-key-not-for-production
+          api=$(docker run -d --rm --network "container:$db" -e PGRST_DB_URI=postgres://fixture_gateway@127.0.0.1/postgres -e PGRST_DB_SCHEMAS=public -e PGRST_DB_ANON_ROLE=anon -e PGRST_SERVER_HOST=127.0.0.1 -e PGRST_JWT_SECRET="$key" postgrest/postgrest:v12.2.12)
+          docker run --rm -i --network "container:$db" -e FIXTURE_JWT_KEY="$key" python:3.12-alpine python - < tests/diary_postgrest.py
