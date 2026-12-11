@@ -24,6 +24,8 @@ class TrainingApi:
         self.accept_denied = True
         self.accept_calls = 0
         self.signups = 0
+        self.recovery_verifications = 0
+        self.recovery_updates = 0
         self.conflict_id = None
         self.patches = []
         self.athletes = {
@@ -53,6 +55,34 @@ class TrainingApi:
             }
             self.signups += 1
             route.fulfill(json={"user": {"id": "fixture-signup"}})
+            return
+        if url.path == "/auth/v1/recover":
+            assert "authorization" not in request.headers
+            assert request.post_data_json == {"email": "recovery@example.invalid"}
+            route.fulfill(json={})
+            return
+        if url.path == "/auth/v1/verify":
+            assert "authorization" not in request.headers
+            data = request.post_data_json
+            assert data["type"] == "recovery" and data["email"] == "recovery@example.invalid"
+            self.recovery_verifications += 1
+            if data["token"] != "123456":
+                route.fulfill(status=403, json={"error_code": "otp_expired"})
+            else:
+                route.fulfill(json={"access_token": "fixture-recovery-token"})
+            return
+        if url.path == "/auth/v1/user" and request.method == "PUT":
+            assert request.headers["authorization"] == "Bearer fixture-recovery-token"
+            self.recovery_updates += 1
+            if self.recovery_updates == 1:
+                route.fulfill(status=422, json={"error_code": "same_password"})
+            else:
+                assert request.post_data_json == {"password": "new-fixture-password"}
+                route.fulfill(json={"id": "fixture-user"})
+            return
+        if url.path == "/auth/v1/logout" and request.headers.get("authorization") == "Bearer fixture-recovery-token":
+            assert url.query == "scope=local"
+            route.fulfill(status=204)
             return
         assert request.headers["authorization"] == "Bearer fixture-token"
         if url.path == "/auth/v1/logout":
@@ -182,6 +212,40 @@ def check_login_design(page):
     expect(page.locator("#cloud20")).to_be_visible()
     expect(password).to_have_attribute("type", "password")
     expect(password).to_have_value("")
+
+
+def check_password_recovery(page, api):
+    recovery = page.locator("#passwordRecovery37")
+    recovery.locator("summary").click()
+    recovery.locator("#recoveryEmail37").fill("recovery@example.invalid")
+    recovery.get_by_role("button", name="確認コードを送る").click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("登録済みのアドレスであれば")
+    code = recovery.locator("#recoveryCode37")
+    password = recovery.locator("#recoveryPassword37")
+    update = recovery.get_by_role("button", name="パスワードを再設定")
+    code.fill("000000")
+    password.fill("fixture-password")
+    update.click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("確認コードを確認できません")
+    assert api.recovery_updates == 0
+
+    code.fill("123456")
+    password.fill("fixture-password")
+    update.click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("別のパスワード")
+    expect(code).to_be_hidden()
+    password.fill("new-fixture-password")
+    update.click()
+    expect(recovery.locator("#recoveryStatus37")).to_contain_text("パスワードを変更しました")
+    expect(page.locator("#login20")).to_be_visible()
+    expect(page.locator("#account20")).to_be_hidden()
+    expect(page.locator("#email20")).to_have_value("recovery@example.invalid")
+    assert api.recovery_verifications == 2 and api.recovery_updates == 2
+    assert page.evaluate(
+        """() => ![localStorage, sessionStorage].some(storage =>
+          Object.values(storage).some(value => String(value).includes('fixture-recovery-token')))"""
+    )
+    recovery.locator("summary").click()
 
 
 def check_signup_invite(page, api):
@@ -372,6 +436,7 @@ def main():
             page.goto(base + "/")
             version = page.locator("footer").inner_text()
             check_login_design(page)
+            check_password_recovery(page, api)
             check_signup_invite(page, api)
             login(page)
             check_athlete_filters(page)
