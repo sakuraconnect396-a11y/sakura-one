@@ -53,3 +53,5 @@ Supabase: public の全テーブル RLS 有効との確認結果。匿名関数�
 - Enforce disclosure server-side: anonymous shared results must not include athlete IDs, names or other identifying metadata; excluded results must not be returned. Consider inference in small groups and changes of preference. Separate competition/historical record consent from training volume preferences. Test independent roles and cross-team access before release.
 
 - Implementation default: one training-volume visibility preference per athlete across aggregation periods; no implicit publication. Shared ranking endpoint must apply the preference before returning results. Preference changes must take effect on subsequent reads.
+
+- Owner approved the three visibility choices and opt-in default. For conflicting athlete/guardian choices, proposed implementation uses the more restrictive preference until consent rules are finalized; no coach override of shared visibility. Implement and test server-side before enabling shared rankings.
