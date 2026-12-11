@@ -34,7 +34,7 @@ begin
  group by e.id,e.name,e.visibility having sum(l.distance_km)>0
  )
  select rank() over(order by t.total desc),case when t.visibility=2 then t.name else '匿名' end,t.total
- from totals t order by t.total desc,case when t.visibility=2 then t.name else '匿名' end;
+ from totals t where (select count(*) from totals)>=3 order by t.total desc,case when t.visibility=2 then t.name else '匿名' end;
 end $$;
 revoke all on function private.shared_distance_ranking(uuid,date,date,text,text,uuid) from public,anon,authenticated;
 grant usage on schema private to authenticated;
