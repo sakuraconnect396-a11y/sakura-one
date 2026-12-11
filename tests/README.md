@@ -15,3 +15,5 @@ python tests/training_planner_browser.py
 ## 0.35の日誌権限テスト（無料・ローカル）
 
 Dockerで `bash tests/run_diary_local_auth.sh` を実行します。外部ネットワークへ接続しない一時DB、Supabase Auth、PostgRESTで、架空の6アカウントを使います。Authが実際に発行したトークンで、コーチ・選手・紐づく保護者・別チーム・紐づかない保護者・所属解除済みの閲覧範囲と、日誌編集の拒否・成功を確認します。匿名と不正署名も拒否されることを確認します。Supabaseの新規プロジェクト、外部メール、本番接続は不要です。
+
+画面から実Authと日誌APIをつなぐ場合は `SAKURA_TEST_AUTH_BROWSER=1 bash tests/run_diary_local_auth.sh` を使います。PlaywrightとChromiumが必要です。認証・所属・選手・日誌・日誌集計は隔離した本物のAuthとPostgRESTへ転送し、お知らせや出欠など対象外の読取は架空の空応答を使います。実環境へのネットワーク通信は遮断します。

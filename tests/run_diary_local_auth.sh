@@ -4,8 +4,9 @@ cd "$(dirname "$0")/.."
 db=''
 auth=''
 api=''
+bridge=''
 cleanup() {
-  for container in "$api" "$auth" "$db"; do
+  for container in "$bridge" "$api" "$auth" "$db"; do
     if [[ -n "$container" ]]; then docker stop "$container" >/dev/null 2>&1 || true; fi
   done
 }
@@ -16,6 +17,7 @@ for i in {1..20}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/
 psql_fixture < tests/diary_fixture.sql
 for migration in supabase/migrations/20261211*.sql; do psql_fixture < "$migration"; done
 psql_fixture < drafts/training_diary_scores.sql
+psql_fixture < drafts/athlete_competition_category.sql
 psql_fixture < tests/diary_checks.sql
 psql_fixture <<'SQL'
 insert into public.team_members values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','athlete');
@@ -23,6 +25,13 @@ create or replace function auth.uid() returns uuid language sql stable as $$sele
 create role fixture_gateway login;
 grant anon,authenticated to fixture_gateway;
 create extension pgcrypto;
+alter table public.teams add column name text not null default 'Synthetic Team';
+alter table public.athletes add column grade text;
+alter table public.team_members add foreign key (team_id) references public.teams(id);
+alter table public.team_members enable row level security;
+grant select on public.teams,public.team_members to authenticated;
+create policy own_fixture_memberships on public.team_members for select to authenticated using (user_id=auth.uid());
+
 SQL
 key=isolated-diary-fixture-jwt-key-not-for-production
 auth=$(docker run -d --rm --network "container:$db" \
@@ -54,3 +63,8 @@ api=$(docker run -d --rm --network "container:$db" \
   postgrest/postgrest:v12.2.12)
 docker run --rm -i --network "container:$db" -e FIXTURE_JWT_KEY="$key" \
   -e FIXTURE_REAL_AUTH=1 python:3.12-alpine python - < tests/diary_postgrest.py
+
+if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
+  SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+fi
