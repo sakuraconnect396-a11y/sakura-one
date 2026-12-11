@@ -30,11 +30,13 @@ with response:
 REST_PATHS = {
     "team_members", "athletes", "training_logs", "training_metric_definitions",
     "rpc/get_training_metric_totals", "rpc/get_training_metric_series",
-    "rpc/create_training_diary_once_with_scores",
+    "rpc/create_training_diary_once_with_scores", "rpc/create_training_diary_with_venue",
+    "rpc/edit_training_diary_with_venue", "team_locations", "rpc/shared_distance_ranking",
+    "training_ranking_preferences",
 }
 EMPTY_READS = {
     "notifications", "training_menus", "training_categories", "team_events",
-    "event_attendance", "team_locations", "athlete_locations", "competition_records",
+    "event_attendance", "athlete_locations", "competition_records",
 }
 
 
@@ -108,15 +110,21 @@ def run_browser(browser, base):
     diary = page.locator("#member22 > details").filter(has_text="Synthetic Aの練習日誌")
     diary.locator("summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
+    diary.get_by_label("実走距離（km）").fill("6.25")
+    diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
-    assert ("/rest/v1/rpc/create_training_diary_once_with_scores", 200) in events
+    assert ("/rest/v1/rpc/create_training_diary_with_venue", 200) in events
+    expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary).to_contain_text("練習拠点：Fixture East")
     logout()
 
     login(3)
     page.locator("#recordsTab49").click()
     diary.locator("summary").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
+    expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
     logout()
