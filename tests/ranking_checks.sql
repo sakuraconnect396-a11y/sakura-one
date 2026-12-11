@@ -33,6 +33,35 @@ begin
  if (select count(*) from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',null))<>3 or exists(select 1 from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',null) where distance_km<>20) then raise exception 'all locations double counted or omitted unassigned logs'; end if;
 end $$;
 reset role;
+-- Verify location affiliation is not visible to unrelated members.
+insert into public.team_members values
+('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000006','parent'),
+('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000007','coach'),
+('10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000008','parent');
+insert into public.parent_links values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000006');
+set role authenticated;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
+do $$ begin
+ if (select count(*) from public.athlete_locations)<>2 or exists(select 1 from public.athlete_locations where athlete_id<>'20000000-0000-0000-0000-000000000001') then raise exception 'athlete affiliation leak'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000006',false);
+do $$ begin
+ if (select count(*) from public.athlete_locations)<>2 or exists(select 1 from public.athlete_locations where athlete_id<>'20000000-0000-0000-0000-000000000001') then raise exception 'parent affiliation leak'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000007',false);
+do $$ begin
+ if (select count(*) from public.athlete_locations)<>8 then raise exception 'coach affiliation visibility'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000008',false);
+do $$ begin
+ if exists(select 1 from public.athlete_locations) then raise exception 'unlinked parent affiliation leak'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000009',false);
+do $$ begin
+ if exists(select 1 from public.athlete_locations) then raise exception 'cross-team affiliation leak'; end if;
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
 delete from public.team_members where user_id='30000000-0000-0000-0000-000000000001';
 set role authenticated;
 do $$ begin
