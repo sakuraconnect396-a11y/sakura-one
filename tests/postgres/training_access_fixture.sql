@@ -114,6 +114,73 @@ CREATE POLICY fixture_menu_read ON sakura_fixture.menus
     FOR SELECT TO sakura_fixture_authenticated
     USING (sakura_fixture_private.can_read_menu(team_id, id, audience, draft));
 
+-- A single operation publishes a draft and its complete audience together.
+CREATE FUNCTION sakura_fixture.publish_draft(
+    p_team integer, p_menu text, p_audience text, p_selected integer[]
+)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $function$
+DECLARE
+    valid_targets integer;
+BEGIN
+    PERFORM 1
+    FROM sakura_fixture_private.memberships AS member
+    WHERE member.team_id = p_team
+      AND member.user_id = current_setting('sakura_fixture.user', true)
+      AND member.role = 'coach'
+      AND member.active
+    FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE insufficient_privilege USING MESSAGE = 'active team coach required';
+    END IF;
+
+    IF p_audience IS NULL OR p_audience NOT IN ('team', 'selected') OR p_selected IS NULL
+       OR (p_audience = 'team' AND cardinality(p_selected) <> 0)
+       OR (p_audience = 'selected' AND cardinality(p_selected) = 0) THEN
+        RAISE invalid_parameter_value USING MESSAGE = 'explicit audience required';
+    END IF;
+
+    PERFORM 1 FROM sakura_fixture.menus
+    WHERE team_id = p_team AND id = p_menu AND draft
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE object_not_in_prerequisite_state USING MESSAGE = 'editable draft required';
+    END IF;
+
+    IF p_audience = 'selected' THEN
+        SELECT count(*) INTO valid_targets
+        FROM (
+            SELECT athlete.athlete_id
+            FROM sakura_fixture_private.athletes AS athlete
+            JOIN sakura_fixture_private.memberships AS athlete_member
+              ON athlete_member.team_id = athlete.team_id
+             AND athlete_member.user_id = athlete.user_id
+             AND athlete_member.role = 'athlete'
+             AND athlete_member.active
+            WHERE athlete.team_id = p_team
+              AND athlete.athlete_id = ANY(p_selected)
+              AND athlete.active
+            FOR SHARE OF athlete, athlete_member
+        ) AS eligible;
+        IF valid_targets <> cardinality(p_selected) THEN
+            RAISE invalid_parameter_value USING MESSAGE = 'some recipients are invalid';
+        END IF;
+    END IF;
+
+    DELETE FROM sakura_fixture_private.targets
+    WHERE team_id = p_team AND menu_id = p_menu;
+    INSERT INTO sakura_fixture_private.targets (team_id, menu_id, athlete_id)
+        SELECT p_team, p_menu, target FROM unnest(p_selected) AS target;
+    UPDATE sakura_fixture.menus
+    SET audience = p_audience, draft = false
+    WHERE team_id = p_team AND id = p_menu;
+END;
+$function$;
+REVOKE ALL ON FUNCTION sakura_fixture.publish_draft(integer, text, text, integer[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION sakura_fixture.publish_draft(integer, text, text, integer[])
+    TO sakura_fixture_authenticated;
+
 INSERT INTO sakura_fixture_private.memberships VALUES
     (1, 'coach', 'coach', true),
     (1, 'athlete_a', 'athlete', true),
@@ -178,6 +245,12 @@ DO $test$
 BEGIN
     PERFORM set_config('sakura_fixture.user', 'athlete_a', true);
     BEGIN
+        PERFORM sakura_fixture.publish_draft(1, 'draft', 'team', '{}'::integer[]);
+        RAISE EXCEPTION 'athlete unexpectedly published a draft';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'athlete publish denied: PASS';
+    END;
+    BEGIN
         UPDATE sakura_fixture.menus SET draft = false WHERE id = 'draft';
         RAISE EXCEPTION 'athlete unexpectedly wrote a draft';
     EXCEPTION WHEN insufficient_privilege THEN
@@ -206,13 +279,77 @@ END;
 $test$;
 RESET ROLE;
 
+SET LOCAL ROLE sakura_fixture_authenticated;
+DO $test$
+DECLARE
+    bad record;
+BEGIN
+    PERFORM set_config('sakura_fixture.user', 'other_coach', true);
+    BEGIN
+        PERFORM sakura_fixture.publish_draft(1, 'draft', 'team', '{}'::integer[]);
+        RAISE EXCEPTION 'coach unexpectedly published a different team menu';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'other team publish denied: PASS';
+    END;
+    PERFORM set_config('sakura_fixture.user', 'coach', true);
+    FOR bad IN SELECT * FROM (VALUES
+        ('selected', '{}'::integer[]),
+        ('selected', ARRAY[1, 3]),
+        ('selected', ARRAY[1, 99]),
+        ('selected', ARRAY[1, 1]),
+        ('team', ARRAY[1])
+    ) AS cases(audience, recipients)
+    LOOP
+        BEGIN
+            PERFORM sakura_fixture.publish_draft(1, 'draft', bad.audience, bad.recipients);
+            RAISE EXCEPTION 'invalid audience unexpectedly published';
+        EXCEPTION WHEN invalid_parameter_value THEN
+            RAISE NOTICE 'invalid audience %, % denied: PASS', bad.audience, bad.recipients;
+        END;
+    END LOOP;
+END;
+$test$;
+SELECT sakura_fixture.assert_visible('athlete_a', '{selected_a,team}');
+RESET ROLE;
+
+DO $test$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM sakura_fixture.menus WHERE team_id = 1 AND id = 'draft' AND draft)
+        OR EXISTS (SELECT 1 FROM sakura_fixture_private.targets WHERE team_id = 1 AND menu_id = 'draft')
+    THEN
+        RAISE EXCEPTION 'a failed operation changed the draft or its audience';
+    END IF;
+    RAISE NOTICE 'invalid requests left the draft and targets intact: PASS';
+END;
+$test$;
+
+INSERT INTO sakura_fixture.menus VALUES (1, 'all_new', 'team', true);
+SET LOCAL ROLE sakura_fixture_authenticated;
+SELECT set_config('sakura_fixture.user', 'coach', true);
+SELECT sakura_fixture.publish_draft(1, 'draft', 'selected', ARRAY[1]);
+SELECT sakura_fixture.publish_draft(1, 'all_new', 'team', '{}'::integer[]);
+DO $test$
+BEGIN
+    BEGIN
+        PERFORM sakura_fixture.publish_draft(1, 'draft', 'team', '{}'::integer[]);
+        RAISE EXCEPTION 'a repeated request unexpectedly broadened an existing audience';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN
+        RAISE NOTICE 'repeat publish denied: PASS';
+    END;
+END;
+$test$;
+SELECT sakura_fixture.assert_visible('athlete_a', '{all_new,draft,selected_a,team}');
+SELECT sakura_fixture.assert_visible('athlete_b', '{all_new,selected_b,team}');
+SELECT sakura_fixture.assert_visible('parent', '{all_new,draft,selected_a,selected_b,team}');
+RESET ROLE;
+
 UPDATE sakura_fixture_private.memberships
 SET active = false
 WHERE team_id = 1 AND user_id = 'athlete_a';
 
 SET LOCAL ROLE sakura_fixture_authenticated;
 SELECT sakura_fixture.assert_visible('athlete_a', '{}');
-SELECT sakura_fixture.assert_visible('parent', '{selected_b,team}');
+SELECT sakura_fixture.assert_visible('parent', '{all_new,selected_b,team}');
 RESET ROLE;
 
 ROLLBACK;
