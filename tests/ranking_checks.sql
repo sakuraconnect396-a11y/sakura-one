@@ -10,12 +10,14 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
 do $$ declare n integer; begin
  select count(*) into n from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','junior','male',null);
- if n<>3 then raise exception 'expected three eligible athletes, got %',n; end if;
+ if n<>0 then raise exception 'small named group must be suppressed, got %',n; end if;
  if exists(select 1 from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null) where display_name in ('Fixture 1','Fixture 4') or rank<>1) then raise exception 'privacy or tie failure'; end if;
- if not exists(select 1 from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null) where display_name='匿名') then raise exception 'anonymous row missing'; end if;
+ if exists(select 1 from public.shared_distance_ranking('10000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31','all','all',null) where display_name='匿名') then raise exception 'anonymous individual row exposed'; end if;
  begin perform public.shared_distance_ranking('10000000-0000-0000-0000-000000000002','2026-12-01','2026-12-31','all','all',null); raise exception 'cross-team access unexpectedly allowed'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+-- Explicitly opt in to named sharing to exercise positive ranking results.
+update public.training_ranking_preferences set visibility='named' where user_id='30000000-0000-0000-0000-000000000001';
 -- Verify actual log location rather than athlete affiliation.
 insert into public.team_locations(id,team_id,name) values
 ('50000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Fixture East'),
