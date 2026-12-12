@@ -4,6 +4,7 @@ on:
     paths:
       - 'index.html'
       - 'tests/check_training_static.py'
+      - 'tests/development_calculations.cjs'
       - '.github/workflows/training-static.yml'
   workflow_dispatch:
 permissions:
@@ -20,3 +21,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tests/check_training_static.py
+      - run: node tests/development_calculations.cjs

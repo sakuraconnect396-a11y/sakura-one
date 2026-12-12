@@ -27,7 +27,7 @@ grant anon,authenticated to fixture_gateway;
 create extension pgcrypto;
 alter table public.teams add column name text not null default 'Synthetic Team';
 alter table public.athletes add column grade text;
-alter table public.training_logs add column weather text;
+alter table public.training_logs add column weather text, add column fatigue integer;
 create function public.can_manage_attendance(t uuid,a uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_member(t) and exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.status='active' and (x.user_id=auth.uid() or exists(select 1 from public.parent_links l where l.team_id=t and l.athlete_id=a and l.parent_user_id=auth.uid())))$$;
 alter table public.team_members add foreign key (team_id) references public.teams(id);
 alter table public.team_members enable row level security;
@@ -83,10 +83,12 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/training_diary_environment.sql
   psql_fixture < tests/season_schedule_fixture.sql
   psql_fixture < drafts/season_schedule_037.sql
+  psql_fixture < drafts/athlete_development_038.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
-  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
   psql_fixture < tests/season_schedule_checks.sql
+  psql_fixture < tests/athlete_development_checks.sql
   psql_fixture <<'SQL'
 begin;
 set local role authenticated;
