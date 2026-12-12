@@ -153,11 +153,15 @@ insert into public.athletes(id,team_id,status,name) values
 insert into public.training_logs(team_id,athlete_id,log_date,detail)
 select team_id,id,'2026-12-11',name||' diary' from public.athletes where id::text like '11000000-%';
 
-create table public.monthly_fees(team_id uuid,athlete_id uuid,billing_month date,amount int,payment_method text,due_date date,payment_status text);
+create table public.monthly_fees(
+ team_id uuid,athlete_id uuid,billing_month date,course_name text,base_amount int,discount_amount int not null default 0,
+ amount int generated always as (base_amount-discount_amount) stored,
+ payment_method text,due_date date,payment_status text default 'unpaid',unique(team_id,athlete_id,billing_month)
+);
 alter table public.monthly_fees enable row level security;
 grant select on public.monthly_fees to authenticated;
 create policy own_fees on public.monthly_fees for select to authenticated using (public.is_team_coach(team_id) or public.can_manage_attendance(team_id,athlete_id));
-insert into public.monthly_fees
+insert into public.monthly_fees(team_id,athlete_id,billing_month,base_amount,payment_method,due_date,payment_status)
 select team_id,id,'2026-12-01',1000*row_number() over(order by name),'cash','2026-12-25','unpaid'
 from public.athletes where name in ('Synthetic A','Synthetic B','Synthetic C','Synthetic unrelated');
 
@@ -172,7 +176,7 @@ insert into public.competition_records(team_id,athlete_id,competition_date,compe
 select team_id,id,'2026-12-11',name||' meet','100m',15,'seconds','approved',true from public.athletes where name like 'Synthetic %';
 
 create table public.team_events(
- team_id uuid,id uuid,title text,event_date date,event_type text,cancelled boolean,attendance_required boolean,
+ team_id uuid,id uuid,title text,event_date date,event_type text,cancelled boolean,attendance_required boolean,location text,
  primary key(team_id,id)
 );
 create table public.event_attendance(
@@ -189,9 +193,34 @@ using(public.can_manage_attendance(team_id,athlete_id) and exists(
  select 1 from public.team_events e where e.team_id=event_attendance.team_id and e.id=event_attendance.event_id and not e.cancelled and e.attendance_required
 )) with check(public.can_manage_attendance(team_id,athlete_id));
 insert into public.team_events
-select team_id,id,name||' practice','2026-12-12','practice',false,true from public.athletes where name like 'Synthetic %';
+select team_id,id,name||' practice','2026-12-12','practice',false,true,'Fixture East' from public.athletes where name like 'Synthetic %';
 insert into public.event_attendance select team_id,id,id,'attending',null from public.team_events;
 
 -- The parent must link all three athletes from scratch in the browser.
 delete from public.parent_links where parent_user_id='10000000-0000-0000-0000-000000000003';
 delete from public.team_members where user_id='10000000-0000-0000-0000-000000000003' and role='parent';
+
+insert into public.athlete_locations(team_id,athlete_id,location_id)
+select a.team_id,a.id,l.id from public.athletes a join public.team_locations l using(team_id)
+where a.name='Synthetic A';
+
+insert into public.team_events
+select team_id,id,'Additional practice','2026-12-12','practice',false,true,name
+from public.team_locations where name in ('Fixture West','Fixture Central');
+
+insert into public.event_attendance
+select e.team_id,e.id,a.id,'attending',null
+from public.team_events e join public.athletes a using(team_id)
+where e.title='Additional practice' and a.name='Synthetic A';
+
+-- Match the production natural key for duplicate competition records.
+create unique index competition_unique_record on public.competition_records
+(team_id,athlete_id,competition_date,lower(btrim(competition_name)),event,result_value,result_unit);
+do $$
+begin
+  insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit)
+  select team_id,athlete_id,competition_date,' synthetic a MEET ',event,result_value,result_unit
+  from public.competition_records where competition_name='Synthetic A meet';
+  raise exception 'Duplicate competition result was accepted';
+exception when unique_violation then null;
+end $$;

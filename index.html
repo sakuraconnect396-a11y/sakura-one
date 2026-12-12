@@ -663,14 +663,14 @@ async function appendAttendance44(panel,team,athlete,session){
   if(!section.open||!current())return;
   root.textContent='取得中…';
   try{
-   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,cancelled,attendance_required)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
+   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,location,cancelled,attendance_required)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
    if(!current())return;
    root.replaceChildren();
    rows.sort((a,b)=>a.team_events.event_date.localeCompare(b.team_events.event_date));
    if(!rows.length)root.textContent='今後の出欠対象予定はありません。';
    for(const row of rows){
     const form=document.createElement('form'),title=document.createElement('p'),reason=document.createElement('input'),status=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
-    title.textContent=row.team_events.event_date+' '+row.team_events.title;
+    title.textContent=[row.team_events.event_date,row.team_events.title,row.team_events.location].filter(Boolean).join(' ／ ');
     for(const [v,l] of [['attending','参加'],['absent','不参加'],['undecided','未定']])status.add(new Option(l,v));
     status.value=row.status;
     const category=document.createElement('select');category.setAttribute('aria-label','欠席理由');

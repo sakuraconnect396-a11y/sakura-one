@@ -126,6 +126,13 @@ def run_browser(browser, base):
     assert ("/rest/v1/rpc/create_training_diary_with_venue", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
+    for location, distance in (("Fixture West", "4.75"), ("Fixture Central", "3.50")):
+        diary.get_by_label("練習内容").fill(location + " diary")
+        diary.get_by_label("実走距離（km）").fill(distance)
+        diary.get_by_label("実際の練習拠点").select_option(label=location)
+        diary.get_by_role("button", name="日誌を保存").click()
+        expect(diary).to_contain_text(location + " diary")
+        expect(diary).to_contain_text("練習拠点：" + location)
     logout()
 
     login(3, "#manageTab45")
@@ -144,6 +151,8 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
+    expect(diary).to_contain_text("Fixture West diary")
+    expect(diary).to_contain_text("Fixture Central diary")
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
 
@@ -164,9 +173,13 @@ def run_browser(browser, base):
         attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習・大会の出欠", exact=True))
         attendance.locator("summary").click()
         expect(attendance).to_contain_text(name + " practice")
-        attendance.locator("select").first.select_option("undecided")
-        attendance.get_by_role("button", name="出欠を保存").click()
-        expect(attendance).to_contain_text("保存しました。")
+        places = ("Fixture East", "Fixture West", "Fixture Central") if index == 1 else ("Fixture East",)
+        expect(attendance.locator("form")).to_have_count(len(places))
+        for location in places:
+            response = attendance.locator("form").filter(has_text=location)
+            response.locator("select").first.select_option("undecided")
+            response.get_by_role("button", name="出欠を保存").click()
+            expect(response).to_contain_text("保存しました。")
         page.locator("#recordsTab49").click()
     logout()
 

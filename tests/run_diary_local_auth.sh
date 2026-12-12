@@ -39,7 +39,9 @@ psql_fixture < drafts/training_diary_venue.sql
 psql_fixture < drafts/training_ranking_preferences.sql
 psql_fixture < drafts/shared_distance_ranking.sql
 psql_fixture <<'SQL'
-insert into public.team_locations(id,team_id,name) values ('51000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','Fixture East');
+insert into public.team_locations(id,team_id,name) values ('51000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','Fixture East'),
+ ('51000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','Fixture West'),
+ ('51000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','Fixture Central');
 SQL
 key=isolated-diary-fixture-jwt-key-not-for-production
 auth=$(docker run -d --rm --network "container:$db" \
@@ -74,6 +76,7 @@ docker run --rm -i --network "container:$db" -e FIXTURE_JWT_KEY="$key" \
 
 if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < tests/sibling_fixture.sql
+  psql_fixture < tests/multisite_billing_fixture.sql
   psql_fixture < drafts/parent_withdrawn_records.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
@@ -88,6 +91,10 @@ declare
  changed integer;
 begin
  if (select count(*) from public.parent_links) <> 3 then raise exception 'Expected three linked athletes'; end if;
+ if (select count(*) from public.athlete_locations) <> 3 then raise exception 'Expected the same athlete at three sites'; end if;
+ if (select array_agg(distance_km order by location_id) from public.training_logs where location_id is not null)
+    is distinct from array[6.25,4.75,3.50]::numeric[]
+ then raise exception 'Expected one actual distance entry per site'; end if;
  if exists(select 1 from public.training_logs where athlete_id=unrelated)
     or exists(select 1 from public.competition_records where athlete_id=unrelated)
     or exists(select 1 from public.monthly_fees where athlete_id=unrelated)
@@ -96,8 +103,8 @@ begin
  update public.event_attendance set status='undecided' where athlete_id=unrelated;
  get diagnostics changed=row_count;
  if changed <> 0 then raise exception 'Unlinked attendance was writable'; end if;
- if (select count(*) from public.event_attendance where status='undecided') <> 3
- then raise exception 'Expected all three linked attendance changes'; end if;
+ if (select count(*) from public.event_attendance where status='undecided') <> 5
+ then raise exception 'Expected five attendance changes for the three linked athletes'; end if;
 end $$;
 reset role;
 update public.athletes set status='withdrawn' where id='11000000-0000-0000-0000-000000000001';

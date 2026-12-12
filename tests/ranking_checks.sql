@@ -21,18 +21,20 @@ update public.training_ranking_preferences set visibility='named' where user_id=
 -- Verify actual log location rather than athlete affiliation.
 insert into public.team_locations(id,team_id,name) values
 ('50000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Fixture East'),
-('50000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','Fixture West');
+('50000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','Fixture West'),
+('50000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','Fixture Central');
 insert into public.athlete_locations(team_id,athlete_id,location_id)
 select a.team_id,a.id,l.id from public.athletes a join public.team_locations l on l.team_id=a.team_id;
 insert into public.training_logs(team_id,athlete_id,log_date,distance_km,location_id)
-select a.team_id,a.id,'2026-12-02',case when l.name='Fixture East' then 3 else 7 end,l.id
+select a.team_id,a.id,'2026-12-02',case l.name when 'Fixture East' then 3 when 'Fixture West' then 7 else 5 end,l.id
 from public.athletes a join public.team_locations l on l.team_id=a.team_id;
 set role authenticated;
 do $$ declare t uuid:='10000000-0000-0000-0000-000000000001'; e uuid:='50000000-0000-0000-0000-000000000001'; w uuid:='50000000-0000-0000-0000-000000000002';
 begin
  if (select count(*) from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',e))<>3 or exists(select 1 from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',e) where distance_km<>3) then raise exception 'east location total incorrect'; end if;
  if (select count(*) from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',w))<>3 or exists(select 1 from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',w) where distance_km<>7) then raise exception 'west location total incorrect'; end if;
- if (select count(*) from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',null))<>3 or exists(select 1 from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',null) where distance_km<>20) then raise exception 'all locations double counted or omitted unassigned logs'; end if;
+ if (select count(*) from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all','50000000-0000-0000-0000-000000000003'))<>3 or exists(select 1 from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all','50000000-0000-0000-0000-000000000003') where distance_km<>5) then raise exception 'central location total incorrect'; end if;
+ if (select count(*) from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',null))<>3 or exists(select 1 from public.shared_distance_ranking(t,'2026-12-01','2026-12-31','all','all',null) where distance_km<>25) then raise exception 'all locations double counted or omitted unassigned logs'; end if;
 end $$;
 reset role;
 -- Verify location affiliation is not visible to unrelated members.
@@ -44,15 +46,15 @@ insert into public.parent_links values ('10000000-0000-0000-0000-000000000001','
 set role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',false);
 do $$ begin
- if (select count(*) from public.athlete_locations)<>2 or exists(select 1 from public.athlete_locations where athlete_id<>'20000000-0000-0000-0000-000000000001') then raise exception 'athlete affiliation leak'; end if;
+ if (select count(*) from public.athlete_locations)<>3 or exists(select 1 from public.athlete_locations where athlete_id<>'20000000-0000-0000-0000-000000000001') then raise exception 'athlete affiliation leak'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000006',false);
 do $$ begin
- if (select count(*) from public.athlete_locations)<>2 or exists(select 1 from public.athlete_locations where athlete_id<>'20000000-0000-0000-0000-000000000001') then raise exception 'parent affiliation leak'; end if;
+ if (select count(*) from public.athlete_locations)<>3 or exists(select 1 from public.athlete_locations where athlete_id<>'20000000-0000-0000-0000-000000000001') then raise exception 'parent affiliation leak'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000007',false);
 do $$ begin
- if (select count(*) from public.athlete_locations)<>8 then raise exception 'coach affiliation visibility'; end if;
+ if (select count(*) from public.athlete_locations)<>12 then raise exception 'coach affiliation visibility'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000008',false);
 do $$ begin
