@@ -1,5 +1,6 @@
 -- Draft, not deployed. Depends on training_ranking_preferences.sql, athlete_competition_category.sql, team_locations.sql. Replace old draft signature before first deployment; do not deploy both overloads. Uses current school/category provisionally; period attribution and inference protections need review. Groups under three suppressed, but this does not guarantee anonymity.
--- Conservative consent: every currently linked athlete/guardian must opt in.
+-- Release-safe policy: only unanimous named consent appears in shared individual rankings.
+-- Anonymous preferences remain stored but excluded until a safe anonymous aggregation design exists.
 begin;
 create schema if not exists private;
 create function private.shared_distance_ranking(p_team uuid,p_from date,p_to date,p_school text,p_category text,p_location uuid)
@@ -20,7 +21,8 @@ begin
  left join public.training_ranking_preferences p on p.team_id=m.team_id and p.athlete_id=a.id and p.user_id=m.user_id
  where m.team_id=a.team_id and ((m.role='athlete' and m.user_id=a.user_id) or (m.role='parent' and exists(select 1 from public.parent_links l where l.team_id=a.team_id and l.athlete_id=a.id and l.parent_user_id=m.user_id)))
  ) consent
- where a.team_id=p_team and a.status='active' and consent.visibility>0
+ where a.team_id=p_team and a.status='active' and consent.visibility=2
+ and exists(select 1 from public.team_members m where m.team_id=a.team_id and m.user_id=a.user_id and m.role='athlete')
  and (p_category='all' or a.competition_category=p_category)
  and (p_school='all' or p_school=case
   when regexp_replace(translate(coalesce(a.grade,''),'１２３４５６','123456'),'[[:space:]]','','g') ~ '^(小学(校)?(生|[1-6](年生?)?)?|小[1-6])$' then 'elementary'
@@ -34,8 +36,8 @@ begin
  and (p_location is null or l.location_id=p_location)
  group by e.id,e.name,e.visibility having sum(l.distance_km)>0
  )
- select rank() over(order by t.total desc),case when t.visibility=2 then t.name else '匿名' end,t.total
- from totals t where (select count(*) from totals)>=3 order by t.total desc,case when t.visibility=2 then t.name else '匿名' end;
+ select rank() over(order by t.total desc),t.name,t.total
+ from totals t where (select count(*) from totals)>=3 order by t.total desc,t.name;
 end $$;
 revoke all on function private.shared_distance_ranking(uuid,date,date,text,text,uuid) from public,anon,authenticated;
 grant usage on schema private to authenticated;
