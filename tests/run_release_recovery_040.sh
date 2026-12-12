@@ -109,3 +109,9 @@ test "$(fingerprint "$restore_db" upgraded_restore)" = "$expected"
 test "$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$protected"
 sql "$restore_db" upgraded_restore < tests/recovery_040_access.sql
 printf '%s\n' 'Post-migration restore preserved health records, grants, consent, and access-control behavior.'
+
+if [[ "${1:-synthetic}" == catalog ]]; then
+  sql "$restore_db" upgraded_restore < drafts/organization_finance_041.sql
+  sql "$restore_db" upgraded_restore < tests/organization_finance_checks.sql
+  printf '%s\n' 'Club finance, cross-team access and free-course invoice deduplication verified.'
+fi

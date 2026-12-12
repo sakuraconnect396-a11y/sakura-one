@@ -36,6 +36,8 @@ REST_PATHS = {
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
     "rpc/read_health_040", "rpc/can_write_injury_note_040", "health_access_history_040", "rpc/staff_workspace_040", "rpc/staff_dashboard_040", "rpc/staff_threads_040",
     "staff_permissions_040", "staff_training_groups_040", "staff_feedback_040", "feedback_receipts_040",
+    "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
+    "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
@@ -112,6 +114,21 @@ def run_browser(browser, base):
     expect(page.locator("#adminTab51")).to_be_visible()
     page.locator("#adminTab51").click()
     expect(page.locator("#list21")).to_contain_text("Synthetic A")
+    finance = page.locator("#clubFinance041")
+    finance.locator("summary").tap()
+    finance.get_by_role("button", name="経営・収支管理をオン").tap()
+    expect(finance.get_by_role("button", name="年間CSVを出力")).to_be_enabled()
+    finance.get_by_text("入出金の登録・取消", exact=True).tap()
+    cash = finance.locator("details").filter(has=page.get_by_text("入出金の登録・取消", exact=True))
+    cash.get_by_label("名目").fill("架空の入金")
+    cash.get_by_label("金額（円）").fill("2000")
+    cash.get_by_role("button", name="入出金を保存").tap()
+    expect(finance.get_by_text("その他の入金：￥2,000", exact=True)).to_be_visible()
+    for width in (375, 412, 1280):
+        page.set_viewport_size({"width": width, "height": 812})
+        assert finance.evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    page.set_viewport_size({"width": 375, "height": 812})
+
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
         card = page.locator("#list21 > .item").filter(has_text=name)
