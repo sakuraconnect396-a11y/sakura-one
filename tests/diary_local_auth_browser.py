@@ -34,6 +34,8 @@ REST_PATHS = {
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
     "rpc/edit_training_diary_with_environment", "team_locations", "rpc/shared_distance_ranking",
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
+    "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
+    "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
     "event_attendance", "team_events", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
@@ -147,6 +149,17 @@ def run_browser(browser, base):
     standards_form.get_by_label("有効終了日").fill("2026-12-31")
     standards_form.get_by_role("button", name="標準記録を登録").tap()
     expect(development.get_by_text("2026年度 開発版大会 ／ 100m")).to_be_visible()
+    settings = development.locator("details").filter(has=page.get_by_text("チーム区分・機能設定", exact=True))
+    settings.locator("summary").tap()
+    settings.get_by_label("チーム区分").select_option("company")
+    settings.get_by_label("月謝の画面を表示").uncheck()
+    settings.get_by_role("button", name="チーム設定を保存").tap()
+    expect(settings.get_by_text("保存しました。設定は表示に反映されます。")).to_be_visible()
+    roster = development.locator("details").filter(has=page.get_by_text("健康データの担当者・年齢区分", exact=True))
+    roster.locator("summary").tap()
+    roster.get_by_label("確認済み年齢区分").select_option("minor")
+    roster.get_by_role("button", name="年齢区分を保存").tap()
+    expect(roster.get_by_text("保存しました。", exact=True)).to_be_visible()
     logout()
 
     login(2)
@@ -155,6 +168,11 @@ def run_browser(browser, base):
     diary.locator("summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
     diary.get_by_label("実走距離（km）").fill("6.25")
+    creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
+    creator.get_by_label("練習日", exact=True).fill("2026-12-12")
+    creator.get_by_label("練習の時間帯").select_option("early")
+    creator.get_by_label("練習時間（分）").fill("30")
+    creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
     diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
     expect(diary.get_by_role("img", name="SAKURA ONE")).to_be_visible()
     weather = diary.get_by_role("group", name="天気")
@@ -167,7 +185,7 @@ def run_browser(browser, base):
     diary.get_by_label("風向き").select_option("NW")
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
-    assert ("/rest/v1/rpc/create_training_diary_with_environment", 200) in events
+    assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
@@ -179,8 +197,12 @@ def run_browser(browser, base):
     editor.get_by_label("風速（m/s）").fill("")
     editor.get_by_role("button", name="変更を保存").click()
     expect(diary).to_contain_text("雨 ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 北西")
-    assert ("/rest/v1/rpc/edit_training_diary_with_environment", 200) in events
+    assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     for location, distance in (("Fixture West", "4.75"), ("Fixture Central", "3.50")):
+        creator.get_by_label("練習日", exact=True).fill("2026-12-12")
+        creator.get_by_label("練習の時間帯").select_option("afternoon" if location.endswith("West") else "evening")
+        creator.get_by_label("練習時間（分）").fill("20")
+        creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
         diary.get_by_label("練習内容").fill(location + " diary")
         diary.get_by_label("実走距離（km）").fill(distance)
         diary.get_by_label("実際の練習拠点").select_option(label=location)
@@ -230,6 +252,22 @@ def run_browser(browser, base):
     injury.get_by_role("button", name="経過を記録").tap()
     expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_be_visible()
     expect(development.get_by_text("走行距離（km）：14.5", exact=False)).to_be_visible()
+    morning = development.locator("details").filter(has=page.get_by_text("朝のコンディションチェック", exact=True))
+    morning.locator("summary").tap()
+    morning.get_by_role("button", name="体調 4/5").tap()
+    morning.get_by_label("睡眠時間（時間）").fill("7.5")
+    expect(morning.get_by_label("体重（kg）")).to_have_count(0)
+    morning.get_by_text("項目ごとの共有範囲", exact=True).tap()
+    morning.get_by_label("体調の共有範囲").select_option("guardian")
+    morning.get_by_text("入力した健康情報の保存と、選択した相手への共有に同意する", exact=True).tap()
+    morning.get_by_role("button", name="朝のチェックを保存").tap()
+    expect(morning.get_by_text("保存しました。", exact=True)).to_be_visible()
+    analysis = development.locator("details").filter(has=page.get_by_text("練習負荷とコンディション分析", exact=True))
+    analysis.locator("summary").tap()
+    analysis.get_by_label("集計基準日").fill("2026-12-12")
+    analysis.get_by_label("負荷の集計期間").select_option("day")
+    expect(analysis.get_by_text("sRPE：350（1日）", exact=False)).to_be_visible()
+    expect(analysis.get_by_text("28日分の確定記録が不足", exact=False)).to_be_visible()
     logout()
 
     login(3, "#manageTab45")
@@ -258,7 +296,9 @@ def run_browser(browser, base):
     expect(siblings.locator("option")).to_have_text(["Synthetic A", "Synthetic B", "Synthetic C"])
     for index, name in enumerate(("Synthetic A", "Synthetic B", "Synthetic C"), 1):
         siblings.select_option(label=name)
-        for title, expected in (("大会記録", name + " meet"), ("月謝", f"{index},000円")):
+        fees = page.locator("#member22 details").filter(has=page.get_by_text(name + "の月謝", exact=True))
+        expect(fees).to_be_hidden()
+        for title, expected in (("大会記録", name + " meet"),):
             section = page.locator("#member22 details").filter(has=page.get_by_text(name + "の" + title, exact=True))
             section.locator("summary").first.click()
             expect(section).to_contain_text(expected)
@@ -296,6 +336,9 @@ def run_browser(browser, base):
     child = development.get_by_label("育成記録の選手")
     expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_be_visible()
     expect(development.get_by_role("button", name="経過を記録")).to_have_count(0)
+    morning.locator("summary").tap()
+    expect(morning.get_by_text("体調：4", exact=False)).to_be_visible()
+    expect(morning.get_by_text("睡眠時間：7.5", exact=False)).to_have_count(0)
     child.select_option(label="Synthetic B")
     expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_have_count(0)
     expect(development.get_by_role("button", name="練習ペース", exact=True)).to_have_count(0)
