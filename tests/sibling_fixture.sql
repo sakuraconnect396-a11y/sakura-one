@@ -177,7 +177,8 @@ create table public.team_events(
 );
 create table public.event_attendance(
  team_id uuid,event_id uuid,athlete_id uuid,status text,reason text,
- foreign key(team_id,event_id) references public.team_events(team_id,id)
+ foreign key(team_id,event_id) references public.team_events(team_id,id),
+ foreign key(team_id,athlete_id) references public.athletes(team_id,id)
 );
 alter table public.event_attendance enable row level security;
 grant select on public.team_events,public.event_attendance to authenticated;
