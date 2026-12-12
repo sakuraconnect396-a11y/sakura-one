@@ -1,0 +1,48 @@
+name: Release 0.35 combined schema
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: release_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/diary_fixture.sql -f tests/release_035_fixture_extensions.sql
+          psql -v ON_ERROR_STOP=1 -f tests/release_035_backup_seed.sql
+          diary_sql="select row(id,team_id,athlete_id,log_date,detail,times,distance_km) from public.training_logs"
+          before="$(psql -At -c "$diary_sql")"
+          test -n "$before"
+          pg_dump --format=custom --file=/tmp/release-before.dump "$PGDATABASE"
+          createdb release_restore_fixture
+          pg_restore --exit-on-error --dbname=release_restore_fixture /tmp/release-before.dump
+          test "$before" = "$(psql -At -d release_restore_fixture -c "$diary_sql")"
+          python3 tests/build_release_035_sql.py > /tmp/release-035.sql
+          { sed '$d' /tmp/release-035.sql; echo 'SELECT 1/0;'; echo 'COMMIT;'; } > /tmp/release-fail.sql
+          if psql -d release_restore_fixture -v ON_ERROR_STOP=1 -f /tmp/release-fail.sql >/tmp/release-fail.log 2>&1; then
+            echo 'Expected injected migration failure' >&2
+            exit 1
+          fi
+          grep -q 'division by zero' /tmp/release-fail.log
+          test "$(psql -At -d release_restore_fixture -c "select to_regclass('public.training_categories') is null")" = t
+          test "$before" = "$(psql -At -d release_restore_fixture -c "$diary_sql")"
+          psql -v ON_ERROR_STOP=1 -f /tmp/release-035.sql
+          test "$before" = "$(psql -At -c "$diary_sql")"
+          dropdb release_restore_fixture
+          psql -v ON_ERROR_STOP=1 -f tests/diary_checks.sql -f tests/correction_checks.sql -f tests/historical_ranking_checks.sql -f tests/release_035_scope_checks.sql -f tests/diary_venue_checks.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+          PGDATABASE: release_fixture

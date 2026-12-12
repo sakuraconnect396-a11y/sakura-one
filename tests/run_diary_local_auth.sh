@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+db=''
+auth=''
+api=''
+bridge=''
+cleanup() {
+  for container in "$bridge" "$api" "$auth" "$db"; do
+    if [[ -n "$container" ]]; then docker stop "$container" >/dev/null 2>&1 || true; fi
+  done
+}
+trap cleanup EXIT
+db=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+psql_fixture() { docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres; }
+for i in {1..20}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi; sleep 1; done
+psql_fixture < tests/diary_fixture.sql
+for migration in supabase/migrations/20261211*.sql; do psql_fixture < "$migration"; done
+psql_fixture < drafts/training_diary_scores.sql
+psql_fixture < drafts/athlete_competition_category.sql
+psql_fixture < tests/diary_checks.sql
+psql_fixture <<'SQL'
+insert into public.team_members values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','athlete');
+create or replace function auth.uid() returns uuid language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub')::uuid$$;
+create role fixture_gateway login;
+grant anon,authenticated to fixture_gateway;
+create extension pgcrypto;
+alter table public.teams add column name text not null default 'Synthetic Team';
+alter table public.athletes add column grade text;
+create function public.can_manage_attendance(t uuid,a uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_member(t) and exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.status='active' and (x.user_id=auth.uid() or exists(select 1 from public.parent_links l where l.team_id=t and l.athlete_id=a and l.parent_user_id=auth.uid())))$$;
+alter table public.team_members add foreign key (team_id) references public.teams(id);
+alter table public.team_members enable row level security;
+grant select on public.teams,public.team_members to authenticated;
+create policy own_fixture_memberships on public.team_members for select to authenticated using (user_id=auth.uid());
+
+SQL
+psql_fixture < drafts/team_locations.sql
+psql_fixture < drafts/training_diary_venue.sql
+psql_fixture < drafts/training_ranking_preferences.sql
+psql_fixture < drafts/shared_distance_ranking.sql
+psql_fixture <<'SQL'
+insert into public.team_locations(id,team_id,name) values ('51000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','Fixture East'),
+ ('51000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','Fixture West'),
+ ('51000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','Fixture Central');
+SQL
+key=isolated-diary-fixture-jwt-key-not-for-production
+auth=$(docker run -d --rm --network "container:$db" \
+  -e API_EXTERNAL_URL=http://127.0.0.1:9999 -e GOTRUE_API_HOST=127.0.0.1 \
+  -e GOTRUE_API_PORT=9999 -e GOTRUE_SITE_URL=http://127.0.0.1:9999 \
+  -e GOTRUE_DB_DRIVER=postgres -e GOTRUE_DB_NAMESPACE=auth \
+  -e 'GOTRUE_DB_DATABASE_URL=postgres://postgres@127.0.0.1/postgres?sslmode=disable&search_path=auth' \
+  -e GOTRUE_JWT_SECRET="$key" -e GOTRUE_JWT_AUD=authenticated \
+  -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true \
+  -e GOTRUE_MAILER_AUTOCONFIRM=true supabase/gotrue:v2.177.0)
+for i in {1..20}; do if docker exec "$db" wget -Y off -qO /dev/null http://127.0.0.1:9999/health 2>/dev/null; then break; fi; sleep 1; done
+psql_fixture <<'SQL'
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data,
+                        confirmation_token, recovery_token, email_change_token_new, email_change,
+                        created_at, updated_at)
+select ('10000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid,
+       '00000000-0000-0000-0000-000000000000'::uuid,'authenticated','authenticated','diary-role-'||i||'@example.invalid',
+       public.crypt('diary-fixture-password',public.gen_salt('bf')),now(),'{"provider":"email","providers":["email"]}'::jsonb,'','','','',now(),now()
+from generate_series(1,6) i;
+insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+select id::text, id, jsonb_build_object('sub',id,'email',email,'email_verified',true),'email',now(),now()
+from auth.users where email like 'diary-role-%@example.invalid';
+insert into public.team_members values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000006','parent');
+delete from public.team_members where user_id='10000000-0000-0000-0000-000000000006';
+SQL
+api=$(docker run -d --rm --network "container:$db" \
+  -e PGRST_DB_URI=postgres://fixture_gateway@127.0.0.1/postgres -e PGRST_DB_SCHEMAS=public \
+  -e PGRST_DB_ANON_ROLE=anon -e PGRST_SERVER_HOST=127.0.0.1 -e PGRST_JWT_SECRET="$key" \
+  postgrest/postgrest:v12.2.12)
+docker run --rm -i --network "container:$db" -e FIXTURE_JWT_KEY="$key" \
+  -e FIXTURE_REAL_AUTH=1 python:3.12-alpine python - < tests/diary_postgrest.py
+
+if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
+  psql_fixture < tests/sibling_fixture.sql
+  psql_fixture < tests/multisite_billing_fixture.sql
+  psql_fixture < drafts/parent_withdrawn_records.sql
+  docker kill --signal=SIGUSR1 "$api" >/dev/null
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
+  SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  psql_fixture <<'SQL'
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000003';
+do $$
+declare
+ unrelated uuid := '11000000-0000-0000-0000-000000000003';
+ changed integer;
+begin
+ if (select count(*) from public.parent_links) <> 3 then raise exception 'Expected three linked athletes'; end if;
+ if (select count(*) from public.athlete_locations) <> 3 then raise exception 'Expected the same athlete at three sites'; end if;
+ if (select array_agg(distance_km order by location_id) from public.training_logs where location_id is not null)
+    is distinct from array[6.25,4.75,3.50]::numeric[]
+ then raise exception 'Expected one actual distance entry per site'; end if;
+ if exists(select 1 from public.training_logs where athlete_id=unrelated)
+    or exists(select 1 from public.competition_records where athlete_id=unrelated)
+    or exists(select 1 from public.monthly_fees where athlete_id=unrelated)
+    or exists(select 1 from public.event_attendance where athlete_id=unrelated)
+ then raise exception 'Unlinked athlete records were visible'; end if;
+ update public.event_attendance set status='undecided' where athlete_id=unrelated;
+ get diagnostics changed=row_count;
+ if changed <> 0 then raise exception 'Unlinked attendance was writable'; end if;
+ if (select count(*) from public.event_attendance where status='undecided') <> 5
+ then raise exception 'Expected five attendance changes for the three linked athletes'; end if;
+end $$;
+reset role;
+update public.athletes set status='withdrawn' where id='11000000-0000-0000-0000-000000000001';
+set local role authenticated;
+do $$
+declare
+ withdrawn uuid := '11000000-0000-0000-0000-000000000001';
+ sibling uuid := '11000000-0000-0000-0000-000000000002';
+begin
+ if exists(select 1 from public.training_logs where athlete_id=withdrawn)
+    or exists(select 1 from public.competition_records where athlete_id=withdrawn)
+    or exists(select 1 from public.monthly_fees where athlete_id=withdrawn)
+    or exists(select 1 from public.event_attendance where athlete_id=withdrawn)
+ then raise exception 'Withdrawn athlete records were visible to the parent'; end if;
+ if not exists(select 1 from public.training_logs where athlete_id=sibling)
+    or not exists(select 1 from public.competition_records where athlete_id=sibling)
+ then raise exception 'The active sibling lost access'; end if;
+end $$;
+rollback;
+SQL
+fi

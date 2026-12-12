@@ -2,7 +2,7 @@
 2026-12-11 時点。会話で合意した要件・報告された作業を整理。稼働中DB・公開サイトの完全監査ではない。
 
 ## 1. 目的・環境
-- 全国の陸上クラブ向け独立ブランド。全陸上種目を均等に扱う。最初は SAKURA GROW UP で試験運用、将来 iOS/Android ストア配信・一般販売。試作費月5,000円以内。2027年4月のクラブ本格運用は目標案であり確約ではない。
+- 全国の陸上クラブ向け独立ブランド。全陸上種目を均等に扱う。最初は SAKURA GROW UP で試験運用、将来 iOS/Android ストア配信・一般販売。開発費・維持費は0円。Supabase無料プラン、GitHub Pages無料公開、無料枠またはローカル検証のみ。費用が発生する場合は事前にオーナーへ相談する。2027年4月のクラブ本格運用は目標案であり確約ではない。
 - 黒・白・ピンク、桜ロゴ、スマホ優先、日本語。現状はPWA。GitHub: https://github.com/sakuraconnect396-a11y/sakura-one ; 公開: https://sakuraconnect396-a11y.github.io/sakura-one/ 。Supabase project sakura-one、無料プランとして開始。URL: https://svpuclllwqcyqyvfsrse.supabase.co （0.22 HTMLから確認）。公開キーは既存コードを参照。秘密情報は引き継がない。
 - 0.19までlocalStorage試作（旧キー sakura_one_02）。0.20ログイン・所属取得、0.21選手CRUDのクラウド連携、0.22招待機能を追加したと報告。コーチログイン、テスト選手登録、再ログイン後の表示をユーザーが確認。別端末・他ロール・負の権限テスト未完了。0.22はアップロード済みだが Pages deployment #28 がHTTP500で失敗し再実行Queuedまで確認。公開成功は未確認。ローカル0.22 HTMLとsw.jsの存在確認済み。新規アカウント作成UIは未実装と報告。
 

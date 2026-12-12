@@ -24,6 +24,7 @@ class TrainingApi:
         self.accept_denied = True
         self.accept_calls = 0
         self.signups = 0
+        self.diary_rows = []
         self.conflict_id = None
         self.patches = []
         self.athletes = {
@@ -64,7 +65,14 @@ class TrainingApi:
             ])
         elif url.path == "/rest/v1/athletes":
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
-            route.fulfill(json=self.athletes[team])
+            rows = self.athletes[team]
+            if self.role in ("athlete", "parent"):
+                rows = [dict(rows[0], user_id="fixture-user" if self.role == "athlete" else "fixture-athlete")] if team == "fixture-team" else []
+            route.fulfill(json=rows)
+        elif url.path == "/rest/v1/parent_links":
+            filters = parse_qs(url.query)
+            assert filters["parent_user_id"] == ["eq.fixture-user"]
+            route.fulfill(json=[{"athlete_id": "a"}] if filters["team_id"] == ["eq.fixture-team"] else [])
         elif url.path == "/rest/v1/rpc/accept_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             self.accept_calls += 1
@@ -80,6 +88,40 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path in {
+            "/rest/v1/training_categories",
+            "/rest/v1/training_metric_definitions",
+            "/rest/v1/team_events",
+            "/rest/v1/notifications",
+            "/rest/v1/athlete_locations",
+            "/rest/v1/competition_records",
+            "/rest/v1/event_attendance",
+            "/rest/v1/makeup_requests",
+            "/rest/v1/team_locations",
+            "/rest/v1/training_log_corrections",
+            "/rest/v1/training_ranking_preferences",
+            "/rest/v1/training_targets",
+        }:
+            assert request.method == "GET"
+            route.fulfill(json=[])
+        elif url.path == "/rest/v1/training_logs":
+            filters = parse_qs(url.query)
+            assert request.method == "GET"
+            assert filters["team_id"] == ["eq.fixture-team"] and filters["athlete_id"] == ["eq.a"]
+            route.fulfill(json=self.diary_rows)
+        elif url.path == "/rest/v1/rpc/get_training_metric_totals":
+            assert request.method == "POST"
+            route.fulfill(json=[])
+        elif url.path == "/rest/v1/rpc/create_training_diary_with_venue":
+            assert self.role == "athlete" and request.method == "POST"
+            payload = request.post_data_json
+            assert payload["p_athlete_id"] == "a" and payload["p_team_id"] == "fixture-team"
+            self.diary_rows.append({
+                "id": "fixture-diary", "log_date": payload["p_log_date"],
+                "detail": payload["p_detail"], "intensity": None, "condition": None,
+                "training_metric_values": [],
+            })
+            route.fulfill(json="fixture-diary")
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
@@ -99,6 +141,12 @@ class TrainingApi:
             route.fulfill(json=saved)
             return
 
+        if "team_id" not in query:
+            assert request.method == "GET" and query["draft"] == ["eq.false"]
+            route.fulfill(json=[
+                dict(row, team_id="fixture-team") for row in self.rows if not row["draft"]
+            ])
+            return
         if query["team_id"] == ["eq.fixture-other-team"]:
             assert request.method == "GET"
             route.fulfill(json=[])
@@ -120,8 +168,8 @@ class TrainingApi:
 
         assert request.method == "GET"
         first, end = query["training_date"]
-        offset = int(query["offset"][0])
-        limit = int(query["limit"][0])
+        offset = int(query.get("offset", ["0"])[0])
+        limit = int(query.get("limit", ["1000"])[0])
         assert first.startswith("gte.") and end.startswith("lt.")
         matching = [
             row for row in self.rows
@@ -218,7 +266,7 @@ def check_signup_invite(page, api):
 
 
 def check_athlete_filters(page):
-    cards = page.locator("#list21 .item:visible")
+    cards = page.locator("#list21 > .item:visible")
     expect(cards).to_have_count(3)
     page.locator("#athleteNameFilter30").fill("架空a")
     expect(cards).to_have_count(1)
@@ -246,7 +294,7 @@ def check_athlete_filters(page):
 
 def check_invites(page, api):
     invite = page.get_by_label("生徒用招待コード（7日間・1回限り）")
-    issue = page.locator("#list21 .item").filter(has_text="架空 Ａ").get_by_role(
+    issue = page.locator("#list21 > .item").filter(has_text="架空 Ａ").get_by_role(
         "button", name="生徒用招待コード"
     )
     issue.click()
@@ -345,6 +393,31 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
+def check_diary_roles(page, api):
+    api.role = "athlete"
+    login(page)
+    expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+    page.locator("#recordsTab49").click()
+    diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
+    diary.locator("summary").click()
+    diary.get_by_label("練習内容").fill("架空の選手が保存した日誌")
+    diary.get_by_role("button", name="日誌を保存").click()
+    expect(diary).to_contain_text("架空の選手が保存した日誌")
+    assert len(api.diary_rows) == 1
+    page.locator("#logout20").click()
+    expect(page.locator("#login20")).to_be_visible()
+    expect(page.locator("#member22")).to_be_empty()
+
+    api.role = "parent"
+    login(page)
+    expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+    page.locator("#recordsTab49").click()
+    diary.locator("summary").click()
+    expect(diary).to_contain_text("架空の選手が保存した日誌")
+    expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
+    expect(diary.get_by_role("button", name="編集")).to_have_count(0)
+
+
 def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
@@ -367,6 +440,7 @@ def main():
                 else:
                     route.abort()
 
+            page.set_default_timeout(6000)
             page.route("**/*", restrict_route)
             page.clock.set_fixed_time(TEST_TIME)
             page.goto(base + "/")
@@ -374,8 +448,11 @@ def main():
             check_login_design(page)
             check_signup_invite(page, api)
             login(page)
+            expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+            page.locator("#adminTab51").click()
             check_athlete_filters(page)
             check_invites(page, api)
+            page.locator("#scheduleTab49").click()
             check_views(page)
             check_copy_and_bulk_edit(page, api)
             page.locator("#logout20").click()
@@ -385,8 +462,7 @@ def main():
             expect(page.get_by_label("生徒用招待コード（7日間・1回限り）")).to_have_count(0)
             page.locator("#logout20").click()
             expect(page.locator("#login20")).to_be_visible()
-            api.role = "parent"
-            login(page)
+            check_diary_roles(page, api)
             expect(page.locator("#planner26")).to_be_hidden()
             expect(page.locator("#athleteFilters30")).to_be_hidden()
             expect(page.locator("#menuList23")).to_be_empty()

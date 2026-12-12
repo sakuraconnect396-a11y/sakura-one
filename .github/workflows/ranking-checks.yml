@@ -1,0 +1,27 @@
+name: Ranking isolated checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: ranking_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/ranking_fixture.sql -f drafts/athlete_competition_category.sql -f drafts/team_locations.sql -f drafts/training_ranking_preferences.sql -f drafts/shared_distance_ranking.sql -f tests/ranking_checks.sql -f drafts/protect_historical_competition_rankings.sql -f tests/historical_ranking_checks.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+          PGDATABASE: ranking_fixture
