@@ -84,18 +84,29 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .login-brand31 p::before,.login-brand31 p::after{content:"";height:1px;max-width:40px;flex:1;background:linear-gradient(90deg,#ffe2ee,#d91263)}
 .login-brand31 p::after{transform:scaleX(-1)}
 body:not(.demo20):not(.signed-in31){min-height:100vh;min-height:100svh;background:#fff;isolation:isolate;position:relative;display:flex;flex-direction:column}
-body:not(.demo20):not(.signed-in31)::before,body:not(.demo20):not(.signed-in31)::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
-body:not(.demo20):not(.signed-in31)::before{
+body:not(.demo20):not(.signed-in31)::before,.diary036::before,body:not(.demo20):not(.signed-in31)::after,.diary036::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+body:not(.demo20):not(.signed-in31)::before,.diary036::before{
   background:radial-gradient(ellipse 450px 190px at 305px 200px,transparent 97%,#fee9f2 97.5% 100%,transparent 100.5%) top left/345px 168px no-repeat,
              radial-gradient(ellipse 470px 200px at 310px 200px,transparent 96%,#f8a8ca 96.5% 100%,#fde8f1 100.5%) top left/340px 155px no-repeat;
   mask-image:linear-gradient(130deg,#000 0,transparent 280px)
 }
-body:not(.demo20):not(.signed-in31)::after{
+body:not(.demo20):not(.signed-in31)::after,.diary036::after{
   background:radial-gradient(ellipse 585px 198px at 5% 0,transparent 95%,#fde5ef 95.4% 98%,#f378aa 98.4% 101%,#fff 101.4% 102.5%,#e91463 103%) right bottom/460px 200px no-repeat;
   mask-image:linear-gradient(320deg,#000 0,transparent 340px)
 }
 body:not(.demo20):not(.signed-in31) #cloud20{width:100%;max-width:500px;padding:clamp(2.5rem,9vw,4rem) max(19px,env(safe-area-inset-right)) 1rem max(19px,env(safe-area-inset-left))}
 body:not(.signed-in31) #cloudCard31{padding:clamp(1.15rem,5vw,1.75rem);border:1px solid #f1edf0;border-radius:22px;background:white;box-shadow:0 9px 27px #4e163814}
+.diary036{position:relative;isolation:isolate;background:#fff;border:1px solid #f1edf0;border-radius:22px;padding:14px;box-shadow:0 9px 27px #4e163814}
+.diary-brand036{display:block;width:min(52%,170px);height:auto;margin:0 auto}
+.diary036 form.diary-form036{display:grid;gap:12px;padding:12px;border:1px solid #f1edf0;border-radius:16px;background:white}
+.diary036 .diary-save036{background:linear-gradient(110deg,#c90050,#ec156d);min-height:44px;color:white}
+.diary-env036{min-width:0;margin:0;padding:10px;border:1px solid #efdae5;border-radius:12px}
+.diary-env-grid036{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px}
+.diary-weather036{display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:4px;margin:0 0 10px}
+.diary-weather036 button{min-height:48px;padding:5px;font-size:.9rem}
+.diary-weather036 button[aria-pressed=true]{background:#a90048;color:white}
+.diary-weather036 span{display:block;font-size:1.2rem}
+.diary036 input,.diary036 select,.diary036 textarea{max-width:100%;font-size:16px}
 #loginHeading31{text-align:center;font-size:1.65rem;font-weight:850;letter-spacing:.05em;margin:0 0 1.3rem}
 #loginHeading31::after{content:"";display:block;width:3.1rem;height:4px;border-radius:4px;background:#e61568;margin:.52rem auto 0}
 .login-field31{display:block;margin:0;color:#242024;font-weight:750}
@@ -321,7 +332,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.35</footer>
+</main><footer>SAKURA ONE · 0.36-dev</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -1523,16 +1534,56 @@ async function saveDiaryOnce42(payload){
  const key=JSON.stringify([uid,payload]);
  let id=diaryRetryIds42.get(key);
  if(!id){id=crypto.randomUUID();diaryRetryIds42.set(key,id);}
- const result=await request('/rest/v1/rpc/'+(Object.prototype.hasOwnProperty.call(payload,'p_location_id')?'create_training_diary_with_venue':Object.prototype.hasOwnProperty.call(payload,'p_scores')?'create_training_diary_once_with_scores':'create_training_diary_once'),{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
+ const result=await request('/rest/v1/rpc/'+(Object.prototype.hasOwnProperty.call(payload,'p_environment')?'create_training_diary_with_environment':Object.prototype.hasOwnProperty.call(payload,'p_location_id')?'create_training_diary_with_venue':Object.prototype.hasOwnProperty.call(payload,'p_scores')?'create_training_diary_once_with_scores':'create_training_diary_once'),{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
  diaryRetryIds42.delete(key);
  return result;
 }
 function diaryScores64(initial={}){const root=document.createElement('div'),state={intensity:initial.intensity??null,condition:initial.condition??null},groups=[];for(const [key,label,left,right] of [['intensity','練習強度','楽','非常にきつい'],['condition','体調','非常に悪い','非常に良い']]){const group=document.createElement('fieldset'),legend=document.createElement('legend'),status=document.createElement('small'),buttons=document.createElement('div');legend.textContent=label+'（任意）';buttons.style.cssText='display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px';group.append(legend,status,buttons);const refresh=()=>{status.textContent=state[key]==null?'未入力':state[key]+'/10';for(const button of buttons.children){const active=Number(button.dataset.score)===state[key];button.setAttribute('aria-pressed',String(active));button.className=active?'primary':'soft';}};for(let n=1;n<=10;n++){const button=document.createElement('button');button.type='button';button.textContent=n;button.dataset.score=n;button.onclick=()=>{state[key]=state[key]===n?null:n;refresh();};buttons.append(button);}const hint=document.createElement('p');hint.textContent='1：'+left+' ／ 10：'+right;group.append(hint);root.append(group);groups.push(refresh);refresh();}return {root,values:()=>({...state}),clear:()=>{state.intensity=state.condition=null;groups.forEach(f=>f());}};}
 function diaryDistance035(initial=null){const root=document.createElement('label'),input=document.createElement('input');root.textContent='実走距離（km・任意）';input.type='number';input.min='0';input.max='999999';input.step='0.001';input.value=initial??'';input.setAttribute('aria-label','実走距離（km）');root.append(input);return {root,value:()=>input.value===''?null:Number(input.value),clear:()=>{input.value='';}};}
 function diaryVenue035(team,initial=null,name=''){const root=document.createElement('label'),select=document.createElement('select');root.textContent='実際の練習拠点（任意）';select.setAttribute('aria-label','実際の練習拠点');select.add(new Option('指定なし',''));if(initial)select.add(new Option(name||'登録済み拠点',initial));select.value=initial||'';root.append(select);const session=token;request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})).then(rows=>{if(session!==token)return;for(const row of rows){if(![...select.options].some(o=>o.value===row.id))select.add(new Option(row.name,row.id));}}).catch(()=>{if(session===token){const hint=document.createElement('small');hint.textContent='拠点一覧を取得できませんでした。';root.append(hint);}});return {root,value:()=>select.value||null,clear:()=>{select.value='';}};}
+const diaryWeather036={sunny:['☀️','晴れ'],cloudy:['☁️','曇り'],rain:['☔','雨'],snow:['❄️','雪'],other:['…','その他']};
+const diarySurfaces036={track:'トラック',road:'ロード',grass:'芝',dirt:'土',other:'その他'};
+const diaryDirections036={N:'北',NE:'北東',E:'東',SE:'南東',S:'南',SW:'南西',W:'西',NW:'北西',calm:'無風'};
+const diaryNumbers036=[['temperature','気温','℃',-100,100],['humidity','湿度','％',0,100],['wind_speed','風速','m/s',0,150]];
+function diaryEnvironment036(venue,initial={}){
+ const root=document.createElement('fieldset'),legend=document.createElement('legend');
+ root.className='diary-env036';legend.textContent='環境情報（任意）';root.append(legend);
+ const weather=document.createElement('div');weather.className='diary-weather036';weather.setAttribute('role','group');weather.setAttribute('aria-label','天気');
+ let selected=initial.weather||'';
+ function refresh(){for(const b of weather.children)b.setAttribute('aria-pressed',String(b.value===selected));}
+ for(const [key,[icon,name]] of Object.entries(diaryWeather036)){
+  const button=document.createElement('button'),mark=document.createElement('span');
+  button.type='button';button.className='soft';button.value=key;mark.textContent=icon;mark.setAttribute('aria-hidden','true');button.append(mark,name);
+  button.onclick=()=>{selected=selected===key?'':key;refresh();};weather.append(button);
+ }
+ refresh();root.append(weather);
+ const grid=document.createElement('div');grid.className='diary-env-grid036';root.append(grid);
+ const controls=new Map();
+ function field(key,title,input){const label=document.createElement('label');label.textContent=title;input.value=initial[key]??'';label.append(input);grid.append(label);controls.set(key,input);}
+ for(const [key,title,options] of [['surface','走路の種類',diarySurfaces036],['wind_direction','風向き',diaryDirections036]]){
+  const select=document.createElement('select');select.add(new Option('指定なし',''));for(const [value,label] of Object.entries(options))select.add(new Option(label,value));field(key,title,select);
+ }
+ for(const [key,title,unit,min,max] of diaryNumbers036){
+  const input=document.createElement('input');input.type='number';input.inputMode='decimal';input.min=min;input.max=max;input.step='any';field(key,title+'（'+unit+'）',input);
+ }
+ root.append(venue.root);
+ return {root,values(){
+  const values={};if(selected)values.weather=selected;
+  for(const [key,input] of controls)if(input.value!=='')values[key]=input.type==='number'?Number(input.value):input.value;
+  return Object.keys(values).length?values:null;
+ },clear(){selected='';refresh();for(const input of controls.values())input.value='';venue.clear();}};
+}
+function renderDiaryEnvironment036(item,environment){
+ const env=environment||{};
+ const fields=[diaryWeather036[env.weather]?.[1],diarySurfaces036[env.surface],...diaryNumbers036.map(([key,title,unit])=>env[key]==null?'':title+' '+env[key]+' '+unit),diaryDirections036[env.wind_direction]];
+ const values=fields.filter(Boolean);
+ if(values.length){const p=document.createElement('p');p.textContent=values.join(' ／ ');item.append(p);}
+}
 function appendMemberDiary40(panel,team,athlete,role,session){
   const section=document.createElement('details');
+  section.className='diary036';
   const summary=document.createElement('summary');summary.textContent=athlete.name+'の練習日誌';
+  const brand=document.createElement('img');brand.className='diary-brand036';brand.src='./sakura-one-logo-transparent.png';brand.alt='SAKURA ONE';brand.width=1536;brand.height=1024;
   const status=document.createElement('p');status.setAttribute('role','status');
   const history=document.createElement('div');
   const current=()=>session===token&&section.isConnected;
@@ -1540,13 +1591,15 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     if(!current())return;
     history.replaceChildren();status.textContent='取得中…';
     try{
-      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,condition,distance_km,location_id,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
+      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,condition,distance_km,location_id,weather,environment,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
       if(!current())return;
       for(const row of rows){
         const item=document.createElement('div');
         const date=document.createElement('strong');date.textContent=row.log_date;
         const detail=document.createElement('p');detail.textContent=row.detail;
         item.append(date,detail);if(row.location_id){const v=document.createElement('p');v.textContent='練習拠点：'+(row.team_locations?.name||'登録済み拠点');item.append(v);}if(row.distance_km!=null){const p=document.createElement('p');p.textContent='実走距離：'+row.distance_km+' km';item.append(p);}for(const [label,value] of [['練習強度',row.intensity],['体調',row.condition]]){if(value!=null){const p=document.createElement('p');p.textContent=label+'：'+value+'/10';item.append(p);}}
+        renderDiaryEnvironment036(item,row.environment);
+        if(row.weather&&!row.environment?.weather){const legacy=document.createElement('p');legacy.textContent='旧記録の天気：'+row.weather;item.append(legacy);}
         for(const metric of row.training_metric_values||[]){
           const p=document.createElement('p');const def=metric.training_metric_definitions;
           p.textContent=(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'');item.append(p);
@@ -1570,7 +1623,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
               label.append(input);fields.append(label);
             }
             const hint=document.createElement('p');hint.textContent='数値を空欄にすると、その項目の記録を削除します。';
-            const scores=diaryScores64(row);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name);form.append(date,detail,distance.root,venue.root,scores.root,fields,hint,save,cancel,feedback);item.append(form);
+            const scores=diaryScores64(row);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name);const environment=diaryEnvironment036(venue,row.environment||{});form.className='diary-form036';save.classList.add('diary-save036');form.append(date,detail,distance.root,environment.root,scores.root,fields,hint,save,cancel,feedback);item.append(form);
             const original=new Map([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value]));
             request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc'})).then(rows=>{
               if(!current()||!form.isConnected)return;
@@ -1584,7 +1637,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
               ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
               save.disabled=true;cancel.disabled=true;
               try{
-                await request('/rest/v1/rpc/edit_training_diary_with_venue',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_location_id:venue.value(),p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{...scores.values(),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
+                await request('/rest/v1/rpc/edit_training_diary_with_environment',{method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_log_id:row.id,p_environment:environment.values(),p_location_id:venue.value(),p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{...scores.values(),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
                 if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
               }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
               finally{if(current()){save.disabled=false;cancel.disabled=false;}}
@@ -1651,7 +1704,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   });
   period.onchange=loadTotals;
   section.addEventListener('toggle',()=>{if(section.open)loadTotals();});
-  section.append(summary,status,period,totals,graphMetric,graph,history);panel.append(section);
+  section.append(summary,brand,status,period,totals,graphMetric,graph,history);panel.append(section);
   section.addEventListener('toggle',()=>{if(section.open)load();});
   if(role!=='athlete'||athlete.user_id!==uid||athlete.status!=='active')return;
   const form=document.createElement('form');
@@ -1660,7 +1713,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const fields=document.createElement('div');
   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='日誌を保存';save.disabled=true;
   const feedback=document.createElement('p');feedback.setAttribute('role','status');
-  const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);form.append(date,detail,distance.root,venue.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
+  const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);const environment=diaryEnvironment036(venue);form.className='diary-form036';save.classList.add('diary-save036');form.append(date,detail,distance.root,environment.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;
@@ -1686,8 +1739,8 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     }
     save.disabled=true;
     try{
-      await saveDiaryOnce42({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
-      if(current()){scores.clear();distance.clear();venue.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
+      await saveDiaryOnce42({p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
+      if(current()){scores.clear();distance.clear();environment.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{if(current())save.disabled=false;}
   };

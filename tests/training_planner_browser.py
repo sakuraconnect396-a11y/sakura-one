@@ -112,7 +112,7 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/get_training_metric_totals":
             assert request.method == "POST"
             route.fulfill(json=[])
-        elif url.path == "/rest/v1/rpc/create_training_diary_with_venue":
+        elif url.path == "/rest/v1/rpc/create_training_diary_with_environment":
             assert self.role == "athlete" and request.method == "POST"
             payload = request.post_data_json
             assert payload["p_athlete_id"] == "a" and payload["p_team_id"] == "fixture-team"

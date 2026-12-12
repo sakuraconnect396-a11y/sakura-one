@@ -31,7 +31,8 @@ REST_PATHS = {
     "team_members", "athletes", "training_logs", "training_metric_definitions",
     "rpc/get_training_metric_totals", "rpc/get_training_metric_series",
     "rpc/create_training_diary_once_with_scores", "rpc/create_training_diary_with_venue",
-    "rpc/edit_training_diary_with_venue", "team_locations", "rpc/shared_distance_ranking",
+    "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
+    "rpc/edit_training_diary_with_environment", "team_locations", "rpc/shared_distance_ranking",
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
     "event_attendance", "rpc/create_invite", "rpc/accept_invite",
 }
@@ -42,7 +43,7 @@ EMPTY_READS = {
 
 
 def run_browser(browser, base):
-    page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id="Asia/Tokyo")
+    page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo")
     page.clock.set_fixed_time(TEST_TIME)
     events = []
     failures = []
@@ -121,11 +122,30 @@ def run_browser(browser, base):
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
     diary.get_by_label("実走距離（km）").fill("6.25")
     diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
+    expect(diary.get_by_role("img", name="SAKURA ONE")).to_be_visible()
+    weather = diary.get_by_role("group", name="天気")
+    assert weather.evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    diary.get_by_role("button", name="晴れ", exact=True).tap()
+    diary.get_by_label("走路の種類").select_option("track")
+    diary.get_by_label("気温（℃）").fill("-2.5")
+    diary.get_by_label("湿度（％）").fill("0")
+    diary.get_by_label("風速（m/s）").fill("3.2")
+    diary.get_by_label("風向き").select_option("NW")
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
-    assert ("/rest/v1/rpc/create_training_diary_with_venue", 200) in events
+    assert ("/rest/v1/rpc/create_training_diary_with_environment", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
+    expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
+    saved_entry = diary.get_by_text("ブラウザから保存した架空日誌", exact=True).locator("..")
+    saved_entry.get_by_role("button", name="編集", exact=True).click()
+    editor = diary.locator("form").filter(has=page.get_by_role("button", name="変更を保存"))
+    expect(editor.get_by_role("button", name="晴れ", exact=True)).to_have_attribute("aria-pressed", "true")
+    editor.get_by_role("button", name="雨", exact=True).tap()
+    editor.get_by_label("風速（m/s）").fill("")
+    editor.get_by_role("button", name="変更を保存").click()
+    expect(diary).to_contain_text("雨 ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 北西")
+    assert ("/rest/v1/rpc/edit_training_diary_with_environment", 200) in events
     for location, distance in (("Fixture West", "4.75"), ("Fixture Central", "3.50")):
         diary.get_by_label("練習内容").fill(location + " diary")
         diary.get_by_label("実走距離（km）").fill(distance)
@@ -151,6 +171,7 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
+    expect(diary).to_contain_text("雨 ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 北西")
     expect(diary).to_contain_text("Fixture West diary")
     expect(diary).to_contain_text("Fixture Central diary")
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
@@ -169,6 +190,8 @@ def run_browser(browser, base):
             sibling_diary = page.locator("#member22 details").filter(has=page.get_by_text(name + "の練習日誌", exact=True))
             sibling_diary.locator("summary").first.click()
             expect(sibling_diary).to_contain_text(name + " diary")
+            if index == 2:
+                expect(sibling_diary).to_contain_text("旧記録の天気：小雨")
         page.locator("#scheduleTab49").click()
         attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習・大会の出欠", exact=True))
         attendance.locator("summary").click()
