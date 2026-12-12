@@ -1466,13 +1466,15 @@ async function loadDevelopmentAthlete038(root,team,athlete,coach,current){
    }catch(e){if(current()&&g===injuryGeneration)injuryList.textContent='怪我の記録を取得できませんでした。';}
   }
   injuryDate.onchange=loadInjury;loadInjury();
-  if(coach||own)developmentForm038(injuryBox,[['occurred_on','発生日','date',true],['area','部位','text',true,0,100],
+  const canWriteInjury=coach?await request('/rest/v1/rpc/can_write_injury_note_040',{method:'POST',body:JSON.stringify({t:team,a:athlete.id})}).catch(()=>false):false;
+  if(!current())return;
+  if(canWriteInjury||own)developmentForm038(injuryBox,[['occurred_on','発生日','date',true],['area','部位','text',true,0,100],
    ['pain','痛み（1〜10）','number',false,1,10],['progress','症状・経過 / 注意事項','textarea',false,0,2000],
    ['restriction','練習制限','textarea',false,0,1000],['return_date','復帰予定日','date'],
    ['status','回復状況',Object.entries(recovery),true],['diary_id','関連する練習日誌',[['','指定なし'],...logs.slice(-30).reverse().map(l=>[l.id,l.log_date])]]],async raw=>{
     const data=developmentClean038(raw,['pain']);
-    await developmentWrite038('injury_entries',{...identity,...data,kind:coach?'coach':'athlete'});if(current())reload();
-   },coach?'コーチの注意事項を記録':'経過を記録');
+    await developmentWrite038('injury_entries',{...identity,...data,kind:canWriteInjury?'coach':'athlete'});if(current())reload();
+   },canWriteInjury?'コーチの注意事項を記録':'経過を記録');
   appendMorning039(root,team,athlete.id,own,coach,current);
   if(own){appendHistoricalPrivacy040(root,team,athlete.id,current);appendFeedback040(root,team,athlete.id,null,current);}
   appendReport038(root,logs,records,attendance,goals,standards,athlete,reviews,team,current);

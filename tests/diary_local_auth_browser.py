@@ -34,7 +34,7 @@ REST_PATHS = {
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
     "rpc/edit_training_diary_with_environment", "team_locations", "rpc/shared_distance_ranking",
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
-    "rpc/read_health_040", "health_access_history_040", "rpc/staff_workspace_040", "rpc/staff_dashboard_040", "rpc/staff_threads_040",
+    "rpc/read_health_040", "rpc/can_write_injury_note_040", "health_access_history_040", "rpc/staff_workspace_040", "rpc/staff_dashboard_040", "rpc/staff_threads_040",
     "staff_permissions_040", "staff_training_groups_040", "staff_feedback_040", "feedback_receipts_040",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",

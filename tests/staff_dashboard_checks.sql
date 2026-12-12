@@ -65,6 +65,14 @@ do $$ begin
 end $$;
 
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
+do $$ begin
+ begin
+  insert into public.injury_entries(team_id,athlete_id,kind,occurred_on,area,status)
+  values('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','coach','2026-12-09','Forbidden','rehab');
+  raise exception 'Coach wrote a health note without staff consent';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
 insert into public.staff_feedback_040(team_id,athlete_id,log_id,body)
 values('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000040','Synthetic advice');
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000002';

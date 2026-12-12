@@ -84,6 +84,26 @@ begin
 end $$;
 revoke insert,update,delete on public.wellness_entries from authenticated;
 
+-- Coach notes contain health information too. Require assignment and the athlete's
+-- consent to share the injury item with staff before accepting those notes.
+create function public.can_write_injury_note_040(t uuid,a uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select public.is_team_coach(t) and exists(
+  select 1 from public.wellness_staff s
+  join public.wellness_preferences p on p.team_id=s.team_id and p.athlete_id=s.athlete_id
+  join public.athletes x on x.team_id=s.team_id and x.id=s.athlete_id and x.status='active'
+  where s.team_id=t and s.athlete_id=a and s.user_id=auth.uid() and p.field='injury' and p.scope in ('staff','both')
+ )
+$$;
+revoke all on function public.can_write_injury_note_040(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.can_write_injury_note_040(uuid,uuid) to authenticated;
+alter policy injury_add_038 on public.injury_entries with check(
+ ((kind='coach' and public.can_write_injury_note_040(team_id,athlete_id)) or
+  (kind='athlete' and private.development_self_038(team_id,athlete_id)))
+ and (diary_id is null or exists(select 1 from public.training_logs l
+  where l.id=diary_id and l.team_id=injury_entries.team_id and l.athlete_id=injury_entries.athlete_id))
+);
+
 -- Safe comparisons for the existing diary retry RPC. A secondary account cannot probe a private score.
 create function private.training_condition_matches_040(t uuid,a uuid,l uuid,expected int) returns boolean
 language sql stable security definer set search_path='' as $$
