@@ -114,4 +114,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" upgraded_restore < drafts/organization_finance_041.sql
   sql "$restore_db" upgraded_restore < tests/organization_finance_checks.sql
   printf '%s\n' 'Club finance, cross-team access and free-course invoice deduplication verified.'
+  sql "$restore_db" upgraded_restore < drafts/club_membership_042.sql
+  sql "$restore_db" upgraded_restore < tests/club_membership_checks.sql
+  printf "%s\n" "Trial link, duplicate submission, role isolation and revocation verified."
 fi
