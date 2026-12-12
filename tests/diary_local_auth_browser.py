@@ -34,6 +34,8 @@ REST_PATHS = {
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
     "rpc/edit_training_diary_with_environment", "team_locations", "rpc/shared_distance_ranking",
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
+    "rpc/read_health_040", "rpc/can_write_injury_note_040", "health_access_history_040", "rpc/staff_workspace_040", "rpc/staff_dashboard_040", "rpc/staff_threads_040",
+    "staff_permissions_040", "staff_training_groups_040", "staff_feedback_040", "feedback_receipts_040",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
@@ -48,6 +50,7 @@ EMPTY_READS = {
 def run_browser(browser, base):
     page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo")
     page.clock.set_fixed_time(TEST_TIME)
+    page.on("pageerror", lambda error: print(error, flush=True))
     events = []
     failures = []
 
@@ -141,7 +144,11 @@ def run_browser(browser, base):
     development = page.locator("#development038")
     development.locator("summary").tap()
     standards_form = development.locator("form").filter(has=page.get_by_role("button", name="標準記録を登録"))
-    standards_form.get_by_label("年度", exact=True).fill("2026")
+    try:
+        standards_form.get_by_label("年度", exact=True).fill("2026")
+    except Exception:
+        print(development.inner_text(), events[-20:], flush=True)
+        raise
     standards_form.get_by_label("大会名", exact=True).fill("開発版大会")
     standards_form.get_by_label("種目（大会記録と同じ表記）").fill("100m")
     standards_form.get_by_label("目標・標準の数値").fill("16")
@@ -160,6 +167,33 @@ def run_browser(browser, base):
     roster.get_by_label("確認済み年齢区分").select_option("minor")
     roster.get_by_role("button", name="年齢区分を保存").tap()
     expect(roster.get_by_text("保存しました。", exact=True)).to_be_visible()
+    roster.get_by_label("担当者のアカウントID").fill("10000000-0000-0000-0000-000000000001")
+    roster.get_by_role("button", name="担当者を登録").tap()
+    expect(roster.get_by_text("担当者を登録しました。")).to_be_visible()
+    dashboard = page.locator("#staffDashboard040")
+    dashboard.locator(":scope > summary").tap()
+    expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
+    expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
+    settings_staff = dashboard.locator("details").filter(has=page.get_by_text("スタッフ権限・練習グループ設定", exact=True))
+    settings_staff.locator("summary").tap()
+    settings_staff.get_by_label("担当者のアカウントID").fill("10000000-0000-0000-0000-000000000006")
+    settings_staff.get_by_label("スタッフ役職").select_option("trainer")
+    settings_staff.get_by_label("ダッシュボードの閲覧").check()
+    settings_staff.get_by_label("指導・相談の閲覧").check()
+    settings_staff.get_by_role("button", name="スタッフ権限を保存").tap()
+    expect(settings_staff.get_by_text("スタッフ権限を保存しました。")).to_be_visible()
+    settings_staff.get_by_label("グループ設定の選手").select_option(label="Synthetic A")
+    settings_staff.get_by_label("練習グループ", exact=True).fill("Fixture A group")
+    settings_staff.get_by_role("button", name="グループを保存").tap()
+    expect(settings_staff.get_by_text("グループを保存しました。", exact=False)).to_be_visible()
+    dashboard.get_by_role("button", name="ダッシュボードを更新").tap()
+    dashboard.get_by_label("練習グループ", exact=True).select_option(label="Fixture A group")
+    expect(dashboard.locator(".staff-cards040 article")).to_have_count(1)
+    for width in (375, 768, 1280):
+        page.set_viewport_size({"width": width, "height": 812})
+        assert dashboard.locator(".staff-cards040").evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    page.set_viewport_size({"width": 375, "height": 812})
+
     logout()
 
     login(2)
@@ -245,12 +279,19 @@ def run_browser(browser, base):
     expect(development.get_by_text("期限内達成", exact=False)).to_be_visible()
     expect(development.get_by_text("標準突破（出場資格は別途確認）", exact=False).first).to_be_visible()
     injury = development.locator("form").filter(has=page.get_by_role("button", name="経過を記録"))
-    injury.get_by_label("発生日").fill("2026-12-12")
+    injury.get_by_label("発生日").fill("2026-12-11")
     injury.get_by_label("部位").fill("ブラウザ検証の架空の部位")
     injury.get_by_label("痛み（1〜10）").fill("3")
     injury.get_by_label("回復状況").select_option("rehab")
     injury.get_by_role("button", name="経過を記録").tap()
     expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_be_visible()
+    privacy = development.locator("details").filter(has=page.get_by_text("過去の日誌・怪我の共有と閲覧履歴", exact=True))
+    privacy.locator("summary").tap()
+    privacy.get_by_label("怪我・練習制限", exact=True).select_option("guardian")
+    page.once("dialog", lambda dialog: dialog.accept())
+    privacy.get_by_role("button", name="共有範囲を保存").tap()
+    expect(privacy.get_by_text("共有範囲を保存しました。")).to_be_visible()
+
     expect(development.get_by_text("走行距離（km）：14.5", exact=False)).to_be_visible()
     morning = development.locator("details").filter(has=page.get_by_text("朝のコンディションチェック", exact=True))
     morning.locator("summary").tap()
@@ -259,7 +300,7 @@ def run_browser(browser, base):
     expect(morning.get_by_label("体重（kg）")).to_have_count(0)
     morning.get_by_text("項目ごとの共有範囲", exact=True).tap()
     morning.get_by_label("体調の共有範囲").select_option("guardian")
-    morning.get_by_text("入力した健康情報の保存と、選択した相手への共有に同意する", exact=True).tap()
+    morning.get_by_role("checkbox", name="入力した健康情報の保存と、選択した相手への共有に同意する").check()
     morning.get_by_role("button", name="朝のチェックを保存").tap()
     expect(morning.get_by_text("保存しました。", exact=True)).to_be_visible()
     analysis = development.locator("details").filter(has=page.get_by_text("練習負荷とコンディション分析", exact=True))
@@ -268,6 +309,29 @@ def run_browser(browser, base):
     analysis.get_by_label("負荷の集計期間").select_option("day")
     expect(analysis.get_by_text("sRPE：350（1日）", exact=False)).to_be_visible()
     expect(analysis.get_by_text("28日分の確定記録が不足", exact=False)).to_be_visible()
+    inquiry = development.locator("details").filter(has=page.get_by_text("相談・確認依頼", exact=True))
+    inquiry.locator("summary").tap()
+    inquiry.get_by_label("相談・確認内容").fill("架空の確認依頼")
+    inquiry.get_by_role("button", name="相談・返信を送信").tap()
+    expect(inquiry.get_by_text("架空の確認依頼", exact=True)).to_be_visible()
+
+    logout()
+
+    login(1)
+    page.locator("#recordsTab49").click()
+    dashboard.locator(":scope > summary").tap()
+    threads = dashboard.locator("details").filter(has=page.get_by_text("担当選手の指導・相談", exact=True))
+    threads.locator("summary").tap()
+    consultation = threads.locator("details").filter(has=page.get_by_text("相談・確認依頼", exact=True))
+    consultation.locator("summary").tap()
+    expect(consultation.get_by_text("架空の確認依頼", exact=True)).to_be_visible()
+    consultation.get_by_role("button", name="既読にする").tap()
+    expect(consultation.get_by_text("既読 1件", exact=True)).to_be_visible()
+    morning_diary_thread = threads.locator("article").filter(has_text="2026-12-12 朝練").locator("details")
+    morning_diary_thread.locator("summary").tap()
+    morning_diary_thread.get_by_label("コメント・返信", exact=True).fill("架空の日誌アドバイス")
+    morning_diary_thread.get_by_role("button", name="コメントを送信").tap()
+    expect(morning_diary_thread.get_by_text("架空の日誌アドバイス", exact=True)).to_be_visible()
     logout()
 
     login(3, "#manageTab45")
@@ -362,6 +426,10 @@ def run_browser(browser, base):
     login(6, "#manageTab45")
     expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
     expect(diary).to_have_count(0)
+    page.locator("#recordsTab49").click()
+    dashboard.locator(":scope > summary").tap()
+    expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
+    expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
     assert not failures, failures
     print("Real Auth browser: calendar, sibling invitations, diary, competition, fees and attendance passed.")
 
