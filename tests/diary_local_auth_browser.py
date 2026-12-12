@@ -32,11 +32,12 @@ REST_PATHS = {
     "rpc/get_training_metric_totals", "rpc/get_training_metric_series",
     "rpc/create_training_diary_once_with_scores", "rpc/create_training_diary_with_venue",
     "rpc/edit_training_diary_with_venue", "team_locations", "rpc/shared_distance_ranking",
-    "training_ranking_preferences",
+    "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
+    "event_attendance", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
     "notifications", "training_menus", "training_categories", "team_events",
-    "event_attendance", "athlete_locations", "competition_records",
+    "athlete_locations",
 }
 
 
@@ -79,7 +80,7 @@ def run_browser(browser, base):
         )
         status, body = json.loads(response.stdout)
         events.append((path, status))
-        if status >= 400:
+        if status >= 400 and not (path.endswith("/accept_invite") and status == 400):
             failure = json.loads(body) if body else {}
             failures.append((path, status, failure.get("code") or failure.get("error_code")))
         route.fulfill(status=status, body=body, content_type="application/json")
@@ -103,11 +104,19 @@ def run_browser(browser, base):
     expect(page.locator("#adminTab51")).to_be_visible()
     page.locator("#adminTab51").click()
     expect(page.locator("#list21")).to_contain_text("Synthetic A")
+    codes = []
+    for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
+        card = page.locator("#list21 > .item").filter(has_text=name)
+        card.get_by_role("button", name="保護者用招待コード").click()
+        code = card.get_by_label("保護者用招待コード（7日間・1回限り）")
+        expect(code).to_be_visible()
+        codes.append(code.input_value())
+    assert len(set(codes)) == 3
     logout()
 
     login(2)
     page.locator("#recordsTab49").click()
-    diary = page.locator("#member22 > details").filter(has_text="Synthetic Aの練習日誌")
+    diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
     diary.locator("summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
     diary.get_by_label("実走距離（km）").fill("6.25")
@@ -119,7 +128,17 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("練習拠点：Fixture East")
     logout()
 
-    login(3)
+    login(3, "#manageTab45")
+    page.locator("#manageTab45").click()
+    for code in codes:
+        page.locator("#code22").fill(code)
+        page.locator("#join22 button").click()
+        expect(page.locator("#join22 button")).to_be_enabled()
+        expect(page.locator("#joinStatus22")).to_have_text("チームに参加しました。")
+    page.locator("#code22").fill(codes[0])
+    page.locator("#join22 button").click()
+    expect(page.locator("#joinStatus22")).to_contain_text("参加を確認できませんでした")
+    assert ("/rest/v1/rpc/accept_invite", 400) in events
     page.locator("#recordsTab49").click()
     diary.locator("summary").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
@@ -127,6 +146,28 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
+
+    siblings = page.locator("#member22").get_by_label("表示する選手", exact=True)
+    expect(siblings.locator("option")).to_have_text(["Synthetic A", "Synthetic B", "Synthetic C"])
+    for index, name in enumerate(("Synthetic A", "Synthetic B", "Synthetic C"), 1):
+        siblings.select_option(label=name)
+        for title, expected in (("大会記録", name + " meet"), ("月謝", f"{index},000円")):
+            section = page.locator("#member22 details").filter(has=page.get_by_text(name + "の" + title, exact=True))
+            section.locator("summary").first.click()
+            expect(section).to_contain_text(expected)
+            expect(section.locator("form")).to_have_count(0)
+        if index > 1:
+            sibling_diary = page.locator("#member22 details").filter(has=page.get_by_text(name + "の練習日誌", exact=True))
+            sibling_diary.locator("summary").first.click()
+            expect(sibling_diary).to_contain_text(name + " diary")
+        page.locator("#scheduleTab49").click()
+        attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習・大会の出欠", exact=True))
+        attendance.locator("summary").click()
+        expect(attendance).to_contain_text(name + " practice")
+        attendance.locator("select").first.select_option("undecided")
+        attendance.get_by_role("button", name="出欠を保存").click()
+        expect(attendance).to_contain_text("保存しました。")
+        page.locator("#recordsTab49").click()
     logout()
 
     login(5)
@@ -137,7 +178,7 @@ def run_browser(browser, base):
     expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
     expect(diary).to_have_count(0)
     assert not failures, failures
-    print("Real Auth browser login, diary write, parent read-only access and role isolation passed.")
+    print("Real Auth browser: sibling invitations, switching, diary, competition, fees and attendance passed.")
 
 
 if __name__ == "__main__":

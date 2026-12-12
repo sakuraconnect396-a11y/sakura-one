@@ -23,6 +23,7 @@
 10. drafts/makeup_request_decide.sql
 11. drafts/training_log_corrections.sql
 12. drafts/protect_historical_competition_rankings.sql
+13. drafts/parent_withdrawn_records.sql
 
 全入力が未適用であることを照合したうえで、対象コミットから `python3 tests/build_release_035_sql.py > release-035.sql` でレビュー対象の SQL を生成する。入力の適用状況に差があれば手順を止めて対象を再レビューする。所有者の承認後に限り、管理接続から `psql -X -v ON_ERROR_STOP=1 -f release-035.sql` で実行する。生成ファイルは単一トランザクションで、ロック待ちは5秒で失敗する。既存データの削除、拠点の推測による補完は禁止。適用後に列、関数、権限、RLS、アドバイザーを確認。旧0.34クライアントが移行後も動くことを検証する（特にコーチ直接編集制限）。
 

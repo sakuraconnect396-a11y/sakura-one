@@ -14,6 +14,7 @@ DRAFTS = (
     "training_diary_venue", "training_ranking_preferences", "shared_distance_ranking",
     "makeup_requests_schema", "makeup_request_submit", "makeup_request_decide",
     "training_log_corrections", "protect_historical_competition_rankings",
+    "parent_withdrawn_records",
 )
 
 

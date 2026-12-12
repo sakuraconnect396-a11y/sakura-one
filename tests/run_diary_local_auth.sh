@@ -73,6 +73,49 @@ docker run --rm -i --network "container:$db" -e FIXTURE_JWT_KEY="$key" \
   -e FIXTURE_REAL_AUTH=1 python:3.12-alpine python - < tests/diary_postgrest.py
 
 if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
+  psql_fixture < tests/sibling_fixture.sql
+  psql_fixture < drafts/parent_withdrawn_records.sql
+  docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  psql_fixture <<'SQL'
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000003';
+do $$
+declare
+ unrelated uuid := '11000000-0000-0000-0000-000000000003';
+ changed integer;
+begin
+ if (select count(*) from public.parent_links) <> 3 then raise exception 'Expected three linked athletes'; end if;
+ if exists(select 1 from public.training_logs where athlete_id=unrelated)
+    or exists(select 1 from public.competition_records where athlete_id=unrelated)
+    or exists(select 1 from public.monthly_fees where athlete_id=unrelated)
+    or exists(select 1 from public.event_attendance where athlete_id=unrelated)
+ then raise exception 'Unlinked athlete records were visible'; end if;
+ update public.event_attendance set status='undecided' where athlete_id=unrelated;
+ get diagnostics changed=row_count;
+ if changed <> 0 then raise exception 'Unlinked attendance was writable'; end if;
+ if (select count(*) from public.event_attendance where status='undecided') <> 3
+ then raise exception 'Expected all three linked attendance changes'; end if;
+end $$;
+reset role;
+update public.athletes set status='withdrawn' where id='11000000-0000-0000-0000-000000000001';
+set local role authenticated;
+do $$
+declare
+ withdrawn uuid := '11000000-0000-0000-0000-000000000001';
+ sibling uuid := '11000000-0000-0000-0000-000000000002';
+begin
+ if exists(select 1 from public.training_logs where athlete_id=withdrawn)
+    or exists(select 1 from public.competition_records where athlete_id=withdrawn)
+    or exists(select 1 from public.monthly_fees where athlete_id=withdrawn)
+    or exists(select 1 from public.event_attendance where athlete_id=withdrawn)
+ then raise exception 'Withdrawn athlete records were visible to the parent'; end if;
+ if not exists(select 1 from public.training_logs where athlete_id=sibling)
+    or not exists(select 1 from public.competition_records where athlete_id=sibling)
+ then raise exception 'The active sibling lost access'; end if;
+end $$;
+rollback;
+SQL
 fi

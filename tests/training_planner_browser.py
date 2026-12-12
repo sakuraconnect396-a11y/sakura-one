@@ -69,6 +69,10 @@ class TrainingApi:
             if self.role in ("athlete", "parent"):
                 rows = [dict(rows[0], user_id="fixture-user" if self.role == "athlete" else "fixture-athlete")] if team == "fixture-team" else []
             route.fulfill(json=rows)
+        elif url.path == "/rest/v1/parent_links":
+            filters = parse_qs(url.query)
+            assert filters["parent_user_id"] == ["eq.fixture-user"]
+            route.fulfill(json=[{"athlete_id": "a"}] if filters["team_id"] == ["eq.fixture-team"] else [])
         elif url.path == "/rest/v1/rpc/accept_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             self.accept_calls += 1
@@ -394,7 +398,7 @@ def check_diary_roles(page, api):
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
     page.locator("#recordsTab49").click()
-    diary = page.locator("#member22 > details").filter(has_text="架空 Ａの練習日誌")
+    diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
     diary.locator("summary").click()
     diary.get_by_label("練習内容").fill("架空の選手が保存した日誌")
     diary.get_by_role("button", name="日誌を保存").click()
