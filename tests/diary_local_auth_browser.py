@@ -185,9 +185,14 @@ def run_browser(browser, base):
     settings_staff.get_by_label("グループ設定の選手").select_option(label="Synthetic A")
     settings_staff.get_by_label("練習グループ", exact=True).fill("Fixture A group")
     settings_staff.get_by_role("button", name="グループを保存").tap()
+    expect(settings_staff.get_by_text("グループを保存しました。", exact=False)).to_be_visible()
     dashboard.get_by_role("button", name="ダッシュボードを更新").tap()
     dashboard.get_by_label("練習グループ", exact=True).select_option(label="Fixture A group")
     expect(dashboard.locator(".staff-cards040 article")).to_have_count(1)
+    for width in (375, 768, 1280):
+        page.set_viewport_size({"width": width, "height": 812})
+        assert dashboard.locator(".staff-cards040").evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    page.set_viewport_size({"width": 375, "height": 812})
 
     logout()
 
