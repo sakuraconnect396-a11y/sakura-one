@@ -4,6 +4,7 @@ Non-diary reads use empty fixture responses. External network is blocked.
 """
 import json
 import os
+import re
 import subprocess
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,7 @@ REST_PATHS = {
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
     "rpc/read_health_040", "rpc/can_write_injury_note_040", "health_access_history_040", "rpc/staff_workspace_040", "rpc/staff_dashboard_040", "rpc/staff_threads_040",
     "staff_permissions_040", "staff_training_groups_040", "staff_feedback_040", "feedback_receipts_040",
+    "club_trial_links_042", "club_trial_applications_042", "rpc/set_club_trial_link_042", "rpc/submit_club_trial_042",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -128,6 +130,25 @@ def run_browser(browser, base):
         page.set_viewport_size({"width": width, "height": 812})
         assert finance.evaluate("(el) => el.scrollWidth <= el.clientWidth")
     page.set_viewport_size({"width": 375, "height": 812})
+
+    trial = page.locator("#clubTrial042")
+    trial.locator("summary").tap()
+    trial.get_by_role("button", name="体験申込URLを発行・更新").tap()
+    expect(trial.get_by_label("共有する体験申込URL")).to_have_value(re.compile(r"#trial=[0-9a-f-]{36}$"))
+    applicant = browser.new_page(viewport={"width": 412, "height": 850}, has_touch=True, is_mobile=True)
+    applicant.route("**/*", route_request)
+    applicant.goto(trial.get_by_label("共有する体験申込URL").input_value())
+    applicant.get_by_label("連絡担当者のお名前").fill("架空の申込者")
+    applicant.get_by_label("連絡先メール").fill("trial@example.invalid")
+    applicant.locator("#trialForm042").get_by_role("checkbox").check()
+    applicant.get_by_role("button", name="申し込む", exact=True).tap()
+    expect(applicant.get_by_text("体験申込を受け付けました。")).to_be_visible()
+    applicant.close()
+    trial.locator("summary").tap()
+    trial.locator("summary").tap()
+    expect(trial.get_by_text("架空の申込者", exact=True)).to_be_visible()
+    trial.get_by_role("button", name="受付を停止").tap()
+    expect(trial.get_by_label("共有する体験申込URL")).to_have_count(0)
 
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
