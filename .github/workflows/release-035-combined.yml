@@ -20,18 +20,27 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           psql -v ON_ERROR_STOP=1 -f tests/diary_fixture.sql -f tests/release_035_fixture_extensions.sql
-          # Synthetic pre-migration backup; never connect this job to production.
+          psql -v ON_ERROR_STOP=1 -f tests/release_035_backup_seed.sql
+          diary_sql="select row(id,team_id,athlete_id,log_date,detail,times,distance_km) from public.training_logs"
+          before="$(psql -At -c "$diary_sql")"
+          test -n "$before"
           pg_dump --format=custom --file=/tmp/release-before.dump "$PGDATABASE"
           createdb release_restore_fixture
           pg_restore --exit-on-error --dbname=release_restore_fixture /tmp/release-before.dump
-          psql -d release_restore_fixture -v ON_ERROR_STOP=1 -c "select id, team_id, athlete_id, distance_km from public.training_logs limit 0"
-          test "$(psql -At -d "$PGDATABASE" -c 'select count(*) from public.training_logs')" = "$(psql -At -d release_restore_fixture -c 'select count(*) from public.training_logs')"
+          test "$before" = "$(psql -At -d release_restore_fixture -c "$diary_sql")"
+          python3 tests/build_release_035_sql.py > /tmp/release-035.sql
+          { sed '$d' /tmp/release-035.sql; echo 'SELECT 1/0;'; echo 'COMMIT;'; } > /tmp/release-fail.sql
+          if psql -d release_restore_fixture -v ON_ERROR_STOP=1 -f /tmp/release-fail.sql >/tmp/release-fail.log 2>&1; then
+            echo 'Expected injected migration failure' >&2
+            exit 1
+          fi
+          grep -q 'division by zero' /tmp/release-fail.log
+          test "$(psql -At -d release_restore_fixture -c "select to_regclass('public.training_categories') is null")" = t
+          test "$before" = "$(psql -At -d release_restore_fixture -c "$diary_sql")"
+          psql -v ON_ERROR_STOP=1 -f /tmp/release-035.sql
+          test "$before" = "$(psql -At -c "$diary_sql")"
           dropdb release_restore_fixture
-          for migration in supabase/migrations/20261211*.sql; do
-            psql -v ON_ERROR_STOP=1 -f "$migration"
-          done
-          psql -v ON_ERROR_STOP=1 -f drafts/training_diary_scores.sql -f drafts/athlete_competition_category.sql -f drafts/team_locations.sql -f drafts/training_diary_venue.sql -f drafts/training_ranking_preferences.sql -f drafts/shared_distance_ranking.sql -f drafts/makeup_requests_schema.sql -f drafts/makeup_request_submit.sql -f drafts/makeup_request_decide.sql -f drafts/training_log_corrections.sql
-          psql -v ON_ERROR_STOP=1 -f tests/diary_checks.sql -f tests/correction_checks.sql -f drafts/protect_historical_competition_rankings.sql -f tests/historical_ranking_checks.sql -f tests/release_035_scope_checks.sql -f tests/diary_venue_checks.sql
+          psql -v ON_ERROR_STOP=1 -f tests/diary_checks.sql -f tests/correction_checks.sql -f tests/historical_ranking_checks.sql -f tests/release_035_scope_checks.sql -f tests/diary_venue_checks.sql
         env:
           PGHOST: localhost
           PGUSER: postgres
