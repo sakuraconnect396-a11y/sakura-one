@@ -36,8 +36,9 @@ archive() {
   test -s "$3.list"
 }
 restore() {
-  docker exec "$restore_db" createdb -U postgres -T template0 "$1"
-  docker exec -i "$restore_db" pg_restore -U postgres --exit-on-error --single-transaction -d "$1" <"$2"
+  local target=${3:-$restore_db}
+  docker exec "$target" createdb -U postgres -T template0 "$1"
+  docker exec -i "$target" pg_restore -U postgres --exit-on-error --single-transaction -d "$1" <"$2"
 }
 fingerprint() {
   sql "$@" -At -c "select md5(jsonb_build_array(
@@ -111,6 +112,8 @@ sql "$restore_db" upgraded_restore < tests/recovery_040_access.sql
 printf '%s\n' 'Post-migration restore preserved health records, grants, consent, and access-control behavior.'
 
 if [[ "${1:-synthetic}" == catalog ]]; then
+  before_org=$(fingerprint "$restore_db" upgraded_restore)
+  before_health=$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)
   sql "$restore_db" upgraded_restore < drafts/organization_finance_041.sql
   sql "$restore_db" upgraded_restore < tests/organization_finance_checks.sql
   printf '%s\n' 'Club finance, cross-team access and free-course invoice deduplication verified.'
@@ -138,4 +141,18 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" upgraded_restore < drafts/trip_plans_049.sql
   sql "$restore_db" upgraded_restore < tests/trip_plan_checks.sql
   printf "%s\n" "Trip plan draft, participant visibility, write restrictions and cancellation verified."
+  test "$(fingerprint "$restore_db" upgraded_restore)" = "$before_org"
+  test "$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
+  sql "$restore_db" upgraded_restore < tests/recovery_050_seed.sql
+  org_original=$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_050_fingerprint.sql)
+  base_original=$(fingerprint "$restore_db" upgraded_restore)
+  archive "$restore_db" upgraded_restore "$work/organization.dump"
+  restore organization_restore "$work/organization.dump" "$source_db"
+  test "$(sql "$source_db" organization_restore -At -f - < tests/recovery_050_fingerprint.sql)" = "$org_original"
+  test "$(fingerprint "$source_db" organization_restore)" = "$base_original"
+  test "$(sql "$source_db" organization_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
+  sql "$source_db" organization_restore < tests/recovery_050_access.sql
+  sql "$source_db" organization_restore < tests/recovery_040_access.sql
+  printf '%s\n' '0.41–0.49 records, prior data, and health and organization permissions survive an independent cluster restore.'
+
 fi
