@@ -34,6 +34,7 @@ REST_PATHS = {
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
     "rpc/edit_training_diary_with_environment", "team_locations", "rpc/shared_distance_ranking",
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
+    "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
     "event_attendance", "team_events", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
@@ -134,6 +135,18 @@ def run_browser(browser, base):
     expect(calendar.get_by_text("目標記録：4:30")).to_be_visible()
     calendar.get_by_role("button", name="2026-12-15 1件").tap()
     expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    page.locator("#recordsTab49").click()
+    development = page.locator("#development038")
+    development.locator("summary").tap()
+    standards_form = development.locator("form").filter(has=page.get_by_role("button", name="標準記録を登録"))
+    standards_form.get_by_label("年度", exact=True).fill("2026")
+    standards_form.get_by_label("大会名", exact=True).fill("開発版大会")
+    standards_form.get_by_label("種目（大会記録と同じ表記）").fill("100m")
+    standards_form.get_by_label("目標・標準の数値").fill("16")
+    standards_form.get_by_label("有効開始日").fill("2026-12-01")
+    standards_form.get_by_label("有効終了日").fill("2026-12-31")
+    standards_form.get_by_role("button", name="標準記録を登録").tap()
+    expect(development.get_by_text("2026年度 開発版大会 ／ 100m")).to_be_visible()
     logout()
 
     login(2)
@@ -191,6 +204,32 @@ def run_browser(browser, base):
     form.get_by_label("備考").fill("更新した備考")
     form.get_by_role("button", name="予定を保存").tap()
     expect(card).to_contain_text("更新した備考")
+    page.locator("#recordsTab49").click()
+    development.locator("summary").tap()
+    pace = development.locator("form").filter(has=page.get_by_role("button", name="計算", exact=True))
+    pace.get_by_label("種目・設定名").fill("練習ペース")
+    pace.get_by_label("総距離（m）").fill("1500")
+    pace.get_by_label("目標タイム（秒、または分:秒 / 時:分:秒）").fill("4:30")
+    pace.get_by_role("button", name="計算", exact=True).tap()
+    expect(development.get_by_role("row").last).to_contain_text("1,500m54.00秒4:30.00")
+    development.get_by_role("button", name="通過タイムを保存").tap()
+    expect(development.get_by_role("button", name="練習ペース", exact=True)).to_be_visible()
+
+    goal = development.locator("form").filter(has=page.get_by_role("button", name="目標を登録"))
+    goal.get_by_label("種目（大会記録と同じ表記）").fill("100m")
+    goal.get_by_label("目標・標準の数値").fill("16")
+    goal.get_by_label("達成期限").fill("2026-12-31")
+    goal.get_by_role("button", name="目標を登録").tap()
+    expect(development.get_by_text("期限内達成", exact=False)).to_be_visible()
+    expect(development.get_by_text("標準突破（出場資格は別途確認）", exact=False).first).to_be_visible()
+    injury = development.locator("form").filter(has=page.get_by_role("button", name="経過を記録"))
+    injury.get_by_label("発生日").fill("2026-12-12")
+    injury.get_by_label("部位").fill("ブラウザ検証の架空の部位")
+    injury.get_by_label("痛み（1〜10）").fill("3")
+    injury.get_by_label("回復状況").select_option("rehab")
+    injury.get_by_role("button", name="経過を記録").tap()
+    expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_be_visible()
+    expect(development.get_by_text("走行距離（km）：14.5", exact=False)).to_be_visible()
     logout()
 
     login(3, "#manageTab45")
@@ -252,6 +291,14 @@ def run_browser(browser, base):
     expect(card).to_have_count(0)
     calendar.get_by_label("選手の表示").select_option(label="全員")
     expect(card).to_be_visible()
+    page.locator("#recordsTab49").click()
+    development.locator("summary").tap()
+    child = development.get_by_label("育成記録の選手")
+    expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_be_visible()
+    expect(development.get_by_role("button", name="経過を記録")).to_have_count(0)
+    child.select_option(label="Synthetic B")
+    expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_have_count(0)
+    expect(development.get_by_role("button", name="練習ペース", exact=True)).to_have_count(0)
     logout()
 
     login(2)
