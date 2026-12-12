@@ -12,7 +12,7 @@ cleanup() {
 }
 trap cleanup EXIT
 db=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
-psql_fixture() { docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres; }
+psql_fixture() { docker exec -i "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres "$@"; }
 for i in {1..20}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi; sleep 1; done
 psql_fixture < tests/diary_fixture.sql
 for migration in supabase/migrations/20261211*.sql; do psql_fixture < "$migration"; done
@@ -27,6 +27,7 @@ grant anon,authenticated to fixture_gateway;
 create extension pgcrypto;
 alter table public.teams add column name text not null default 'Synthetic Team';
 alter table public.athletes add column grade text;
+alter table public.training_logs add column weather text;
 create function public.can_manage_attendance(t uuid,a uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_member(t) and exists(select 1 from public.athletes x where x.team_id=t and x.id=a and x.status='active' and (x.user_id=auth.uid() or exists(select 1 from public.parent_links l where l.team_id=t and l.athlete_id=a and l.parent_user_id=auth.uid())))$$;
 alter table public.team_members add foreign key (team_id) references public.teams(id);
 alter table public.team_members enable row level security;
@@ -78,6 +79,8 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < tests/sibling_fixture.sql
   psql_fixture < tests/multisite_billing_fixture.sql
   psql_fixture < drafts/parent_withdrawn_records.sql
+  psql_fixture -c "update public.training_logs set weather='小雨' where detail='Synthetic B diary';"
+  psql_fixture < drafts/training_diary_environment.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
@@ -90,6 +93,11 @@ declare
  unrelated uuid := '11000000-0000-0000-0000-000000000003';
  changed integer;
 begin
+ update public.training_logs set environment='{"humidity":1}' where detail='ブラウザから保存した架空日誌';
+ get diagnostics changed=row_count;
+ if changed<>0 then raise exception 'Parent could edit diary environment'; end if;
+ if (select count(*) from public.training_logs where location_id is not null and environment is null) <> 2
+ then raise exception 'Blank environment was not stored as NULL'; end if;
  if (select count(*) from public.parent_links) <> 3 then raise exception 'Expected three linked athletes'; end if;
  if (select count(*) from public.athlete_locations) <> 3 then raise exception 'Expected the same athlete at three sites'; end if;
  if (select array_agg(distance_km order by location_id) from public.training_logs where location_id is not null)
@@ -106,6 +114,16 @@ begin
  if (select count(*) from public.event_attendance where status='undecided') <> 5
  then raise exception 'Expected five attendance changes for the three linked athletes'; end if;
 end $$;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000002';
+do $$
+begin
+ begin
+  update public.training_logs set environment='{"humidity":101}' where detail='ブラウザから保存した架空日誌';
+  raise exception 'Out-of-range humidity was accepted';
+ exception when check_violation then null;
+ end;
+end $$;
+set local request.jwt.claim.sub = '10000000-0000-0000-0000-000000000003';
 reset role;
 update public.athletes set status='withdrawn' where id='11000000-0000-0000-0000-000000000001';
 set local role authenticated;
