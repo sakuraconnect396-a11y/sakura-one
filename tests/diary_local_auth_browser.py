@@ -34,10 +34,10 @@ REST_PATHS = {
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
     "rpc/edit_training_diary_with_environment", "team_locations", "rpc/shared_distance_ranking",
     "training_ranking_preferences", "parent_links", "monthly_fees", "competition_records",
-    "event_attendance", "rpc/create_invite", "rpc/accept_invite",
+    "event_attendance", "team_events", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
-    "notifications", "training_menus", "training_categories", "team_events",
+    "notifications", "training_menus", "training_categories",
     "athlete_locations",
 }
 
@@ -83,7 +83,8 @@ def run_browser(browser, base):
         events.append((path, status))
         if status >= 400 and not (path.endswith("/accept_invite") and status == 400):
             failure = json.loads(body) if body else {}
-            failures.append((path, status, failure.get("code") or failure.get("error_code")))
+            failures.append((path, status, failure.get("code") or failure.get("error_code"), failure.get("message")))
+            print(failures[-1], flush=True)
         route.fulfill(status=status, body=body, content_type="application/json")
 
     page.route("**/*", route_request)
@@ -113,6 +114,26 @@ def run_browser(browser, base):
         expect(code).to_be_visible()
         codes.append(code.input_value())
     assert len(set(codes)) == 3
+    page.locator("#scheduleTab49").click()
+    calendar = page.locator("#seasonSchedule037")
+    calendar.locator("summary").click()
+    expect(calendar.get_by_role("button", name="年間スケジュール")).to_be_visible()
+    calendar.get_by_role("button", name="年間スケジュール").tap()
+    expect(calendar.get_by_role("button", name="4月", exact=True)).to_be_visible()
+    calendar.get_by_role("button", name="12月", exact=True).tap()
+    calendar.get_by_role("button", name="予定を追加").tap()
+    form = calendar.locator("form")
+    form.get_by_label("予定名").fill("3拠点のチーム大会")
+    form.get_by_label("予定の種類").select_option("competition")
+    form.get_by_label("開始日", exact=True).fill("2026-12-13")
+    form.get_by_label("終了日（任意）").fill("2026-12-15")
+    form.get_by_label("登録済み拠点").select_option(label="Fixture Central")
+    form.get_by_label("出場種目").fill("1500m")
+    form.get_by_label("目標記録").fill("4:30")
+    form.get_by_role("button", name="予定を保存").tap()
+    expect(calendar.get_by_text("目標記録：4:30")).to_be_visible()
+    calendar.get_by_role("button", name="2026-12-15 1件").tap()
+    expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
     logout()
 
     login(2)
@@ -153,6 +174,23 @@ def run_browser(browser, base):
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")
         expect(diary).to_contain_text("練習拠点：" + location)
+    page.locator("#scheduleTab49").click()
+    calendar.locator("summary").click()
+    calendar.get_by_label("予定の絞り込み").select_option("affiliation")
+    calendar.get_by_role("button", name="2026-12-15 1件").tap()
+    expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    calendar.get_by_label("予定の絞り込み").select_option("all")
+    calendar.get_by_role("button", name="予定を追加").tap()
+    form.get_by_label("予定名").fill("本人だけの学校行事")
+    form.get_by_label("予定の種類").select_option("school")
+    form.get_by_label("開始日", exact=True).fill("2026-12-14")
+    form.get_by_role("button", name="予定を保存").tap()
+    card = calendar.locator("article").filter(has_text="本人だけの学校行事")
+    expect(card).to_be_visible()
+    card.get_by_role("button", name="編集").tap()
+    form.get_by_label("備考").fill("更新した備考")
+    form.get_by_role("button", name="予定を保存").tap()
+    expect(card).to_contain_text("更新した備考")
     logout()
 
     login(3, "#manageTab45")
@@ -204,6 +242,27 @@ def run_browser(browser, base):
             response.get_by_role("button", name="出欠を保存").click()
             expect(response).to_contain_text("保存しました。")
         page.locator("#recordsTab49").click()
+    page.locator("#scheduleTab49").click()
+    calendar.locator("summary").click()
+    calendar.get_by_label("予定の絞り込み").select_option("personal")
+    calendar.get_by_role("button", name="2026-12-14 1件").tap()
+    expect(card).to_contain_text("更新した備考")
+    expect(card.get_by_role("button", name="編集")).to_have_count(0)
+    calendar.get_by_label("選手の表示").select_option(label="Synthetic B")
+    expect(card).to_have_count(0)
+    calendar.get_by_label("選手の表示").select_option(label="全員")
+    expect(card).to_be_visible()
+    logout()
+
+    login(2)
+    page.locator("#scheduleTab49").click()
+    calendar.locator("summary").click()
+    calendar.get_by_label("予定の絞り込み").select_option("personal")
+    calendar.get_by_role("button", name="2026-12-14 1件").tap()
+    page.once("dialog", lambda dialog: dialog.accept())
+    card.get_by_role("button", name="削除").tap()
+    expect(calendar.get_by_role("button", name="2026-12-14 0件")).to_be_visible()
+    expect(card).to_have_count(0)
     logout()
 
     login(5)
@@ -214,7 +273,7 @@ def run_browser(browser, base):
     expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
     expect(diary).to_have_count(0)
     assert not failures, failures
-    print("Real Auth browser: sibling invitations, switching, diary, competition, fees and attendance passed.")
+    print("Real Auth browser: calendar, sibling invitations, diary, competition, fees and attendance passed.")
 
 
 if __name__ == "__main__":

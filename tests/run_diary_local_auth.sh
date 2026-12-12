@@ -81,9 +81,12 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/parent_withdrawn_records.sql
   psql_fixture -c "update public.training_logs set weather='小雨' where detail='Synthetic B diary';"
   psql_fixture < drafts/training_diary_environment.sql
+  psql_fixture < tests/season_schedule_fixture.sql
+  psql_fixture < drafts/season_schedule_037.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 120)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  psql_fixture < tests/season_schedule_checks.sql
   psql_fixture <<'SQL'
 begin;
 set local role authenticated;
