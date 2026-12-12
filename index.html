@@ -107,6 +107,16 @@ body:not(.signed-in31) #cloudCard31{padding:clamp(1.15rem,5vw,1.75rem);border:1p
 .diary-weather036 button[aria-pressed=true]{background:#a90048;color:white}
 .diary-weather036 span{display:block;font-size:1.2rem}
 .diary036 input,.diary036 select,.diary036 textarea{max-width:100%;font-size:16px}
+.schedule-actions037{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:8px 0}
+#seasonSchedule037 button[aria-pressed=true]{background:#a90048;color:white}
+.schedule-grid037{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:8px 0}
+.schedule-grid037 button{min-width:0;min-height:44px;padding:4px}
+.schedule-marks037{display:flex;flex-wrap:wrap;justify-content:center;gap:2px}
+.schedule-marks037 i{width:6px;height:6px;border:1px solid white;border-radius:50%}
+.schedule-legend037{display:flex;flex-wrap:wrap;gap:8px;font-size:.85rem}
+.schedule-row037{border-inline-start:4px solid;padding:6px 10px;margin:6px 0;background:white;overflow-wrap:anywhere}
+.schedule-row037 p{white-space:pre-wrap;margin:4px 0}
+.schedule-editor037{display:grid;gap:8px;padding:10px;border:1px solid #efdae5;border-radius:12px;background:white}
 #loginHeading31{text-align:center;font-size:1.65rem;font-weight:850;letter-spacing:.05em;margin:0 0 1.3rem}
 #loginHeading31::after{content:"";display:block;width:3.1rem;height:4px;border-radius:4px;background:#e61568;margin:.52rem auto 0}
 .login-field31{display:block;margin:0;color:#242024;font-weight:750}
@@ -160,7 +170,9 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><section id="locationAdmin58"><h2>拠点管理</h2><p>拠点を登録し、選手ごとに所属拠点を設定します。</p><form id="locationCreate58"><label>新しい拠点名<input id="locationName58" maxlength="80" required placeholder="例：世田谷"></label><button class="primary" type="submit">拠点を追加</button></form><p id="locationStatus58" role="status"></p><div id="locationRows58"></div></section><details id="gradeReview71"><summary>年度更新・学年一括変更</summary><p>進級候補の確認用。高校3年生と休会中の選手は個別確認。現在は保存しません。</p><button type="button" id="gradeReviewRefresh71">候補を読み込む</button><div id="gradeReviewRows71" role="status"></div></details><section id="dashboard51"><h2>チームダッシュボード</h2><p id="dashboardCounts51" role="status"></p><p>月謝・大会記録の集計は準備中です。</p></section><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>競技区分<select id="competitionCategory70"><option value="">未設定</option><option value="male">男子</option><option value="female">女子</option></select></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+<img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
+<div id="seasonScheduleBody037"></div></details><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><section id="locationAdmin58"><h2>拠点管理</h2><p>拠点を登録し、選手ごとに所属拠点を設定します。</p><form id="locationCreate58"><label>新しい拠点名<input id="locationName58" maxlength="80" required placeholder="例：世田谷"></label><button class="primary" type="submit">拠点を追加</button></form><p id="locationStatus58" role="status"></p><div id="locationRows58"></div></section><details id="gradeReview71"><summary>年度更新・学年一括変更</summary><p>進級候補の確認用。高校3年生と休会中の選手は個別確認。現在は保存しません。</p><button type="button" id="gradeReviewRefresh71">候補を読み込む</button><div id="gradeReviewRows71" role="status"></div></details><section id="dashboard51"><h2>チームダッシュボード</h2><p id="dashboardCounts51" role="status"></p><p>月謝・大会記録の集計は準備中です。</p></section><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21"><label>氏名<input id="name21" required maxlength="100"></label><label>競技区分<select id="competitionCategory70"><option value="">未設定</option><option value="male">男子</option><option value="female">女子</option></select></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集を取消</button></form><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
 <div id="athleteFilters30" hidden>
 <label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
 <details id="athleteFilterDetails30">
@@ -332,7 +344,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.36-dev</footer>
+</main><footer>SAKURA ONE · 0.37-dev</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -606,6 +618,7 @@ async function request(path,opts={}){
             ? '認証を確認できませんでした。ログインし直しても解決しない場合は、管理者にご連絡ください。'
             : '通信またはサーバーでエラーが発生しました。'
     );
+    error.code=code;
     error.isAccessError=code==='42501'||[401,403].includes(response.status);
     error.isKnownAuthError=Object.hasOwn(messages,code);
     throw error;
@@ -629,7 +642,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -745,6 +758,7 @@ function showCloudTab49(tab){
  for(const [key,id] of Object.entries(ids)){$(id).className=key===tab?'primary':'soft';$(id).setAttribute('aria-pressed',String(key===tab));}
  const other=tab==='manage',admin=tab==='admin';manage.dataset.cloudTab=tab;
  for(const el of Array.from(manage.children)){if(el.id!=='athletes21'&&el.id!=='member22')el.hidden=!other;}
+ $('seasonSchedule037').hidden=tab!=='schedule';
  $('member22').hidden=other;
  const coachPanel=$('athletes21');coachPanel.hidden=!coach||other;
  for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
@@ -869,6 +883,253 @@ function appendParentFees035(panel,team,athlete,session){
   }catch(e){if(current()&&requestGeneration===generation)root.textContent='月謝の記録を取得できませんでした。';}
  });
 }
+const scheduleKinds037={
+ competition:['大会・記録会','#a3254e'],practice:['クラブ練習','#16644a'],school_club:['学校の部活動','#61509a'],
+ school:['学校行事','#21579a'],exam:['定期テスト','#775412'],personal:['個人練習','#16644a'],
+ camp:['遠征・合宿','#695026'],closure:['休業日','#52545b'],other:['その他','#52545b'],
+ meeting:['ミーティング','#21579a'],makeup:['振替','#16644a']
+};
+const schedulePersonalKinds037=['competition','school_club','school','exam','personal','camp','other'];
+const scheduleTeamKinds037=['practice','competition','camp','closure','other','meeting','makeup'];
+function scheduleElement037(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node;}
+function scheduleButton037(text,action){const b=scheduleElement037('button',text);b.type='button';b.className='soft';b.onclick=action;return b;}
+function scheduleSelect037(label,options){
+ const wrap=scheduleElement037('label',label),select=document.createElement('select');
+ select.setAttribute('aria-label',label);for(const [value,name] of options)select.add(new Option(name,value));
+ wrap.append(select);return {wrap,select};
+}
+async function scheduleRows037(table,query){
+ const rows=[];
+ for(let offset=0;;offset+=200){
+  const page=await request('/rest/v1/'+table+'?'+new URLSearchParams({...query,limit:'200',offset:String(offset)}));
+  rows.push(...page);if(page.length<200)return rows;
+ }
+}
+function clearSchedule037(){
+ const panel=$('seasonSchedule037');panel.open=false;$('seasonScheduleBody037').replaceChildren();
+}
+async function openSchedule037(){
+ const session=token,body=$('seasonScheduleBody037'),root=document.createElement('div');
+ body.replaceChildren(root);root.textContent='取得中…';
+ const current=()=>session===token&&root.isConnected;
+ try{
+  const memberships=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));
+  if(!current())return;
+  const teams=new Map();
+  for(const r of memberships){if(!r.teams?.id)continue;const value=teams.get(r.teams.id)||{name:r.teams.name,roles:new Set()};value.roles.add(r.role);teams.set(r.teams.id,value);}
+  if(!teams.size){root.textContent='所属チームがありません。';return;}
+  const teamControl=scheduleSelect037('チーム',[...teams].map(([id,t])=>[id,t.name]));
+  const work=document.createElement('div');root.replaceChildren(teamControl.wrap,work);
+  const activeTeam=$('team21').value;if(teams.has(activeTeam))teamControl.select.value=activeTeam;
+  async function selectTeam(){
+   const team=teamControl.select.value,roles=teams.get(team).roles,coach=roles.has('coach'),team_id='eq.'+team;
+   const view=document.createElement('div');work.replaceChildren(view);view.textContent='取得中…';
+   try{
+    const [allAthletes,links,locations,affiliations]=await Promise.all([
+     scheduleRows037('athletes',{team_id,select:'id,name,status,user_id',order:'id'}),
+     roles.has('parent')?scheduleRows037('parent_links',{team_id,parent_user_id:'eq.'+uid,select:'athlete_id',order:'athlete_id'}):[],
+     scheduleRows037('team_locations',{team_id,select:'id,name',order:'name,id'}),
+     scheduleRows037('athlete_locations',{team_id,select:'athlete_id,location_id',order:'athlete_id,location_id'})
+    ]);
+    if(!current()||!view.isConnected)return;
+    const linked=new Set(links.map(link=>link.athlete_id));
+    const athletes=allAthletes.filter(a=>coach||a.status==='active'&&(a.user_id===uid||linked.has(a.id)));
+    renderSchedule037(view,{team,coach,athletes,locations,affiliations,current:()=>current()&&view.isConnected});
+   }catch(e){if(current()&&view.isConnected)view.textContent='予定の表示に必要な情報を取得できませんでした。';}
+  }
+  teamControl.select.onchange=selectTeam;await selectTeam();
+ }catch(e){if(current())root.textContent='所属情報を取得できませんでした。';}
+}
+function renderSchedule037(view,{team,coach,athletes,locations,affiliations,current}){
+ const people=new Map(athletes.map(a=>[a.id,a.name]));
+ const editable=athletes.filter(a=>coach||a.status==='active'&&a.user_id===uid);
+ const locationNames=new Map(locations.map(l=>[l.id,l.name]));
+ const person=scheduleSelect037('選手の表示',[['','全員'],...athletes.map(a=>[a.id,a.name])]);
+ const filter=scheduleSelect037('予定の絞り込み',[['all','全拠点'],['affiliation','所属拠点'],['personal','個人予定'],['team','チーム予定']]);
+ const monthView=scheduleButton037('月間カレンダー',()=>setMode(false));
+ const yearView=scheduleButton037('年間スケジュール',()=>setMode(true));
+ const heading=scheduleElement037('strong');
+ const back=scheduleButton037('‹',()=>move(-1)),next=scheduleButton037('›',()=>move(1));
+ const message=scheduleElement037('p');message.setAttribute('role','status');
+ const nav=scheduleElement037('div');nav.className='schedule-actions037';nav.append(back,heading,next);
+ const editor=document.createElement('div'),display=document.createElement('div'),details=document.createElement('div');
+ const now=new Date();
+ let month=new Date(now.getFullYear(),now.getMonth(),1),day=plannerIso26(now),annual=false,loadedYear,rows=[],generation=0;
+ const fiscal=()=>month.getFullYear()-(month.getMonth()<3?1:0);
+ const iso=(y,m,d)=>plannerIso26(new Date(y,m,d));
+ const controls=scheduleElement037('div');controls.className='schedule-actions037';
+ controls.append(yearView,monthView);
+ const create=scheduleButton037('予定を追加',()=>edit());
+ create.hidden=!coach&&!editable.length;
+ view.replaceChildren(controls,person.wrap,filter.wrap,nav,create,message,editor,display,details);
+ person.select.onchange=filter.select.onchange=draw;
+ function setMode(value){annual=value;draw();}
+ function move(delta){
+  month=new Date(month.getFullYear()+(annual?delta:0),month.getMonth()+(annual?0:delta),1);
+  day=plannerIso26(month);refresh();
+ }
+ async function refresh(){
+  const year=fiscal(),g=++generation;
+  if(loadedYear===year){draw();return;}
+  loadedYear=null;rows=[];draw();message.textContent='予定を取得中…';
+  const team_id='eq.'+team,from=iso(year,3,1),to=iso(year+1,2,31);
+  try{
+   const [common,personal,menus]=await Promise.all([
+    scheduleRows037('team_events',{team_id,event_date:'lte.'+to,or:'(end_date.gte.'+from+',and(end_date.is.null,event_date.gte.'+from+'))',select:'id,title,event_type,event_date,end_date,start_time,end_time,location,notes,cancelled,attendance_required,calendar_location_id,calendar_closure,calendar_discipline,calendar_goal',order:'event_date,id'}),
+    scheduleRows037('athlete_schedule_entries',{team_id,start_date:'lte.'+to,end_date:'gte.'+from,select:'*',order:'start_date,id'}),
+    scheduleRows037('training_menus',{team_id,draft:'eq.false',and:'(training_date.gte.'+from+',training_date.lte.'+to+')',select:'id,training_date,detail,notes',order:'training_date,id'})
+   ]);
+   if(!current()||g!==generation)return;
+   const seen=new Set();
+   rows=common.sort((a,b)=>Number(a.cancelled)-Number(b.cancelled)).filter(e=>{
+    const key=JSON.stringify([e.event_type,e.calendar_closure,e.title.trim().toLowerCase(),e.event_date,e.end_date||e.event_date,e.start_time,e.calendar_location_id||e.location?.trim().toLowerCase()||'']);
+    if(seen.has(key))return false;seen.add(key);return true;
+   }).map(e=>({...e,common:true,kind:e.calendar_closure?'closure':e.event_type,start_date:e.event_date,end_date:e.end_date||e.event_date,
+    discipline:e.calendar_discipline,goal:e.calendar_goal})).concat(
+     personal.filter(e=>people.has(e.athlete_id)),
+     menus.map(e=>({id:e.id,common:true,menu:true,kind:'practice',start_date:e.training_date,end_date:e.training_date,
+       title:e.detail.split('\n')[0],notes:[e.detail.split('\n').slice(1).join('\n'),e.notes].filter(Boolean).join('\n')}))
+    );
+   rows.sort((a,b)=>a.start_date.localeCompare(b.start_date)||(a.start_time||'').localeCompare(b.start_time||'')||a.title.localeCompare(b.title,'ja'));
+   loadedYear=year;message.textContent='';draw();
+  }catch(e){if(current()&&g===generation){message.textContent='予定を取得できませんでした。';message.append(scheduleButton037('再読み込み',refresh));}}
+ }
+ function filtered(){
+  const athlete=person.select.value,mode=filter.select.value;
+  const sites=new Set(affiliations.filter(a=>!athlete||a.athlete_id===athlete).map(a=>a.location_id));
+  return rows.filter(r=>r.common
+   ? mode!=='personal'&&(mode!=='affiliation'||!r.calendar_location_id||sites.has(r.calendar_location_id))
+   : (mode==='all'||mode==='personal')&&(!athlete||r.athlete_id===athlete));
+ }
+ function draw(){
+  monthView.setAttribute('aria-pressed',String(!annual));yearView.setAttribute('aria-pressed',String(annual));
+  back.setAttribute('aria-label',annual?'前年度':'前月');next.setAttribute('aria-label',annual?'翌年度':'翌月');
+  heading.textContent=annual?fiscal()+'年度':month.getFullYear()+'年'+(month.getMonth()+1)+'月';
+  display.replaceChildren();details.replaceChildren();
+  const visible=filtered();
+  if(annual){
+   const year=fiscal();
+   for(let m=3;m<15;m++){
+    const start=iso(year,m,1),end=iso(year,m+1,0),box=scheduleElement037('section');
+    box.append(scheduleButton037((m%12+1)+'月',()=>{month=new Date(year,m,1);day=start;setMode(false);}));
+    const monthRows=visible.filter(r=>r.start_date<=end&&r.end_date>=start);
+    for(const r of monthRows){const p=scheduleElement037('p',(r.cancelled?'中止 ／ ':'')+r.start_date.slice(5)+' '+r.title+(r.common?'':' ／ '+people.get(r.athlete_id)));p.style.borderInlineStartColor=(scheduleKinds037[r.kind]||scheduleKinds037.other)[1];p.className='schedule-row037';box.append(p);}
+    if(!monthRows.length)box.append(scheduleElement037('p','予定なし'));
+    display.append(box);
+   }
+   return;
+  }
+  const grid=scheduleElement037('div');grid.className='schedule-grid037';
+  for(const weekday of ['日','月','火','水','木','金','土'])grid.append(scheduleElement037('span',weekday));
+  for(let pad=0;pad<month.getDay();pad++)grid.append(scheduleElement037('span'));
+  const y=month.getFullYear(),m=month.getMonth();
+  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+   const date=iso(y,m,n),events=visible.filter(r=>r.start_date<=date&&r.end_date>=date);
+   const button=scheduleButton037(String(n),()=>{day=date;draw();display.querySelector('[aria-pressed="true"]')?.focus();});
+   button.setAttribute('aria-label',date+' '+events.length+'件');button.setAttribute('aria-pressed',String(date===day));
+   const marks=scheduleElement037('span');marks.className='schedule-marks037';marks.setAttribute('aria-hidden','true');
+   for(const kind of new Set(events.map(e=>e.cancelled?'closure':e.kind))){const mark=document.createElement('i');mark.style.backgroundColor=(scheduleKinds037[kind]||scheduleKinds037.other)[1];marks.append(mark);}
+   button.append(marks);grid.append(button);
+  }
+  display.append(grid);
+  const legend=scheduleElement037('p');legend.className='schedule-legend037';
+  for(const kind of new Set(visible.filter(r=>r.start_date<=iso(y,m+1,0)&&r.end_date>=iso(y,m,1)).map(r=>r.cancelled?'closure':r.kind))){
+   const [name,color]=scheduleKinds037[kind]||scheduleKinds037.other;
+   const label=scheduleElement037('span',kind==='closure'?'休業・中止':name);label.style.color=color;legend.append(label);
+  }
+  display.append(legend);
+  details.append(scheduleElement037('h3',day+' の予定'));
+  const items=visible.filter(r=>r.start_date<=day&&r.end_date>=day);
+  if(!items.length)details.append(scheduleElement037('p','予定なし'));
+  for(const r of items){
+   const card=scheduleElement037('article');card.className='schedule-row037';
+   const [kind,color]=scheduleKinds037[r.kind]||scheduleKinds037.other;card.style.borderInlineStartColor=color;
+   card.append(scheduleElement037('strong',(r.cancelled?'中止 ／ ':'')+r.title),scheduleElement037('p',[kind,r.common?'チーム共通':people.get(r.athlete_id),
+    r.start_date+(r.start_date===r.end_date?'':'〜'+r.end_date),[r.start_time?.slice(0,5),r.end_time?.slice(0,5)].filter(Boolean).join('〜'),
+    r.location||locationNames.get(r.calendar_location_id)].filter(Boolean).join(' ／ ')));
+   for(const [label,value] of [['備考',r.notes],['出場種目',r.discipline],['目標記録',r.goal]])if(value)card.append(scheduleElement037('p',label+'：'+value));
+   if(!r.menu&&!r.cancelled&&(coach||!r.common&&editable.some(a=>a.id===r.athlete_id))){
+    card.append(scheduleButton037('編集',()=>edit(r)),scheduleButton037(r.common?'中止':'削除',()=>remove(r)));
+   }
+   details.append(card);
+  }
+ }
+ async function remove(row){
+  if(!confirm(row.common?'このチーム予定を中止しますか？':'この個人予定を削除しますか？'))return;
+  try{
+   const result=await request('/rest/v1/'+(row.common?'team_events':'athlete_schedule_entries')+'?'+new URLSearchParams({id:'eq.'+row.id,team_id:'eq.'+team,select:'id'}),row.common
+    ?{method:'PATCH',prefer:'return=representation',body:JSON.stringify({cancelled:true})}:{method:'DELETE',prefer:'return=representation'});
+   if(!current())return;if(result?.length!==1)throw Error();
+   editor.replaceChildren();loadedYear=null;await refresh();
+  }catch(e){if(current())message.textContent='変更を確認できませんでした。';}
+ }
+ function edit(row){
+  const form=document.createElement('form');form.className='schedule-editor037';
+  const source=scheduleSelect037('登録先',[...(coach?[['team','チーム共通']]:[]),...editable.map(a=>[a.id,a.name+'の個人予定'])]);
+  if(row)source.select.value=row.common?'team':row.athlete_id;
+  else if(editable.some(a=>a.id===person.select.value))source.select.value=person.select.value;
+  source.select.disabled=Boolean(row);
+  const kind=scheduleSelect037('予定の種類',[]);
+  function field(label,name,type,value,maxLength){
+   const wrap=scheduleElement037('label',label),input=document.createElement(type==='textarea'?'textarea':'input');
+   if(type!=='textarea')input.type=type;if(maxLength)input.maxLength=maxLength;input.name=name;input.value=value||'';wrap.append(input);return [wrap,input];
+  }
+  const [titleBox,title]=field('予定名','title','text',row?.title,120);title.required=true;
+  const [startBox,start]=field('開始日','start','date',row?.start_date||day);start.required=true;
+  const [endBox,end]=field('終了日（任意）','end','date',row?.end_date);
+  const [startTimeBox,startTime]=field('開始時間','startTime','time',row?.start_time?.slice(0,5));
+  const [endTimeBox,endTime]=field('終了時間','endTime','time',row?.end_time?.slice(0,5));
+  const [placeBox,place]=field('場所','place','text',row?.location,160);
+  const [notesBox,notes]=field('備考','notes','textarea',row?.notes,2000);
+  const [disciplineBox,discipline]=field('出場種目','discipline','text',row?.discipline,120);
+  const [goalBox,goal]=field('目標記録','goal','text',row?.goal,120);
+  const venue=scheduleSelect037('登録済み拠点',[['','指定なし'],...locations.map(l=>[l.id,l.name])]);
+  venue.select.value=row?.calendar_location_id||'';
+  const feedback=scheduleElement037('p');feedback.setAttribute('role','status');
+  const save=scheduleElement037('button','予定を保存');save.type='submit';save.className='primary';
+  function syncKind(){const competition=kind.select.value==='competition';disciplineBox.hidden=goalBox.hidden=!competition;}
+  function syncSource(){
+   const common=source.select.value==='team';
+   kind.select.replaceChildren(...(common?scheduleTeamKinds037:schedulePersonalKinds037).map(k=>new Option(scheduleKinds037[k][0],k)));
+   venue.wrap.hidden=!common;
+   if(row)kind.select.value=row.kind;
+   syncKind();
+  }
+  source.select.onchange=syncSource;kind.select.onchange=syncKind;syncSource();
+  form.append(source.wrap,kind.wrap,titleBox,startBox,endBox,startTimeBox,endTimeBox,venue.wrap,placeBox,notesBox,disciplineBox,goalBox,
+   save,scheduleButton037('閉じる',()=>editor.replaceChildren()),feedback);editor.replaceChildren(form);title.focus();
+  form.onsubmit=async e=>{
+   e.preventDefault();if(save.disabled||!current())return;
+   const common=source.select.value==='team',endDate=end.value||start.value;
+   if(!title.value.trim()||endDate<start.value||endDate===start.value&&endTime.value&&startTime.value&&endTime.value<startTime.value){
+    feedback.textContent='予定名・開始日・終了日・時間を確認してください。';return;
+   }
+   const competition=kind.select.value==='competition',eventKind=kind.select.value;
+   const data={title:title.value.trim(),start_time:startTime.value||null,end_time:endTime.value||null,
+    location:place.value.trim()||(common?locationNames.get(venue.select.value):null)||null,notes:notes.value.trim()||null};
+   const competitionData={discipline:competition?discipline.value.trim()||null:null,goal:competition?goal.value.trim()||null:null};
+   if(common)Object.assign(data,{event_type:eventKind==='closure'?'other':eventKind,event_date:start.value,end_date:endDate,
+    calendar_location_id:venue.select.value||null,calendar_closure:eventKind==='closure',
+    attendance_required:eventKind==='closure'?false:row?.kind==='closure'||!row?['practice','competition','camp','makeup'].includes(eventKind):row.attendance_required,
+    calendar_discipline:competitionData.discipline,calendar_goal:competitionData.goal});
+   else Object.assign(data,competitionData,{kind:eventKind,start_date:start.value,end_date:endDate});
+   if(!row){data.team_id=team;if(!common)data.athlete_id=source.select.value;}
+   save.disabled=true;
+   try{
+    const query=row?{id:'eq.'+row.id,team_id:'eq.'+team,select:'id'}:{select:'id'};
+    const result=await request('/rest/v1/'+(common?'team_events':'athlete_schedule_entries')+'?'+new URLSearchParams(query),
+     {method:row?'PATCH':'POST',prefer:'return=representation',body:JSON.stringify(data)});
+    if(!current()||!form.isConnected)return;if(result?.length!==1)throw Error();
+    const [y,m]=start.value.split('-').map(Number);month=new Date(y,m-1,1);day=start.value;annual=false;editor.replaceChildren();
+    loadedYear=null;await refresh();if(common&&coach&&$('team21').value===team)loadEvents46();
+   }catch(e){if(current()&&form.isConnected)feedback.textContent=e.code==='23505'?'同じ予定がすでに登録されています。':'予定を保存できませんでした。';}
+   finally{save.disabled=false;}
+  };
+ }
+ refresh();
+}
+$('seasonSchedule037').ontoggle=()=>{if($('seasonSchedule037').open&&token)openSchedule037();else $('seasonScheduleBody037').replaceChildren();};
+
 async function membership22(){clear21();clearAthleteFilters30();clearMenus23();const session=token;const rows=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(uid));if(session!==token)return;$('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'生徒',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;if(!rows.length)$('homeMenus45').textContent='チームに参加してください。';signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(session!==token)return;const panel=$('member22');panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(session!==token)return;const h=document.createElement('h3');h.textContent=r.teams.name+'：閲覧できる選手';panel.append(h);if(!panel.querySelector('[data-ranking-team="'+r.teams.id+'"]')){const holder=document.createElement('div');holder.dataset.rankingTeam=r.teams.id;panel.append(holder);appendSharedDistance035(holder,r.teams.id,session);}
  if(r.role==='parent'){
   const links=await request('/rest/v1/parent_links?'+new URLSearchParams({team_id:'eq.'+r.teams.id,parent_user_id:'eq.'+uid,select:'athlete_id'}));
