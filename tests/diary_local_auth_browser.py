@@ -40,6 +40,7 @@ REST_PATHS = {
     "club_trial_links_042", "club_trial_applications_042", "rpc/set_club_trial_link_042", "rpc/submit_club_trial_042",
     "rpc/club_analytics_043",
     "club_inventory_044", "club_inventory_movements_044", "rpc/record_club_inventory_044",
+    "staff_operations_045",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -163,6 +164,16 @@ def run_browser(browser, base):
     card.get_by_text("入出庫履歴", exact=True).tap()
     expect(card.get_by_role("listitem")).to_contain_text("入荷 5")
 
+
+    staff_ops = page.locator("#staffOperations045")
+    staff_ops.locator(":scope > summary").tap()
+    staff_ops.get_by_label("スタッフ名").fill("架空スタッフ")
+    staff_ops.get_by_label("勤務時間（分）").fill("90")
+    staff_ops.get_by_label("報酬（円、任意）").fill("2000")
+    staff_ops.get_by_role("button", name="スタッフ運営記録を保存").tap()
+    expect(staff_ops.get_by_text("勤務 90分 ／ 報酬 2,000円", exact=True)).to_be_visible()
+    staff_ops.get_by_role("button", name="運営記録を取消").tap()
+    expect(staff_ops.get_by_text("スタッフ勤務（取消済み）", exact=False)).to_be_visible()
 
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
