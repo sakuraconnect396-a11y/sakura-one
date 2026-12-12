@@ -43,6 +43,7 @@ REST_PATHS = {
     "staff_operations_045",
     "rpc/team_annual_report_046",
     "rpc/school_activity_report_047",
+    "rpc/competitive_team_report_048",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -245,6 +246,16 @@ def run_browser(browser, base):
     settings.get_by_label("月謝の画面を表示").uncheck()
     settings.get_by_role("button", name="チーム設定を保存").tap()
     expect(settings.get_by_text("保存しました。設定は表示に反映されます。")).to_be_visible()
+    page.locator("#adminTab51").tap()
+    reports.locator(":scope > summary").tap()
+    reports.get_by_role("button", name="年度報告書を集計").tap()
+    expect(reports.get_by_role("heading", name="現役選手の歴代チーム最高記録（管理画面のみ）")).to_be_visible()
+    reports.get_by_role("button", name="報告書を印刷・PDF保存").tap()
+    expect(printable.get_by_role("heading", name="年度の競技実績")).to_be_visible()
+    expect(printable.get_by_role("heading", name="現役選手の歴代チーム最高記録（管理画面のみ）")).to_have_count(0)
+    expect(printable.get_by_role("heading", name="年間収支")).to_have_count(0)
+    printable.get_by_role("button", name="閉じる").tap()
+    page.locator("#recordsTab49").tap()
     roster = development.locator("details").filter(has=page.get_by_text("健康データの担当者・年齢区分", exact=True))
     roster.locator("summary").tap()
     roster.get_by_label("確認済み年齢区分").select_option("minor")
