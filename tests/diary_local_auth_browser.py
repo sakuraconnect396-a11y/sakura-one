@@ -38,6 +38,7 @@ REST_PATHS = {
     "rpc/read_health_040", "rpc/can_write_injury_note_040", "health_access_history_040", "rpc/staff_workspace_040", "rpc/staff_dashboard_040", "rpc/staff_threads_040",
     "staff_permissions_040", "staff_training_groups_040", "staff_feedback_040", "feedback_receipts_040",
     "club_trial_links_042", "club_trial_applications_042", "rpc/set_club_trial_link_042", "rpc/submit_club_trial_042",
+    "rpc/club_analytics_043",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -147,6 +148,7 @@ def run_browser(browser, base):
     trial.locator("summary").tap()
     trial.locator("summary").tap()
     expect(trial.get_by_text("架空の申込者", exact=True)).to_be_visible()
+    expect(trial.get_by_text("未回答：申込 1件、入会 0件（0%）", exact=True)).to_be_visible()
     trial.get_by_role("button", name="受付を停止").tap()
     expect(trial.get_by_label("共有する体験申込URL")).to_have_count(0)
 
