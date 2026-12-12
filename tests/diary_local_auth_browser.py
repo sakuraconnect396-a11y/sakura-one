@@ -44,6 +44,7 @@ REST_PATHS = {
     "rpc/team_annual_report_046",
     "rpc/school_activity_report_047",
     "rpc/competitive_team_report_048",
+    "trip_plans_049",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -197,7 +198,7 @@ def run_browser(browser, base):
     assert len(set(codes)) == 3
     page.locator("#scheduleTab49").click()
     calendar = page.locator("#seasonSchedule037")
-    calendar.locator("summary").click()
+    calendar.locator(":scope > summary").click()
     expect(calendar.get_by_role("button", name="年間スケジュール")).to_be_visible()
     calendar.get_by_role("button", name="年間スケジュール").tap()
     expect(calendar.get_by_role("button", name="4月", exact=True)).to_be_visible()
@@ -215,6 +216,14 @@ def run_browser(browser, base):
     expect(calendar.get_by_text("目標記録：4:30")).to_be_visible()
     calendar.get_by_role("button", name="2026-12-15 1件").tap()
     expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    calendar.get_by_text("遠征・合宿の案内", exact=True).tap()
+    calendar.get_by_label("集合場所").fill("架空の集合場所")
+    calendar.get_by_role("button", name="遠征・合宿の案内を保存").tap()
+    expect(calendar.get_by_text("案内を下書き保存しました。")).to_be_visible()
+    calendar.get_by_label("出欠登録済みの選手・保護者に公開").check()
+    calendar.get_by_role("button", name="遠征・合宿の案内を保存").tap()
+    expect(calendar.get_by_text("案内を公開しました。")).to_be_visible()
+
     page.locator("#recordsTab49").click()
     development = page.locator("#development038")
     development.locator("summary").tap()
@@ -338,7 +347,7 @@ def run_browser(browser, base):
         expect(diary).to_contain_text(location + " diary")
         expect(diary).to_contain_text("練習拠点：" + location)
     page.locator("#scheduleTab49").click()
-    calendar.locator("summary").click()
+    calendar.locator(":scope > summary").click()
     calendar.get_by_label("予定の絞り込み").select_option("affiliation")
     calendar.get_by_role("button", name="2026-12-15 1件").tap()
     expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
@@ -480,7 +489,7 @@ def run_browser(browser, base):
             expect(response).to_contain_text("保存しました。")
         page.locator("#recordsTab49").click()
     page.locator("#scheduleTab49").click()
-    calendar.locator("summary").click()
+    calendar.locator(":scope > summary").click()
     calendar.get_by_label("予定の絞り込み").select_option("personal")
     calendar.get_by_role("button", name="2026-12-14 1件").tap()
     expect(card).to_contain_text("更新した備考")
@@ -504,7 +513,7 @@ def run_browser(browser, base):
 
     login(2)
     page.locator("#scheduleTab49").click()
-    calendar.locator("summary").click()
+    calendar.locator(":scope > summary").click()
     calendar.get_by_label("予定の絞り込み").select_option("personal")
     calendar.get_by_role("button", name="2026-12-14 1件").tap()
     page.once("dialog", lambda dialog: dialog.accept())

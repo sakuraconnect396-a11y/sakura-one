@@ -373,7 +373,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.48-dev</footer>
+</main><footer>SAKURA ONE · 0.49-dev</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -974,6 +974,61 @@ async function openSchedule037(){
   teamControl.select.onchange=selectTeam;await selectTeam();
  }catch(e){if(current())root.textContent='所属情報を取得できませんでした。';}
 }
+function tripCard049(team,event,coach,current){
+ const card=document.createElement('details');
+ card.append(scheduleElement037('summary','遠征・合宿の案内'));
+ const body=document.createElement('div');card.append(body);
+ const alive=()=>current()&&card.isConnected;
+ const filter=new URLSearchParams({team_id:'eq.'+team,event_id:'eq.'+event.id});
+ const endpoint='/rest/v1/trip_plans_049?'+filter;
+ let generation=0;
+ card.ontoggle=async()=>{
+  const revision=++generation;
+  body.replaceChildren();
+  if(!card.open||!alive())return;
+  const active=()=>alive()&&card.open&&revision===generation;
+  try{
+   const [plan]=await request(endpoint);
+   if(!active())return;
+   if(!coach){
+    if(!plan)body.append(scheduleElement037('p','閲覧できる案内はありません。'));
+    else for(const [label,value] of [['集合時刻',plan.meeting_time?.slice(0,5)],['集合場所',plan.meeting_place],['移動',plan.transport],['宿泊',plan.lodging],['持ち物',plan.packing]]){
+     if(value)body.append(scheduleElement037('p',label+'：'+value));
+    }
+    return;
+   }
+   const form=document.createElement('form');form.className='schedule-editor037';
+   const status=scheduleElement037('p');status.setAttribute('role','status');
+   const fields=[['meeting_time','集合時刻（初日）','time',null],['meeting_place','集合場所','text',160],
+    ['transport','移動の案内','textarea',500],['lodging','宿泊の案内','textarea',300],['packing','持ち物','textarea',800]];
+   for(const [name,label,type,max] of fields){
+    const field=developmentField038([name,label,type,false,null,max]);
+    field.querySelector('[name]').value=name==='meeting_time'?(plan?.[name]?.slice(0,5)||''):(plan?.[name]||'');form.append(field);
+   }
+   const shared=scheduleElement037('label','出欠登録済みの選手・保護者に公開');
+   const published=document.createElement('input');published.type='checkbox';published.checked=plan?.published===true;shared.prepend(published);
+   const save=scheduleElement037('button','遠征・合宿の案内を保存');save.className='primary';
+   form.append(shared,save,status);body.append(form);
+   let exists=Boolean(plan);
+   form.onsubmit=async ev=>{
+    ev.preventDefault();if(!active())return;
+    const input=new FormData(form);
+    const payload=Object.fromEntries(fields.map(([name])=>[name,String(input.get(name)).trim()]));
+    payload.meeting_time=payload.meeting_time||null;payload.published=published.checked;
+    if(payload.published&&!payload.meeting_place){status.textContent='公開する前に集合場所を入力してください。';return;}
+    save.disabled=true;
+    try{
+     const data=await request(exists?endpoint:'/rest/v1/trip_plans_049',{method:exists?'PATCH':'POST',prefer:'return=representation',
+      body:JSON.stringify(exists?payload:{...payload,team_id:team,event_id:event.id})});
+     if(data?.length!==1)throw Error();
+     if(active()){exists=true;status.textContent=published.checked?'案内を公開しました。':'案内を下書き保存しました。';}
+    }catch{if(active())status.textContent='案内を保存できませんでした。予定が中止されていないか確認してください。';}
+    finally{save.disabled=false;}
+   };
+  }catch{if(active())body.append(scheduleElement037('p','案内を取得できませんでした。'));}
+ };
+ return card;
+}
 function renderSchedule037(view,{team,coach,athletes,locations,affiliations,current}){
  const people=new Map(athletes.map(a=>[a.id,a.name]));
  const editable=athletes.filter(a=>coach||a.status==='active'&&a.user_id===uid);
@@ -1088,6 +1143,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    if(!r.menu&&!r.readOnly&&!r.cancelled&&(coach||!r.common&&editable.some(a=>a.id===r.athlete_id))){
     card.append(scheduleButton037('編集',()=>edit(r)),scheduleButton037(r.common?'中止':'削除',()=>remove(r)));
    }
+   if(r.common&&!r.cancelled&&['camp','competition'].includes(r.kind))card.append(tripCard049(team,r,coach,current));
    details.append(card);
   }
  }
