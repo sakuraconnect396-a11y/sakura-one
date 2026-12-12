@@ -5,6 +5,7 @@ on:
       - 'index.html'
       - 'tests/check_training_static.py'
       - 'tests/development_calculations.cjs'
+      - 'tests/training_load.cjs'
       - '.github/workflows/training-static.yml'
   workflow_dispatch:
 permissions:
@@ -22,3 +23,4 @@ jobs:
           python-version: '3.12'
       - run: python tests/check_training_static.py
       - run: node tests/development_calculations.cjs
+      - run: node tests/training_load.cjs

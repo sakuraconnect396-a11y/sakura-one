@@ -90,6 +90,7 @@ class TrainingApi:
             route.fulfill(json=not self.revoke_denied)
         elif url.path in {
             "/rest/v1/training_categories",
+            "/rest/v1/training_team_settings",
             "/rest/v1/training_metric_definitions",
             "/rest/v1/team_events",
             "/rest/v1/notifications",
@@ -112,7 +113,7 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/get_training_metric_totals":
             assert request.method == "POST"
             route.fulfill(json=[])
-        elif url.path == "/rest/v1/rpc/create_training_diary_with_environment":
+        elif url.path == "/rest/v1/rpc/save_training_session_039":
             assert self.role == "athlete" and request.method == "POST"
             payload = request.post_data_json
             assert payload["p_athlete_id"] == "a" and payload["p_team_id"] == "fixture-team"
