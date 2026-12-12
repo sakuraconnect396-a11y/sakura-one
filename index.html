@@ -373,7 +373,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.46-dev</footer>
+</main><footer>SAKURA ONE · 0.47-dev</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -2352,7 +2352,10 @@ $('teamReports046').ontoggle=()=>{
   status.textContent='集計中…';makeButton.disabled=true;printing.disabled=true;report.replaceChildren();
   try{
    const activity=await request('/rest/v1/rpc/team_annual_report_046',{method:'POST',body:params});
-   let finance=null;
+   let finance=null,school=null;
+   if(['elementary_school','middle_school','high_school'].includes(panel.dataset.teamKind)){
+    school=await request('/rest/v1/rpc/school_activity_report_047',{method:'POST',body:params});
+   }
    if(panel.dataset.teamKind==='club'){
     const settings=await scheduleRows037('organization_modules_041',{team_id:'eq.'+team});
     if(settings[0]?.club_finance===true)finance=await request('/rest/v1/rpc/club_finance_rows_041',{method:'POST',body:params});
@@ -2362,6 +2365,13 @@ $('teamReports046').ontoggle=()=>{
     scheduleElement037('p','対象期間：'+fiscal+'年4月1日〜'+(fiscal+1)+'年3月31日。チーム予定を開始月で集計。'));
    if(activity.activity.length)report.append(table(['月','活動区分','件数'],activity.activity.map(r=>[r.month.slice(0,7),labels[r.kind]||'その他',r.total])));
    else report.append(scheduleElement037('p','対象期間のチーム予定はありません。'));
+   if(school!==null){
+    report.append(scheduleElement037('h2','学校の予定活動時間・休養日'),
+     scheduleElement037('p','練習・大会・合宿・振替の予定を日ごとに集計します。重複時間は一度だけ計上し、予定のない日は休養日に含めません。'));
+    if(school.length)report.append(table(['月','活動日','休養日','予定時間（分）','時刻未確定（延べ件数）','休養・活動の重複日'],
+     school.map(row=>[row.month.slice(0,7),row.activity_days,row.rest_days,row.planned_minutes,row.unspecified_entries,row.conflicts])));
+    else report.append(scheduleElement037('p','対象期間の活動・休養の登録はありません。'));
+   }
    if(finance!==null){
     const amounts=financeTotal041(finance);
     const yen=new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY'});

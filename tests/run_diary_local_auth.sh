@@ -94,6 +94,7 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/club_inventory_044.sql
   psql_fixture < drafts/staff_operations_045.sql
   psql_fixture < drafts/annual_reports_046.sql
+  psql_fixture < drafts/school_activity_047.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py

@@ -129,4 +129,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" upgraded_restore < drafts/annual_reports_046.sql
   sql "$restore_db" upgraded_restore < tests/annual_report_checks.sql
   printf "%s\n" "Annual activity fiscal boundaries, cancellation and access verified."
+  sql "$restore_db" upgraded_restore < drafts/school_activity_047.sql
+  sql "$restore_db" upgraded_restore < tests/school_activity_checks.sql
+  printf "%s\n" "School schedule overlap, rest days, fiscal boundaries and access verified."
 fi

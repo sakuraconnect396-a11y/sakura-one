@@ -42,6 +42,7 @@ REST_PATHS = {
     "club_inventory_044", "club_inventory_movements_044", "rpc/record_club_inventory_044",
     "staff_operations_045",
     "rpc/team_annual_report_046",
+    "rpc/school_activity_report_047",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -231,6 +232,15 @@ def run_browser(browser, base):
     expect(development.get_by_text("2026年度 開発版大会 ／ 100m")).to_be_visible()
     settings = development.locator("details").filter(has=page.get_by_text("チーム区分・機能設定", exact=True))
     settings.locator("summary").tap()
+    settings.get_by_label("チーム区分").select_option("middle_school")
+    settings.get_by_role("button", name="チーム設定を保存").tap()
+    expect(settings.get_by_text("保存しました。設定は表示に反映されます。")).to_be_visible()
+    page.locator("#adminTab51").tap()
+    reports.locator(":scope > summary").tap()
+    reports.get_by_role("button", name="年度報告書を集計").tap()
+    expect(reports.get_by_role("heading", name="学校の予定活動時間・休養日")).to_be_visible()
+    page.locator("#recordsTab49").tap()
+    expect(settings.get_by_label("チーム区分")).to_be_visible()
     settings.get_by_label("チーム区分").select_option("company")
     settings.get_by_label("月謝の画面を表示").uncheck()
     settings.get_by_role("button", name="チーム設定を保存").tap()
