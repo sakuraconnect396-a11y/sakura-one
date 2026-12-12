@@ -110,6 +110,8 @@ class TrainingApi:
             assert request.method == "GET"
             assert filters["team_id"] == ["eq.fixture-team"] and filters["athlete_id"] == ["eq.a"]
             route.fulfill(json=self.diary_rows)
+        elif url.path == "/rest/v1/rpc/read_health_040":
+            route.fulfill(json=[])
         elif url.path == "/rest/v1/rpc/get_training_metric_totals":
             assert request.method == "POST"
             route.fulfill(json=[])

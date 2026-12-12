@@ -36,14 +36,16 @@ end $$;
 set local role authenticated;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000005';
 do $$ begin
- if exists(select 1 from public.injury_entries) or exists(select 1 from public.athlete_goals) or exists(select 1 from public.saved_paces) or exists(select 1 from public.development_milestones)
+ if jsonb_array_length(public.read_health_040('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','2026-12-01','2026-12-31',array['injury']))<>0 or exists(select 1 from public.athlete_goals) or exists(select 1 from public.saved_paces) or exists(select 1 from public.development_milestones)
  then raise exception 'Another account accessed private development data'; end if;
 end $$;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000003';
 do $$
 declare a record;
 begin
- select * into strict a from public.injury_entries where area='Fixture private injury';
+ select team_id,id as athlete_id into strict a from public.athletes where name='Synthetic A';
+ if not exists(select 1 from jsonb_array_elements(public.read_health_040(a.team_id,a.athlete_id,'2026-12-01','2026-12-31',array['injury'])) x where x->'entry'->>'area'='Fixture private injury')
+ then raise exception 'Consented historical injury did not reach parent'; end if;
  if exists(select 1 from public.saved_paces) then raise exception 'Saved pace was exposed'; end if;
  begin
   insert into public.injury_entries(team_id,athlete_id,kind,occurred_on,area,pain,status)
