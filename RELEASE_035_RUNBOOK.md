@@ -40,3 +40,6 @@
 - 復旧演習・本番互換性・最終承認が揃うまでは公開不可。
 
 現状: この手順書はレビュー候補。バックアップ取得、復旧演習、本番移行、公開は未実施。
+
+## Owner pricing policy (deferred until after 0.35)
+SAKURA GROW UP active athletes and guardians use team features free of charge, without paid feature restrictions. Verified graduates retain lifetime free individual features, not access to private team records. Other clubs and general runners may have separate future plans. No billing implementation or paid infrastructure in 0.35; entitlements must eventually be enforced server-side, not by club display name or client flags.
