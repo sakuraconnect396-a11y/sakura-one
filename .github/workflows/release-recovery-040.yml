@@ -13,6 +13,9 @@ jobs:
   restore:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        schema: [synthetic, catalog]
     steps:
       - uses: actions/checkout@v4
-      - run: bash tests/run_release_recovery_040.sh
+      - run: bash tests/run_release_recovery_040.sh "${{ matrix.schema }}"

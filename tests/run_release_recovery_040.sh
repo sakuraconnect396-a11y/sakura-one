@@ -54,9 +54,19 @@ fingerprint() {
 }
 source_db=$(start_db)
 restore_db=$(start_db)
-sql "$source_db" postgres < tests/diary_fixture.sql
-sql "$source_db" postgres < tests/release_035_fixture_extensions.sql
-sql "$source_db" postgres < tests/recovery_040_fixture.sql
+case "${1:-synthetic}" in
+  synthetic)
+    sql "$source_db" postgres < tests/diary_fixture.sql
+    sql "$source_db" postgres < tests/release_035_fixture_extensions.sql
+    sql "$source_db" postgres < tests/recovery_040_fixture.sql
+    ;;
+  catalog)
+    sql "$source_db" postgres < tests/fixtures/legacy_catalog_platform.sql
+    sql "$source_db" postgres < tests/fixtures/legacy_catalog_schema.sql
+    ;;
+  *) printf '%s\n' 'Usage: run_release_recovery_040.sh [synthetic|catalog]' >&2; exit 2 ;;
+esac
+sql "$source_db" postgres < tests/recovery_existing_rows.sql
 expected=$(fingerprint "$source_db" postgres)
 
 # Cluster roles are outside pg_dump's database archive.
@@ -69,6 +79,10 @@ printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster w
 
 python3 tests/build_release_035_sql.py >"$work/035.sql"
 sql "$restore_db" legacy_restore <"$work/035.sql"
+test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
+if [[ "${1:-synthetic}" == catalog ]]; then
+  sql "$restore_db" legacy_restore < tests/release_035_legacy_access.sql
+fi
 for migration in training_diary_environment season_schedule_037 athlete_development_038 training_management_039; do
   sql "$restore_db" legacy_restore <"drafts/$migration.sql"
 done
