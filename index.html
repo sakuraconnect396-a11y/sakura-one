@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#171318">
-<title>SAKURA ONE</title>
+<meta name="robots" content="noindex,nofollow"><title>SAKURA ONE</title>
 <style>
 :root{--ink:#171318;--muted:#716a72;--pink:#ed3f91;--pale:#fff0f7;--line:#e9e5e9;--bg:#f7f6f8;--green:#247a54;--red:#b63e58}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -154,7 +154,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <p>陸上クラブ運営・選手管理アプリ</p>
 </div>
 <div class="card" id="cloudCard31">
-<h2 id="loginHeading31">ログイン</h2>
+<h2 id="loginHeading31">β版ログイン</h2><p class="muted">検証用環境です。テスターは案内されたアカウントを使用し、実際の生徒情報は入力しないでください。</p>
 <h2 id="cloudHeading31" hidden>クラウド選手管理</h2>
 <form id="login20">
 <label class="login-field31" for="email20">メールアドレス</label>
@@ -166,7 +166,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </div>
 <button class="primary login-submit31" type="submit">ログイン</button>
 </form>
-<details id="signup23">
+<details id="signup23" style="display:none">
 <summary>初めての方はアカウントを作成</summary>
 <form id="register23">
 <label>メールアドレス<input id="registerEmail23" type="email" autocomplete="email" required></label>
@@ -353,7 +353,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.40-dev</footer>
+</main><footer>SAKURA ONE · 0.40-beta</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -586,8 +586,8 @@ for(let id of ['settings','studentRecords','parentHome']){let e=document.getElem
 const render18=render;render=function(){render18();document.getElementById('albumStudent18').checked=!!db.albumRights18?.student;document.getElementById('albumParent18').checked=!!db.albumRights18?.parent};render();
 </script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));}</script><script>
 (()=>{
-const base='https://svpuclllwqcyqyvfsrse.supabase.co';
-const key='sb_publishable_lKqLFVQGQL4nBDAXpyuotg_t-LP5fN2';
+const base='https://ueyiqauadzsghsvwchhj.supabase.co';
+const key='sb_publishable_SmZ9GamrN-nRG_qsF1ayTw_ikBYLN6I';
 const $=id=>document.getElementById(id);let token=null, editing=null, epoch=0, uid=null;
 const inviteCodePattern32=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sessionInvites32=[];

@@ -60,7 +60,7 @@ def run_browser(browser, base):
         if f"{url.scheme}://{url.netloc}" == base:
             route.continue_()
             return
-        if url.hostname != "svpuclllwqcyqyvfsrse.supabase.co":
+        if url.hostname != "ueyiqauadzsghsvwchhj.supabase.co":
             route.abort()
             return
         path = url.path
