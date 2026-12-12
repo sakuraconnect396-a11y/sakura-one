@@ -1653,7 +1653,7 @@ function appendMorning039(root,team,athlete,own,coach,current){
      const formInputs=new Map();
      const shareBox=document.createElement('details');shareBox.append(scheduleElement037('summary','項目ごとの共有範囲'));
      const consent=document.createElement('input'),consentLabel=scheduleElement037('label');
-     consent.type='checkbox';consent.checked=preferences.length>0;consentLabel.append(consent,document.createTextNode('入力した健康情報の保存と、選択した相手への共有に同意する'));
+     consent.type='checkbox';consent.checked=preferences.some(p=>morningFields039.some(f=>f[0]===p.field));consentLabel.append(consent,document.createTextNode('入力した健康情報の保存と、選択した相手への共有に同意する'));
      for(const field of morningFields039){
       const [key,label,min,max,unit,step]=field;
       if(!enabled.includes(field)&&!preferred.has(key))continue;

@@ -300,7 +300,7 @@ def run_browser(browser, base):
     expect(morning.get_by_label("体重（kg）")).to_have_count(0)
     morning.get_by_text("項目ごとの共有範囲", exact=True).tap()
     morning.get_by_label("体調の共有範囲").select_option("guardian")
-    morning.get_by_text("入力した健康情報の保存と、選択した相手への共有に同意する", exact=True).tap()
+    morning.get_by_role("checkbox", name="入力した健康情報の保存と、選択した相手への共有に同意する").check()
     morning.get_by_role("button", name="朝のチェックを保存").tap()
     expect(morning.get_by_text("保存しました。", exact=True)).to_be_visible()
     analysis = development.locator("details").filter(has=page.get_by_text("練習負荷とコンディション分析", exact=True))
