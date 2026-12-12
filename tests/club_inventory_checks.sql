@@ -8,10 +8,9 @@ declare t uuid:='00000000-0000-0000-0000-000000000001'; i uuid;
         o uuid:='b8000000-0000-0000-0000-000000000001';
 begin
  select id into i from public.club_inventory_044 where team_id=t;
- if public.record_club_inventory_044(t,i,o,5,'receipt')<>5 or
-    public.record_club_inventory_044(t,i,o,5,'receipt')<>5 or
-    (select count(*) from public.club_inventory_movements_044)<>1 then
-  raise exception 'Movement replay modified inventory';end if;
+ if public.record_club_inventory_044(t,i,o,5,'receipt')<>5 then raise exception 'Receipt not reflected';end if;
+ if public.record_club_inventory_044(t,i,o,5,'receipt')<>5 then raise exception 'Replay changed stock';end if;
+ if (select count(*) from public.club_inventory_movements_044)<>1 then raise exception 'Replay created another movement';end if;
  begin
   perform public.record_club_inventory_044(t,i,gen_random_uuid(),-6,'sale');
   raise exception 'Negative stock was accepted';
