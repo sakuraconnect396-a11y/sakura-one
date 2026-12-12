@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+source_db=''
+restore_db=''
+cleanup() {
+  for container in "$restore_db" "$source_db"; do
+    if [[ -n "$container" ]]; then docker stop "$container" >/dev/null 2>&1 || true; fi
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+start_db() {
+  local instance
+  instance=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+  for ((i=0; i<30; i++)); do
+    if docker exec "$instance" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+      printf '%s\n' "$instance"
+      return
+    fi
+    sleep 1
+  done
+  docker stop "$instance" >/dev/null
+  return 1
+}
+sql() {
+  local container=$1 db=$2
+  shift 2
+  docker exec -i "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$db" "$@"
+}
+archive() {
+  docker exec "$1" pg_dump -U postgres --format=custom "$2" >"$3"
+  docker exec -i "$1" pg_restore --list <"$3" >"$3.list"
+  test -s "$3.list"
+}
+restore() {
+  docker exec "$restore_db" createdb -U postgres -T template0 "$1"
+  docker exec -i "$restore_db" pg_restore -U postgres --exit-on-error --single-transaction -d "$1" <"$2"
+}
+fingerprint() {
+  sql "$@" -At -c "select md5(jsonb_build_array(
+    (select jsonb_agg(to_jsonb(t) order by id) from auth.users t),
+    (select jsonb_agg(to_jsonb(t) order by id) from public.teams t),
+    (select jsonb_agg(to_jsonb(t) order by team_id,user_id,role) from public.team_members t),
+    (select jsonb_agg(to_jsonb(t)-'competition_category' order by id) from public.athletes t),
+    (select jsonb_agg(to_jsonb(t) order by team_id,athlete_id,parent_user_id) from public.parent_links t),
+    (select jsonb_agg(to_jsonb(t)-array['location_id','environment','session_kind'] order by id) from public.training_logs t),
+    (select jsonb_agg(to_jsonb(t)-array['calendar_location_id','calendar_closure','calendar_discipline','calendar_goal'] order by id) from public.team_events t),
+    (select jsonb_agg(to_jsonb(t) order by team_id,event_id,athlete_id) from public.event_attendance t),
+    (select jsonb_agg(to_jsonb(t) order by id) from public.competition_records t)
+  )::text)"
+}
+source_db=$(start_db)
+restore_db=$(start_db)
+sql "$source_db" postgres < tests/diary_fixture.sql
+sql "$source_db" postgres < tests/release_035_fixture_extensions.sql
+sql "$source_db" postgres < tests/recovery_040_fixture.sql
+expected=$(fingerprint "$source_db" postgres)
+
+# Cluster roles are outside pg_dump's database archive.
+docker exec "$source_db" pg_dumpall -U postgres --roles-only --no-role-passwords >"$work/roles.sql"
+sed '/^CREATE ROLE postgres;$/d' "$work/roles.sql" | sql "$restore_db" postgres
+archive "$source_db" postgres "$work/legacy.dump"
+restore legacy_restore "$work/legacy.dump"
+test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
+printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster with identical existing data.'
+
+python3 tests/build_release_035_sql.py >"$work/035.sql"
+sql "$restore_db" legacy_restore <"$work/035.sql"
+for migration in training_diary_environment season_schedule_037 athlete_development_038 training_management_039; do
+  sql "$restore_db" legacy_restore <"drafts/$migration.sql"
+done
+
+# Exercise transaction rollback on the real 0.40 migration text.
+{ sed '$d' drafts/staff_dashboard_040.sql; printf '%s\n' 'select 1/0;' 'commit;'; } >"$work/040-failure.sql"
+if sql "$restore_db" legacy_restore <"$work/040-failure.sql" >"$work/040-error.log" 2>&1; then
+  printf '%s\n' 'Expected injected migration failure' >&2
+  exit 1
+fi
+grep -q 'division by zero' "$work/040-error.log" || { cat "$work/040-error.log" >&2; exit 1; }
+test "$(sql "$restore_db" legacy_restore -At -c "select to_regclass('public.health_access_history_040') is null and has_column_privilege('authenticated','public.training_logs','condition','SELECT')")" = t
+test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
+sql "$restore_db" legacy_restore < drafts/staff_dashboard_040.sql
+test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
+printf '%s\n' '0.35 through 0.40 migration and 0.40 rollback preserved the existing data.'
+
+sql "$restore_db" legacy_restore < tests/recovery_040_seed.sql
+protected=$(sql "$restore_db" legacy_restore -At -f - < tests/recovery_040_fingerprint.sql)
+archive "$restore_db" legacy_restore "$work/upgraded.dump"
+# Recreate into another database and verify schema, secured rows and executable policies.
+restore upgraded_restore "$work/upgraded.dump"
+test "$(fingerprint "$restore_db" upgraded_restore)" = "$expected"
+test "$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$protected"
+sql "$restore_db" upgraded_restore < tests/recovery_040_access.sql
+printf '%s\n' 'Post-migration restore preserved health records, grants, consent, and access-control behavior.'
