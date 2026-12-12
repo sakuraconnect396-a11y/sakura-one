@@ -41,6 +41,7 @@ REST_PATHS = {
     "rpc/club_analytics_043",
     "club_inventory_044", "club_inventory_movements_044", "rpc/record_club_inventory_044",
     "staff_operations_045",
+    "rpc/team_annual_report_046",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -174,6 +175,15 @@ def run_browser(browser, base):
     expect(staff_ops.get_by_text("勤務 90分 ／ 報酬 2,000円", exact=True)).to_be_visible()
     staff_ops.get_by_role("button", name="運営記録を取消").tap()
     expect(staff_ops.get_by_text("スタッフ勤務（取消済み）", exact=False)).to_be_visible()
+
+    reports = page.locator("#teamReports046")
+    reports.locator(":scope > summary").tap()
+    reports.get_by_role("button", name="年度報告書を集計").tap()
+    reports.get_by_role("button", name="報告書を印刷・PDF保存").tap()
+    printable = page.get_by_role("dialog", name="印刷用の年度報告書")
+    expect(printable.get_by_role("heading", name="年間収支")).to_be_visible()
+    expect(printable.get_by_text("￥2,000", exact=True).first).to_be_visible()
+    printable.get_by_role("button", name="閉じる").tap()
 
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
