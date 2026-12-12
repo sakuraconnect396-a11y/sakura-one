@@ -39,6 +39,7 @@ REST_PATHS = {
     "staff_permissions_040", "staff_training_groups_040", "staff_feedback_040", "feedback_receipts_040",
     "club_trial_links_042", "club_trial_applications_042", "rpc/set_club_trial_link_042", "rpc/submit_club_trial_042",
     "rpc/club_analytics_043",
+    "club_inventory_044", "club_inventory_movements_044", "rpc/record_club_inventory_044",
     "organization_modules_041", "club_cash_entries_041", "club_expense_rules_041",
     "rpc/club_finance_rows_041", "rpc/register_club_fixed_expenses_041",
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
@@ -133,7 +134,7 @@ def run_browser(browser, base):
     page.set_viewport_size({"width": 375, "height": 812})
 
     trial = page.locator("#clubTrial042")
-    trial.locator("summary").tap()
+    trial.locator(":scope > summary").tap()
     trial.get_by_role("button", name="体験申込URLを発行・更新").tap()
     expect(trial.get_by_label("共有する体験申込URL")).to_have_value(re.compile(r"#trial=[0-9a-f-]{36}$"))
     applicant = browser.new_page(viewport={"width": 412, "height": 850}, has_touch=True, is_mobile=True)
@@ -145,12 +146,23 @@ def run_browser(browser, base):
     applicant.get_by_role("button", name="申し込む", exact=True).tap()
     expect(applicant.get_by_text("体験申込を受け付けました。")).to_be_visible()
     applicant.close()
-    trial.locator("summary").tap()
-    trial.locator("summary").tap()
+    trial.locator(":scope > summary").tap()
+    trial.locator(":scope > summary").tap()
     expect(trial.get_by_text("架空の申込者", exact=True)).to_be_visible()
     expect(trial.get_by_text("未回答：申込 1件、入会 0件（0%）", exact=True)).to_be_visible()
     trial.get_by_role("button", name="受付を停止").tap()
     expect(trial.get_by_label("共有する体験申込URL")).to_have_count(0)
+    trial.get_by_text("ウェア・物販・備品の在庫", exact=True).tap()
+    trial.get_by_label("品目名").fill("架空のウェア")
+    trial.get_by_label("サイズ・仕様（任意）").fill("M")
+    trial.get_by_role("button", name="品目を登録").tap()
+    card = trial.locator("article").filter(has_text="架空のウェア")
+    card.get_by_label("増減数（減らす場合はマイナス）").fill("5")
+    card.get_by_role("button", name="在庫を更新").tap()
+    expect(card.get_by_text("ウェア・在庫 5点")).to_be_visible()
+    card.get_by_text("入出庫履歴", exact=True).tap()
+    expect(card.get_by_role("listitem")).to_contain_text("入荷 5")
+
 
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):

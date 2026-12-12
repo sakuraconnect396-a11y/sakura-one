@@ -120,4 +120,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" upgraded_restore < drafts/club_analytics_043.sql
   sql "$restore_db" upgraded_restore < tests/club_analytics_checks.sql
   printf "%s\n" "Club analytics, 30-day cohort and role isolation verified."
+  sql "$restore_db" upgraded_restore < drafts/club_inventory_044.sql
+  sql "$restore_db" upgraded_restore < tests/club_inventory_checks.sql
+  printf "%s\n" "Club inventory movements, idempotency, stock bounds and isolation verified."
 fi

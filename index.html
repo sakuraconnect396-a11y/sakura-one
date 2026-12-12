@@ -362,7 +362,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
 <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
 </section>
-</main><footer>SAKURA ONE · 0.43-dev</footer>
+</main><footer>SAKURA ONE · 0.44-dev</footer>
 <script>
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
@@ -2305,12 +2305,85 @@ const trialStates042={new:'受付',scheduled:'体験予定',attended:'体験済�
 function closeTrial042(){
  const panel=$('clubTrial042');panel.hidden=true;panel.open=false;$('clubTrialBody042').replaceChildren();
 }
+function openInventory044(root,team,current){
+ const status=scheduleElement037('p'),items=document.createElement('div');
+ status.setAttribute('role','status');
+ const kinds={wear:'ウェア',merchandise:'物販',equipment:'備品・支給品'};
+ const reasons={receipt:'入荷',sale:'販売',issue:'支給',return:'返却',correction:'調整'};
+ const kind=scheduleSelect037('品目区分',Object.entries(kinds));
+ const name=scheduleElement037('label','品目名'),nameInput=document.createElement('input');
+ const variant=scheduleElement037('label','サイズ・仕様（任意）'),variantInput=document.createElement('input');
+ const form=document.createElement('form'),submit=scheduleElement037('button','品目を登録');
+ nameInput.required=true;nameInput.maxLength=100;variantInput.maxLength=80;
+ name.append(nameInput);variant.append(variantInput);form.append(kind.wrap,name,variant,submit);
+ root.append(form,status,items);
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(!current())return;
+  submit.disabled=true;
+  try{
+   await rowWrite039('club_inventory_044',{}, {team_id:team,kind:kind.select.value,name:nameInput.value.trim(),variant:variantInput.value.trim()},'POST');
+   if(current()){form.reset();status.textContent='品目を登録しました。';await load();}
+  }catch{if(current())status.textContent='品目を登録できませんでした。名称・仕様が同じ品目を確認してください。';}
+  finally{submit.disabled=false;}
+ };
+ async function load(){
+  try{
+   const rows=await scheduleRows037('club_inventory_044',{team_id:'eq.'+team,order:'name.asc,id.asc'});
+   if(!current())return;
+   items.replaceChildren();
+   if(!rows.length)items.append(scheduleElement037('p','品目は未登録です。'));
+   for(const item of rows){
+    const card=document.createElement('article');card.className='item';
+    const reason=scheduleSelect037('在庫の変更理由',Object.entries(reasons));
+    const movement=document.createElement('form'),quantity=scheduleElement037('label','増減数（減らす場合はマイナス）'),number=document.createElement('input');
+    number.type='number';number.min=-100000;number.max=100000;number.required=true;number.step=1;quantity.append(number);
+    const save=scheduleElement037('button','在庫を更新'),history=document.createElement('details');
+    history.append(scheduleElement037('summary','入出庫履歴'));
+    history.ontoggle=async()=>{
+     if(!current()||!history.open||history.childElementCount>1)return;
+     try{
+      const records=await request('/rest/v1/club_inventory_movements_044?'+new URLSearchParams({team_id:'eq.'+team,item_id:'eq.'+item.id,order:'recorded_at.desc,operation_id.desc',limit:'30'}));
+      if(!current()||!history.isConnected)return;
+      const list=document.createElement('ul');
+      for(const record of records)list.append(scheduleElement037('li',new Date(record.recorded_at).toLocaleString('ja-JP')+' '+reasons[record.reason]+' '+record.quantity));
+      history.append(records.length?list:scheduleElement037('p','入出庫なし'));
+     }catch{if(current())status.textContent='入出庫履歴を取得できませんでした。';}
+    };
+    let pending;
+    movement.onsubmit=async event=>{
+     event.preventDefault();
+     if(!current()||!number.valueAsNumber)return;
+     const q=number.valueAsNumber,r=reason.select.value;
+     if(!pending||pending.q!==q||pending.r!==r)pending={q,r,o:crypto.randomUUID()};
+     save.disabled=true;
+     try{
+      await request('/rest/v1/rpc/record_club_inventory_044',{method:'POST',body:JSON.stringify({t:team,i:item.id,...pending})});
+      if(current()){status.textContent='在庫を更新しました。';await load();}
+     }catch{if(current())status.textContent='在庫を更新できませんでした。在庫数と増減の符号を確認してください。';}
+     finally{save.disabled=false;}
+    };
+    movement.append(reason.wrap,quantity,save);
+    card.append(scheduleElement037('h3',item.name+(item.variant?' ／ '+item.variant:'')),scheduleElement037('p',kinds[item.kind]+'・在庫 '+item.stock+'点'),movement,history);
+    items.append(card);
+   }
+  }catch{if(current())status.textContent='在庫を取得できませんでした。';}
+ }
+ void load();
+}
 async function openTrial042(){
  const panel=$('clubTrial042'),team=$('team21').value,session=token;
  const body=document.createElement('div');$('clubTrialBody042').replaceChildren(body);
  const current=()=>body.isConnected&&panel.open&&token===session&&$('team21').value===team;
  const status=scheduleElement037('p');status.setAttribute('role','status');
  const linkBox=document.createElement('div'),queue=document.createElement('div');const analytics=document.createElement('section');body.append(status,analytics,linkBox,queue);
+ const inventory=document.createElement('details');
+ inventory.append(scheduleElement037('summary','ウェア・物販・備品の在庫'));body.append(inventory);
+ inventory.ontoggle=()=>{
+  if(!inventory.open||!current()||inventory.childElementCount>1)return;
+  const content=document.createElement('div');inventory.append(content);
+  openInventory044(content,team,()=>current()&&content.isConnected);
+ };
  async function loadAnalytics(){
   try{
    const data=await request('/rest/v1/rpc/club_analytics_043',{method:'POST',body:JSON.stringify({t:team})});
