@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_beta_052 import build, ROOT
+from build_beta_052 import build, ROOT, canonical_site_origin
 
 FIXTURE_REF = "f" * 20
 FIXTURE_URL = f"https://{FIXTURE_REF}.supabase.co"
@@ -50,6 +50,36 @@ class BetaBuild(unittest.TestCase):
                     self.assertTrue((out / dep).exists(), dep)
             with self.assertRaises(FileExistsError):
                 build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, out)
+
+    def test_copied_root_uses_the_exact_browser_origin(self):
+        with TemporaryDirectory() as d:
+            out = Path(d) / "beta"
+            build(FIXTURE_URL, fixture_key(), "HTTPS://Beta.Example.Invalid:0443/", out)
+            page = (out/"index.html").read_text()
+            self.assertEqual(page.count(f'location.origin !== "{FIXTURE_SITE}"'), 3)
+            self.assertIn(f'redirect_to:"{FIXTURE_SITE}/"', page)
+            self.assertIn(f'SITE="{FIXTURE_SITE}"', (out/"sw.js").read_text())
+        self.assertEqual(canonical_site_origin("http://127.0.0.1:080/", allow_local=True), "http://127.0.0.1")
+        self.assertEqual(canonical_site_origin("https://beta.example.invalid:8443/"), FIXTURE_SITE + ":8443")
+
+    def test_reject_noncanonical_or_non_separate_destinations(self):
+        for value in (
+            "https://sakuraconnect396-a11y.GitHub.io:443/",
+            "https://sakuraconnect396-a11y.github.io./",
+            "https://beta.example.invalid:65536",
+            "https://beta.example.invalid:0",
+            "https://-beta.example.invalid",
+            "https://beta..invalid",
+            "https://beta.example.123",
+            "https://beta.example.invalid/?a=b",
+            "https://beta.example.invalid/#start",
+            "https://other@beta.example.invalid",
+            "https://127.1",
+            "https://fakesakura.supabase.co/",
+            "http://127.0.0.1:18766",
+        ):
+            with self.subTest(origin=value), self.assertRaises(ValueError):
+                canonical_site_origin(value)
 
     def test_reject_misconfigured_target_and_key(self):
         cases = [(PROD, fixture_key(), FIXTURE_SITE),

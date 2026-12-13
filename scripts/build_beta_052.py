@@ -6,13 +6,38 @@ from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = re.compile(r"https://([a-z0-9]{20})\.supabase\.co")
 TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 ASSETS = ("icon-180.png", "icon-192.png", "icon-512.png", "sakura-one-logo.png", "sakura-one-logo-transparent.png")
 PUBLIC_SITE_HOST = "sakuraconnect396-a11y.github.io"
+SITE_ROOT = re.compile(r"(https?)://([a-z0-9.-]+)(?::([0-9]{1,5}))?/?", re.ASCII | re.IGNORECASE)
+DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+DNS_TLD = re.compile(r"[a-z][a-z0-9-]*")
+
+
+def canonical_site_origin(value, *, allow_local=False):
+    # Match the browser's serialized origin, not the spelling of a copied URL.
+    # Only site roots are allowed: no subpaths, credentials, queries or hashes.
+    match = SITE_ROOT.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        raise ValueError("Use a separate HTTPS site root, with no path, query or fragment.")
+    scheme, host, port = match.groups()
+    scheme, host = scheme.lower(), host.lower()
+    port = int(port) if port else (443 if scheme == "https" else 80)
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid beta site port.")
+    if scheme == "http":
+        if not allow_local or host != "127.0.0.1" or match[3] is None:
+            raise ValueError("Only an explicit loopback fixture may use HTTP.")
+    else:
+        labels = host.split(".")
+        if len(host) > 253 or len(labels) < 2 or not all(DNS_LABEL.fullmatch(label) for label in labels) or not DNS_TLD.fullmatch(labels[-1]):
+            raise ValueError("Use a valid HTTPS hostname for the separate beta site.")
+        if host == PUBLIC_SITE_HOST or host.endswith(".supabase.co"):
+            raise ValueError("The beta site must be separate from the existing site and database.")
+    return scheme + "://" + host + ("" if port == (443 if scheme == "https" else 80) else f":{port}")
 
 
 def replace_once(text, pattern, value):
@@ -26,9 +51,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
     target = DB.fullmatch(beta_url)
     if not target:
         raise ValueError("Use the exact HTTPS Supabase project origin, with no path.")
-    if (not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]+)?|http://127\.0\.0\.1:[0-9]+", site_origin)
-        or urlsplit(site_origin).hostname in (PUBLIC_SITE_HOST, target[1] + ".supabase.co")):
-        raise ValueError("The beta must have its own site origin (or a local fixture origin).")
+    site_origin = canonical_site_origin(site_origin, allow_local=True)
 
     source = (root / "index.html").read_text(encoding="utf-8")
     prod = re.findall(r"^const base='(https://[a-z0-9]{20}\.supabase\.co)';$", source, re.MULTILINE)

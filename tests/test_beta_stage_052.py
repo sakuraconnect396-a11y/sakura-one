@@ -39,8 +39,9 @@ class BetaStage(unittest.TestCase):
             self.assertFalse(out.exists())
 
             first = make(out)
-            self.assertEqual(first, make(second))
+            self.assertEqual(first, make(second, origin="HTTPS://Beta.Example.Invalid:443/"))
             self.assertEqual(first, verify(out))
+            self.assertEqual(first["siteOrigin"], FIXTURE_SITE)
             self.assertEqual(first["gatesNotVerifiedByStaging"], BLOCKERS)
             self.assertFalse(first["published"])
             self.assertEqual([x["path"] for x in first["orderedSql"]], [f"drafts/{x}.sql" for x in DRAFTS])

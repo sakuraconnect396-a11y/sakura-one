@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from build_beta_052 import ROOT, build
+from build_beta_052 import ROOT, build, canonical_site_origin
 
 sys.path.insert(0, str(ROOT / "tests"))
 from build_beta_upgrade_rehearsal_052 import DRAFTS, TX_LINE, selected_sql
@@ -49,8 +49,7 @@ def check_snapshot(root, commit, files):
 
 
 def stage(commit, site_origin, anon_key, output, *, root=ROOT, beta_url=BETA_URL):
-    if not site_origin.startswith("https://"):
-        raise ValueError("A separate HTTPS origin is required for a student candidate.")
+    site_origin = canonical_site_origin(site_origin)
     if output.exists() or output.is_symlink():
         raise FileExistsError("Refusing to overwrite an existing package.")
     drafts = [f"drafts/{name}.sql" for name in DRAFTS]
@@ -92,6 +91,9 @@ def verify(output):
     manifest = json.loads((output / "audit/candidate.json").read_text(encoding="utf-8"))
     if manifest.get("published") is not False or manifest.get("gatesNotVerifiedByStaging") != BLOCKERS:
         raise ValueError("Expected an unpublished candidate; review the source independently.")
+    origin = manifest.get("siteOrigin")
+    if origin != canonical_site_origin(origin):
+        raise ValueError("Staged beta hostname does not match the browser origin format.")
     if manifest.get("siteFiles") != static_inventory(output / "site"):
         raise ValueError("Staged assets changed; regenerate from the reviewed source.")
     return manifest
