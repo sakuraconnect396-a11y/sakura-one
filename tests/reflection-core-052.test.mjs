@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultFields,prepareSubmission,normalizeTemplate} from '../reflection-core-052.mjs';
-const template={period:'weekly',enabled:true,fields:[...defaultFields,{id:'goal',label:'次の目標',type:'text',mode:'required'},{id:'rating',label:'独自評価',type:'rating',mode:'optional'},{id:'good',label:'独自質問',type:'text',mode:'hidden'}]};
+const template={period:'monthly',enabled:true,fields:[...defaultFields,{id:'goal',label:'次の目標',type:'text',mode:'required'},{id:'rating',label:'独自評価',type:'rating',mode:'optional'},{id:'good',label:'独自質問',type:'text',mode:'hidden'}]};
 test('required only on submission',()=>{assert.equal(prepareSubmission(template,{},false).ok,true);assert.equal(prepareSubmission(template,{}).ok,false)});
 test('hidden answers discarded',()=>{const r=prepareSubmission(template,{goal:' next ',good:'hidden'});assert.equal(r.ok,true);assert.equal(r.values.goal,'next');assert.equal(Object.hasOwn(r.values,'good'),false)});
 test('rating validated',()=>assert.equal(prepareSubmission(template,{goal:'next',rating:6}).ok,false));
