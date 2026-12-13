@@ -10,8 +10,10 @@ on:
       - 'index.html'
       - 'sw.js'
       - 'scripts/build_beta_052.py'
+      - 'scripts/stage_beta_052.py'
       - 'scripts/beta_*_052.*'
       - 'tests/test_beta_build_052.py'
+      - 'tests/test_beta_stage_052.py'
       - 'tests/reflection-*-052.test.mjs'
       - '.github/workflows/reflection-052.yml'
 permissions:
@@ -25,6 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python3 tests/test_beta_stage_052.py
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
