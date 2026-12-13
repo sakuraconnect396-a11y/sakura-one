@@ -39,6 +39,7 @@ try{
 const setup=async(browser,device)=>{
  const context=await browser.newContext({...device,serviceWorkers:'block'});
  const team='fixture-team',athlete={id:athleteId(),name:'架空の選手',user_id:'user-athlete',status:'active'};
+ const secondAthlete={id:'21000000-0000-0000-0000-000000000001',name:'架空の担当選手B'};
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
  const deadlines=new Map(), records=new Map();
@@ -48,7 +49,7 @@ const setup=async(browser,device)=>{
   records.set(meetId,{id:meetId,period:'competition',target_key:meetId,status:'submitted',answers:{reflection:'架空の大会振り返り'},snapshot:template});
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
- let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -151,7 +152,18 @@ const setup=async(browser,device)=>{
   }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
-  if(path==='/rest/v1/reflection_coach_assignments_052')data=assigned?[{athlete_id:athlete.id}]:[];
+  const oneAssignedRow=(items)=>{
+   assert.equal(url.searchParams.get('order'),'athlete_id.asc');
+   const after=url.searchParams.get('athlete_id')?.slice(3)??'';
+   return items.filter(row=>row.athlete_id>after).slice(0,1);
+  };
+  if(path==='/rest/v1/reflection_coach_assignments_052'){
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   data=oneAssignedRow(assigned?[{athlete_id:athlete.id},{athlete_id:secondAthlete.id}]:[]);
+  }
+  if(path==='/rest/v1/athletes'&&url.searchParams.get('id')?.startsWith('in.(')){
+   data=[athlete,secondAthlete].filter(row=>url.searchParams.get('id').includes(row.id));
+  }
   if(path.endsWith('/reflection_assignment_roster_052')){
    data=auth!=='coach'?null:args.p_athlete
     ?{items:[{id:'user-coach',name:'架空のコーチ',assigned}],more:false}
@@ -164,7 +176,11 @@ const setup=async(browser,device)=>{
   if(path.endsWith('/reflection_template_current_052'))data=template;
   if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,enabled:args.p_enabled,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
   if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
-  if(path.endsWith('/reflection_coach_status_052'))data=[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'}];
+  if(path.endsWith('/reflection_coach_status_052')){
+   assert.equal(auth,'coach');assert.equal(args.p_team,team);
+   if(failStatusPage&&url.searchParams.has('athlete_id'))return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+   data=oneAssignedRow(assigned?[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'},{athlete_id:secondAthlete.id,submitted:false}]:[]);
+  }
   if(path.endsWith('/reflection_deadline_load_052'))data=deadlines.get(args.p_target)??null;
   if(path.endsWith('/reflection_deadline_save_052')){assert.equal(auth,'coach');deadlines.set(args.p_target,{dueOn:args.p_due,remind:args.p_remind});data=true;}
   if(path.endsWith('/reflection_summary_052'))data=template.metrics.includes('distanceMeters')?{distanceMeters:5200}:{};
@@ -181,7 +197,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,seedEventReflections,setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,seedEventReflections,setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -230,7 +246,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls,seedEventReflections,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,seedEventReflections,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -375,9 +391,18 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.getByRole('button',{name:'期限設定を保存'}).click();
   await coach.getByText('期限設定を保存しました。').waitFor();
   await coach.getByRole('button',{name:'提出状況を確認'}).click();
-  await coach.getByText('提出済み 1名 ／ 未提出 0名').waitFor();
+  await coach.getByText('提出済み 1名 ／ 未提出 1名').waitFor();
+  await coach.getByRole('option',{name:'架空の担当選手B',exact:true}).waitFor({state:'attached'});
+  setStatusFailure(true);
+  await coach.getByRole('button',{name:'提出状況を確認'}).click();
+  await coach.getByText('取得・保存できませんでした。接続や所属を確認してください。',{exact:true}).waitFor();
+  assert.equal(await coach.getByText(/提出済み [0-9]+名/).count(),0);
+  setStatusFailure(false);
+  await coach.getByRole('button',{name:'提出状況を確認'}).click();
+  await coach.getByText('提出済み 1名 ／ 未提出 1名').waitFor();
   await coach.getByLabel('提出状況の絞り込み').selectOption('missing');
   assert.equal(await coach.getByText('架空の選手：提出済み').count(),0);
+  await coach.getByText('架空の担当選手B：未提出',{exact:true}).waitFor();
   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
   await coach.getByText('大会：2026-11-23 架空記録会',{exact:true}).waitFor();
   await coach.locator('details summary').filter({hasText:/^月間：/}).click();

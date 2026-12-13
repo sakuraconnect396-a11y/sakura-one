@@ -15,7 +15,21 @@ function labelled(doc,title,control){const node=el(doc,'label',title);node.appen
 function note(doc,text){const p=el(doc,'p',text);p.setAttribute('role','status');return p;}
 function periodSelect(doc){const select=el(doc,'select');for(const p of periods)select.append(option(doc,p,label[p]));return select;}
 const table=(call,name,params)=>call('/rest/v1/'+name+'?'+new URLSearchParams(params));
-const rpc=(call,name,params)=>call('/rest/v1/rpc/reflection_'+name+'_052',{method:'POST',body:JSON.stringify(params)});
+const rpc=(call,name,params,query)=>call('/rest/v1/rpc/reflection_'+name+'_052'+(query?'?'+new URLSearchParams(query):''),{method:'POST',body:JSON.stringify(params)});
+async function assignedPages(read,current){
+ const rows=[];let last='';
+ while(current()){
+  const page=await read({order:'athlete_id.asc',limit:'200',...(last?{athlete_id:'gt.'+last}:{})});
+  if(!current())return [];
+  if(!Array.isArray(page))throw Error('Incomplete response');
+  if(!page.length)return rows;
+  for(const row of page){
+   if(typeof row?.athlete_id!=='string'||!eventKey.test(row.athlete_id)||row.athlete_id<=last)throw Error('Invalid page order');
+   last=row.athlete_id;rows.push(row);
+  }
+ }
+ return [];
+}
 const scope=({team,athlete})=>({p_team:team,p_athlete:athlete});
 const fieldsFor=row=>row.snapshot?.fields?.filter(f=>f.mode!=='hidden')??[];
 const eventPeriod=p=>p==='competition'||p==='camp';
@@ -331,7 +345,7 @@ function renderCoachStatus(root,ctx,valid,rows){
    const n=++loadSeq,k=key.value,current=()=>active()&&n===loadSeq&&k===key.value;
    results=[];render();msg.textContent='取得中…';
    try{
-    const response=await rpc(ctx.call,'coach_status',{p_team:ctx.team,p_period:p,p_target:k});
+    const response=await assignedPages(query=>rpc(ctx.call,'coach_status',{p_team:ctx.team,p_period:p,p_target:k},query),current);
     if(!current())return;
     results=response.filter(x=>names.has(x.athlete_id)).sort((a,b)=>names.get(a.athlete_id).localeCompare(names.get(b.athlete_id),'ja'));
     const submitted=results.filter(x=>x.submitted).length;
@@ -453,7 +467,7 @@ async function renderCoach(root,ctx,valid){
  selected++;repaintReport=()=>{};report.replaceChildren();history.replaceChildren();
  list.textContent='担当選手を取得中…';
  try{
-  const assigns=await table(ctx.call,'reflection_coach_assignments_052',{team_id:'eq.'+ctx.team,select:'athlete_id',limit:'1000'});
+  const assigns=await assignedPages(query=>table(ctx.call,'reflection_coach_assignments_052',{team_id:'eq.'+ctx.team,select:'athlete_id',...query}),current);
   if(!current())return;
   if(!assigns.length){list.textContent='担当選手が設定されていません。';return;}
   const ids=assigns.map(x=>x.athlete_id);
@@ -468,7 +482,7 @@ async function renderCoach(root,ctx,valid){
    const g=++selected;history.replaceChildren();
    if(choose.value)void renderHistory(history,{...ctx,athlete:choose.value},()=>valid()&&g===selected,{coach:true});
   };
- }catch(e){if(current())list.textContent=statusError(e);}
+ }catch(e){if(current())list.replaceChildren(note(doc,statusError(e)),button(doc,'担当選手を再取得',loadAssigned));}
  }
 }
 
