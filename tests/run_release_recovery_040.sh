@@ -103,6 +103,13 @@ printf '%s\n' '0.35 through 0.40 migration and 0.40 rollback preserved the exist
 
 sql "$restore_db" legacy_restore < tests/recovery_040_seed.sql
 protected=$(sql "$restore_db" legacy_restore -At -f - < tests/recovery_040_fingerprint.sql)
+if [[ "${1:-synthetic}" == catalog ]]; then
+  sql "$restore_db" legacy_restore < tests/recovery_beta_invite_seed.sql
+  invite_rows="select md5(jsonb_agg(to_jsonb(i) order by id)::text) from public.team_invites i"
+  invited=$(sql "$restore_db" legacy_restore -At -c "$invite_rows")
+  test -n "$invited"
+  expected=$(fingerprint "$restore_db" legacy_restore)
+fi
 archive "$restore_db" legacy_restore "$work/upgraded.dump"
 # Recreate into another database and verify schema, secured rows and executable policies.
 restore upgraded_restore "$work/upgraded.dump"
@@ -112,6 +119,7 @@ sql "$restore_db" upgraded_restore < tests/recovery_040_access.sql
 printf '%s\n' 'Post-migration restore preserved health records, grants, consent, and access-control behavior.'
 
 if [[ "${1:-synthetic}" == catalog ]]; then
+  test "$(sql "$restore_db" upgraded_restore -At -c "$invite_rows")" = "$invited"
   before_org=$(fingerprint "$restore_db" upgraded_restore)
   before_health=$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)
   schema_before=$(sql "$restore_db" upgraded_restore -At -f - < scripts/check_beta_schema_052.sql)
@@ -127,7 +135,8 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(sql "$restore_db" upgraded_restore -At -f - < scripts/check_beta_schema_052.sql)" = "$schema_before"
   test "$(fingerprint "$restore_db" upgraded_restore)" = "$before_org"
   test "$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
-  printf '%s\n' '0.40 to 0.52 isolated atomic beta rehearsal passed: both rollback paths preserved schema, existing rows and health records.'
+  test "$(sql "$restore_db" upgraded_restore -At -c "$invite_rows")" = "$invited"
+  printf '%s\n' '0.40 to 0.52 isolated atomic beta rehearsal passed: invitation use/revocation, existing rows and both rollback paths verified.'
 
   sql "$restore_db" upgraded_restore < drafts/organization_finance_041.sql
   sql "$restore_db" upgraded_restore < tests/organization_finance_checks.sql
@@ -188,6 +197,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_050_fingerprint.sql)" = "$org_original"
   sql "$restore_db" reflection_restore -At -f - < scripts/check_beta_access_052.sql |
     python3 -c 'import json,sys; result=json.load(sys.stdin); assert result=={"state":"candidate_access_expected","issues":[]}, result'
+  test "$(sql "$restore_db" reflection_restore -At -c "$invite_rows")" = "$invited"
   sql "$restore_db" reflection_restore < tests/recovery_052_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_contact_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_050_access.sql

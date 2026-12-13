@@ -63,6 +63,7 @@ $rehearse$;"""
         yield selected_sql(ROOT/"drafts"/f"{name}.sql")
     yield check("candidate_markers_present", gate, "schema_gate")
     yield check("candidate_access_expected", access, "access_gate")
+    yield (ROOT/"tests/recovery_beta_invite_access.sql").read_text(encoding="utf-8").rstrip()
     if fault:
         yield "do $$begin raise exception 'EXPECTED_BETA_UPGRADE_FAILURE'; end$$;"
     yield "rollback;"
