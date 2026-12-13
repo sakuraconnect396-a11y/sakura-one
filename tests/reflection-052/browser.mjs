@@ -222,12 +222,17 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
     '/?fixture=keep#error=access_denied&error_code=otp_expired&error_description=private-fixture-detail',
     '/?fixture=keep&error_code=otp_expired&error_description=private-fixture-detail#access_token=unused-fixture',
    ]){
-    await page.goto(origin+suffix);
-    await page.getByRole('status').filter({hasText:'確認リンクを使えませんでした。'}).waitFor();
-    assert.equal(page.url(),origin+'/?fixture=keep');
-    assert.ok(await page.locator('#login20').isVisible());
-    assert.equal(await page.getByText('private-fixture-detail').count(),0);
-    assert.equal(signupCalls(),0);
+    const callback=await context.newPage();
+    try{
+     // The callback replaces its own URL during parsing. Assert the rendered
+     // result, not the original URL's load event (not reliable on WebKit).
+     await callback.goto(origin+suffix,{waitUntil:'commit'});
+     await callback.getByRole('status').filter({hasText:'確認リンクを使えませんでした。'}).waitFor();
+     assert.equal(callback.url(),origin+'/?fixture=keep');
+     assert.ok(await callback.locator('#login20').isVisible());
+     assert.equal(await callback.getByText('private-fixture-detail').count(),0);
+     assert.equal(signupCalls(),0);
+    }finally{await callback.close();}
    }
    await page.goto(origin+'/#access_token=fake-return&refresh_token=fake-refresh&type=signup');
    await page.getByText(/招待コードは「その他」で入力できます/).waitFor();
