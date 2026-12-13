@@ -38,7 +38,7 @@ try{
  }
 const setup=async(browser,device)=>{
  const context=await browser.newContext({...device,serviceWorkers:'block'});
- const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
+ const team='fixture-team',athlete={id:athleteId(),name:'架空の選手',user_id:'user-athlete',status:'active'};
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
  const deadlines=new Map(), records=new Map();
@@ -112,7 +112,8 @@ const setup=async(browser,device)=>{
   if(url.searchParams.get('order')==='id.asc'){
    const id1='20000000-0000-0000-0000-000000000001',id2='20000000-0000-0000-0000-000000000002',id3='20000000-0000-0000-0000-000000000003';
    const page=(items)=>items.filter(x=>!url.searchParams.has('id')||x.id>url.searchParams.get('id').slice(3)).slice(0,1);
-   if(path==='/rest/v1/athletes')data=page([
+   if(path==='/rest/v1/athletes'&&url.searchParams.get('select')==='id,name')data=page([athlete,{id:'20000000-0000-0000-0000-000000000011',name:'架空の選手B'}]);
+   else if(path==='/rest/v1/athletes')data=page([
     {id:id1,name:'架空ランクA',grade:'中1',status:'active',competition_category:'female'},
     {id:id2,name:'架空ランクB',grade:'中2',status:'active',competition_category:'female'},
     {id:id3,name:'架空の実業団選手',grade:'実業団',status:'active',competition_category:'female'}]);
@@ -127,6 +128,7 @@ const setup=async(browser,device)=>{
   if(path==='/rest/v1/training_metric_definitions')data=[{id:'fixture-metric',label:'反復回数',unit:'本'}];
   if(path.endsWith('/preview_training_metric_ranking')){
    assert.equal(auth,'coach');assert.ok(!('p_location_id' in args));
+   assert.deepEqual([...args.p_athlete_ids].sort(),[athlete.id,'20000000-0000-0000-0000-000000000011']);
    data=[{position:1,athlete_name:athlete.name,total:21}];
   }
   if(path.endsWith('/preview_training_venue_ranking_052')){
@@ -310,11 +312,19 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await ranking.getByText('架空ランクA',{exact:false}).count(),0);
   const volume=page.locator('#ranking41');
   await volume.locator('summary').click();
+  await volume.getByText('0人選択 ／ 2人',{exact:true}).waitFor();
+  assert.equal(await volume.getByRole('button',{name:'集計',exact:true}).isEnabled(),false);
+  await volume.getByRole('button',{name:'全員を選択',exact:true}).click();
+  await volume.getByText('2人選択 ／ 2人',{exact:true}).waitFor();
+  await volume.getByRole('button',{name:'全員の選択を解除',exact:true}).click();
+  await volume.getByText('0人選択 ／ 2人',{exact:true}).waitFor();
   await volume.getByLabel('架空の選手',{exact:true}).check();
   await volume.getByLabel('集計する拠点').selectOption('fixture-east');
   await volume.getByRole('button',{name:'集計',exact:true}).click();
   await volume.getByText('1位 架空の選手：7',{exact:true}).waitFor();
   await volume.getByLabel('集計する拠点').selectOption('');
+  assert.equal(await volume.getByText('1位 架空の選手：7',{exact:true}).count(),0);
+  await volume.getByRole('button',{name:'全員を選択',exact:true}).click();
   await volume.getByRole('button',{name:'集計',exact:true}).click();
   await volume.getByText('1位 架空の選手：21',{exact:true}).waitFor();
   const coach=page.locator('#reflectionCoach052');
@@ -461,4 +471,4 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  }finally{await browser.close();}
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}
-function athleteId(){return 'fixture-athlete';}
+function athleteId(){return '20000000-0000-0000-0000-000000000010';}
