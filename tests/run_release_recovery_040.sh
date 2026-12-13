@@ -155,4 +155,20 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$source_db" organization_restore < tests/recovery_040_access.sql
   printf '%s\n' '0.41–0.49 records, prior data, and health and organization permissions survive an independent cluster restore.'
 
+  for part in storage read sharing revision validation summary_settings write_internal parent_consent privacy feedback read_rpc application live_summary deadlines assignments; do
+    sql "$source_db" organization_restore <"drafts/reflection_${part}_052.sql"
+  done
+  sql "$source_db" organization_restore < tests/recovery_052_seed.sql
+  reflection_original=$(sql "$source_db" organization_restore -At -f - < tests/recovery_052_fingerprint.sql)
+  archive "$source_db" organization_restore "$work/reflection.dump"
+  restore reflection_restore "$work/reflection.dump"
+  test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_052_fingerprint.sql)" = "$reflection_original"
+  test "$(fingerprint "$restore_db" reflection_restore)" = "$base_original"
+  test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
+  test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_050_fingerprint.sql)" = "$org_original"
+  sql "$restore_db" reflection_restore < tests/recovery_052_access.sql
+  sql "$restore_db" reflection_restore < tests/recovery_050_access.sql
+  sql "$restore_db" reflection_restore < tests/recovery_040_access.sql
+  printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, and reminder deduplication.'
+
 fi
