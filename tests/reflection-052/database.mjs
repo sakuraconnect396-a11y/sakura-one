@@ -434,5 +434,22 @@ try{
     for(const id of [parent,self,other,null])await assert.rejects(totals(id,east),e=>e.code==='42501');
     await assert.rejects(totals(coach,foreignVenue),e=>e.code==='22023');
   });
+  await check('fee confirmation rejects incomplete and duplicate batches without partial payment',async()=>{
+    await file('drafts/fee_confirmation_guard_052.sql');
+    const fee=toId('9',91), missing=toId('9',92);
+    await db.query(`insert into public.monthly_fees(id,team_id,athlete_id,billing_month,course_name,base_amount,discount_amount,payment_method)
+      values($1,$2,$3,'2099-02-01','Fixture fee',12000,0,'bank')`,[fee,team,athlete]);
+    const confirm=(actor,ids)=>runAs(db,actor,tx=>value(tx,'select public.confirm_monthly_fees($1,$2)',[team,ids]));
+    const status=()=>value(db,'select payment_status from public.monthly_fees where id=$1',[fee]);
+    for(const ids of [[fee,missing],[fee,fee],[fee,null]]){
+      await assert.rejects(confirm(coach,ids),e=>e.code==='22023');
+      assert.equal(await status(),'unpaid');
+    }
+    await assert.rejects(confirm(parent,[fee]),/Access denied/);
+    assert.equal(await status(),'unpaid');
+    assert.equal(await confirm(coach,[fee]),1);
+    assert.equal(await status(),'paid');
+    assert.equal(await confirm(coach,[fee]),0);
+  });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}
