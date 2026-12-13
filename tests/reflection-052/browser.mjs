@@ -20,7 +20,7 @@ const setup=async(browser,device)=>{
  const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
- const deadlines=new Map(), records=new Map();let record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ const deadlines=new Map(), records=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -34,7 +34,16 @@ const setup=async(browser,device)=>{
   if(path==='/rest/v1/athletes')data=[athlete];
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
-  if(path==='/rest/v1/reflection_coach_assignments_052')data=[{athlete_id:athlete.id}];
+  if(path==='/rest/v1/reflection_coach_assignments_052')data=assigned?[{athlete_id:athlete.id}]:[];
+  if(path.endsWith('/reflection_assignment_roster_052')){
+   data=auth!=='coach'?null:args.p_athlete
+    ?{items:[{id:'user-coach',name:'架空のコーチ',assigned}],more:false}
+    :{items:!args.p_search||athlete.name.includes(args.p_search)?[athlete]:[],more:false};
+  }
+  if(path.endsWith('/reflection_assignment_save_052')){
+   assert.equal(auth,'coach');assert.equal(args.p_coach,'user-coach');
+   assert.equal(args.p_athlete,athlete.id);assigned=args.p_assigned;data=true;
+  }
   if(path.endsWith('/reflection_template_current_052'))data=template;
   if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
   if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
@@ -115,6 +124,18 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.locator('details summary').click();
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
+  await coach.getByRole('button',{name:'担当コーチを割り当てる'}).click();
+  await coach.getByLabel('選手名で検索').fill('架空');
+  await coach.getByRole('button',{name:'選手を検索'}).click();
+  await coach.getByLabel('割当対象の選手').selectOption(athleteId());
+  await coach.getByRole('button',{name:'担当から外す：架空のコーチ'}).click();
+  await coach.getByText('担当から外しました。',{exact:true}).waitFor();
+  await coach.getByText('担当選手が設定されていません。',{exact:true}).waitFor();
+  assert.equal(await coach.getByText('架空のテスト記録',{exact:true}).count(),0);
+  await coach.getByRole('button',{name:'担当に追加：架空のコーチ'}).click();
+  await coach.getByText('担当に追加しました。',{exact:true}).waitFor();
+  await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   await coach.getByRole('combobox',{name:'運用方法'}).selectOption('memo');
   await coach.getByRole('checkbox',{name:'走行距離'}).check();
   await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
@@ -136,7 +157,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
-  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history, logout');
+  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, logout');
  }finally{await browser.close();}
 }
 server.close();

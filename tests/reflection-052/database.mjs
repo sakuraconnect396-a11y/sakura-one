@@ -40,7 +40,7 @@ try{
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
   const before=await fingerprint(db);
   await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
-    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary','deadlines']) await file('drafts/reflection_'+f+'_052.sql');
+    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary','deadlines','assignments']) await file('drafts/reflection_'+f+'_052.sql');
     assert.equal(await fingerprint(db),before);
   });
   await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
@@ -76,6 +76,37 @@ try{
     await assert.rejects(read(null),e=>e.code==='42501');
     assert.deepEqual(await history(db),[]);
     assert.equal(await runAs(db,parent,tx=>value(tx,'select count(*)::int from public.reflection_records_052')),0);
+  });
+  await check('only explicitly provisioned managers can assign; removal immediately revokes record access',async()=>{
+    const roster=(id,t=team,a=null,term='')=>runAs(db,id,tx=>value(tx,'select public.reflection_assignment_roster_052($1,$2,$3)',[t,a,term]));
+    const change=(id,c,enabled,t=team,a=athlete)=>runAs(db,id,tx=>value(tx,'select public.reflection_assignment_save_052($1,$2,$3,$4)',[t,a,c,enabled]));
+    await db.query("insert into public.staff_permissions_040(team_id,user_id,role) values($1,$2,'admin')",[team,unassigned]);
+    for(const id of [coach,self,parent,unassigned,other]){
+      assert.equal(await roster(id),null);
+      await assert.rejects(change(id,id,true),e=>e.code==='42501');
+    }
+    await assert.rejects(roster(null),e=>e.code==='42501');
+    await db.query('insert into private.reflection_assignment_managers_052(team_id,user_id) values($1,$2)',[team,coach]);
+    assert.deepEqual((await roster(coach,team,null,'Synthetic A')).items,[{id:athlete,name:'Synthetic A'}]);
+    assert.deepEqual((await roster(coach,team,null,'%')).items,[]);
+    assert.equal(await roster(coach,toId('0',2)),null);
+    await assert.rejects(change(coach,unassigned,true, toId('0',2)),e=>e.code==='42501');
+    await assert.rejects(change(coach,other,true),/Coach unavailable/);
+    await assert.rejects(change(coach,self,true),/Coach unavailable/);
+    await assert.rejects(change(coach,unassigned,true,team,toId('2',999)),/Athlete unavailable/);
+    assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,false);
+    assert.equal(await change(coach,unassigned,true),true);
+    assert.equal(await change(coach,unassigned,true),true);
+    assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,true);
+    assert.equal((await read(unassigned)).id,record.id);
+    assert.equal(await read(unassigned,[team,athlete,'monthly','2026-11']),null);
+    assert.equal(await change(coach,unassigned,false),true);
+    assert.equal(await read(unassigned),null);
+    assert.equal((await read(coach)).id,record.id);
+    await db.query('insert into private.reflection_assignment_managers_052(team_id,user_id) values($1,$2)',[team,unassigned]);
+    await db.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='coach'",[team,unassigned]);
+    await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
+    await assert.rejects(change(unassigned,unassigned,true),e=>e.code==='42501');
   });
   const privacy=(id,settings)=>runAs(db,id,tx=>value(tx,sqlPrivacy,[team,athlete,...settings]));
   await check('only athlete changes sharing; annual, event and monthly are independent',async()=>{

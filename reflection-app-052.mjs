@@ -289,10 +289,92 @@ function renderCoachStatus(root,ctx,valid,rows){
  period.onchange=choose;void choose();
 }
 
+async function mountCoachAssignments(root,ctx,valid,reload){
+ const doc=root.ownerDocument;
+ const roster=(id,search='')=>rpc(ctx.call,'assignment_roster',{p_team:ctx.team,p_athlete:id,p_search:search});
+ // Existing deployments and coaches without the explicit capability retain the normal view.
+ let initial;
+ try{initial=await roster(null);}catch{return;}
+ if(!valid()||!initial)return;
+ const panel=el(doc,'div'), toggle=button(doc,'担当コーチを割り当てる',()=>{
+  panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));
+  if(!panel.hidden)athleteSearch.focus();
+ });
+ panel.hidden=true;toggle.setAttribute('aria-expanded','false');
+ const athleteSearch=el(doc,'input'), choose=el(doc,'select'), coachPanel=el(doc,'div'), athleteMsg=note(doc);
+ athleteSearch.type='search';athleteSearch.maxLength=80;
+ let athleteSeq=0, coachSeq=0, saving=false;
+ function fillAthletes(result){
+  choose.replaceChildren(option(doc,'','選手を選択'));
+  for(const row of result.items)choose.append(option(doc,row.id,row.name));
+  athleteMsg.textContent=result.more?'最初の50名です。選手名で絞り込めます。':result.items.length?'':'該当する在籍選手はいません。';
+ }
+ async function findAthletes(){
+  if(saving||!valid())return;
+  const seq=++athleteSeq;coachSeq++;choose.disabled=true;coachPanel.replaceChildren();
+  athleteMsg.textContent='選手を取得中…';
+  try{
+   const result=await roster(null,athleteSearch.value);
+   if(valid()&&seq===athleteSeq)fillAthletes(result);
+  }catch(e){if(valid()&&seq===athleteSeq)athleteMsg.textContent=statusError(e);}
+  finally{if(seq===athleteSeq)choose.disabled=false;}
+ }
+ const findAthletesButton=button(doc,'選手を検索',findAthletes);
+ athleteSearch.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void findAthletes();}};
+ choose.onchange=()=>{
+  const id=choose.value, generation=++coachSeq;coachPanel.replaceChildren();
+  if(!id)return;
+  const search=el(doc,'input'), list=el(doc,'div'), msg=note(doc), saveMsg=note(doc);
+  search.type='search';search.maxLength=80;
+  let request=0;
+  const active=()=>valid()&&generation===coachSeq&&choose.value===id;
+  const findCoaches=async({afterSave=false}={})=>{
+   if(!active()||saving&&!afterSave)return;
+   const seq=++request;msg.textContent='コーチを取得中…';list.replaceChildren();
+   try{
+    const data=await roster(id,search.value);
+    if(!active()||seq!==request)return;
+    msg.textContent=data.more?'最初の50名です。氏名またはIDで絞り込めます。':data.items.length?'':'該当する在籍コーチはいません。';
+    for(const row of data.items){
+     const item=el(doc,'div');item.className='item';
+     item.append(el(doc,'p',row.name+'：'+(row.assigned?'担当中':'未割当')));
+     const act=button(doc,row.assigned?'担当から外す':'担当に追加',async()=>{
+      if(saving||!active()||seq!==request)return;
+      saving=true;saveMsg.textContent='保存中…';choose.disabled=true;findAthletesButton.disabled=true;
+      for(const b of list.querySelectorAll('button'))b.disabled=true;
+      let confirmed=false;
+      try{
+       if(await rpc(ctx.call,'assignment_save',{p_team:ctx.team,p_athlete:id,p_coach:row.id,p_assigned:!row.assigned})!==true)throw Error('Not confirmed');
+       confirmed=true;
+       if(active()){
+        saveMsg.textContent=row.assigned?'担当から外しました。':'担当に追加しました。';
+        void reload();
+        await findCoaches({afterSave:true});
+       }
+      }catch(e){if(active())saveMsg.textContent=statusError(e);}
+      finally{
+       saving=false;choose.disabled=false;findAthletesButton.disabled=false;
+       if(!confirmed&&active())for(const b of list.querySelectorAll('button'))b.disabled=false;
+      }
+     });
+     act.setAttribute('aria-label',(row.assigned?'担当から外す：':'担当に追加：')+row.name);item.append(act);list.append(item);
+    }
+   }catch(e){if(active()&&seq===request)msg.textContent=statusError(e);}
+  };
+  search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void findCoaches();}};
+  coachPanel.append(labelled(doc,'コーチ名またはID',search),button(doc,'コーチを検索',()=>findCoaches()),msg,list,saveMsg);
+  void findCoaches();
+ };
+ fillAthletes(initial);
+ panel.append(el(doc,'p','担当に追加すると、保存済みのメモと提出済みの振り返りを閲覧できます。下書きは閲覧できません。'),
+  labelled(doc,'選手名で検索',athleteSearch),findAthletesButton,labelled(doc,'割当対象の選手',choose),athleteMsg,coachPanel);
+ root.replaceChildren(toggle,panel);
+}
+
 async function renderCoach(root,ctx,valid){
- const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div'), report=el(doc,'div');
- root.append(labelled(doc,'設定する振り返りの種類',period),settings,report,el(doc,'h4','担当選手の振り返り履歴'),list,history);
- let seq=0, selected=0, repaintReport=()=>{};
+ const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), assignments=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div'), report=el(doc,'div');
+ root.append(labelled(doc,'設定する振り返りの種類',period),settings,assignments,report,el(doc,'h4','担当選手の振り返り履歴'),list,history);
+ let seq=0, selected=0, rosterSeq=0, repaintReport=()=>{};
  async function settingsFor(){
   const g=++seq,p=period.value,current=()=>valid()&&g===seq;settings.replaceChildren(note(doc,'取得中…'));
   try{
@@ -307,14 +389,19 @@ async function renderCoach(root,ctx,valid){
   }catch(e){if(current())settings.replaceChildren(note(doc,statusError(e)));}
  }
  period.onchange=settingsFor;void settingsFor();
+ void mountCoachAssignments(assignments,ctx,valid,loadAssigned);
+ void loadAssigned();
+ async function loadAssigned(){
+ const g=++rosterSeq,current=()=>valid()&&g===rosterSeq;
+ selected++;repaintReport=()=>{};report.replaceChildren();history.replaceChildren();
  list.textContent='担当選手を取得中…';
  try{
   const assigns=await table(ctx.call,'reflection_coach_assignments_052',{team_id:'eq.'+ctx.team,select:'athlete_id',limit:'1000'});
-  if(!valid())return;
+  if(!current())return;
   if(!assigns.length){list.textContent='担当選手が設定されていません。';return;}
   const ids=assigns.map(x=>x.athlete_id);
   const rows=(await Promise.all(Array.from({length:Math.ceil(ids.length/40)},(_,i)=>table(ctx.call,'athletes',{team_id:'eq.'+ctx.team,status:'eq.active',id:'in.('+ids.slice(i*40,i*40+40).join(',')+')',select:'id,name'})))).flat().sort((a,b)=>a.name.localeCompare(b.name,'ja'));
-  if(!valid())return;
+  if(!current())return;
   if(!rows.length){list.textContent='在籍中の担当選手はいません。';return;}
   const choose=el(doc,'select');choose.setAttribute('aria-label','担当選手');choose.append(option(doc,'','選手を選択'));
   for(const row of rows)choose.append(option(doc,row.id,row.name));
@@ -324,7 +411,8 @@ async function renderCoach(root,ctx,valid){
    const g=++selected;history.replaceChildren();
    if(choose.value)void renderHistory(history,{...ctx,athlete:choose.value},()=>valid()&&g===selected,{coach:true});
   };
- }catch(e){if(valid())list.textContent=statusError(e);}
+ }catch(e){if(current())list.textContent=statusError(e);}
+ }
 }
 
 export function mountReflectionApp(root,ctx){

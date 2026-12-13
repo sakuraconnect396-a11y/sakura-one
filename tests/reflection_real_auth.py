@@ -86,6 +86,20 @@ rejected("save", parent, draft)
 draft.update(p_answers={"reflection": "Synthetic submitted"}, p_submit=True, p_expected_revision=1)
 assert ok("save", self_, draft)["status"] == "submitted"
 assert ok("load", coach, target)["answers"] == draft["p_answers"]
+roster = dict(**who, p_search="")
+assignment = dict(**who, p_coach="10000000-0000-0000-0000-000000000005", p_assigned=True)
+assert ok("assignment_roster", unlinked, roster) is None
+assert ok("assignment_roster", another_team, roster) is None
+rejected("assignment_save", unlinked, assignment)
+rejected("assignment_save", parent, assignment)
+rejected("assignment_save", None, assignment)
+assert any(row["id"] == assignment["p_coach"] and not row["assigned"]
+           for row in ok("assignment_roster", coach, roster)["items"])
+assert ok("load", unlinked, target) is None
+assert ok("assignment_save", coach, assignment) is True
+assert ok("load", unlinked, target)["answers"] == draft["p_answers"]
+assert ok("assignment_save", coach, dict(assignment, p_assigned=False)) is True
+assert ok("load", unlinked, target) is None
 assert ok("history", parent, who) == []
 prefs = dict(**who, p_monthly=True, p_annual=False, p_competition=False, p_camp=False)
 assert ok("privacy_save", self_, prefs) is True
@@ -110,4 +124,4 @@ assert [row["status"] for row in ok("history", parent, who)] == ["submitted"]
 assert ok("deadline_load", self_, memo_target) is None
 rejected("deadline_save", coach, dict(due, p_target="2026-10"))
 assert ok("coach_status", coach, dict(p_team=TEAM, p_period="monthly", p_target="2026-10")) == []
-print("Real GoTrue + PostgREST: deadline, draft/submit, parent share/revoke, memo edit and role isolation PASS")
+print("Real GoTrue + PostgREST: deadline, draft/submit, parent share/revoke, assignment add/revoke, memo edit and role isolation PASS")

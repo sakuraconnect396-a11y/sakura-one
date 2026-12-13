@@ -163,10 +163,11 @@ begin
 end $$;
 rollback;
 SQL
-  for part in storage read sharing revision validation summary_settings write_internal parent_consent privacy feedback read_rpc application live_summary deadlines; do
+  for part in storage read sharing revision validation summary_settings write_internal parent_consent privacy feedback read_rpc application live_summary deadlines assignments; do
     psql_fixture < "drafts/reflection_${part}_052.sql"
   done
   psql_fixture -c "insert into public.reflection_coach_assignments_052(team_id,athlete_id,coach_id) values ('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');"
+  psql_fixture -c "insert into private.reflection_assignment_managers_052(team_id,user_id) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001'); insert into public.team_members(team_id,user_id,role) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000005','coach');"
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/reflection_real_auth.py
 fi
