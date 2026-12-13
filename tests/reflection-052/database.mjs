@@ -163,6 +163,25 @@ try{
     assert.deepEqual(await list(self),[]);
     assert.equal(await value(db,'select archived from private.team_messages_052 where id=$1',[id]),true);
   });
+  await check('chat denies paused athlete and unlinked parent; active role remains accurate',async()=>{
+    const mid=toId('8',99);
+    const send=actor=>runAs(db,actor,tx=>value(tx,
+      "select public.team_messages_write_052($1,$2,'send','Fixture role check','Fixture',null)",[team,mid]));
+    const list=actor=>runAs(db,actor,tx=>value(tx,'select public.team_messages_list_052($1)',[team]));
+    await db.query("update public.athletes set status='paused' where id=$1",[athlete]);
+    try {
+      for(const actor of [self,parent]){
+        assert.deepEqual(await list(actor),[]);
+        await assert.rejects(send(actor),e=>e.code==='42501');
+      }
+      assert.equal(await send(coach),true);
+      assert.equal((await list(coach)).find(x=>x.id===mid).role,'coach');
+    } finally {
+      await db.query("update public.athletes set status='active' where id=$1",[athlete]);
+    }
+    assert.equal((await list(parent)).find(x=>x.id===mid).role,'coach');
+    await runAs(db,coach,tx=>value(tx,"select public.team_messages_write_052($1,$2,'archive',null,null,1)",[team,mid]));
+  });
   const fields=JSON.stringify([{id:'reflection',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'評価',type:'rating',mode:'optional'}]);
   const configure=(role,period,version,feedback=true,mode='submission')=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5,$6)',[team,period,fields,feedback,version,mode]));
   const save=(role,t,answers,submit,rev)=>runAs(db,role,tx=>value(tx,sqlSave,[...t,JSON.stringify(answers),submit,rev]));
@@ -414,6 +433,23 @@ try{
     assert.deepEqual(await totals(coach,east),[{total:10}]);
     for(const id of [parent,self,other,null])await assert.rejects(totals(id,east),e=>e.code==='42501');
     await assert.rejects(totals(coach,foreignVenue),e=>e.code==='22023');
+  });
+  await check('fee confirmation rejects incomplete and duplicate batches without partial payment',async()=>{
+    await file('drafts/fee_confirmation_guard_052.sql');
+    const fee=toId('9',91), missing=toId('9',92);
+    await db.query(`insert into public.monthly_fees(id,team_id,athlete_id,billing_month,course_name,base_amount,discount_amount,payment_method)
+      values($1,$2,$3,'2099-02-01','Fixture fee',12000,0,'bank')`,[fee,team,athlete]);
+    const confirm=(actor,ids)=>runAs(db,actor,tx=>value(tx,'select public.confirm_monthly_fees($1,$2)',[team,ids]));
+    const status=()=>value(db,'select payment_status from public.monthly_fees where id=$1',[fee]);
+    for(const ids of [[fee,missing],[fee,fee],[fee,null]]){
+      await assert.rejects(confirm(coach,ids),e=>e.code==='22023');
+      assert.equal(await status(),'unpaid');
+    }
+    await assert.rejects(confirm(parent,[fee]),/Access denied/);
+    assert.equal(await status(),'unpaid');
+    assert.equal(await confirm(coach,[fee]),1);
+    assert.equal(await status(),'paid');
+    assert.equal(await confirm(coach,[fee]),0);
   });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}
