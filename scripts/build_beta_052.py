@@ -99,12 +99,20 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
             # Treat a URL fragment as untrusted: never adopt its credentials.
             callback = """
 {
-  const authFragment = new URLSearchParams(location.hash.slice(1));
-  const hasAuthReturn = ['access_token','refresh_token','error','error_code'].some(p=>authFragment.has(p));
+  const callbackUrl = new URL(location.href);
+  const authFragment = new URLSearchParams(callbackUrl.hash.slice(1));
+  const failures = ['error','error_code','error_description'];
+  const credentials = ['access_token','refresh_token','provider_token','provider_refresh_token'];
+  const failed = failures.some(p=>authFragment.has(p)||callbackUrl.searchParams.has(p));
+  const hasAuthReturn = failed || credentials.some(p=>authFragment.has(p)||callbackUrl.searchParams.has(p));
   if (hasAuthReturn) {
-    history.replaceState(null,'',location.pathname+location.search);
-    document.getElementById('status20').textContent =
-      '登録したメールアドレスとパスワードでログインしてください。招待コードは「その他」で入力できます。ログインできない場合はコーチにご相談ください。';
+    for (const p of [...failures,...credentials,'token_type','expires_at','expires_in','type','code']) {
+      callbackUrl.searchParams.delete(p);
+    }
+    history.replaceState(null,'',callbackUrl.pathname+callbackUrl.search);
+    document.getElementById('status20').textContent = failed
+      ? '確認リンクを使えませんでした。新しい確認メールが届いていたら、そちらを開いてください。すでに確認済みならログインできます。入れない場合はチームのコーチにご相談ください。'
+      : '登録したメールアドレスとパスワードでログインしてください。招待コードは「その他」で入力できます。ログインできない場合はコーチにご相談ください。';
   }
 }
 """

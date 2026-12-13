@@ -218,6 +218,17 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const {context,revoke,signupCalls}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
+   for(const suffix of [
+    '/?fixture=keep#error=access_denied&error_code=otp_expired&error_description=private-fixture-detail',
+    '/?fixture=keep&error_code=otp_expired&error_description=private-fixture-detail#access_token=unused-fixture',
+   ]){
+    await page.goto(origin+suffix);
+    await page.getByRole('status').filter({hasText:'確認リンクを使えませんでした。'}).waitFor();
+    assert.equal(page.url(),origin+'/?fixture=keep');
+    assert.ok(await page.locator('#login20').isVisible());
+    assert.equal(await page.getByText('private-fixture-detail').count(),0);
+    assert.equal(signupCalls(),0);
+   }
    await page.goto(origin+'/#access_token=fake-return&refresh_token=fake-refresh&type=signup');
    await page.getByText(/招待コードは「その他」で入力できます/).waitFor();
    assert.equal(new URL(page.url()).hash,'');
