@@ -40,7 +40,7 @@ try{
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
   const before=await fingerprint(db);
   await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
-    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application']) await file('drafts/reflection_'+f+'_052.sql');
+    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary']) await file('drafts/reflection_'+f+'_052.sql');
     assert.equal(await fingerprint(db),before);
   });
   await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
@@ -162,6 +162,55 @@ try{
       assert.equal(await runAs(restored,self,tx=>value(tx,sqlRead,target)),null);
       await assert.rejects(runAs(restored,self,tx=>value(tx,sqlPrivacy,[team,athlete,false,false,false,false])),e=>e.code==='42501');
     }finally{await restored.close();}
+  });
+  await check('automatic summary uses enabled metrics, excludes rest, and honors historical snapshots',async()=>{
+    const summary=(id,key='2026-09',period='monthly')=>runAs(db,id,tx=>value(tx,'select public.reflection_summary_052($1,$2,$3,$4)',[team,athlete,period,key]));
+    assert.deepEqual(await summary(self),{});
+    await assert.rejects(summary(coach),e=>e.code==='42501');
+    await assert.rejects(summary(parent),e=>e.code==='42501');
+    await assert.rejects(summary(other),e=>e.code==='42501');
+    await assert.rejects(summary(null),e=>e.code==='42501');
+    await assert.rejects(summary(self,'2026-99'),e=>e.code==='22023');
+    await assert.rejects(summary(self,toId('5',21),'camp'),e=>e.code==='42501');
+    const metrics=['sessionCount','trainingDays','distanceMeters','durationMinutes','competitionResults','personalBestCount'];
+    assert.equal(await runAs(db,coach,tx=>value(tx,
+      'select public.reflection_settings_save_052($1,$2,true,$3,$4,false,4)',
+      [team,'monthly',fields,metrics])),5);
+    await db.query(`insert into public.training_logs(team_id,athlete_id,log_date,distance_km,duration_minutes,session_kind) values
+      ($1,$2,'2026-09-05',2,30,'morning'),($1,$2,'2026-09-05',3.2,null,'evening'),
+      ($1,$2,'2026-09-06',0,0,'rest'),($1,$2,'2026-09-07',null,null,'other')`,[team,athlete]);
+    await db.query(`insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit,wind,official,approval_status,created_by) values
+      ($1,$2,'2026-08-20','Fixture meet','100m',15,'seconds',1,true,'approved',$3),
+      ($1,$2,'2026-09-03','Fixture meet','100m',14.5,'seconds',1,true,'approved',$3),
+      ($1,$2,'2026-09-03','Fixture meet','100m',14.2,'seconds',1,true,'approved',$3),
+      ($1,$2,'2026-09-05','Fixture meet','100m',13,'seconds',3,true,'approved',$3),
+      ($1,$2,'2026-09-05','Fixture meet','走幅跳',5.2,'meters',1,true,'approved',$3),
+      ($1,$2,'2026-09-06','Fixture meet','100m',12,'seconds',1,true,'pending',$3)`,[team,athlete,self]);
+    const stats=await summary(self);
+    assert.equal(stats.sessionCount,3);assert.equal(stats.trainingDays,2);
+    assert.equal(stats.distanceMeters,5200);assert.equal(stats.durationMinutes,30);
+    assert.equal(stats.competitionResultCount,4);
+    assert.equal(stats.competitionResults.length,4);assert.equal(stats.personalBestCount,1);
+    assert.deepEqual(await summary(self,'2026-12'),{});
+    assert.equal((await summary(self,'2026-08')).distanceMeters,null);
+    await save(self,[team,athlete,'monthly','2026-09'],{reflection:'Has summary'},false,null);
+    await configure(coach,'monthly',5,false);
+    assert.equal((await summary(self)).sessionCount,3);
+    assert.deepEqual(await summary(self,'2026-07'),{});
+    const selectDistance=(period,version)=>runAs(db,coach,tx=>value(tx,
+      'select public.reflection_settings_save_052($1,$2,true,$3,$4,false,$5)',
+      [team,period,fields,['distanceMeters'],version]));
+    assert.equal(await selectDistance('annual',1),2);
+    await db.query(`insert into public.training_logs(team_id,athlete_id,log_date,distance_km) values
+      ($1,$2,'2025-03-31',99),($1,$2,'2025-04-01',2),($1,$2,'2026-03-31',3),($1,$2,'2026-04-01',99)`,[team,athlete]);
+    assert.deepEqual(await summary(self,'2025','annual'),{distanceMeters:5000});
+    assert.equal(await selectDistance('camp',1),2);
+    const newCamp=toId('5',24);
+    await db.query(`insert into public.team_events(id,team_id,event_type,event_date,end_date,title)
+      values($1,$2,'camp','2026-09-05','2026-09-06','Fixture new camp')`,[newCamp,team]);
+    await db.query('insert into public.event_attendance(team_id,event_id,athlete_id) values($1,$2,$3)',[team,newCamp,athlete]);
+    assert.deepEqual(await summary(self,newCamp,'camp'),{distanceMeters:5200});
+
   });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}

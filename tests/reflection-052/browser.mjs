@@ -36,9 +36,10 @@ const setup=async(browser,device)=>{
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   if(path==='/rest/v1/reflection_coach_assignments_052')data=[{athlete_id:athlete.id}];
   if(path.endsWith('/reflection_template_current_052'))data=template;
-  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,submissionMode:args.p_submission_mode};data=template.version;}
+  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
   if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
   if(path.endsWith('/reflection_coach_status_052'))data=[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'}];
+  if(path.endsWith('/reflection_summary_052'))data=template.metrics.includes('distanceMeters')?{distanceMeters:5200}:{};
   if(path.endsWith('/reflection_load_052')){const row=records.get(args.p_target);data=visible(row)?row:null;}
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
   if(path.endsWith('/reflection_save_052')){
@@ -108,6 +109,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
   await coach.getByRole('combobox',{name:'運用方法'}).selectOption('memo');
+  await coach.getByRole('checkbox',{name:'走行距離'}).check();
   await coach.getByRole('button',{name:'設定を保存'}).click();
   await coach.getByText('この種類はメモのみです。提出状況はありません。').waitFor();
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
@@ -115,6 +117,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await detail.locator('input[type=month]').fill('2026-10');
   await detail.getByRole('button',{name:'振り返りを開く'}).click();
   await detail.getByLabel('振り返り',{exact:true}).fill('保存だけのメモ');
+  await detail.getByText('走行距離：5.2 km').waitFor();
   assert.equal(await detail.getByRole('button',{name:'提出する'}).count(),0);
   await detail.getByRole('button',{name:'メモを保存'}).click();
   await detail.getByText('メモを保存しました。').waitFor();

@@ -1,3 +1,4 @@
+import {summaryLabels,summaryMetrics} from './reflection-summary-settings-052.mjs';
 import {prepareTeamReflectionSettings} from './reflection-team-settings-052.mjs';
 export function mountReflectionSettings(root,{initial,onSave}){
  const doc=root.ownerDocument;let state=prepareTeamReflectionSettings(initial),busy=false;
@@ -19,6 +20,15 @@ export function mountReflectionSettings(root,{initial,onSave}){
   : '提出するまでは選手本人にだけ表示されます。';
  mode.onchange=()=>{state.submissionMode=mode.value;refreshHint();};refreshHint();
  toggle('コーチコメントを利用する','feedbackEnabled');
+ const stats=doc.createElement('fieldset'),legend=doc.createElement('legend');legend.textContent='選手に表示する自動集計';
+ stats.append(legend);
+ for(const key of summaryMetrics){
+  const label=doc.createElement('label'),input=doc.createElement('input');
+  input.type='checkbox';input.checked=state.summaryMetrics.includes(key);
+  label.append(input,summaryLabels[key]);stats.append(label);
+  input.onchange=()=>{state.summaryMetrics=input.checked?[...state.summaryMetrics,key]:state.summaryMetrics.filter(x=>x!==key);};
+ }
+ form.append(stats);
  state.fields.forEach((f,index)=>{
  const row=doc.createElement('div'),name=doc.createElement('input');name.value=f.label;name.maxLength=120;name.setAttribute('aria-label','項目名');name.addEventListener('input',()=>f.label=name.value);row.append(name);
  for(const [key,choices] of [['mode',[['optional','任意'],['required','必須'],['hidden','非表示']]],['type',[['text','自由記述'],['rating','5段階評価']]]]){

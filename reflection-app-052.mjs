@@ -1,3 +1,4 @@
+import {summaryLabels} from './reflection-summary-settings-052.mjs';
 import {periods,defaultFields,prepareSubmission} from './reflection-core-052.mjs';
 import {mountReflectionSettings} from './reflection-settings-view-052.mjs';
 import {mountReflectionPrivacy} from './reflection-privacy-view-052.mjs';
@@ -24,6 +25,26 @@ function card(doc,row,heading=periodTitle(row)){
   out.append(el(doc,'strong',f.label));const line=el(doc,'p',String(row.answers[f.id]));line.className='reflection-text052';out.append(line);
  }
  return out;
+}
+async function showAthleteSummary(root,call,args,active){
+ const doc=root.ownerDocument;
+ try{
+  const data=await rpc(call,'summary',args);if(!active()||!root.isConnected||!data||!Object.keys(data).length)return;
+  const stats=el(doc,'section');stats.className='item';stats.append(el(doc,'h4','期間内の自動集計'));
+  const unit={sessionCount:'回',trainingDays:'日',distanceMeters:' km',durationMinutes:'分',personalBestCount:'件'};
+  for(const [key,suffix] of Object.entries(unit)){
+   if(!Object.hasOwn(data,key))continue;
+   const count=data[key]==null?'記録なし':(key==='distanceMeters'?new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3}).format(data[key]/1000):data[key])+suffix;
+   stats.append(el(doc,'p',summaryLabels[key]+'：'+count));
+  }
+  if(Array.isArray(data.competitionResults)){
+   stats.append(el(doc,'p','期間内の大会結果：'+data.competitionResultCount+'件'));
+   const units={seconds:'秒',meters:' m',points:'点'};
+   for(const mark of data.competitionResults)stats.append(el(doc,'p',mark.date+'　'+mark.event+'　'+mark.value+(units[mark.unit]??'')));
+   if(data.competitionResultCount>data.competitionResults.length)stats.append(el(doc,'p','新しい結果から最大30件を表示しています。'));
+  }
+  root.replaceChildren(stats);
+ }catch(e){if(active()&&root.isConnected)root.replaceChildren(note(doc,'自動集計を取得できませんでした。入力や保存は続けられます。'));}
 }
 async function feedbackRows(call,team,record){
  return table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'body,created_at',order:'created_at.asc,id.asc'});
@@ -129,7 +150,11 @@ function renderAthlete(root,ctx,valid){
    try{
     const row=await rpc(ctx.call,'load',args);
     if(!active())return;
-    if(row?.status==='submitted'){editorRoot.replaceChildren(card(doc,row,eventNames.get(k)||periodTitle(row)));return;}
+    const summaryRoot=el(doc,'div');
+    if(row?.status==='submitted'){
+     editorRoot.replaceChildren(summaryRoot,card(doc,row,eventNames.get(k)||periodTitle(row)));
+     void showAthleteSummary(summaryRoot,ctx.call,args,active);return;
+    }
     const template=row?.snapshot??await rpc(ctx.call,'template_current',{...scope(ctx),p_period:p});
     if(!active())return;
     if(!template?.enabled){editorRoot.replaceChildren(note(doc,'この種類の振り返りは現在利用できません。'));return;}
@@ -164,7 +189,8 @@ function renderAthlete(root,ctx,valid){
     const actions=memo?[button(doc,'メモを保存',()=>save(false))]
      :[button(doc,'下書き保存',()=>save(false)),button(doc,'提出する',()=>save(true))];
     controls=[...inputs.values(),...actions];form.append(...actions,msg);
-    editorRoot.replaceChildren(...(memo?[el(doc,'p','保存すると担当コーチが読めます。あとから編集できます。')]:[]),form);
+    editorRoot.replaceChildren(summaryRoot,...(memo?[el(doc,'p','保存すると担当コーチが読めます。あとから編集できます。')]:[]),form);
+    void showAthleteSummary(summaryRoot,ctx.call,args,active);
    }catch(e){if(active())editorRoot.replaceChildren(note(doc,statusError(e)));}
   });
   key.onchange=()=>{recordGeneration++;editorRoot.replaceChildren();};

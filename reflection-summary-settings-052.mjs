@@ -14,3 +14,7 @@ export function visibleReflectionSummary(period,summary,settings){
  const selected=normalizeSummarySettings(settings)[period];
  return Object.fromEntries(selected.filter(k=>Object.hasOwn(summary,k)).map(k=>[k,summary[k]]));
 }
+export const summaryLabels=Object.freeze({
+ sessionCount:'練習回数',trainingDays:'練習日数',distanceMeters:'走行距離',
+ durationMinutes:'練習時間',competitionResults:'大会結果',personalBestCount:'自己ベスト更新数'
+});
