@@ -41,3 +41,34 @@ assert.match(qualify(standard, {}, reviews, [legal]), /^標準突破/);
 assert.match(qualify(standard, {}, reviews, [{ ...legal, result_value: 6.3 }]), /^未突破/);
 assert.equal(qualify({ ...standard, sex: 'female' }, {}, reviews, [legal]), '対象情報が未登録');
 console.log('Development calculations, eligibility and record correction passed.');
+
+const rankingFunctions = html.slice(html.indexOf('function rankCompetition68'), html.indexOf('async function loadTeamRanking68'));
+const rankUi = vm.runInNewContext(rankingFunctions + '\n({pages:rankingPages68,group:rankCompetition68,filter:filterRank68})');
+const rowId = n => '70000000-0000-0000-0000-' + String(n).padStart(12, '0');
+(async () => {
+  // Simulate a lower API page cap and more than the old 1,000-row threshold.
+  const sample = Array.from({length:1003}, (_,i)=>({id:rowId(i+1)}));
+  const loaded = await rankUi.pages(async (cursor,limit) => sample.filter(r=>r.id>cursor).slice(0,Math.min(limit,137)),()=>true);
+  assert.equal(loaded.length,1003);
+  assert.equal(loaded.at(-1).id,rowId(1003));
+  await assert.rejects(rankUi.pages(async () => [sample[0]],()=>true),/Invalid ranking cursor/);
+  await assert.rejects(rankUi.pages(async () => [sample[0]],()=>true,200,1),e=>e.code==='RANKING_LIMIT');
+  let valid=true;
+  assert.equal(await rankUi.pages(async()=>{valid=false;return sample.slice(0,1);},()=>valid),null);
+
+  const athletes = [1,2,3,4].map(n=>({id:rowId(n),status:n===4?'withdrawn':'active',name:'Fixture '+n,grade:'中学１年',competition_category:'female'}));
+  const rank = rankUi.group([
+    record('100m','seconds',12,{athlete_id:rowId(1)}),
+    record('100m','seconds',13,{athlete_id:rowId(1)}),
+    record('100m','seconds',12,{athlete_id:rowId(2)}),
+    record('100m','seconds',11,{athlete_id:rowId(2),wind:2.1}),
+    record('100m','seconds',10,{athlete_id:rowId(3),approval_status:'pending'}),
+    record('100m','seconds',14,{athlete_id:rowId(3)}),
+    record('100m','seconds',11,{athlete_id:rowId(4)})
+  ],athletes);
+  assert.equal(rank.length,1);
+  const rows=rankUi.filter(rank[0].rows,'中学生','female');
+  assert.equal(JSON.stringify(rows.map(r=>[r.rank,r.value])),JSON.stringify([[1,12],[1,12],[3,14]]));
+  assert.equal(rankUi.filter(rank[0].rows,'高校生','all').length,0);
+  console.log('Team ranking pagination, scope, best marks and ties passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

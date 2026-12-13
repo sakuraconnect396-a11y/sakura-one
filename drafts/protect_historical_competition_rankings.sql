@@ -1,5 +1,5 @@
 -- Release candidate. Apply only after staging validation and owner approval.
--- Until historical consent is available, keep the RPC signature and active ranking.
+-- Keep the legacy RPC signature without exposing names to members lacking consent.
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.get_team_rankings(
@@ -13,9 +13,11 @@ RETURNS TABLE (
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = ''
 AS $function$
 BEGIN
-    IF auth.uid() IS NULL OR NOT public.is_team_member(p_team_id) THEN
+    IF auth.uid() IS NULL OR public.is_team_coach(p_team_id) IS NOT TRUE THEN
         RAISE EXCEPTION 'Access denied' USING ERRCODE = '42501';
     END IF;
+
+    IF p_historical IS DISTINCT FROM false THEN RETURN; END IF;
 
     RETURN QUERY
     WITH best_records AS (

@@ -49,6 +49,17 @@ const setup=async(browser,device)=>{
   if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
   if(path==='/rest/v1/team_members')data=[{role:auth,teams:{id:team,name:'架空チーム'}}];
   if(path==='/rest/v1/athletes')data=[athlete];
+  if(url.searchParams.get('order')==='id.asc'){
+   const id1='20000000-0000-0000-0000-000000000001',id2='20000000-0000-0000-0000-000000000002';
+   const page=(items)=>items.filter(x=>!url.searchParams.has('id')||x.id>url.searchParams.get('id').slice(3)).slice(0,1);
+   if(path==='/rest/v1/athletes')data=page([
+    {id:id1,name:'架空ランクA',grade:'中1',status:'active',competition_category:'female'},
+    {id:id2,name:'架空ランクB',grade:'中2',status:'active',competition_category:'female'}]);
+   if(path==='/rest/v1/competition_records')data=page([id1,id2].map((athlete_id,i)=>({
+    id:'30000000-0000-0000-0000-00000000000'+(i+1),athlete_id,event:'1500m',result_unit:'seconds',
+    result_value:280+i,competition_date:'2026-12-03',official:true,approval_status:'approved',wind:null
+   })));
+  }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   if(path==='/rest/v1/reflection_coach_assignments_052')data=assigned?[{athlete_id:athlete.id}]:[];
@@ -135,6 +146,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await parent.getByRole('button',{name:'提出する'}).count(),0);
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');
+  const ranking=page.locator('#teamRanking68');
+  await ranking.locator('summary').click();
+  await ranking.getByLabel('学校区分').selectOption('中学生');
+  await ranking.getByLabel('競技区分').selectOption('female');
+  await ranking.getByText(/1位.*架空ランクA/).waitFor();
+  await ranking.getByText(/2位.*架空ランクB/).waitFor();
   const coach=page.locator('#reflectionCoach052');
   await coach.locator('summary').first().click();
   await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
