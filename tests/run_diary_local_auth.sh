@@ -182,6 +182,15 @@ SQL
   psql_fixture < drafts/team_messages_052.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/reflection_real_auth.py
-  psql_fixture -c "insert into public.athletes(id,team_id,status,name) values ('20000000-0000-0000-0000-000000000052','00000000-0000-0000-0000-000000000001','active','Synthetic invitee');"
+  psql_fixture <<'SQL'
+insert into public.athletes(id,team_id,status,name)
+values ('20000000-0000-0000-0000-000000000052','00000000-0000-0000-0000-000000000001','active','Synthetic invitee');
+insert into public.team_events(team_id,id,title,event_date,event_type,cancelled,attendance_required)
+values ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000052',
+        'Synthetic invitee practice','2026-12-14','practice',false,true);
+insert into public.event_attendance(team_id,event_id,athlete_id,status) values
+ ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000052','20000000-0000-0000-0000-000000000052','attending'),
+ ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000052','20000000-0000-0000-0000-000000000001','attending');
+SQL
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/beta_email_invite_052.py
 fi

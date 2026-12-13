@@ -13,6 +13,8 @@ APP = "http://127.0.0.1:18766/"
 TEAM = "00000000-0000-0000-0000-000000000001"
 ATHLETE = "20000000-0000-0000-0000-000000000052"
 OTHER_ATHLETE = "20000000-0000-0000-0000-000000000001"
+EVENT = "70000000-0000-0000-0000-000000000052"
+VENUE = "51000000-0000-0000-0000-000000000001"
 EMAIL = "beta-invitee@example.invalid"
 CREDENTIALS = {"email": EMAIL, "password": "synthetic-beta-invite-password"}
 
@@ -37,11 +39,13 @@ class VerifyLink(HTMLParser):
 opener = build_opener(ProxyHandler({}), StopAtRedirect())
 
 
-def request(url, payload=None, bearer=None, expected=200):
+def request(url, payload=None, bearer=None, expected=200, *, method=None):
     headers = {"Content-Type": "application/json"}
     if bearer:
         headers["Authorization"] = "Bearer " + bearer
-    req = Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers)
+    if method == "PATCH":
+        headers["Prefer"] = "return=representation"
+    req = Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers, method=method)
     try:
         stream = opener.open(req, timeout=5)
     except HTTPError as exc:
@@ -77,6 +81,47 @@ def confirmation_message():
     raise AssertionError("Confirmation mail not captured in the isolated mailbox")
 
 
+def rows(path, athlete, fields):
+    return REST + "/" + path + "?" + urlencode({
+        "team_id": "eq." + TEAM,
+        "athlete_id": "eq." + athlete,
+        "select": fields,
+        **({"event_id": "eq." + EVENT} if path == "event_attendance" else {}),
+    })
+
+
+DIARY = rows("training_logs", ATHLETE, "id,log_date,detail,distance_km,location_id,session_kind,duration_minutes")
+ATTENDANCE = rows("event_attendance", ATHLETE, "status,reason")
+DIARY_ENTRY = dict(
+    p_request_id="60000000-0000-0000-0000-000000000052",
+    p_team_id=TEAM, p_athlete_id=ATHLETE, p_log_date="2026-12-14", p_detail="Fictional first diary",
+    p_metrics={}, p_scores={"distance_km": 4.25}, p_environment={"weather":"sunny"},
+    p_location_id=VENUE, p_session_kind="morning", p_duration=25, p_edit=False,
+)
+ABSENT = {"status":"absent","reason":"都合：架空の連絡"}
+
+
+def verify_daily_workflows(first, second, coach, other):
+    assert rpc("save_training_session_039", DIARY_ENTRY, first) == DIARY_ENTRY["p_request_id"]
+    # A retry after a lost save response must not duplicate the diary.
+    assert rpc("save_training_session_039", DIARY_ENTRY, first) == DIARY_ENTRY["p_request_id"]
+    expected_diary = [{
+        "id": DIARY_ENTRY["p_request_id"], "log_date": DIARY_ENTRY["p_log_date"],
+        "detail": DIARY_ENTRY["p_detail"], "distance_km":4.25, "location_id":VENUE,
+        "session_kind":"morning", "duration_minutes":25,
+    }]
+    assert request(DIARY, bearer=second) == expected_diary
+    assert request(DIARY, bearer=coach) == expected_diary
+    assert request(DIARY, bearer=other) == []
+    assert request(ATTENDANCE, bearer=first) == [{"status":"attending","reason":None}]
+    assert request(ATTENDANCE, ABSENT, first, method="PATCH") == [ABSENT]
+    assert request(ATTENDANCE, bearer=second) == [ABSENT]
+    assert request(ATTENDANCE, bearer=other) == []
+    assert request(ATTENDANCE, {"status":"attending","reason":None}, other, method="PATCH") == []
+    assert request(rows("event_attendance", OTHER_ATHLETE, "status,reason"), ABSENT, first, method="PATCH") == []
+    assert request(ATTENDANCE, bearer=second) == [ABSENT]
+
+
 def main():
     coach = password_login({"email": "diary-role-1@example.invalid",
                             "password": "diary-fixture-password"})["access_token"]
@@ -101,6 +146,10 @@ def main():
     first = password_login(CREDENTIALS)["access_token"]
     roster = REST + "/team_members?select=team_id,role"
     assert request(roster, bearer=first) == []
+    assert request(DIARY, bearer=first) == []
+    assert request(ATTENDANCE, bearer=first) == []
+    rpc("save_training_session_039", DIARY_ENTRY, first, expected=403)
+    assert request(ATTENDANCE, ABSENT, first, method="PATCH") == []
     denied_target = dict(p_team=TEAM, p_athlete=ATHLETE, p_period="monthly", p_target="2026-12")
     assert rpc("reflection_load_052", denied_target, first) is None
     rpc("reflection_save_052", dict(denied_target, p_answers={"reflection":"Do not save"},
@@ -116,7 +165,10 @@ def main():
     second = password_login(CREDENTIALS)["access_token"]
     assert rpc("reflection_load_052", target, second)["answers"] == memo
     assert rpc("reflection_load_052", dict(target, p_athlete=OTHER_ATHLETE), second) is None
-    print("PASS isolated student signup: email confirmation, invited membership, one-time code, saved memo and limited access")
+    other = password_login({"email": "diary-role-2@example.invalid",
+                            "password": "diary-fixture-password"})["access_token"]
+    verify_daily_workflows(first, second, coach, other)
+    print("PASS isolated new student: email, invite, diary retry, attendance, saved memo, and peer isolation")
 
 
 if __name__ == "__main__":
