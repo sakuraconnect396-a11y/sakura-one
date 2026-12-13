@@ -18,10 +18,16 @@ a{display:inline-block;padding:.7rem 1rem;background:#a90b4d;color:white;border-
 <h1>SAKURA ONE 確認版</h1>
 <p role="status">インターネットに接続できません。</p>
 <p>ログインや記録の保存には通信が必要です。接続を確認してから開き直してください。</p>
-<a href="./">もう一度開く</a>
+<a href="./" id="retry">もう一度開く</a>
 </main>
 <script>
 if(location.hash||location.search) history.replaceState(null,'',location.pathname);
+document.getElementById('retry').addEventListener('click',event=>{
+  event.preventDefault();
+  const url=new URL('./',location.href);
+  url.searchParams.set('retry',String(Date.now()));
+  location.replace(url);
+});
 </script>
 </body>
 </html>

@@ -17,8 +17,16 @@ self.addEventListener('fetch',event=>{
   if(request.method!=='GET'||request.mode!=='navigate')return;
   const url=new URL(request.url);
   if(url.origin!==SITE||!entryPaths.has(url.pathname))return;
-  event.respondWith(fetch(request,{cache:'no-store'}).catch(async()=>{
+  event.respondWith((async()=>{
+    try{
+      const response=await fetch(request,{cache:'no-store'});
+      if(![502,503,504].includes(response.status))return response;
+    }catch{
+      // Network rejected the navigation.
+    }
     const cached=await (await caches.open(CACHE)).match(offline);
-    return cached||Response.error();
-  }));
+    return cached?new Response(cached.body,{headers:{
+      'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store',
+    }}):Response.error();
+  })());
 });
