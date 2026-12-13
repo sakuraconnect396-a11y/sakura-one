@@ -379,7 +379,8 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.getByLabel('提出状況の絞り込み').selectOption('missing');
   assert.equal(await coach.getByText('架空の選手：提出済み').count(),0);
   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
-  await coach.locator('details summary').click();
+  await coach.getByText('大会：2026-11-23 架空記録会',{exact:true}).waitFor();
+  await coach.locator('details summary').filter({hasText:/^月間：/}).click();
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
   await coach.getByRole('button',{name:'担当コーチを割り当てる'}).click();
