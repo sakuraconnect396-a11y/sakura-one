@@ -1,5 +1,5 @@
 // Pure reflection form logic. No persistence or authorization implied.
-export const periods = Object.freeze(['daily','weekly','monthly','annual','competition','camp']);
+export const periods = Object.freeze(['monthly','annual','competition','camp']);
 export const modes = Object.freeze(['hidden','optional','required']);
 export const defaultFields = Object.freeze([Object.freeze({id:'reflection',label:'振り返り',type:'text',mode:'optional'})]);
 export function normalizeTemplate(template) {
