@@ -1,0 +1,21 @@
+name: Reflection 052 tests
+on:
+  push:
+    branches: [chatgpt/052-reflection-core]
+  pull_request:
+    paths:
+      - 'reflection-*-052.mjs'
+      - 'tests/reflection-*-052.test.mjs'
+      - '.github/workflows/reflection-052.yml'
+permissions:
+  contents: read
+jobs:
+  reflection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/reflection-*-052.test.mjs
