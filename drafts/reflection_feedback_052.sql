@@ -1,0 +1,33 @@
+-- Draft only; apply after sharing and revision drafts in isolated environment.
+begin;
+create table public.reflection_feedback_052 (
+ id uuid primary key default gen_random_uuid(),
+ team_id uuid not null,
+ record_id uuid not null,
+ coach_id uuid not null references auth.users(id),
+ body text not null check(char_length(btrim(body)) between 1 and 10000),
+ created_at timestamptz not null default now(),
+ foreign key(team_id,record_id) references public.reflection_records_052(team_id,id)
+);
+alter table public.reflection_feedback_052 enable row level security;
+revoke all on public.reflection_feedback_052 from public,anon,authenticated;
+create index reflection_feedback_record_052 on public.reflection_feedback_052(team_id,record_id,created_at);
+create function private.reflection_add_feedback_052(p_team uuid,p_record uuid,p_body text)
+returns uuid language plpgsql security invoker set search_path='' as $$
+declare new_id uuid;
+begin
+ if auth.uid() is null or public.is_team_coach(p_team) is not true then raise exception 'Access denied'; end if;
+ if p_body is null or char_length(btrim(p_body)) not between 1 and 10000 then raise exception 'Invalid feedback'; end if;
+ insert into public.reflection_feedback_052(team_id,record_id,coach_id,body)
+ select r.team_id,r.id,auth.uid(),btrim(p_body)
+ from public.reflection_records_052 r
+ join public.reflection_coach_assignments_052 s on s.team_id=r.team_id and s.athlete_id=r.athlete_id and s.coach_id=auth.uid()
+ join public.athletes a on a.team_id=r.team_id and a.id=r.athlete_id and a.status='active'
+ where r.team_id=p_team and r.id=p_record and r.status='submitted'
+ returning id into new_id;
+ if not found then raise exception 'Feedback unavailable'; end if;
+ return new_id;
+end $$;
+revoke all on function private.reflection_add_feedback_052(uuid,uuid,text) from public,anon,authenticated;
+-- No client grants until RPC and authorization tests are complete.
+commit;
