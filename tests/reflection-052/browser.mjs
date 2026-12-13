@@ -38,6 +38,7 @@ const setup=async(browser,device)=>{
   if(path.endsWith('/reflection_template_current_052'))data=template;
   if(path.endsWith('/reflection_settings_save_052'))data=++template.version;
   if(path.endsWith('/reflection_history_052'))data=visible&&record.status==='submitted'?[record]:[];
+  if(path.endsWith('/reflection_coach_status_052'))data=[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'}];
   if(path.endsWith('/reflection_load_052'))data=visible?record:null;
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
   if(path.endsWith('/reflection_save_052')){
@@ -93,6 +94,10 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.locator('summary').first().click();
   await coach.getByRole('button',{name:'設定を保存'}).click();
   await coach.getByText('設定を保存しました',{exact:true}).waitFor();
+  await coach.getByRole('button',{name:'提出状況を確認'}).click();
+  await coach.getByText('提出済み 1名 ／ 未提出 0名').waitFor();
+  await coach.getByLabel('提出状況の絞り込み').selectOption('missing');
+  assert.equal(await coach.getByText('架空の選手：提出済み').count(),0);
   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
   await coach.locator('details summary').click();
   await coach.locator('article').getByText('架空のテスト記録').waitFor();

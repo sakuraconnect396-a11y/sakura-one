@@ -26,7 +26,7 @@ jobs:
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
   reflection-browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

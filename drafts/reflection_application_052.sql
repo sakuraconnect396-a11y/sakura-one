@@ -37,10 +37,41 @@ begin
  return true;
 end $$;
 
+-- Dashboard reports presence of a submitted record; it never exposes drafts.
+create function public.reflection_coach_status_052(p_team uuid,p_period text,p_target text)
+returns table(athlete_id uuid,submitted boolean)
+language plpgsql stable security invoker set search_path='' as $$
+declare target_event uuid;
+begin
+ if auth.uid() is null or public.is_team_coach(p_team) is not true then
+  raise exception 'Access denied' using errcode='42501';
+ end if;
+ if p_period='monthly' and p_target ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])$' then null;
+ elsif p_period='annual' and p_target ~ '^[1-9][0-9]{3}$' then null;
+ elsif p_period in ('competition','camp') and p_target ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+  target_event:=p_target::uuid;
+ else raise exception 'Invalid target' using errcode='22023';
+ end if;
+ return query select s.athlete_id,exists(
+  select 1 from public.reflection_records_052 r where r.team_id=p_team and r.athlete_id=s.athlete_id
+  and r.period=p_period and r.target_key=p_target and r.status='submitted'
+ )
+ from public.reflection_coach_assignments_052 s join public.athletes a
+ on a.team_id=s.team_id and a.id=s.athlete_id and a.status='active'
+ where s.team_id=p_team and s.coach_id=auth.uid()
+ and (target_event is null or exists(
+  select 1 from public.team_events e join public.event_attendance ea on ea.team_id=e.team_id and ea.event_id=e.id
+  where e.team_id=p_team and e.id=target_event and e.event_type=p_period and not e.cancelled and ea.athlete_id=s.athlete_id
+ ))
+ order by s.athlete_id;
+end $$;
+
 revoke all on function public.reflection_template_current_052(uuid,uuid,text),
- public.reflection_privacy_save_052(uuid,uuid,boolean,boolean,boolean,boolean) from public,anon,authenticated;
+ public.reflection_privacy_save_052(uuid,uuid,boolean,boolean,boolean,boolean),
+ public.reflection_coach_status_052(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.reflection_template_current_052(uuid,uuid,text),
  public.reflection_privacy_save_052(uuid,uuid,boolean,boolean,boolean,boolean),
+ public.reflection_coach_status_052(uuid,text,text),
  public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint),
  public.reflection_add_feedback_052(uuid,uuid,text),
  public.reflection_settings_save_052(uuid,text,boolean,jsonb,text[],boolean,integer)

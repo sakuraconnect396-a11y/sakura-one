@@ -169,9 +169,56 @@ function renderAthlete(root,ctx,valid){
  period.onchange=choosePeriod;void choosePeriod();void renderHistory(historyRoot,ctx,valid);
 }
 
+function renderCoachStatus(root,ctx,valid,rows){
+ const doc=root.ownerDocument, period=periodSelect(doc), keyRoot=el(doc,'div'), filter=el(doc,'select'), body=el(doc,'div'), msg=note(doc);
+ filter.append(option(doc,'all','すべて'),option(doc,'missing','未提出のみ'),option(doc,'submitted','提出済みのみ'));
+ root.replaceChildren(el(doc,'h4','提出状況'),labelled(doc,'集計する種類',period),keyRoot,labelled(doc,'提出状況の絞り込み',filter),msg,body);
+ const names=new Map(rows.map(row=>[row.id,row.name]));let generation=0, results=[];
+ function render(){
+  body.replaceChildren();
+  for(const row of results){
+   if(!names.has(row.athlete_id)||filter.value==='missing'&&row.submitted||filter.value==='submitted'&&!row.submitted)continue;
+   body.append(el(doc,'p',names.get(row.athlete_id)+'：'+(row.submitted?'提出済み':'未提出')));
+  }
+ }
+ filter.onchange=render;
+ async function choose(){
+  const g=++generation,p=period.value;keyRoot.replaceChildren();body.replaceChildren();msg.textContent='';results=[];
+  const active=()=>valid()&&generation===g;
+  let key;
+  if(p==='competition'||p==='camp'){
+   keyRoot.textContent='対象の予定を取得中…';
+   try{
+    const events=await table(ctx.call,'team_events',{team_id:'eq.'+ctx.team,event_type:'eq.'+p,cancelled:'eq.false',select:'id,title,event_date',order:'event_date.desc',limit:'1000'});
+    if(!active())return;
+    if(!events.length){keyRoot.textContent='対象の予定がありません。';return;}
+    key=el(doc,'select');
+    for(const event of events)key.append(option(doc,event.id,event.event_date+' '+event.title));
+   }catch(e){if(active())keyRoot.textContent=statusError(e);return;}
+  }else key=newTarget(doc,p);
+  key.setAttribute('aria-label','集計対象');
+  let loadSeq=0;
+  const refresh=button(doc,'提出状況を確認',async()=>{
+   if(!active()||!key.value||!key.checkValidity())return;
+   const n=++loadSeq,k=key.value,current=()=>active()&&n===loadSeq&&k===key.value;
+   results=[];render();msg.textContent='取得中…';
+   try{
+    const response=await rpc(ctx.call,'coach_status',{p_team:ctx.team,p_period:p,p_target:k});
+    if(!current())return;
+    results=response.filter(x=>names.has(x.athlete_id)).sort((a,b)=>names.get(a.athlete_id).localeCompare(names.get(b.athlete_id),'ja'));
+    const submitted=results.filter(x=>x.submitted).length;
+    msg.textContent=results.length?'提出済み '+submitted+'名 ／ 未提出 '+(results.length-submitted)+'名':'対象の担当選手はいません。';render();
+   }catch(e){if(current())msg.textContent=statusError(e);}
+  });
+  key.onchange=()=>{loadSeq++;results=[];render();msg.textContent='';};
+  keyRoot.replaceChildren(labelled(doc,'集計対象',key),refresh);
+ }
+ period.onchange=choose;void choose();
+}
+
 async function renderCoach(root,ctx,valid){
- const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div');
- root.append(labelled(doc,'設定する振り返りの種類',period),settings,el(doc,'h4','担当選手の提出履歴'),list,history);
+ const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div'), report=el(doc,'div');
+ root.append(labelled(doc,'設定する振り返りの種類',period),settings,report,el(doc,'h4','担当選手の提出履歴'),list,history);
  let seq=0, selected=0;
  async function settingsFor(){
   const g=++seq,p=period.value,current=()=>valid()&&g===seq;settings.replaceChildren(note(doc,'取得中…'));
@@ -199,6 +246,7 @@ async function renderCoach(root,ctx,valid){
   const choose=el(doc,'select');choose.setAttribute('aria-label','担当選手');choose.append(option(doc,'','選手を選択'));
   for(const row of rows)choose.append(option(doc,row.id,row.name));
   list.replaceChildren(labelled(doc,'担当選手',choose));
+  renderCoachStatus(report,ctx,valid,rows);
   choose.onchange=()=>{
    const g=++selected;history.replaceChildren();
    if(choose.value)void renderHistory(history,{...ctx,athlete:choose.value},()=>valid()&&g===selected,{coach:true});

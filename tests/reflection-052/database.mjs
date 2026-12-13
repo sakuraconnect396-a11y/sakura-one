@@ -100,6 +100,17 @@ try{
     await privacy(self,[true,false,false,false]);
     assert.equal((await history(db))[0].id,record.id);
   });
+  await check('coach dashboard reports submitted and missing only for assigned and eligible athletes',async()=>{
+    const status=(id,period,key)=>runAs(db,id,tx=>query(tx,'select * from public.reflection_coach_status_052($1,$2,$3)',[team,period,key]));
+    assert.deepEqual(await status(coach,'monthly','2026-12'),[{athlete_id:athlete,submitted:true}]);
+    assert.deepEqual(await status(coach,'monthly','2026-11'),[{athlete_id:athlete,submitted:false}]);
+    assert.deepEqual(await status(coach,'competition',toId('5',21)),[{athlete_id:athlete,submitted:true}]);
+    assert.deepEqual(await status(coach,'camp',toId('5',21)),[]);
+    assert.deepEqual(await status(unassigned,'monthly','2026-12'),[]);
+    await assert.rejects(status(other,'monthly','2026-12'),e=>e.code==='42501');
+    await assert.rejects(status(parent,'monthly','2026-12'),e=>e.code==='42501');
+    await assert.rejects(status(coach,'monthly','2026-99'),e=>e.code==='22023');
+  });
   await check('coach comments require current assignment; history survives disabling',async()=>{
     const note=id=>runAs(db,id,tx=>value(tx,'select public.reflection_add_feedback_052($1,$2,$3)',[team,record.id,'Fixture coach comment']));
     await assert.rejects(note(unassigned),/Feedback unavailable/);
