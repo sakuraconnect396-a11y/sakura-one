@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {saveReflection,reflectionHistory} from '../reflection-record-052.mjs';
-const template={period:'weekly',enabled:true,fields:[{id:'reflection',label:'振り返り',type:'text',mode:'required'}]};
+const template={period:'monthly',enabled:true,fields:[{id:'reflection',label:'振り返り',type:'text',mode:'required'}]};
 const now='2026-12-13T00:00:00Z';
 test('empty draft allowed',()=>assert.equal(saveReflection({template,answers:{},now}).record.status,'draft'));
 test('empty submission rejected',()=>assert.equal(saveReflection({template,answers:{},now,submit:true}).ok,false));
