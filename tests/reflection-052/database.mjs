@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {PGlite} from '@electric-sql/pglite';
+
+process.chdir(fileURLToPath(new URL('../../',import.meta.url)));
+const db=await PGlite.create();
+const file=(f,edit=x=>x)=>db.exec(edit(readFileSync(f,'utf8'))).catch(e=>{throw Error(f+': '+e.message,{cause:e});});
+const query=async (instance, statement,params=[]) => (await instance.query(statement,params)).rows;
+const value=async (instance, statement,params=[])=>Object.values((await query(instance,statement,params))[0])[0];
+const runAs=(instance,id,fn)=>instance.transaction(async tx=>{
+  await tx.exec('set local role '+(id?'authenticated':'anon'));
+  if(id) await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[id]);
+  return fn(tx);
+});
+const toId=(prefix,n)=>prefix+'0000000-0000-0000-0000-'+String(n).padStart(12,'0');
+const team=toId('0',1), athlete=toId('2',1);
+const [coach,self,parent,unassigned,other]=[1,2,3,4,5].map(n=>toId('1',n));
+const target=[team,athlete,'monthly','2026-12'];
+const sqlSave='select public.reflection_save_052($1,$2,$3,$4,$5,$6,$7)';
+const sqlRead='select public.reflection_load_052($1,$2,$3,$4)';
+const sqlHistory='select public.reflection_history_052($1,$2)';
+const sqlPrivacy='select public.reflection_privacy_save_052($1,$2,$3,$4,$5,$6)';
+const history=instance=>runAs(instance,parent,tx=>value(tx,sqlHistory,[team,athlete]));
+const read=(id,t=target)=>runAs(db,id,tx=>value(tx,sqlRead,t));
+let cases=0;
+async function check(name,fn){await fn();cases++;console.log('PASS '+name);}
+const fingerprint=instance=>value(instance,`select md5(jsonb_build_array(
+ (select jsonb_agg(to_jsonb(x) order by id) from public.athletes x),
+ (select jsonb_agg(to_jsonb(x) order by id) from public.training_logs x),
+ (select jsonb_agg(to_jsonb(x) order by id) from public.competition_records x),
+ (select jsonb_agg(to_jsonb(x) order by team_id,event_id,athlete_id) from public.event_attendance x where event_id='70000000-0000-0000-0000-000000000002'))::text)`);
+try{
+  // Catalog fixture contains no live credentials or users. PGlite provides built-in gen_random_uuid.
+  await file('tests/fixtures/legacy_catalog_platform.sql',s=>s.replace('create extension pgcrypto with schema extensions;',''));
+  await file('tests/fixtures/legacy_catalog_schema.sql');
+  await file('tests/recovery_existing_rows.sql');
+  await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
+  for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  const before=await fingerprint(db);
+  await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
+    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application']) await file('drafts/reflection_'+f+'_052.sql');
+    assert.equal(await fingerprint(db),before);
+  });
+  await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
+  await db.query('insert into public.reflection_coach_assignments_052 values($1,$2,$3)',[team,athlete,coach]);
+  const fields=JSON.stringify([{id:'reflection',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'評価',type:'rating',mode:'optional'}]);
+  const configure=(role,period,version,feedback=true)=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5)',[team,period,fields,feedback,version]));
+  const save=(role,t,answers,submit,rev)=>runAs(db,role,tx=>value(tx,sqlSave,[...t,JSON.stringify(answers),submit,rev]));
+  await check('default disabled, coach-only configuration, template revisions',async()=>{
+    assert.equal(await runAs(db,self,tx=>value(tx,'select public.reflection_template_current_052($1,$2,$3)',target.slice(0,3))),null);
+    await assert.rejects(configure(other,'monthly',0),e=>e.code==='42501');
+    await assert.rejects(configure(parent,'monthly',0),e=>e.code==='42501');
+    assert.equal(await configure(coach,'monthly',0),1);
+    await assert.rejects(configure(coach,'monthly',0),e=>e.code==='40001');
+  });
+  let record;
+  await check('drafts stay private, server rejects invalid submissions and stale writes',async()=>{
+    const draft=await save(self,target,{rating:4},false,null);
+    assert.equal(draft.revision,1);
+    assert.equal(await read(parent),null);
+    assert.equal(await read(coach),null);
+    await assert.rejects(save(self,target,{rating:4},true,1),/Required field/);
+    await assert.rejects(save(self,target,{reflection:'OK',rating:6},true,1),/Invalid rating/);
+    await assert.rejects(save(self,target,{reflection:'OK'},false,null),e=>e.code==='40001');
+    await assert.rejects(save(parent,target,{reflection:'No'},true,1),e=>e.code==='42501');
+    record=await save(self,target,{reflection:'架空の振り返り',rating:4},true,1);
+    assert.equal(record.status,'submitted');
+    await assert.rejects(save(self,target,{reflection:'No'},true,1),e=>e.code==='40001');
+  });
+  await check('assigned coach only; unrelated team and anonymous cannot read',async()=>{
+    assert.equal((await read(coach)).id,record.id);
+    assert.equal(await read(unassigned),null);
+    assert.equal(await read(other),null);
+    await assert.rejects(read(null),e=>e.code==='42501');
+    assert.deepEqual(await history(db),[]);
+    assert.equal(await runAs(db,parent,tx=>value(tx,'select count(*)::int from public.reflection_records_052')),0);
+  });
+  const privacy=(id,settings)=>runAs(db,id,tx=>value(tx,sqlPrivacy,[team,athlete,...settings]));
+  await check('only athlete changes sharing; annual, event and monthly are independent',async()=>{
+    await assert.rejects(privacy(parent,[true,true,true,true]),e=>e.code==='42501');
+    await assert.rejects(privacy(coach,[true,true,true,true]),e=>e.code==='42501');
+    assert.equal(await configure(coach,'annual',0),1);
+    assert.equal(await configure(coach,'competition',0),1);
+    assert.equal(await configure(coach,'camp',0),1);
+    const meet=toId('5',21), camp=toId('5',22);
+    await db.query("insert into public.team_events(id,team_id,event_type,event_date,title) values($1,$3,'competition','2026-12-20','Fixture meet'),($2,$3,'camp','2026-12-22','Fixture camp')",[meet,camp,team]);
+    await db.query('insert into public.event_attendance(team_id,event_id,athlete_id) values($1,$2,$4),($1,$3,$4)',[team,meet,camp,athlete]);
+    for(const [period,key] of [['annual','2026'],['competition',meet],['camp',camp]]) await save(self,[team,athlete,period,key],{reflection:'Fixture '+period},true,null);
+    await assert.rejects(save(self,[team,athlete,'camp',meet],{reflection:'Invalid event'},true,null),/Event unavailable/);
+    await save(self,[team,athlete,'monthly','2026-11'],{},false,null);
+    for(const [i,period] of ['monthly','annual','competition','camp'].entries()){
+      await privacy(self,[0,1,2,3].map(j=>i===j));
+      assert.deepEqual((await history(db)).map(r=>r.period),[period]);
+      assert.equal(await runAs(db,parent,tx=>value(tx,'select count(*)::int from public.reflection_records_052')),1);
+    }
+    await privacy(self,[false,false,false,false]);
+    assert.deepEqual(await history(db),[]);
+    await privacy(self,[true,false,false,false]);
+    assert.equal((await history(db))[0].id,record.id);
+  });
+  await check('coach comments require current assignment; history survives disabling',async()=>{
+    const note=id=>runAs(db,id,tx=>value(tx,'select public.reflection_add_feedback_052($1,$2,$3)',[team,record.id,'Fixture coach comment']));
+    await assert.rejects(note(unassigned),/Feedback unavailable/);
+    await assert.rejects(note(other),e=>e.code==='42501');
+    assert.ok(await note(coach));
+    assert.equal(await configure(coach,'monthly',1,false),2);
+    await assert.rejects(note(coach),/Feedback unavailable/);
+    for(const [id,count] of [[self,1],[coach,1],[parent,0],[unassigned,0]]){
+      assert.equal(await runAs(db,id,tx=>value(tx,'select count(*)::int from public.reflection_feedback_052')),count);
+    }
+    assert.equal((await read(self)).snapshot.fields[0].label,'振り返り');
+    assert.equal(await fingerprint(db),before);
+  });
+  await check('separate PostgreSQL restore preserves protected rows and revocations',async()=>{
+    const restored=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    try {
+      assert.equal(await fingerprint(restored),before);
+      assert.equal((await history(restored))[0].id,record.id);
+      await restored.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+      assert.deepEqual(await history(restored),[]);
+      await restored.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+      await restored.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='parent'",[team,parent]);
+      assert.deepEqual(await history(restored),[]);
+      await restored.query("update public.athletes set status='withdrawn' where team_id=$1 and id=$2",[team,athlete]);
+      assert.equal(await runAs(restored,self,tx=>value(tx,sqlRead,target)),null);
+      await assert.rejects(runAs(restored,self,tx=>value(tx,sqlPrivacy,[team,athlete,false,false,false,false])),e=>e.code==='42501');
+    }finally{await restored.close();}
+  });
+  console.log(cases+' isolated PostgreSQL scenarios passed');
+}finally{await db.close();}

@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - 'reflection-*-052.mjs'
+      - 'drafts/reflection_*_052.sql'
+      - 'tests/reflection-052/**'
+      - 'index.html'
+      - 'sw.js'
       - 'tests/reflection-*-052.test.mjs'
       - '.github/workflows/reflection-052.yml'
 permissions:
@@ -12,10 +16,23 @@ permissions:
 jobs:
   reflection:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: node --test tests/reflection-*-052.test.mjs
+      - run: npm ci --prefix tests/reflection-052 --ignore-scripts
+      - run: npm test --prefix tests/reflection-052
+  reflection-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix tests/reflection-052 --ignore-scripts
+      - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: node tests/reflection-052/browser.mjs

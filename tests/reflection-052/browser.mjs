@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {chromium,webkit,devices} from 'playwright';
+const root=new URL('../../',import.meta.url);
+const mime={html:'text/html',mjs:'text/javascript',js:'text/javascript',png:'image/png'};
+const server=createServer(async(req,res)=>{
+ try{
+  const p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
+  if(!/^[a-zA-Z0-9./_-]+$/.test(p)||p.split('/').includes('..'))throw Error('Invalid path');
+  const contents=await readFile(fileURLToPath(new URL(p,root)));
+  res.writeHead(200,{'content-type':(mime[p.split('.').at(-1)]??'application/octet-stream')});res.end(contents);
+ }catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const setup=async(browser,device)=>{
+ const context=await browser.newContext({...device,serviceWorkers:'block'});
+ const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
+ const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
+ const template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false};
+ let record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ await context.route('**/*',async route=>{
+  const req=route.request(), url=new URL(req.url());
+  if(url.origin===origin)return route.continue();
+  if(!url.pathname.startsWith('/rest/')&&!url.pathname.startsWith('/auth/'))return route.abort();
+  const path=url.pathname, auth=req.headers().authorization?.split(' ')[1]??'';
+  const args=req.postDataJSON()??{};
+  let data=[];
+  const visible=auth==='parent'?privacy.monthly&&record?.status==='submitted':!!record;
+  if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
+  if(path==='/rest/v1/team_members')data=[{role:auth,teams:{id:team,name:'架空チーム'}}];
+  if(path==='/rest/v1/athletes')data=[athlete];
+  if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
+  if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
+  if(path==='/rest/v1/reflection_coach_assignments_052')data=[{athlete_id:athlete.id}];
+  if(path.endsWith('/reflection_template_current_052'))data=template;
+  if(path.endsWith('/reflection_settings_save_052'))data=++template.version;
+  if(path.endsWith('/reflection_history_052'))data=visible&&record.status==='submitted'?[record]:[];
+  if(path.endsWith('/reflection_load_052'))data=visible?record:null;
+  if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
+  if(path.endsWith('/reflection_save_052')){
+   assert.equal(auth,'athlete');assert.equal(args.p_expected_revision,record?.revision??null);
+   record={id:'fixture-record',period:'monthly',target_key:args.p_target,status:args.p_submit?'submitted':'draft',revision:(record?.revision??0)+1,answers:args.p_answers,snapshot:template};data=record;
+  }
+  return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
+ });
+ return {context,revoke:()=>{privacy.monthly=false;}};
+};
+async function login(page,role){
+ await page.goto(origin);await page.locator('#email20').fill(role+'@example.invalid');
+ await page.locator('#password20').fill('local-fixture-only');
+ await page.locator('#login20 button[type=submit]').click();
+ await page.locator('#recordsTab49').click();
+}
+for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],['iPhone WebKit',webkit,'iPhone 13']]){
+ if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
+ const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
+ try{
+  const {context,revoke}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
+  await login(page,'athlete');
+  const detail=page.locator('[data-reflection052]');
+  await detail.locator('summary').first().click();
+  await detail.getByRole('button',{name:'振り返りを開く'}).click();
+  const input=detail.getByLabel('振り返り（必須）');
+  await input.fill('架空のテスト記録');
+  await detail.getByRole('button',{name:'下書き保存'}).click();
+  await detail.getByText('下書きを保存しました。').waitFor();
+  await detail.getByRole('button',{name:'提出する'}).click();
+  await detail.getByText('提出しました。').waitFor();
+  await detail.getByText('保護者への共有設定',{exact:true}).click();
+  await detail.getByLabel('月間振り返りを保護者に共有').check();
+  await detail.getByRole('button',{name:'共有設定を保存'}).click();
+  await detail.getByText('共有設定を保存しました。').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+  await page.locator('#logout20').click();await page.locator('#email20').waitFor();
+  assert.equal(await page.getByText('架空のテスト記録').count(),0);
+  await login(page,'parent');
+  const parent=page.locator('[data-reflection052]');
+  await parent.locator('summary').first().click();
+  const parentRecord=parent.locator('article');
+  await parent.locator('details summary').click();
+  await parentRecord.getByText('架空のテスト記録').waitFor();
+  await parent.locator('details summary').click();revoke();
+  await parent.locator('details summary').click();
+  await parent.getByText('この振り返りは現在共有されていません。').waitFor();
+  assert.equal(await parent.getByRole('button',{name:'提出する'}).count(),0);
+  await page.locator('#logout20').click();await page.locator('#email20').waitFor();
+  await login(page,'coach');
+  const coach=page.locator('#reflectionCoach052');
+  await coach.locator('summary').first().click();
+  await coach.getByRole('button',{name:'設定を保存'}).click();
+  await coach.getByText('設定を保存しました',{exact:true}).waitFor();
+  await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
+  await coach.locator('details summary').click();
+  await coach.locator('article').getByText('架空のテスト記録').waitFor();
+  assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
+  assert.deepEqual(uncaught,[]);
+  await context.close();
+  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history, logout');
+ }finally{await browser.close();}
+}
+server.close();
+function athleteId(){return 'fixture-athlete';}

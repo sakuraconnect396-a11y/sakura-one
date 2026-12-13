@@ -5,7 +5,7 @@ const sql=readFileSync(new URL('../drafts/reflection_write_internal_052.sql',imp
 test('write draft contains exactly one transaction and routine',()=>{
  assert.equal((sql.match(/^commit;$/gm)||[]).length,1);
  assert.equal((sql.match(/^create function private\.reflection_write_052\(/gm)||[]).length,1);
- assert.equal((sql.match(/\$\$/g)||[]).length,2);
+ assert.equal((sql.match(/\$\$/g)||[]).length,4);
 });
 test('target regex anchors are intact',()=>{
  const lines=sql.split('\n').filter(l=>l.includes('p_target !~'));

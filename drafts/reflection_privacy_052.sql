@@ -20,7 +20,7 @@ create policy reflection_privacy_self_update on public.reflection_privacy_052 fo
 -- Apply after reflection_revision_052. Private helper reads only a boolean,
 -- because the privacy table intentionally has no parent SELECT policy.
 create function private.reflection_parent_read_052(t uuid,a uuid,p text)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and exists(
  select 1 from public.parent_links l
  join public.team_members m on m.team_id=l.team_id and m.user_id=l.parent_user_id
@@ -30,7 +30,7 @@ returns boolean language sql stable security definer set search_path='' as $
  and m.role='parent' and x.status='active'
  and case p when 'monthly' then s.monthly when 'annual' then s.annual
  when 'competition' then s.competition when 'camp' then s.camp else false end)
-$;
+$$;
 revoke all on function private.reflection_parent_read_052(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function private.reflection_parent_read_052(uuid,uuid,text) to authenticated;
 create policy reflection_parent_read_052 on public.reflection_records_052
