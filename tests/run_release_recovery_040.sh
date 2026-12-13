@@ -114,6 +114,21 @@ printf '%s\n' 'Post-migration restore preserved health records, grants, consent,
 if [[ "${1:-synthetic}" == catalog ]]; then
   before_org=$(fingerprint "$restore_db" upgraded_restore)
   before_health=$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)
+  schema_before=$(sql "$restore_db" upgraded_restore -At -f - < scripts/check_beta_schema_052.sql)
+  fixture_marker="set sakura.isolated_beta_fixture='true';"
+  python3 tests/build_beta_upgrade_rehearsal_052.py >"$work/beta-rehearsal.sql"
+  { printf '%s\n' "$fixture_marker"; cat "$work/beta-rehearsal.sql"; } | sql "$restore_db" upgraded_restore
+  python3 tests/build_beta_upgrade_rehearsal_052.py --fault >"$work/beta-failure.sql"
+  if { printf '%s\n' "$fixture_marker"; cat "$work/beta-failure.sql"; } | sql "$restore_db" upgraded_restore >"$work/beta-error.log" 2>&1; then
+    printf '%s\n' 'Expected injected 0.52 rehearsal failure' >&2
+    exit 1
+  fi
+  grep -q 'EXPECTED_BETA_UPGRADE_FAILURE' "$work/beta-error.log" || { cat "$work/beta-error.log" >&2; exit 1; }
+  test "$(sql "$restore_db" upgraded_restore -At -f - < scripts/check_beta_schema_052.sql)" = "$schema_before"
+  test "$(fingerprint "$restore_db" upgraded_restore)" = "$before_org"
+  test "$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
+  printf '%s\n' '0.40 to 0.52 isolated atomic beta rehearsal passed: both rollback paths preserved schema, existing rows and health records.'
+
   sql "$restore_db" upgraded_restore < drafts/organization_finance_041.sql
   sql "$restore_db" upgraded_restore < tests/organization_finance_checks.sql
   printf '%s\n' 'Club finance, cross-team access and free-course invoice deduplication verified.'
