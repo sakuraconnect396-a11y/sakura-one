@@ -1,5 +1,6 @@
 -- Draft only; apply after sharing and revision drafts in isolated environment.
 begin;
+alter table public.reflection_templates_052 add column feedback_enabled boolean not null default false;
 create table public.reflection_feedback_052 (
  id uuid primary key default gen_random_uuid(),
  team_id uuid not null,
@@ -23,6 +24,7 @@ begin
  from public.reflection_records_052 r
  join public.reflection_coach_assignments_052 s on s.team_id=r.team_id and s.athlete_id=r.athlete_id and s.coach_id=auth.uid()
  join public.athletes a on a.team_id=r.team_id and a.id=r.athlete_id and a.status='active'
+ join lateral (select t.feedback_enabled,t.enabled from public.reflection_templates_052 t where t.team_id=r.team_id and t.period=r.period order by t.version desc limit 1) cfg on cfg.feedback_enabled and cfg.enabled
  where r.team_id=p_team and r.id=p_record and r.status='submitted'
  returning id into new_id;
  if not found then raise exception 'Feedback unavailable'; end if;
