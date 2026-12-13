@@ -50,4 +50,24 @@ create policy reflection_feedback_read_052 on public.reflection_feedback_052
  and (private.development_self_038(r.team_id,r.athlete_id) or public.is_team_coach(r.team_id))
  ));
 -- No SELECT grant until isolated tests pass.
+-- Versioned coach settings; never update an existing template.
+create function public.reflection_settings_save_052(p_team uuid,p_period text,p_enabled boolean,p_fields jsonb,p_metrics text[],p_feedback boolean,p_expected_version integer)
+returns integer language plpgsql security definer set search_path='' as $
+declare v integer; f jsonb;
+begin
+ if auth.uid() is null or public.is_team_coach(p_team) is not true then raise exception 'Access denied' using errcode='42501'; end if;
+ if p_period is null or p_period not in ('monthly','annual','competition','camp') or p_enabled is null or p_feedback is null or p_metrics is null or jsonb_typeof(p_fields) is distinct from 'array' then raise exception 'Invalid settings'; end if;
+ if jsonb_array_length(p_fields)>50 then raise exception 'Too many fields'; end if;
+ perform private.validate_reflection_answers_052(p_fields,'{}'::jsonb,false);
+ for f in select value from jsonb_array_elements(p_fields) loop
+  if jsonb_typeof(f->'label') is distinct from 'string' or char_length(btrim(f->>'label')) not between 1 and 200 then raise exception 'Invalid field label'; end if;
+ end loop;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_team::text||':'||p_period,0));
+ select coalesce(max(version),0) into v from public.reflection_templates_052 where team_id=p_team and period=p_period;
+ if v is distinct from p_expected_version then raise exception 'Version conflict'; end if;
+ insert into public.reflection_templates_052(team_id,period,version,enabled,fields,summary_metrics,feedback_enabled)
+ values(p_team,p_period,v+1,p_enabled,p_fields,p_metrics,p_feedback);
+ return v+1;
+end $;
+revoke all on function public.reflection_settings_save_052(uuid,text,boolean,jsonb,text[],boolean,integer) from public,anon,authenticated;
 commit;
