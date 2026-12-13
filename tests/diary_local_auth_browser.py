@@ -302,7 +302,7 @@ def run_browser(browser, base):
     login(2)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
     gps = creator.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
@@ -460,7 +460,7 @@ def run_browser(browser, base):
     expect(page.locator("#joinStatus22")).to_contain_text("参加を確認できませんでした")
     assert ("/rest/v1/rpc/accept_invite", 400) in events
     page.locator("#recordsTab49").click()
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
