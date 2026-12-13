@@ -17,16 +17,20 @@ begin
  else raise exception 'Unsupported target'; end if;
  select * into r from public.reflection_records_052 where team_id=p_team and athlete_id=p_athlete and period=p_period and target_key=p_target for update;
  if found then
-  if r.status<>'draft' or r.revision is distinct from p_expected_revision then raise exception 'Revision conflict' using errcode='40001'; end if;
+  if r.status not in ('draft','memo') or r.revision is distinct from p_expected_revision then raise exception 'Revision conflict' using errcode='40001'; end if;
   select * into strict t from public.reflection_templates_052 where team_id=p_team and id=r.template_id;
+  if t.submission_mode='memo' and p_submit then raise exception 'Submission is disabled for memos' using errcode='22023'; end if;
   cleaned:=private.validate_reflection_answers_052(t.fields,p_answers,p_submit);
-  update public.reflection_records_052 set answers=cleaned,status=case when p_submit then 'submitted' else 'draft' end,submitted_at=case when p_submit then now() else null end,updated_at=now(),revision=revision+1 where id=r.id returning * into r;
+  if t.submission_mode='memo' and cleaned='{}'::jsonb then raise exception 'Memo is empty' using errcode='22023'; end if;
+  update public.reflection_records_052 set answers=cleaned,status=case when t.submission_mode='memo' then 'memo' when p_submit then 'submitted' else 'draft' end,submitted_at=case when p_submit then now() else null end,updated_at=now(),revision=revision+1 where id=r.id returning * into r;
  else
   if p_expected_revision is not null then raise exception 'Revision conflict' using errcode='40001'; end if;
   select * into t from public.reflection_templates_052 where team_id=p_team and period=p_period order by version desc limit 1;
   if not found or not t.enabled then raise exception 'Reflection disabled'; end if;
+  if t.submission_mode='memo' and p_submit then raise exception 'Submission is disabled for memos' using errcode='22023'; end if;
   cleaned:=private.validate_reflection_answers_052(t.fields,p_answers,p_submit);
-  insert into public.reflection_records_052(team_id,athlete_id,template_id,period,target_key,answers,status,submitted_at) values(p_team,p_athlete,t.id,p_period,p_target,cleaned,case when p_submit then 'submitted' else 'draft' end,case when p_submit then now() else null end)
+  if t.submission_mode='memo' and cleaned='{}'::jsonb then raise exception 'Memo is empty' using errcode='22023'; end if;
+  insert into public.reflection_records_052(team_id,athlete_id,template_id,period,target_key,answers,status,submitted_at) values(p_team,p_athlete,t.id,p_period,p_target,cleaned,case when t.submission_mode='memo' then 'memo' when p_submit then 'submitted' else 'draft' end,case when p_submit then now() else null end)
   on conflict(team_id,athlete_id,period,target_key) do nothing returning * into r;
   if not found then raise exception 'Revision conflict' using errcode='40001'; end if;
  end if;
@@ -43,7 +47,7 @@ begin
  end if;
  r:=private.reflection_write_052(p_team,p_athlete,p_period,p_target,p_answers,p_submit,p_expected_revision);
  select * into strict t from public.reflection_templates_052 where team_id=r.team_id and id=r.template_id;
- return to_jsonb(r)||jsonb_build_object('snapshot',jsonb_build_object('period',t.period,'enabled',t.enabled,'fields',t.fields));
+ return to_jsonb(r)||jsonb_build_object('snapshot',jsonb_build_object('period',t.period,'enabled',t.enabled,'fields',t.fields,'submissionMode',t.submission_mode));
 end $$;
 -- Keep endpoint closed until isolated authorization and concurrency tests pass.
 revoke all on function public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint) from public,anon,authenticated;

@@ -19,8 +19,8 @@ const setup=async(browser,device)=>{
  const context=await browser.newContext({...device,serviceWorkers:'block'});
  const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
- const template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false};
- let record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
+ const records=new Map();let record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -28,7 +28,7 @@ const setup=async(browser,device)=>{
   const path=url.pathname, auth=req.headers().authorization?.split(' ')[1]??'';
   const args=req.postDataJSON()??{};
   let data=[];
-  const visible=auth==='parent'?privacy.monthly&&record?.status==='submitted':!!record;
+  const visible=row=>!!row&&(auth!=='parent'||privacy.monthly&&row.status==='submitted');
   if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
   if(path==='/rest/v1/team_members')data=[{role:auth,teams:{id:team,name:'架空チーム'}}];
   if(path==='/rest/v1/athletes')data=[athlete];
@@ -36,14 +36,19 @@ const setup=async(browser,device)=>{
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   if(path==='/rest/v1/reflection_coach_assignments_052')data=[{athlete_id:athlete.id}];
   if(path.endsWith('/reflection_template_current_052'))data=template;
-  if(path.endsWith('/reflection_settings_save_052'))data=++template.version;
-  if(path.endsWith('/reflection_history_052'))data=visible&&record.status==='submitted'?[record]:[];
+  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,submissionMode:args.p_submission_mode};data=template.version;}
+  if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
   if(path.endsWith('/reflection_coach_status_052'))data=[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'}];
-  if(path.endsWith('/reflection_load_052'))data=visible?record:null;
+  if(path.endsWith('/reflection_load_052')){const row=records.get(args.p_target);data=visible(row)?row:null;}
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
   if(path.endsWith('/reflection_save_052')){
-   assert.equal(auth,'athlete');assert.equal(args.p_expected_revision,record?.revision??null);
-   record={id:'fixture-record',period:'monthly',target_key:args.p_target,status:args.p_submit?'submitted':'draft',revision:(record?.revision??0)+1,answers:args.p_answers,snapshot:template};data=record;
+   const previous=records.get(args.p_target);
+   assert.equal(auth,'athlete');assert.equal(args.p_expected_revision,previous?.revision??null);
+   const snapshot=previous?.snapshot??template;
+   const status=snapshot.submissionMode==='memo'?'memo':args.p_submit?'submitted':'draft';
+   if(status==='memo')assert.equal(args.p_submit,false);
+   record={id:args.p_target,period:'monthly',target_key:args.p_target,status,revision:(previous?.revision??0)+1,answers:args.p_answers,snapshot};
+   records.set(args.p_target,record);data=record;
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
@@ -102,6 +107,22 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.locator('details summary').click();
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
+  await coach.getByRole('combobox',{name:'運用方法'}).selectOption('memo');
+  await coach.getByRole('button',{name:'設定を保存'}).click();
+  await coach.getByText('この種類はメモのみです。提出状況はありません。').waitFor();
+  await page.locator('#logout20').click();await page.locator('#email20').waitFor();
+  await login(page,'athlete');await detail.locator('summary').first().click();
+  await detail.locator('input[type=month]').fill('2026-10');
+  await detail.getByRole('button',{name:'振り返りを開く'}).click();
+  await detail.getByLabel('振り返り',{exact:true}).fill('保存だけのメモ');
+  assert.equal(await detail.getByRole('button',{name:'提出する'}).count(),0);
+  await detail.getByRole('button',{name:'メモを保存'}).click();
+  await detail.getByText('メモを保存しました。').waitFor();
+  await page.locator('#logout20').click();await page.locator('#email20').waitFor();
+  await login(page,'coach');await coach.locator('summary').first().click();
+  await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
+  await coach.getByText('メモ・月間：2026-10',{exact:true}).click();
+  await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
   console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history, logout');

@@ -19,7 +19,7 @@ begin
  order by version desc limit 1;
  if not found or (not coach and not t.enabled) then return null; end if;
  return jsonb_build_object('period',t.period,'version',t.version,'enabled',t.enabled,'fields',t.fields,
-   'metrics',t.summary_metrics,'feedbackEnabled',t.feedback_enabled);
+   'metrics',t.summary_metrics,'feedbackEnabled',t.feedback_enabled,'submissionMode',t.submission_mode);
 end $$;
 
 -- Keep keys immutable; do not grant table-wide UPDATE merely to support a REST upsert.
@@ -52,6 +52,7 @@ begin
   target_event:=p_target::uuid;
  else raise exception 'Invalid target' using errcode='22023';
  end if;
+ if public.reflection_template_current_052(p_team,null,p_period)->>'submissionMode'='memo' then return; end if;
  return query select s.athlete_id,exists(
   select 1 from public.reflection_records_052 r where r.team_id=p_team and r.athlete_id=s.athlete_id
   and r.period=p_period and r.target_key=p_target and r.status='submitted'
@@ -74,7 +75,7 @@ grant execute on function public.reflection_template_current_052(uuid,uuid,text)
  public.reflection_coach_status_052(uuid,text,text),
  public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint),
  public.reflection_add_feedback_052(uuid,uuid,text),
- public.reflection_settings_save_052(uuid,text,boolean,jsonb,text[],boolean,integer)
+ public.reflection_settings_save_052(uuid,text,boolean,jsonb,text[],boolean,integer,text)
  to authenticated;
 grant select on public.reflection_feedback_052 to authenticated;
 commit;

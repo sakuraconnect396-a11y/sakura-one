@@ -6,6 +6,7 @@ create table public.reflection_templates_052 (
  period text not null check(period in ('monthly','annual','competition','camp')),
  version integer not null check(version>0),
  enabled boolean not null default false,
+ submission_mode text not null default 'submission' check(submission_mode in ('submission','memo')),
  fields jsonb not null default '[{"id":"reflection","label":"振り返り","type":"text","mode":"optional"}]'::jsonb check(jsonb_typeof(fields)='array'),
  created_at timestamptz not null default now(),
  unique(team_id,period,version),unique(team_id,id)
@@ -16,7 +17,7 @@ create table public.reflection_records_052 (
  athlete_id uuid not null,
  template_id uuid not null,
  target_key text not null check(length(btrim(target_key)) between 1 and 200),
- status text not null default 'draft' check(status in ('draft','submitted')),
+ status text not null default 'draft' check(status in ('draft','submitted','memo')),
  answers jsonb not null default '{}'::jsonb check(jsonb_typeof(answers)='object'),
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),

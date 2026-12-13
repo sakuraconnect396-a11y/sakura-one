@@ -16,7 +16,7 @@ const table=(call,name,params)=>call('/rest/v1/'+name+'?'+new URLSearchParams(pa
 const rpc=(call,name,params)=>call('/rest/v1/rpc/reflection_'+name+'_052',{method:'POST',body:JSON.stringify(params)});
 const scope=({team,athlete})=>({p_team:team,p_athlete:athlete});
 const fieldsFor=row=>row.snapshot?.fields?.filter(f=>f.mode!=='hidden')??[];
-const periodTitle=row=>label[row.period]+'：'+(row.period==='annual'?row.target_key+'年度':row.target_key);
+const periodTitle=row=>(row.status==='memo'?'メモ・':'')+label[row.period]+'：'+(row.period==='annual'?row.target_key+'年度':row.target_key);
 function card(doc,row,heading=periodTitle(row)){
  const out=el(doc,'article');out.className='item';out.append(el(doc,'h4',heading));
  for(const f of fieldsFor(row)){
@@ -32,7 +32,7 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
  const doc=root.ownerDocument, msg=note(doc,'取得中…');root.replaceChildren(msg);
  try{
   const rows=await rpc(ctx.call,'history',scope(ctx));if(!valid())return;
-  msg.textContent=rows.length?'':'表示できる提出済みの振り返りはありません。';
+  msg.textContent=rows.length?'':ctx.role==='parent'?'表示できる共有済みの振り返りはありません。':'保存済みのメモや提出済みの振り返りはありません。';
   for(const row of rows){
    const entry=el(doc,'details'),title=el(doc,'summary',periodTitle(row)),body=el(doc,'div');
    entry.append(title,body);root.append(entry);
@@ -53,7 +53,7 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
     const current=()=>entryCurrent()&&section.isConnected;
     async function refresh(){try{const items=await feedbackRows(ctx.call,ctx.team,row.id);if(!current())return;comments.replaceChildren(...items.map(x=>{const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';return p;}));}catch(e){if(current())info.textContent=statusError(e);}}
     let feedback=false;
-    if(coach){
+    if(coach&&row.status!=='memo'){
      try{const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:row.period});feedback=config?.enabled&&config?.feedbackEnabled;}
      catch(e){if(current())info.textContent=statusError(e);}
     }
@@ -86,9 +86,9 @@ function newTarget(doc,period){
 function renderAthlete(root,ctx,valid){
  const doc=root.ownerDocument, period=periodSelect(doc), targetRoot=el(doc,'div'), editorRoot=el(doc,'div'), historyRoot=el(doc,'div');
  let generation=0;
- root.append(labelled(doc,'振り返りの種類',period),targetRoot,editorRoot,el(doc,'h4','提出履歴'),historyRoot);
+ root.append(labelled(doc,'振り返りの種類',period),targetRoot,editorRoot,el(doc,'h4','振り返り履歴'),historyRoot);
  const privacy=el(doc,'details'), prefs=el(doc,'div');
- privacy.append(el(doc,'summary','保護者への共有設定'),el(doc,'p','初期設定は共有しません。設定は過去の提出分にも適用され、下書きは共有されません。'),prefs);root.append(privacy);
+ privacy.append(el(doc,'summary','保護者への共有設定'),el(doc,'p','初期設定は共有しません。設定は過去の提出分にも適用され、下書きと提出のないメモは共有されません。'),prefs);root.append(privacy);
  let privacyGeneration=0;
  privacy.ontoggle=async()=>{
   const g=++privacyGeneration;const current=()=>valid()&&g===privacyGeneration&&privacy.open;
@@ -133,6 +133,7 @@ function renderAthlete(root,ctx,valid){
     const template=row?.snapshot??await rpc(ctx.call,'template_current',{...scope(ctx),p_period:p});
     if(!active())return;
     if(!template?.enabled){editorRoot.replaceChildren(note(doc,'この種類の振り返りは現在利用できません。'));return;}
+    const memo=template.submissionMode==='memo';
     let revision=row?.revision??null;const inputs=new Map(), form=el(doc,'form'), msg=note(doc);
     form.onsubmit=e=>e.preventDefault();
     for(const f of template.fields){
@@ -141,26 +142,29 @@ function renderAthlete(root,ctx,valid){
      if(f.type==='rating')for(const i of ['',1,2,3,4,5])input.append(option(doc,String(i),i===''?'未選択':String(i)));
      else input.maxLength=10000;
      input.value=row?.answers?.[f.id]??'';inputs.set(f,input);
-     form.append(labelled(doc,f.label+(f.mode==='required'?'（必須）':''),input));
+     form.append(labelled(doc,f.label+(!memo&&f.mode==='required'?'（必須）':''),input));
     }
     let controls=[];
     async function save(submit){
      if(!active()||controls.some(x=>x.disabled))return;
      const entered=Object.fromEntries([...inputs].map(([f,i])=>[f.id,f.type==='rating'&&i.value!==''?Number(i.value):i.value]));
      const result=prepareSubmission(template,entered,submit);
+     if(memo&&!Object.keys(result.values).length){msg.textContent='メモを入力してから保存してください。';return;}
      if(!result.ok){msg.textContent='必須項目や入力値を確認してください。';return;}
      controls.forEach(i=>i.disabled=true);let stayDisabled=false;
      try{
       const saved=await rpc(ctx.call,'save',{...args,p_answers:result.values,p_submit:submit,p_expected_revision:revision});
       if(!active())return;
-      if(saved?.status!==(submit?'submitted':'draft')||!Number.isSafeInteger(saved.revision))throw Error('Not confirmed');
-      revision=saved.revision;stayDisabled=submit;msg.textContent=submit?'提出しました。':'下書きを保存しました。';
-      if(submit)void renderHistory(historyRoot,ctx,valid);
+      if(saved?.status!==(memo?'memo':submit?'submitted':'draft')||!Number.isSafeInteger(saved.revision))throw Error('Not confirmed');
+      revision=saved.revision;stayDisabled=submit;msg.textContent=memo?'メモを保存しました。':submit?'提出しました。':'下書きを保存しました。';
+      if(submit||memo)void renderHistory(historyRoot,ctx,valid);
      }catch(e){if(active())msg.textContent=statusError(e);}
      finally{if(!stayDisabled)controls.forEach(i=>i.disabled=false);}
     }
-    const draft=button(doc,'下書き保存',()=>save(false)), submit=button(doc,'提出する',()=>save(true));
-    controls=[...inputs.values(),draft,submit];form.append(draft,submit,msg);editorRoot.replaceChildren(form);
+    const actions=memo?[button(doc,'メモを保存',()=>save(false))]
+     :[button(doc,'下書き保存',()=>save(false)),button(doc,'提出する',()=>save(true))];
+    controls=[...inputs.values(),...actions];form.append(...actions,msg);
+    editorRoot.replaceChildren(...(memo?[el(doc,'p','保存すると担当コーチが読めます。あとから編集できます。')]:[]),form);
    }catch(e){if(active())editorRoot.replaceChildren(note(doc,statusError(e)));}
   });
   key.onchange=()=>{recordGeneration++;editorRoot.replaceChildren();};
@@ -212,14 +216,20 @@ function renderCoachStatus(root,ctx,valid,rows){
   });
   key.onchange=()=>{loadSeq++;results=[];render();msg.textContent='';};
   keyRoot.replaceChildren(labelled(doc,'集計対象',key),refresh);
+  try{
+   const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
+   if(active()&&config?.submissionMode==='memo'){
+    loadSeq++;results=[];render();keyRoot.replaceChildren(note(doc,'この種類はメモのみです。提出状況はありません。'));msg.textContent='';
+   }
+  }catch{/* The status endpoint independently excludes memo-only periods. */}
  }
  period.onchange=choose;void choose();
 }
 
 async function renderCoach(root,ctx,valid){
  const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div'), report=el(doc,'div');
- root.append(labelled(doc,'設定する振り返りの種類',period),settings,report,el(doc,'h4','担当選手の提出履歴'),list,history);
- let seq=0, selected=0;
+ root.append(labelled(doc,'設定する振り返りの種類',period),settings,report,el(doc,'h4','担当選手の振り返り履歴'),list,history);
+ let seq=0, selected=0, repaintReport=()=>{};
  async function settingsFor(){
   const g=++seq,p=period.value,current=()=>valid()&&g===seq;settings.replaceChildren(note(doc,'取得中…'));
   try{
@@ -227,9 +237,9 @@ async function renderCoach(root,ctx,valid){
    if(!current())return;let version=initial?.version??0;
    mountReflectionSettings(settings,{initial:initial?{...initial,summaryMetrics:initial.metrics}:{period:p,enabled:false,fields:defaultFields},onSave:async payload=>{
     if(!current())throw Error('Inactive scope');
-    const result=await rpc(ctx.call,'settings_save',{p_team:ctx.team,p_period:p,p_enabled:payload.enabled,p_fields:payload.fields,p_metrics:payload.summaryMetrics,p_feedback:payload.feedbackEnabled,p_expected_version:version});
+    const result=await rpc(ctx.call,'settings_save',{p_team:ctx.team,p_period:p,p_enabled:payload.enabled,p_fields:payload.fields,p_metrics:payload.summaryMetrics,p_feedback:payload.feedbackEnabled,p_expected_version:version,p_submission_mode:payload.submissionMode});
     if(result!==version+1)throw Error('Not confirmed');
-    version=result;
+    version=result;repaintReport();
    }});
   }catch(e){if(current())settings.replaceChildren(note(doc,statusError(e)));}
  }
@@ -246,7 +256,7 @@ async function renderCoach(root,ctx,valid){
   const choose=el(doc,'select');choose.setAttribute('aria-label','担当選手');choose.append(option(doc,'','選手を選択'));
   for(const row of rows)choose.append(option(doc,row.id,row.name));
   list.replaceChildren(labelled(doc,'担当選手',choose));
-  renderCoachStatus(report,ctx,valid,rows);
+  repaintReport=()=>renderCoachStatus(report,ctx,valid,rows);repaintReport();
   choose.onchange=()=>{
    const g=++selected;history.replaceChildren();
    if(choose.value)void renderHistory(history,{...ctx,athlete:choose.value},()=>valid()&&g===selected,{coach:true});

@@ -46,7 +46,7 @@ try{
   await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
   await db.query('insert into public.reflection_coach_assignments_052 values($1,$2,$3)',[team,athlete,coach]);
   const fields=JSON.stringify([{id:'reflection',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'評価',type:'rating',mode:'optional'}]);
-  const configure=(role,period,version,feedback=true)=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5)',[team,period,fields,feedback,version]));
+  const configure=(role,period,version,feedback=true,mode='submission')=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5,$6)',[team,period,fields,feedback,version,mode]));
   const save=(role,t,answers,submit,rev)=>runAs(db,role,tx=>value(tx,sqlSave,[...t,JSON.stringify(answers),submit,rev]));
   await check('default disabled, coach-only configuration, template revisions',async()=>{
     assert.equal(await runAs(db,self,tx=>value(tx,'select public.reflection_template_current_052($1,$2,$3)',target.slice(0,3))),null);
@@ -123,6 +123,30 @@ try{
     }
     assert.equal((await read(self)).snapshot.fields[0].label,'振り返り');
     assert.equal(await fingerprint(db),before);
+  });
+  await check('save-only notes remain editable, assigned-coach-only and separate from submitted history',async()=>{
+    const memo=[team,athlete,'monthly','2026-10'];
+    assert.equal(await configure(coach,'monthly',2,false,'memo'),3);
+    let row=await save(self,memo,{reflection:'Fixture memo'},false,null);
+    assert.equal(row.status,'memo');assert.equal(row.submitted_at,null);assert.equal(row.snapshot.submissionMode,'memo');
+    assert.equal((await read(coach,memo)).answers.reflection,'Fixture memo');
+    assert.equal(await read(unassigned,memo),null);assert.equal(await read(other,memo),null);
+    assert.equal(await read(parent,memo),null);
+    assert.deepEqual((await history(db)).map(r=>r.id),[record.id]);
+    assert.deepEqual(await runAs(db,coach,tx=>query(tx,"select * from public.reflection_coach_status_052($1,'monthly','2026-10')",[team])),[]);
+    await assert.rejects(save(self,memo,{reflection:'No'},true,1),e=>e.code==='22023');
+    await assert.rejects(save(self,memo,{},false,1),e=>e.code==='22023');
+    await assert.rejects(save(self,memo,{reflection:'stale'},false,99),e=>e.code==='40001');
+    await assert.rejects(save(coach,memo,{reflection:'No'},false,1),e=>e.code==='42501');
+    assert.equal(await configure(coach,'monthly',3,false,'submission'),4);
+    row=await save(self,memo,{reflection:'Fixture memo updated'},false,1);
+    assert.equal(row.status,'memo');assert.equal(row.revision,2);
+    assert.equal((await read(coach,memo)).answers.reflection,'Fixture memo updated');
+    assert.equal(await read(parent,memo),null);
+    assert.equal((await read(self,target)).status,'submitted');
+    const oldDraft=await read(self,[team,athlete,'monthly','2026-11']);
+    assert.equal(oldDraft.status,'draft');
+    assert.equal(oldDraft.snapshot.submissionMode,'submission');
   });
   await check('separate PostgreSQL restore preserves protected rows and revocations',async()=>{
     const restored=await PGlite.create({loadDataDir:await db.dumpDataDir()});

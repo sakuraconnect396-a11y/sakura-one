@@ -6,7 +6,19 @@ export function mountReflectionSettings(root,{initial,onSave}){
  const form=doc.createElement('form');
  function toggle(label,key){const l=doc.createElement('label'),i=doc.createElement('input');i.type='checkbox';i.checked=state[key];i.addEventListener('change',()=>state[key]=i.checked);l.append(i,label);form.append(l);}
  function button(label,action){const b=doc.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',action);return b;}
- toggle('振り返りを利用する','enabled');toggle('コーチコメントを利用する','feedbackEnabled');
+ toggle('振り返りを利用する','enabled');
+ const modeLabel=doc.createElement('label'),mode=doc.createElement('select'),hint=doc.createElement('p');
+ modeLabel.textContent='運用方法';mode.setAttribute('aria-label','運用方法');
+ for(const [value,text] of [['submission','提出あり'],['memo','メモのみ（提出なし）']]){
+  const o=doc.createElement('option');o.value=value;o.textContent=text;mode.append(o);
+ }
+ mode.value=state.submissionMode;
+ modeLabel.append(mode);form.append(modeLabel,hint);
+ const refreshHint=()=>hint.textContent=mode.value==='memo'
+  ? '保存したメモは担当コーチが読めます。提出状況には含まれず、保護者には共有されません。'
+  : '提出するまでは選手本人にだけ表示されます。';
+ mode.onchange=()=>{state.submissionMode=mode.value;refreshHint();};refreshHint();
+ toggle('コーチコメントを利用する','feedbackEnabled');
  state.fields.forEach((f,index)=>{
  const row=doc.createElement('div'),name=doc.createElement('input');name.value=f.label;name.maxLength=120;name.setAttribute('aria-label','項目名');name.addEventListener('input',()=>f.label=name.value);row.append(name);
  for(const [key,choices] of [['mode',[['optional','任意'],['required','必須'],['hidden','非表示']]],['type',[['text','自由記述'],['rating','5段階評価']]]]){

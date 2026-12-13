@@ -12,7 +12,7 @@ grant select on public.reflection_coach_assignments_052 to authenticated;
 create policy reflection_assignment_self_052 on public.reflection_coach_assignments_052
  for select to authenticated using(coach_id=auth.uid() and public.is_team_coach(team_id));
 create policy reflection_coach_read_052 on public.reflection_records_052
- for select to authenticated using(status='submitted' and public.is_team_coach(team_id)
+ for select to authenticated using(status in ('submitted','memo') and public.is_team_coach(team_id)
  and exists(select 1 from public.reflection_coach_assignments_052 s
  where s.team_id=reflection_records_052.team_id and s.athlete_id=reflection_records_052.athlete_id and s.coach_id=auth.uid())
  and exists(select 1 from public.athletes a where a.team_id=reflection_records_052.team_id and a.id=reflection_records_052.athlete_id and a.status='active'));
