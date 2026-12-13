@@ -15,6 +15,8 @@ begin
   if p_target !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'Invalid event ID'; end if;
   if not exists(select 1 from public.team_events e join public.event_attendance a on a.team_id=e.team_id and a.event_id=e.id where e.team_id=p_team and e.id=p_target::uuid and e.event_type=p_period and not e.cancelled and a.athlete_id=p_athlete) then raise exception 'Event unavailable'; end if;
  else raise exception 'Unsupported target'; end if;
+ -- Do not race the overdue job with a submitted record.
+ if p_submit then perform pg_advisory_xact_lock(hashtextextended(p_team::text||':'||p_period||':'||p_target,52)); end if;
  select * into r from public.reflection_records_052 where team_id=p_team and athlete_id=p_athlete and period=p_period and target_key=p_target for update;
  if found then
   if r.status not in ('draft','memo') or r.revision is distinct from p_expected_revision then raise exception 'Revision conflict' using errcode='40001'; end if;

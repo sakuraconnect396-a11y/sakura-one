@@ -46,6 +46,38 @@ async function showAthleteSummary(root,call,args,active){
   root.replaceChildren(stats);
  }catch(e){if(active()&&root.isConnected)root.replaceChildren(note(doc,'自動集計を取得できませんでした。入力や保存は続けられます。'));}
 }
+async function showAthleteDeadline(root,call,args,active){
+ try{
+  const policy=await rpc(call,'deadline_load',args);
+  if(active()&&root.isConnected&&policy?.dueOn)root.textContent='提出期限：'+policy.dueOn.replaceAll('-','/')+'（日本時間）'+(policy.overdue?'・期限を過ぎています。':'');
+ }catch{/* Deadline must not prevent opening or saving a reflection. */}
+}
+async function mountCoachDeadline(root,ctx,period,key,active){
+ const doc=root.ownerDocument,args={p_team:ctx.team,p_period:period,p_target:key},msg=note(doc,'期限を取得中…');
+ root.replaceChildren(msg);
+ try{
+  const old=await rpc(ctx.call,'deadline_load',{...args,p_athlete:null});
+  if(!active())return;
+  const day=el(doc,'input'),notify=el(doc,'input');day.type='date';notify.type='checkbox';
+  day.value=old?.dueOn??'';notify.checked=old?.remind??false;notify.disabled=!day.value;
+  day.onchange=()=>{if(!day.value)notify.checked=false;notify.disabled=!day.value;};
+  const save=button(doc,'期限設定を保存',async()=>{
+   if(!active()||save.disabled||!day.checkValidity())return;
+   const due=day.value||null,remind=!!due&&notify.checked;
+   save.disabled=true;day.disabled=true;notify.disabled=true;
+   try{
+    const result=await rpc(ctx.call,'deadline_save',{...args,p_due:due,p_remind:remind});
+    if(result!==true)throw Error('Not confirmed');
+    if(active())msg.textContent=due?'期限設定を保存しました。':'期限設定を解除しました。';
+   }catch(e){if(active())msg.textContent=statusError(e);}
+   finally{save.disabled=false;day.disabled=false;notify.disabled=!day.value;}
+  });
+  msg.textContent='';
+  root.replaceChildren(el(doc,'h5','期限と通知'),labelled(doc,'提出期限（日本時間・当日中）',day),
+   labelled(doc,'期限を過ぎた未提出選手にアプリ内通知を1回送る',notify),
+   el(doc,'p','期限は任意です。期限を過ぎても提出できます。'),save,msg);
+ }catch(e){if(active())msg.textContent=statusError(e);}
+}
 async function feedbackRows(call,team,record){
  return table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'body,created_at',order:'created_at.asc,id.asc'});
 }
@@ -150,7 +182,7 @@ function renderAthlete(root,ctx,valid){
    try{
     const row=await rpc(ctx.call,'load',args);
     if(!active())return;
-    const summaryRoot=el(doc,'div');
+    const summaryRoot=el(doc,'div'), deadlineRoot=el(doc,'p');
     if(row?.status==='submitted'){
      editorRoot.replaceChildren(summaryRoot,card(doc,row,eventNames.get(k)||periodTitle(row)));
      void showAthleteSummary(summaryRoot,ctx.call,args,active);return;
@@ -189,8 +221,9 @@ function renderAthlete(root,ctx,valid){
     const actions=memo?[button(doc,'メモを保存',()=>save(false))]
      :[button(doc,'下書き保存',()=>save(false)),button(doc,'提出する',()=>save(true))];
     controls=[...inputs.values(),...actions];form.append(...actions,msg);
-    editorRoot.replaceChildren(summaryRoot,...(memo?[el(doc,'p','保存すると担当コーチが読めます。あとから編集できます。')]:[]),form);
+    editorRoot.replaceChildren(summaryRoot,deadlineRoot,...(memo?[el(doc,'p','保存すると担当コーチが読めます。あとから編集できます。')]:[]),form);
     void showAthleteSummary(summaryRoot,ctx.call,args,active);
+    if(!memo)void showAthleteDeadline(deadlineRoot,ctx.call,args,active);
    }catch(e){if(active())editorRoot.replaceChildren(note(doc,statusError(e)));}
   });
   key.onchange=()=>{recordGeneration++;editorRoot.replaceChildren();};
@@ -200,9 +233,9 @@ function renderAthlete(root,ctx,valid){
 }
 
 function renderCoachStatus(root,ctx,valid,rows){
- const doc=root.ownerDocument, period=periodSelect(doc), keyRoot=el(doc,'div'), filter=el(doc,'select'), body=el(doc,'div'), msg=note(doc);
+ const doc=root.ownerDocument, period=periodSelect(doc), keyRoot=el(doc,'div'), deadline=el(doc,'div'), filter=el(doc,'select'), body=el(doc,'div'), msg=note(doc);
  filter.append(option(doc,'all','すべて'),option(doc,'missing','未提出のみ'),option(doc,'submitted','提出済みのみ'));
- root.replaceChildren(el(doc,'h4','提出状況'),labelled(doc,'集計する種類',period),keyRoot,labelled(doc,'提出状況の絞り込み',filter),msg,body);
+ root.replaceChildren(el(doc,'h4','提出状況'),labelled(doc,'集計する種類',period),keyRoot,deadline,labelled(doc,'提出状況の絞り込み',filter),msg,body);
  const names=new Map(rows.map(row=>[row.id,row.name]));let generation=0, results=[];
  function render(){
   body.replaceChildren();
@@ -213,7 +246,7 @@ function renderCoachStatus(root,ctx,valid,rows){
  }
  filter.onchange=render;
  async function choose(){
-  const g=++generation,p=period.value;keyRoot.replaceChildren();body.replaceChildren();msg.textContent='';results=[];
+  const g=++generation,p=period.value;keyRoot.replaceChildren();deadline.replaceChildren();body.replaceChildren();msg.textContent='';results=[];
   const active=()=>valid()&&generation===g;
   let key;
   if(p==='competition'||p==='camp'){
@@ -227,7 +260,11 @@ function renderCoachStatus(root,ctx,valid,rows){
    }catch(e){if(active())keyRoot.textContent=statusError(e);return;}
   }else key=newTarget(doc,p);
   key.setAttribute('aria-label','集計対象');
-  let loadSeq=0;
+  let loadSeq=0, deadlineSeq=0, submission=false;
+  function loadDeadline(){
+   const seq=++deadlineSeq,k=key.value;deadline.replaceChildren();
+   if(submission&&k&&key.checkValidity())void mountCoachDeadline(deadline,ctx,p,k,()=>active()&&deadlineSeq===seq&&key.value===k);
+  }
   const refresh=button(doc,'提出状況を確認',async()=>{
    if(!active()||!key.value||!key.checkValidity())return;
    const n=++loadSeq,k=key.value,current=()=>active()&&n===loadSeq&&k===key.value;
@@ -240,13 +277,13 @@ function renderCoachStatus(root,ctx,valid,rows){
     msg.textContent=results.length?'提出済み '+submitted+'名 ／ 未提出 '+(results.length-submitted)+'名':'対象の担当選手はいません。';render();
    }catch(e){if(current())msg.textContent=statusError(e);}
   });
-  key.onchange=()=>{loadSeq++;results=[];render();msg.textContent='';};
+  key.onchange=()=>{loadSeq++;results=[];render();msg.textContent='';loadDeadline();};
   keyRoot.replaceChildren(labelled(doc,'集計対象',key),refresh);
   try{
    const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
    if(active()&&config?.submissionMode==='memo'){
     loadSeq++;results=[];render();keyRoot.replaceChildren(note(doc,'この種類はメモのみです。提出状況はありません。'));msg.textContent='';
-   }
+   }else if(active()&&config?.enabled){submission=true;loadDeadline();}
   }catch{/* The status endpoint independently excludes memo-only periods. */}
  }
  period.onchange=choose;void choose();

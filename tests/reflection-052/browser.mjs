@@ -20,7 +20,7 @@ const setup=async(browser,device)=>{
  const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
- const records=new Map();let record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ const deadlines=new Map(), records=new Map();let record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -39,6 +39,8 @@ const setup=async(browser,device)=>{
   if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
   if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
   if(path.endsWith('/reflection_coach_status_052'))data=[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'}];
+  if(path.endsWith('/reflection_deadline_load_052'))data=deadlines.get(args.p_target)??null;
+  if(path.endsWith('/reflection_deadline_save_052')){assert.equal(auth,'coach');deadlines.set(args.p_target,{dueOn:args.p_due,remind:args.p_remind});data=true;}
   if(path.endsWith('/reflection_summary_052'))data=template.metrics.includes('distanceMeters')?{distanceMeters:5200}:{};
   if(path.endsWith('/reflection_load_052')){const row=records.get(args.p_target);data=visible(row)?row:null;}
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
@@ -98,8 +100,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await login(page,'coach');
   const coach=page.locator('#reflectionCoach052');
   await coach.locator('summary').first().click();
-  await coach.getByRole('button',{name:'設定を保存'}).click();
+  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
   await coach.getByText('設定を保存しました',{exact:true}).waitFor();
+  const deadline=coach.locator('input[type=date]');
+  await deadline.fill('2026-12-28');
+  await coach.getByRole('checkbox',{name:'期限を過ぎた未提出選手にアプリ内通知を1回送る'}).check();
+  await coach.getByRole('button',{name:'期限設定を保存'}).click();
+  await coach.getByText('期限設定を保存しました。').waitFor();
   await coach.getByRole('button',{name:'提出状況を確認'}).click();
   await coach.getByText('提出済み 1名 ／ 未提出 0名').waitFor();
   await coach.getByLabel('提出状況の絞り込み').selectOption('missing');
@@ -110,8 +117,9 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
   await coach.getByRole('combobox',{name:'運用方法'}).selectOption('memo');
   await coach.getByRole('checkbox',{name:'走行距離'}).check();
-  await coach.getByRole('button',{name:'設定を保存'}).click();
+  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
   await coach.getByText('この種類はメモのみです。提出状況はありません。').waitFor();
+  assert.equal(await coach.getByRole('button',{name:'期限設定を保存'}).count(),0);
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'athlete');await detail.locator('summary').first().click();
   await detail.locator('input[type=month]').fill('2026-10');

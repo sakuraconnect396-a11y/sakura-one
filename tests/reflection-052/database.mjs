@@ -40,7 +40,7 @@ try{
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
   const before=await fingerprint(db);
   await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
-    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary']) await file('drafts/reflection_'+f+'_052.sql');
+    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary','deadlines']) await file('drafts/reflection_'+f+'_052.sql');
     assert.equal(await fingerprint(db),before);
   });
   await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
@@ -211,6 +211,41 @@ try{
     await db.query('insert into public.event_attendance(team_id,event_id,athlete_id) values($1,$2,$3)',[team,newCamp,athlete]);
     assert.deepEqual(await summary(self,newCamp,'camp'),{distanceMeters:5200});
 
+  });
+  await check('optional JST deadline and notices are authorized, deduplicated and exclude submissions and memos',async()=>{
+    const set=(id,key,day,remind,period='monthly')=>runAs(db,id,tx=>value(tx,'select public.reflection_deadline_save_052($1,$2,$3,$4,$5)',[team,period,key,day,remind]));
+    const policy=(id,key,person=athlete)=>runAs(db,id,tx=>value(tx,"select public.reflection_deadline_load_052($1,$2,'monthly',$3)",[team,person,key]));
+    const generate=day=>value(db,'select private.generate_reflection_reminders_052($1)',[day]);
+    const notices=()=>value(db,"select count(*)::int from public.notifications where title='振り返りが未提出です'");
+    await assert.rejects(set(parent,'2026-09','2026-10-03',true),e=>e.code==='42501');
+    await assert.rejects(set(other,'2026-09','2026-10-03',true),e=>e.code==='42501');
+    await assert.rejects(set(coach,'2026-09',null,true),e=>e.code==='22023');
+    await assert.rejects(set(coach,'2026-99','2026-10-03',true),e=>e.code==='22023');
+    await assert.rejects(set(coach,toId('5',21),'2026-10-03',true,'camp'),e=>e.code==='22023');
+    await assert.rejects(policy(parent,'2026-09'),e=>e.code==='42501');
+    await assert.rejects(runAs(db,self,tx=>value(tx,"select private.generate_reflection_reminders_052('2027-01-01')")),e=>e.code==='42501');
+    assert.deepEqual(await policy(self,'2026-09'),null);
+    assert.equal(await set(coach,'2026-09','2026-10-03',true),true);
+    assert.equal((await policy(self,'2026-09')).dueOn,'2026-10-03');
+    assert.equal((await policy(coach,'2026-09',null)).remind,true);
+    assert.equal(await generate('2026-10-03'),0);
+    assert.equal(await generate('2026-10-04'),1);
+    assert.equal(await generate('2026-10-05'),0);
+    assert.equal(await notices(),1);
+    assert.equal(await value(db,"select user_id from public.notifications where title='振り返りが未提出です'"),self);
+    // Late submission remains available and a saved memo never receives a reminder.
+    assert.equal((await save(self,[team,athlete,'monthly','2026-09'],{reflection:'Late fixture'},true,1)).status,'submitted');
+    await set(coach,'2026-10','2026-11-01',true);
+    await set(coach,'2026-12','2026-12-22',true);
+    assert.deepEqual(await policy(self,'2026-10'),null);
+    await set(coach,'2026-08','2026-09-01',false);
+    assert.equal(await generate('2027-01-01'),0);
+    assert.equal(await notices(),1);
+    await set(coach,'2026-07','2026-07-31',true);
+    await configure(coach,'monthly',6,false,'memo');
+    assert.deepEqual(await policy(self,'2026-07'),null);
+    assert.equal(await generate('2027-01-01'),0);
+    await assert.rejects(set(coach,'2026-07','2026-07-31',true),e=>e.code==='22023');
   });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}
