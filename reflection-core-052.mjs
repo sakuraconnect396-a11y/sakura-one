@@ -1,11 +1,7 @@
 // Pure reflection form logic. No persistence or authorization implied.
 export const periods = Object.freeze(['daily','weekly','monthly','annual','competition','camp']);
 export const modes = Object.freeze(['hidden','optional','required']);
-export const defaultFields = Object.freeze([
- ['rating','自己評価','rating'],['good','良かったこと','text'],['growth','成長したこと','text'],
- ['reflection','反省点','text'],['issue','改善すべき課題','text'],['goal','次の目標','text'],
- ['action','具体的な取り組み','text'],['previous','前回の目標の達成状況','text']
-].map(([id,label,type])=>Object.freeze({id,label,type,mode:'hidden'})));
+export const defaultFields = Object.freeze([Object.freeze({id:'reflection',label:'振り返り',type:'text',mode:'optional'})]);
 export function normalizeTemplate(template) {
  if (!template || !periods.includes(template.period) || typeof template.enabled !== 'boolean' || !Array.isArray(template.fields)) throw new Error('Invalid template');
  const seen=new Set();
