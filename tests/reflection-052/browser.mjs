@@ -45,11 +45,14 @@ const setup=async(browser,device)=>{
  const deadlines=new Map(), records=new Map();
  const meetId='51000000-0000-0000-0000-000000000001', campId='51000000-0000-0000-0000-000000000002';
  const meet={id:meetId,title:'架空記録会',event_date:'2026-11-23',event_type:'competition'};
+ const meet2={id:'51000000-0000-0000-0000-000000000003',title:'架空の次の記録会',event_date:'2026-12-06',event_type:'competition'};
+ const camp={id:campId,title:'架空合宿',event_date:'2026-11-30',event_type:'camp'};
+ const cancelledMeet={id:'51000000-0000-0000-0000-000000000004',title:'中止になった大会',event_date:'2026-12-25',event_type:'competition',cancelled:true};
  const seedEventReflections=()=>{
   records.set(meetId,{id:meetId,period:'competition',target_key:meetId,status:'submitted',answers:{reflection:'架空の大会振り返り'},snapshot:template});
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
- let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -143,6 +146,22 @@ const setup=async(browser,device)=>{
    assert.deepEqual(args.p_athlete_ids,[athlete.id]);
    data=[{position:1,athlete_name:athlete.name,total:7}];
   }
+  const eventForAthlete=path==='/rest/v1/event_attendance'&&url.searchParams.get('order')==='event_id.asc';
+  const eventForCoach=path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date';
+  if(eventForAthlete||eventForCoach){
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   assert.equal(url.searchParams.get('order'),eventForAthlete?'event_id.asc':'id.asc');
+   const prefix=eventForAthlete?'team_events.':'';
+   if(eventForAthlete)assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
+   assert.equal(url.searchParams.get(prefix+'cancelled'),'eq.false');
+   assert.equal(auth,eventForAthlete?'athlete':'coach');
+   const period=url.searchParams.get(prefix+'event_type')?.slice(3);
+   const after=url.searchParams.get(eventForAthlete?'event_id':'id')?.slice(3)??'';
+   if(failEventPage&&after)return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+   const events=[meet,meet2,cancelledMeet,camp].filter(event=>event.event_type===period&&!event.cancelled&&event.id>after)
+    .sort((a,b)=>a.id.localeCompare(b.id)).slice(0,1);
+   data=eventForAthlete?events.map(event=>({event_id:event.id,team_events:event})):events;
+  }
   if(path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date,event_type'){
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    if(auth==='parent'){
@@ -197,7 +216,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,seedEventReflections,setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -246,7 +265,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls,seedEventReflections,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -311,6 +330,18 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
    const calendar=calendarPage.locator('[data-reflection052]');
    await calendar.locator('summary').first().click();
    assert.equal(await calendar.getByLabel('対象月',{exact:true}).inputValue(),'2027-04');
+   setEventFailure(true);
+   await calendar.getByLabel('振り返りの種類').selectOption('competition');
+   await calendar.getByRole('button',{name:'対象の予定を再取得'}).waitFor();
+   assert.equal(await calendar.getByLabel('対象の予定',{exact:true}).count(),0);
+   setEventFailure(false);
+   await calendar.getByRole('button',{name:'対象の予定を再取得'}).click();
+   const events=calendar.getByLabel('対象の予定',{exact:true});
+   await events.locator('option').first().waitFor({state:'attached'});
+   assert.deepEqual(await events.locator('option').allTextContents(),['2026-12-06 架空の次の記録会','2026-11-23 架空記録会']);
+   await calendar.getByLabel('振り返りの種類').selectOption('camp');
+   await events.locator('option').first().waitFor({state:'attached'});
+   assert.deepEqual(await events.locator('option').allTextContents(),['2026-11-30 架空合宿']);
    await calendar.getByLabel('振り返りの種類').selectOption('annual');
    const year=calendar.getByLabel('年度（4月始まり）');
    assert.equal(await year.inputValue(),'2027');
@@ -385,6 +416,10 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.locator('summary').first().click();
   await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
   await coach.getByText('設定を保存しました',{exact:true}).waitFor();
+  await coach.getByLabel('集計する種類').selectOption('competition');
+  await coach.getByLabel('集計対象').locator('option').first().waitFor({state:'attached'});
+  assert.deepEqual(await coach.getByLabel('集計対象').locator('option').allTextContents(),['2026-12-06 架空の次の記録会','2026-11-23 架空記録会']);
+  await coach.getByLabel('集計する種類').selectOption('monthly');
   const deadline=coach.locator('input[type=date]');
   await deadline.fill('2026-12-28');
   await coach.getByRole('checkbox',{name:'期限を過ぎた未提出選手にアプリ内通知を1回送る'}).check();

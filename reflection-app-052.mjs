@@ -16,16 +16,17 @@ function note(doc,text){const p=el(doc,'p',text);p.setAttribute('role','status')
 function periodSelect(doc){const select=el(doc,'select');for(const p of periods)select.append(option(doc,p,label[p]));return select;}
 const table=(call,name,params)=>call('/rest/v1/'+name+'?'+new URLSearchParams(params));
 const rpc=(call,name,params,query)=>call('/rest/v1/rpc/reflection_'+name+'_052'+(query?'?'+new URLSearchParams(query):''),{method:'POST',body:JSON.stringify(params)});
-async function assignedPages(read,current){
+async function readPages(read,current,key){
  const rows=[];let last='';
  while(current()){
-  const page=await read({order:'athlete_id.asc',limit:'200',...(last?{athlete_id:'gt.'+last}:{})});
+  const page=await read({order:key+'.asc',limit:'200',...(last?{[key]:'gt.'+last}:{})});
   if(!current())return [];
   if(!Array.isArray(page))throw Error('Incomplete response');
   if(!page.length)return rows;
   for(const row of page){
-   if(typeof row?.athlete_id!=='string'||!eventKey.test(row.athlete_id)||row.athlete_id<=last)throw Error('Invalid page order');
-   last=row.athlete_id;rows.push(row);
+   const id=row?.[key];
+   if(typeof id!=='string'||!uuid.test(id)||id<=last)throw Error('Invalid page order');
+   last=id;rows.push(row);
   }
  }
  return [];
@@ -34,7 +35,7 @@ const scope=({team,athlete})=>({p_team:team,p_athlete:athlete});
 const fieldsFor=row=>row.snapshot?.fields?.filter(f=>f.mode!=='hidden')??[];
 const eventPeriod=p=>p==='competition'||p==='camp';
 const historyDateFormat=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium'});
-const eventKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function periodTitle(row,event){
  let name=row.period==='annual'?row.target_key+'年度':row.target_key;
  if(eventPeriod(row.period)){
@@ -130,7 +131,7 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
   for(const row of rows){
    const entry=el(doc,'details'),title=el(doc,'summary',periodTitle(row)),body=el(doc,'div');
    entry.append(title,body);root.append(entry);
-   if(eventPeriod(row.period)&&eventKey.test(row.target_key)){
+   if(eventPeriod(row.period)&&uuid.test(row.target_key)){
     if(!eventLabels.has(row.target_key))eventLabels.set(row.target_key,[]);
     eventLabels.get(row.target_key).push({row,title});
    }
@@ -175,11 +176,16 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
   });
  }catch(e){if(viewingHistory())msg.textContent=statusError(e);}
 }
-async function targets(call,{team,athlete},period){
- const rows=await table(call,'event_attendance',{team_id:'eq.'+team,athlete_id:'eq.'+athlete,
-  select:'event_id,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date)',
-  'team_events.event_type':'eq.'+period,'team_events.cancelled':'eq.false',limit:'1000'});
- return rows.sort((a,b)=>b.team_events.event_date.localeCompare(a.team_events.event_date));
+async function targets(ctx,period,current){
+ const {call,team,athlete}=ctx;
+ const rows=ctx.role==='coach'
+  ?await readPages(query=>table(call,'team_events',{team_id:'eq.'+team,event_type:'eq.'+period,cancelled:'eq.false',
+   select:'id,title,event_date',...query}),current,'id')
+  :(await readPages(query=>table(call,'event_attendance',{team_id:'eq.'+team,athlete_id:'eq.'+athlete,
+   select:'event_id,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date)',
+   'team_events.event_type':'eq.'+period,'team_events.cancelled':'eq.false',...query}),current,'event_id'))
+   .map(row=>({...row.team_events,id:row.event_id}));
+ return rows.sort((a,b)=>b.event_date.localeCompare(a.event_date)||a.id.localeCompare(b.id));
 }
 function newTarget(doc,period){
  const input=el(doc,'input');
@@ -227,11 +233,11 @@ function renderAthlete(root,ctx,valid){
   if(p==='competition'||p==='camp'){
    targetRoot.textContent='対象を取得中…';
    try{
-    const choices=await targets(ctx.call,ctx,p);if(!current())return;
+    const choices=await targets(ctx,p,current);if(!current())return;
     if(!choices.length){targetRoot.textContent='対象の予定がありません。';return;}
     key=el(doc,'select');
-    for(const x of choices){const text=x.team_events.event_date+' '+x.team_events.title;eventNames.set(x.event_id,text);key.append(option(doc,x.event_id,text));}
-   }catch(e){if(current())targetRoot.textContent=statusError(e);return;}
+    for(const x of choices){const text=x.event_date+' '+x.title;eventNames.set(x.id,text);key.append(option(doc,x.id,text));}
+   }catch(e){if(current())targetRoot.replaceChildren(note(doc,statusError(e)),button(doc,'対象の予定を再取得',choosePeriod));return;}
   }else key=newTarget(doc,p);
   targetRoot.replaceChildren(labelled(doc,p==='annual'?'年度（4月始まり）':p==='monthly'?'対象月':'対象の予定',key));
   let recordGeneration=0;
@@ -327,12 +333,12 @@ function renderCoachStatus(root,ctx,valid,rows){
   if(p==='competition'||p==='camp'){
    keyRoot.textContent='対象の予定を取得中…';
    try{
-    const events=await table(ctx.call,'team_events',{team_id:'eq.'+ctx.team,event_type:'eq.'+p,cancelled:'eq.false',select:'id,title,event_date',order:'event_date.desc',limit:'1000'});
+    const events=await targets(ctx,p,active);
     if(!active())return;
     if(!events.length){keyRoot.textContent='対象の予定がありません。';return;}
     key=el(doc,'select');
     for(const event of events)key.append(option(doc,event.id,event.event_date+' '+event.title));
-   }catch(e){if(active())keyRoot.textContent=statusError(e);return;}
+   }catch(e){if(active())keyRoot.replaceChildren(note(doc,statusError(e)),button(doc,'対象の予定を再取得',choose));return;}
   }else key=newTarget(doc,p);
   key.setAttribute('aria-label','集計対象');
   let loadSeq=0, deadlineSeq=0;
@@ -345,7 +351,7 @@ function renderCoachStatus(root,ctx,valid,rows){
    const n=++loadSeq,k=key.value,current=()=>active()&&n===loadSeq&&k===key.value;
    results=[];render();msg.textContent='取得中…';
    try{
-    const response=await assignedPages(query=>rpc(ctx.call,'coach_status',{p_team:ctx.team,p_period:p,p_target:k},query),current);
+    const response=await readPages(query=>rpc(ctx.call,'coach_status',{p_team:ctx.team,p_period:p,p_target:k},query),current,'athlete_id');
     if(!current())return;
     results=response.filter(x=>names.has(x.athlete_id)).sort((a,b)=>names.get(a.athlete_id).localeCompare(names.get(b.athlete_id),'ja'));
     const submitted=results.filter(x=>x.submitted).length;
@@ -467,7 +473,7 @@ async function renderCoach(root,ctx,valid){
  selected++;repaintReport=()=>{};report.replaceChildren();history.replaceChildren();
  list.textContent='担当選手を取得中…';
  try{
-  const assigns=await assignedPages(query=>table(ctx.call,'reflection_coach_assignments_052',{team_id:'eq.'+ctx.team,select:'athlete_id',...query}),current);
+  const assigns=await readPages(query=>table(ctx.call,'reflection_coach_assignments_052',{team_id:'eq.'+ctx.team,select:'athlete_id',...query}),current,'athlete_id');
   if(!current())return;
   if(!assigns.length){list.textContent='担当選手が設定されていません。';return;}
   const ids=assigns.map(x=>x.athlete_id);
