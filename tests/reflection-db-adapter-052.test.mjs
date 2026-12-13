@@ -7,4 +7,4 @@ test('save sends revision and answers, not client timestamps or template',async(
  assert.equal((await a.save(t,{answers:{reflection:'ok'},status:'submitted',createdAt:'fake'},{expectedRevision:2})).revision,3);
 });
 test('RPC errors propagate',async()=>{const a=createReflectionDbAdapter({rpc:async()=>({error:{message:'conflict'}})});await assert.rejects(a.load(t),/conflict/)});
-test('invalid target never calls server',()=>{const a=createReflectionDbAdapter({rpc:()=>assert.fail()});assert.throws(()=>a.load({...t,period:'bad'}),/Invalid target/)});
+test('invalid target never calls server',async()=>{const a=createReflectionDbAdapter({rpc:()=>assert.fail()});await assert.rejects(a.load({...t,period:'bad'}),/Invalid target/)});
