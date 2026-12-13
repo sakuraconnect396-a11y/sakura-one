@@ -6,9 +6,46 @@ declare r public.reflection_records_052; t public.reflection_templates_052; clea
 begin
  if auth.uid() is null or private.development_self_038(p_team,p_athlete) is not true then raise exception 'Access denied'; end if;
  if p_submit is null or p_target is null or length(p_target) not between 1 and 200 or p_target<>btrim(p_target) then raise exception 'Invalid target'; end if;
- -- Until event and calendar canonicalization are implemented, support daily ISO dates only.
- if p_period is distinct from 'daily' or p_target !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Unsupported target'; end if;
- if to_char(p_target::date,'YYYY-MM-DD')<>p_target then raise exception 'Invalid date'; end if;
+ -- Event targets remain closed until event ownership is verified.
+ if p_period='monthly' then
+  if p_target !~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])
+ select * into r from public.reflection_records_052 where team_id=p_team and athlete_id=p_athlete and period=p_period and target_key=p_target for update;
+ if found then
+  if r.status<>'draft' or r.revision is distinct from p_expected_revision then raise exception 'Revision conflict'; end if;
+  select * into strict t from public.reflection_templates_052 where team_id=p_team and id=r.template_id;
+  cleaned:=private.validate_reflection_answers_052(t.fields,p_answers,p_submit);
+  update public.reflection_records_052 set answers=cleaned,status=case when p_submit then 'submitted' else 'draft' end,submitted_at=case when p_submit then now() else null end,updated_at=now(),revision=revision+1 where id=r.id returning * into r;
+ else
+  if p_expected_revision is not null then raise exception 'Revision conflict'; end if;
+  select * into t from public.reflection_templates_052 where team_id=p_team and period=p_period order by version desc limit 1;
+  if not found or not t.enabled then raise exception 'Reflection disabled'; end if;
+  cleaned:=private.validate_reflection_answers_052(t.fields,p_answers,p_submit);
+  insert into public.reflection_records_052(team_id,athlete_id,template_id,period,target_key,answers,status,submitted_at) values(p_team,p_athlete,t.id,p_period,p_target,cleaned,case when p_submit then 'submitted' else 'draft' end,case when p_submit then now() else null end) returning * into r;
+ end if;
+ return r;
+end $$;
+revoke all on function private.reflection_write_052(uuid,uuid,text,text,jsonb,boolean,bigint) from public,anon,authenticated;
+commit; then raise exception 'Invalid month'; end if;
+ elsif p_period='annual' then
+  if p_target !~ '^[1-9][0-9]{3}
+ select * into r from public.reflection_records_052 where team_id=p_team and athlete_id=p_athlete and period=p_period and target_key=p_target for update;
+ if found then
+  if r.status<>'draft' or r.revision is distinct from p_expected_revision then raise exception 'Revision conflict'; end if;
+  select * into strict t from public.reflection_templates_052 where team_id=p_team and id=r.template_id;
+  cleaned:=private.validate_reflection_answers_052(t.fields,p_answers,p_submit);
+  update public.reflection_records_052 set answers=cleaned,status=case when p_submit then 'submitted' else 'draft' end,submitted_at=case when p_submit then now() else null end,updated_at=now(),revision=revision+1 where id=r.id returning * into r;
+ else
+  if p_expected_revision is not null then raise exception 'Revision conflict'; end if;
+  select * into t from public.reflection_templates_052 where team_id=p_team and period=p_period order by version desc limit 1;
+  if not found or not t.enabled then raise exception 'Reflection disabled'; end if;
+  cleaned:=private.validate_reflection_answers_052(t.fields,p_answers,p_submit);
+  insert into public.reflection_records_052(team_id,athlete_id,template_id,period,target_key,answers,status,submitted_at) values(p_team,p_athlete,t.id,p_period,p_target,cleaned,case when p_submit then 'submitted' else 'draft' end,case when p_submit then now() else null end) returning * into r;
+ end if;
+ return r;
+end $$;
+revoke all on function private.reflection_write_052(uuid,uuid,text,text,jsonb,boolean,bigint) from public,anon,authenticated;
+commit; then raise exception 'Invalid year'; end if;
+ else raise exception 'Unsupported target'; end if;
  select * into r from public.reflection_records_052 where team_id=p_team and athlete_id=p_athlete and period=p_period and target_key=p_target for update;
  if found then
   if r.status<>'draft' or r.revision is distinct from p_expected_revision then raise exception 'Revision conflict'; end if;
