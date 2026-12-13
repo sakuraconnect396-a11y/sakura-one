@@ -1,11 +1,12 @@
-// GPX 1.0/1.1 tracks; only the resulting diary fields leave this module.
+// GPX 1.0/1.1 and TCX v2 workouts; only the resulting diary fields leave this module.
 const GPX_NAMESPACES=new Set(['http://www.topografix.com/GPX/1/0','http://www.topografix.com/GPX/1/1']);
+const TCX_NAMESPACE='http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2';
 const LIMIT=5*1024*1024;
 const POINT_LIMIT=60000;
 const RAD=Math.PI/180;
 const shortDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
-class GpxImportError extends Error {}
-const fail=message=>{throw new GpxImportError(message);};
+class WatchImportError extends Error {}
+const fail=message=>{throw new WatchImportError(message);};
 const children=(node,name,ns)=>Array.from(node.children).filter(item=>item.localName===name&&item.namespaceURI===ns);
 function instant(s){
  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(s))return null;
@@ -19,12 +20,17 @@ function meters(a,b){
  const x=Math.sin((b.lat-a.lat)*RAD/2)**2+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*Math.sin((b.lon-a.lon)*RAD/2)**2;
  return 12742000*Math.asin(Math.sqrt(Math.min(1,Math.max(0,x))));
 }
-export function readGpxSummary(xml,Parser=globalThis.DOMParser){
+function parseWorkoutXml(xml,kind,Parser){
  if(typeof xml!=='string'||!xml.length||xml.length>LIMIT||/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml))
-  fail('このGPXファイルは読み込めません。');
+  fail('この'+kind+'ファイルは読み込めません。');
  const doc=new Parser().parseFromString(xml,'application/xml');
- const root=doc.documentElement, ns=root?.namespaceURI;
- if(root?.localName!=='gpx'||!GPX_NAMESPACES.has(ns)||doc.getElementsByTagNameNS('*','parsererror').length)
+ if(!doc.documentElement||doc.getElementsByTagNameNS('*','parsererror').length)
+  fail(kind+'として読み込めません。ウォッチのアプリから書き出したファイルを選んでください。');
+ return doc.documentElement;
+}
+export function readGpxSummary(xml,Parser=globalThis.DOMParser){
+ const root=parseWorkoutXml(xml,'GPX',Parser), ns=root.namespaceURI;
+ if(root.localName!=='gpx'||!GPX_NAMESPACES.has(ns))
   fail('GPXとして読み込めません。ウォッチのアプリから書き出したファイルを選んでください。');
  const tracks=children(root,'trk',ns);
  if(tracks.length!==1)fail('1回の練習が入ったGPXファイルを選んでください。');
@@ -51,6 +57,40 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
  return Object.freeze({date:complete&&first!==null?shortDate.format(first):null,
   distanceKm:Math.round(distance)/1000,durationMinutes:complete&&elapsed?Math.round(elapsed/60000):null});
 }
+// Use the watch's lap totals, not the individual GPS points. Some exported
+// indoor workouts have no GPS points at all.
+export function readTcxSummary(xml,Parser=globalThis.DOMParser){
+ const node=parseWorkoutXml(xml,'TCX',Parser), ns=TCX_NAMESPACE;
+ if(node.localName!=='TrainingCenterDatabase'||node.namespaceURI!==ns)
+  fail('TCX v2として読み込めません。');
+ const workouts=children(node,'Activities',ns).flatMap(group=>children(group,'Activity',ns));
+ if(workouts.length!==1)fail('1回の練習が入ったTCXファイルを選んでください。');
+ const activity=workouts[0];
+ if(activity.getAttribute('Sport')==='Biking')fail('自転車の記録は取り込めません。');
+ const laps=children(activity,'Lap',ns);
+ if(!laps.length||laps.length>2000)fail('TCXのラップ記録を確認できません。');
+ const amount=(lap,name)=>{
+  const fields=children(lap,name,ns);
+  const input=fields[0]?.textContent?.trim();
+  const value=Number(input);
+  if(fields.length!==1||!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)||!Number.isFinite(value))
+   fail('TCXの距離または時間が確認できません。');
+  return value;
+ };
+ let distance=0, seconds=0, first=null, allStarts=true;
+ for(const lap of laps){
+  distance+=amount(lap,'DistanceMeters');seconds+=amount(lap,'TotalTimeSeconds');
+  const time=instant(lap.getAttribute('StartTime')??'');
+  if(time===null)allStarts=false;
+  else if(first===null||time<first)first=time;
+ }
+ if(distance>1000000||seconds>86400)fail('このTCXは取り込める距離または時間の範囲を超えています。');
+ const ids=children(activity,'Id',ns);
+ const start=ids.length===1?instant(ids[0].textContent?.trim()??''):null;
+ const recordedAt=start??(allStarts?first:null);
+ return Object.freeze({date:recordedAt===null?null:shortDate.format(recordedAt),
+  distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60)});
+}
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), help=doc.createElement('p');
@@ -58,9 +98,9 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent}){
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
  let generation=0, summary=null;
- file.type='file';file.accept='.gpx,application/gpx+xml';file.setAttribute('aria-label','GPXファイル');
- label.append('ウォッチのGPX記録を選ぶ',file);
- help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。距離は経路からの概算です。すでに保存した記録は重ねて登録しないでください。';
+ file.type='file';file.accept='.gpx,.tcx,application/gpx+xml,application/vnd.garmin.tcx+xml';file.setAttribute('aria-label','GPX・TCXファイル');
+ label.append('ウォッチのGPX・TCX記録を選ぶ',file);
+ help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXはラップに記録された距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
  root.append(label,help,message,apply);
  file.onchange=async()=>{
@@ -68,16 +108,17 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent}){
   summary=null;apply.disabled=true;message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
-  if(!/\.gpx$/i.test(picked.name)||picked.size>LIMIT){message.textContent='5 MB以下のGPXファイルを選んでください。';return;}
+  const kind=picked.name.match(/\.(gpx|tcx)$/i)?.[1].toLowerCase();
+  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPXまたはTCXを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   try{
-   const result=readGpxSummary(await picked.text());
+   const result=(kind==='gpx'?readGpxSummary:readTcxSummary)(await picked.text());
    if(!isCurrent()||g!==generation)return;
    summary=result;
    message.textContent=[result.date?'練習日 '+result.date:'練習日は手入力',format.format(result.distanceKm)+' km',
-    result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分（区間内の経過時間）'].join(' ／ ');
+    result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
    apply.disabled=false;
-  }catch(e){if(isCurrent()&&g===generation)message.textContent=e instanceof GpxImportError?e.message:'ファイルを読み込めませんでした。';}
+  }catch(e){if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';}
  };
  apply.onclick=()=>{
   if(!summary||!isCurrent())return;

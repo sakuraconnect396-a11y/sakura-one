@@ -307,7 +307,7 @@ def run_browser(browser, base):
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
     gps = creator.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
     gps.locator("summary").click()
-    gps.get_by_label("GPXファイル", exact=True).set_input_files({
+    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
         "name": "fictional.gpx", "mimeType": "application/gpx+xml",
         "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
                   b'<trkpt lat="0" lon="0"><time>2026-12-11T23:30:00Z</time></trkpt>'
@@ -352,7 +352,19 @@ def run_browser(browser, base):
         creator.get_by_label("練習時間（分）").fill("20")
         creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
         diary.get_by_label("練習内容").fill(location + " diary")
-        diary.get_by_label("実走距離（km）").fill(distance)
+        if location.endswith("West"):
+            gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+                "name": "fictional.tcx", "mimeType": "application/xml",
+                "buffer": b'<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
+                          b'<Activity Sport="Running"><Id>2026-12-12T05:00:00Z</Id>'
+                          b'<Lap StartTime="2026-12-12T05:00:00Z"><TotalTimeSeconds>1200</TotalTimeSeconds>'
+                          b'<DistanceMeters>4750</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>',
+            })
+            expect(gps).to_contain_text("4.75 km")
+            gps.get_by_role("button", name="日誌の入力欄に反映").click()
+            expect(creator.get_by_label("実走距離（km）")).to_have_value("4.75")
+        else:
+            diary.get_by_label("実走距離（km）").fill(distance)
         diary.get_by_label("実際の練習拠点").select_option(label=location)
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")

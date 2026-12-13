@@ -374,7 +374,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await diary.locator(':scope > summary').click();
   const importPanel=diary.locator('details').filter({hasText:'GPSウォッチの記録を取り込む'});
   await importPanel.locator('summary').click();
-  const picker=importPanel.getByLabel('GPXファイル',{exact:true});
+  const picker=importPanel.getByLabel('GPX・TCXファイル',{exact:true});
   const file=(data)=>({name:'fictional.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(data)});
   await picker.setInputFiles(file('<!DOCTYPE gpx><gpx/>'));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
@@ -394,6 +394,24 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),'2026-12-13');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'11');
   await importPanel.getByText(/入力済みの値は変更していません/).waitFor();
+  const tcxBody='<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
+   +'<Activity Sport="Running"><Id>2026-12-12T15:10:00Z</Id>'
+   +'<Lap StartTime="2026-12-12T15:10:00Z"><TotalTimeSeconds>480</TotalTimeSeconds><DistanceMeters>1800.5</DistanceMeters></Lap>'
+   +'<Lap StartTime="2026-12-12T15:20:00Z"><TotalTimeSeconds>240</TotalTimeSeconds><DistanceMeters>699.5</DistanceMeters></Lap>'
+   +'</Activity></Activities></TrainingCenterDatabase>';
+  const tcx=(body)=>({name:'fictional.tcx',mimeType:'application/xml',buffer:Buffer.from(body)});
+  await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
+  await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  await picker.setInputFiles(tcx(tcxBody));
+  await importPanel.getByText(/2026-12-13.*2[.,]5 km.*12分/).waitFor();
+  assert.equal(await distance.inputValue(),'4');
+  await distance.fill('');
+  await diaryCreator.getByLabel('練習時間（分）').fill('');
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  assert.equal(await distance.inputValue(),'2.5');
+  assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
+
   await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
