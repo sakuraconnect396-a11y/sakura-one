@@ -46,12 +46,25 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
 
     page = replace_once(source, r"(?m)^const base='[^']+';$", f"const base='{beta_url}';")
     page = replace_once(page, r"(?m)^const key='[^']+';$", f"const key='{anon_key}';")
+    # Enrollment in this private pilot requires an invite. The app requests
+    # only email/password from Auth; the database still validates membership.
+    page = replace_once(page, r"<summary>初めての方はアカウントを作成</summary>",
+        "<summary>招待コードをお持ちの方：初めての登録</summary>")
+    page = replace_once(page, r'<label>招待コード（任意）(?:<input id="registerInvite34"[^>]+>)</label>',
+        '<label>招待コード<input id="registerInvite34" type="text" autocomplete="off" '
+        'autocapitalize="none" spellcheck="false" aria-describedby="betaSignupInvite052" required></label>'
+        '<p id="betaSignupInvite052" class="muted">招待コードがない場合は、チームのコーチにご連絡ください。'
+        'すでに登録済みの方は、上のログインから進めます。</p>')
+    page = replace_once(page, r"if\(invite&&!inviteCodePattern32.test\(invite\)\)\{",
+        "if(!inviteCodePattern32.test(invite)){")
+    page = replace_once(page, r"招待コードの形式を確認してください。登録だけ行う場合は空欄にできます。",
+        "コーチから届いた招待コードを確認してください。")
     # GoTrue accepts redirect_to in the signup query string. Pin the target to
     # the same beta root serving this build, not a value from an incoming URL.
     redirect_arg = 'new URLSearchParams({redirect_to:' + json.dumps(site_origin + "/") + '})'
     page = replace_once(page, r"request\('/auth/v1/signup',\{", f"request('/auth/v1/signup?'+{redirect_arg},{{")
     page = replace_once(page, r"このタブでログインすると、招待コードが参加欄に入ります。",
-        "同じタブでログインすれば招待コードが自動入力されます。別のタブや端末では再入力してください。")
+        "登録した画面を閉じずに戻ってログインすると、招待コードが自動入力されます。画面を開き直した場合は「その他」で再入力してください。")
     page = replace_once(page, r"<title>SAKURA ONE</title>",
         f'<meta http-equiv="Content-Security-Policy" content="connect-src {beta_url}; form-action \'none\'">'
         '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>SAKURA ONE 確認版</title>')
@@ -91,7 +104,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
   if (hasAuthReturn) {
     history.replaceState(null,'',location.pathname+location.search);
     document.getElementById('status20').textContent =
-      '確認メールのリンクを開いた後は、登録したメールアドレスとパスワードでログインしてください。ログインできない場合はコーチにご相談ください。';
+      '登録したメールアドレスとパスワードでログインしてください。招待コードは「その他」で入力できます。ログインできない場合はコーチにご相談ください。';
   }
 }
 """

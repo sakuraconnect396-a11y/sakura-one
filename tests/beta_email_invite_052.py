@@ -101,6 +101,10 @@ def main():
     first = password_login(CREDENTIALS)["access_token"]
     roster = REST + "/team_members?select=team_id,role"
     assert request(roster, bearer=first) == []
+    denied_target = dict(p_team=TEAM, p_athlete=ATHLETE, p_period="monthly", p_target="2026-12")
+    assert rpc("reflection_load_052", denied_target, first) is None
+    rpc("reflection_save_052", dict(denied_target, p_answers={"reflection":"Do not save"},
+        p_submit=False, p_expected_revision=None), first, expected=403)
     assert rpc("accept_invite", {"p_code": code}, first) == TEAM
     assert request(roster, bearer=first) == [{"team_id": TEAM, "role": "athlete"}]
     rpc("accept_invite", {"p_code": code}, first, expected=400)

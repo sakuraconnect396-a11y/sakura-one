@@ -31,6 +31,8 @@ class BetaBuild(unittest.TestCase):
             self.assertEqual(page.count(f'location.origin !== "{FIXTURE_SITE}"'), 3)
             self.assertIn("入力した内容は本番にコピーされません", page)
             self.assertNotIn(PROD, page)
+            self.assertRegex(page, r'id="registerInvite34"[^>]* required>')
+            self.assertNotIn("招待コード（任意）",page)
             self.assertIn("/auth/v1/signup?'+new URLSearchParams({redirect_to:" + json.dumps(FIXTURE_SITE + '/'), page)
             self.assertIn('name="referrer" content="no-referrer"', page)
             self.assertEqual(page.count("const hasAuthReturn"), 1)

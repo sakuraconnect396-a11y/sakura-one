@@ -38,7 +38,7 @@ const setup=async(browser,device)=>{
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
  const deadlines=new Map(), records=new Map();
- let noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -49,12 +49,13 @@ const setup=async(browser,device)=>{
   let data=[];
   const visible=row=>!!row&&(auth!=='parent'||privacy.monthly&&row.status==='submitted');
   if(path==='/auth/v1/signup'){
+   signupCalls++;
    assert.equal(legacy?url.searchParams.has('redirect_to'):url.searchParams.get('redirect_to'),legacy?false:origin+'/');
    assert.deepEqual(args,{email:'invitee@example.invalid',password:'local-fixture-only'});
    data={id:'fixture-email-confirmation'};
   }
   if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
-  if(path==='/rest/v1/team_members')data=[{role:auth,teams:{id:team,name:'架空チーム'}}];
+  if(path==='/rest/v1/team_members')data=auth==='invitee'?[]:[{role:auth,teams:{id:team,name:'架空チーム'}}];
   if(path==='/rest/v1/team_notes_052'){
    if(req.method()==='GET'){
     assert.equal(url.searchParams.get('team_id'),'eq.'+team);assert.equal(url.searchParams.get('archived'),'eq.false');
@@ -160,7 +161,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,revoke:()=>{privacy.monthly=false;}};
+ return {context,signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -208,19 +209,33 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    await page.goto(origin+'/#access_token=fake-return&refresh_token=fake-refresh&type=signup');
-   await page.getByText(/確認メールのリンクを開いた後は/).waitFor();
+   await page.getByText(/招待コードは「その他」で入力できます/).waitFor();
    assert.equal(new URL(page.url()).hash,'');
    assert.ok(await page.locator('#email20').isVisible());
    await page.locator('#signup23 summary').click();
    await page.locator('#registerEmail23').fill('invitee@example.invalid');
    await page.locator('#registerPassword23').fill('local-fixture-only');
+   await page.locator('#register23 button').click();
+   assert.equal(await page.locator('#registerInvite34').evaluate(el=>el.validity.valueMissing),true);
+   assert.equal(signupCalls(),0);
+   await page.locator('#registerInvite34').fill('bad-invite');
+   await page.locator('#register23 button').click();
+   await page.getByText('コーチから届いた招待コードを確認してください。',{exact:true}).waitFor();
+   assert.equal(signupCalls(),0);
    await page.locator('#registerInvite34').fill('10000000-0000-0000-0000-000000000001');
    await page.locator('#register23 button').click();
-   await page.getByText(/別のタブや端末では再入力してください/).waitFor();
+   await page.getByText(/画面を開き直した場合は「その他」で再入力してください/).waitFor();
+   assert.equal(signupCalls(),1);
+   await page.locator('#password20').fill('local-fixture-only');
+   await page.locator('#login20 button[type=submit]').click();
+   await page.getByText(/招待コードを入力しました/).waitFor();
+   assert.equal(await page.locator('#code22').inputValue(),'10000000-0000-0000-0000-000000000001');
+   await page.locator('#logout20').click();
+   await page.locator('#login20').waitFor();
    const wrong=await context.newPage();
    // An alternate hostname reaches the same fixture files, but must not boot the beta app.
    const wrongOrigin=origin.replace('127.0.0.1','localhost');
