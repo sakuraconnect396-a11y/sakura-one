@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizePrivacy,parentMayRead} from '../reflection-privacy-052.mjs';
+const actor={active:true,role:'parent',teamId:'t',linkedAthleteIds:['a']};
+const record={teamId:'t',athleteId:'a',period:'monthly',status:'submitted'};
+const pref={teamId:'t',athleteId:'a',settings:{monthly:true}};
+test('default private',()=>assert.deepEqual(normalizePrivacy(),{monthly:false,annual:false,competition:false,camp:false}));
+test('current preference controls past and future submitted records',()=>{assert.equal(parentMayRead(actor,record,pref),true);assert.equal(parentMayRead(actor,record,{...pref,settings:{monthly:false}}),false)});
+test('drafts and other athletes are denied',()=>{assert.equal(parentMayRead(actor,{...record,status:'draft'},pref),false);assert.equal(parentMayRead(actor,record,{...pref,athleteId:'b'}),false);assert.equal(parentMayRead({...actor,linkedAthleteIds:[]},record,pref),false)});
+test('invalid preference rejected',()=>assert.throws(()=>normalizePrivacy({monthly:'true'})));
