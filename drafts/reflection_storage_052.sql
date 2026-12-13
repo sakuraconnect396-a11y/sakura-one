@@ -3,7 +3,7 @@ begin;
 create table public.reflection_templates_052 (
  id uuid primary key default gen_random_uuid(),
  team_id uuid not null references public.teams(id),
- period text not null check(period in ('daily','weekly','monthly','annual','competition','camp')),
+ period text not null check(period in ('monthly','annual','competition','camp')),
  version integer not null check(version>0),
  enabled boolean not null default false,
  fields jsonb not null default '[{"id":"reflection","label":"振り返り","type":"text","mode":"optional"}]'::jsonb check(jsonb_typeof(fields)='array'),
