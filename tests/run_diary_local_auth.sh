@@ -5,8 +5,9 @@ db=''
 auth=''
 api=''
 bridge=''
+mail=''
 cleanup() {
-  for container in "$bridge" "$api" "$auth" "$db"; do
+  for container in "$bridge" "$api" "$auth" "$mail" "$db"; do
     if [[ -n "$container" ]]; then docker stop "$container" >/dev/null 2>&1 || true; fi
   done
 }
@@ -46,6 +47,14 @@ insert into public.team_locations(id,team_id,name) values ('51000000-0000-0000-0
  ('51000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','Fixture Central');
 SQL
 key=isolated-diary-fixture-jwt-key-not-for-production
+auth_mail=(-e GOTRUE_MAILER_AUTOCONFIRM=true)
+if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
+  # Shares the PostgreSQL container's loopback-only network; no real mail delivery.
+  mail=$(docker run -d --rm --network "container:$db" axllent/mailpit:v1.35.0)
+  auth_mail=(-e GOTRUE_MAILER_AUTOCONFIRM=false -e GOTRUE_SMTP_HOST=127.0.0.1
+    -e GOTRUE_SMTP_PORT=1025 -e GOTRUE_SMTP_ADMIN_EMAIL=fixture@example.invalid
+    -e GOTRUE_URI_ALLOW_LIST=http://127.0.0.1:18766/)
+fi
 auth=$(docker run -d --rm --network "container:$db" \
   -e API_EXTERNAL_URL=http://127.0.0.1:9999 -e GOTRUE_API_HOST=127.0.0.1 \
   -e GOTRUE_API_PORT=9999 -e GOTRUE_SITE_URL=http://127.0.0.1:9999 \
@@ -53,7 +62,7 @@ auth=$(docker run -d --rm --network "container:$db" \
   -e 'GOTRUE_DB_DATABASE_URL=postgres://postgres@127.0.0.1/postgres?sslmode=disable&search_path=auth' \
   -e GOTRUE_JWT_SECRET="$key" -e GOTRUE_JWT_AUD=authenticated \
   -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true \
-  -e GOTRUE_MAILER_AUTOCONFIRM=true supabase/gotrue:v2.177.0)
+  "${auth_mail[@]}" supabase/gotrue:v2.177.0)
 for i in {1..20}; do if docker exec "$db" wget -Y off -qO /dev/null http://127.0.0.1:9999/health 2>/dev/null; then break; fi; sleep 1; done
 psql_fixture <<'SQL'
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data,
@@ -173,4 +182,6 @@ SQL
   psql_fixture < drafts/team_messages_052.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/reflection_real_auth.py
+  psql_fixture -c "insert into public.athletes(id,team_id,status,name) values ('20000000-0000-0000-0000-000000000052','00000000-0000-0000-0000-000000000001','active','Synthetic invitee');"
+  docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/beta_email_invite_052.py
 fi
