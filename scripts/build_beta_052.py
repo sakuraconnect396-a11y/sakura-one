@@ -45,9 +45,15 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
 
     page = replace_once(source, r"(?m)^const base='[^']+';$", f"const base='{beta_url}';")
     page = replace_once(page, r"(?m)^const key='[^']+';$", f"const key='{anon_key}';")
+    # GoTrue accepts redirect_to in the signup query string. Pin the target to
+    # the same beta root serving this build, not a value from an incoming URL.
+    redirect_arg = 'new URLSearchParams({redirect_to:' + json.dumps(site_origin + "/") + '})'
+    page = replace_once(page, r"request\('/auth/v1/signup',\{", f"request('/auth/v1/signup?'+{redirect_arg},{{")
+    page = replace_once(page, r"このタブでログインすると、招待コードが参加欄に入ります。",
+        "同じタブでログインすれば招待コードが自動入力されます。別のタブや端末では再入力してください。")
     page = replace_once(page, r"<title>SAKURA ONE</title>",
         f'<meta http-equiv="Content-Security-Policy" content="connect-src {beta_url}; form-action \'none\'">'
-        '<meta name="robots" content="noindex,nofollow"><title>SAKURA ONE 確認版</title>')
+        '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>SAKURA ONE 確認版</title>')
     page = replace_once(page, r"<body>", '<body><p class="notice" role="note">SAKURA ONE 確認版：入力した内容は本番にコピーされません。</p>')
     guard = ('\nif (location.origin !== ' + json.dumps(site_origin) + ') {'
         'document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));'
@@ -73,7 +79,22 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
     starts.extend(m.end() for m in re.finditer("\n", page))
     for line, col in reversed(parser.scripts):
         offset = starts[line - 1] + col + len("<script>")
-        page = page[:offset] + guard + page[offset:]
+        callback = ""
+        if (line, col) == parser.scripts[0]:
+            # The app uses password login, not sessions returned through a URL.
+            # Treat a URL fragment as untrusted: never adopt its credentials.
+            callback = """
+{
+  const authFragment = new URLSearchParams(location.hash.slice(1));
+  const hasAuthReturn = ['access_token','refresh_token','error','error_code'].some(p=>authFragment.has(p));
+  if (hasAuthReturn) {
+    history.replaceState(null,'',location.pathname+location.search);
+    document.getElementById('status20').textContent =
+      '確認メールのリンクを開いた後は、登録したメールアドレスとパスワードでログインしてください。ログインできない場合はコーチにご相談ください。';
+  }
+}
+"""
+        page = page[:offset] + guard + callback + page[offset:]
     if prod[0] in page:
         raise ValueError("Production backend still appears in the beta app.")
 

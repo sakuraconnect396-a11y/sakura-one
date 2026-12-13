@@ -47,6 +47,11 @@ const setup=async(browser,device)=>{
   const args=req.postDataJSON()??{};
   let data=[];
   const visible=row=>!!row&&(auth!=='parent'||privacy.monthly&&row.status==='submitted');
+  if(path==='/auth/v1/signup'){
+   assert.equal(legacy?url.searchParams.has('redirect_to'):url.searchParams.get('redirect_to'),legacy?false:origin+'/');
+   assert.deepEqual(args,{email:'invitee@example.invalid',password:'local-fixture-only'});
+   data={id:'fixture-email-confirmation'};
+  }
   if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
   if(path==='/rest/v1/team_members')data=[{role:auth,teams:{id:team,name:'架空チーム'}}];
   if(path==='/rest/v1/team_notes_052'){
@@ -169,6 +174,16 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const {context,revoke}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
+   await page.goto(origin+'/#access_token=fake-return&refresh_token=fake-refresh&type=signup');
+   await page.getByText(/確認メールのリンクを開いた後は/).waitFor();
+   assert.equal(new URL(page.url()).hash,'');
+   assert.ok(await page.locator('#email20').isVisible());
+   await page.locator('#signup23 summary').click();
+   await page.locator('#registerEmail23').fill('invitee@example.invalid');
+   await page.locator('#registerPassword23').fill('local-fixture-only');
+   await page.locator('#registerInvite34').fill('10000000-0000-0000-0000-000000000001');
+   await page.locator('#register23 button').click();
+   await page.getByText(/別のタブや端末では再入力してください/).waitFor();
    const wrong=await context.newPage();
    // An alternate hostname reaches the same fixture files, but must not boot the beta app.
    const wrongOrigin=origin.replace('127.0.0.1','localhost');
