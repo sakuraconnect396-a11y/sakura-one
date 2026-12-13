@@ -106,12 +106,13 @@ const setup=async(browser,device)=>{
   }
   if(path==='/rest/v1/athletes')data=[athlete];
   if(url.searchParams.get('order')==='id.asc'){
-   const id1='20000000-0000-0000-0000-000000000001',id2='20000000-0000-0000-0000-000000000002';
+   const id1='20000000-0000-0000-0000-000000000001',id2='20000000-0000-0000-0000-000000000002',id3='20000000-0000-0000-0000-000000000003';
    const page=(items)=>items.filter(x=>!url.searchParams.has('id')||x.id>url.searchParams.get('id').slice(3)).slice(0,1);
    if(path==='/rest/v1/athletes')data=page([
     {id:id1,name:'架空ランクA',grade:'中1',status:'active',competition_category:'female'},
-    {id:id2,name:'架空ランクB',grade:'中2',status:'active',competition_category:'female'}]);
-   if(path==='/rest/v1/competition_records')data=page([id1,id2].map((athlete_id,i)=>({
+    {id:id2,name:'架空ランクB',grade:'中2',status:'active',competition_category:'female'},
+    {id:id3,name:'架空の実業団選手',grade:'実業団',status:'active',competition_category:'female'}]);
+   if(path==='/rest/v1/competition_records')data=page([id1,id2,id3].map((athlete_id,i)=>({
     id:'30000000-0000-0000-0000-00000000000'+(i+1),athlete_id,event:'1500m',result_unit:'seconds',
     result_value:280+i,competition_date:'2026-12-03',official:true,approval_status:'approved',wind:null
    })));
@@ -278,10 +279,14 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await login(page,'coach');
   const ranking=page.locator('#teamRanking68');
   await ranking.locator('summary').click();
-  await ranking.getByLabel('学校区分').selectOption('中学生');
+  await ranking.getByLabel('現在の所属区分').selectOption('中学生');
   await ranking.getByLabel('競技区分').selectOption('female');
   await ranking.getByText(/1位.*架空ランクA/).waitFor();
   await ranking.getByText(/2位.*架空ランクB/).waitFor();
+  assert.equal(await ranking.getByText('架空の実業団選手',{exact:false}).count(),0);
+  await ranking.getByLabel('現在の所属区分').selectOption('実業団');
+  await ranking.getByText(/1位.*架空の実業団選手/).waitFor();
+  assert.equal(await ranking.getByText('架空ランクA',{exact:false}).count(),0);
   const volume=page.locator('#ranking41');
   await volume.locator('summary').click();
   await volume.getByLabel('架空の選手',{exact:true}).check();

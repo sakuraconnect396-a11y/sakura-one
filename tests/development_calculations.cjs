@@ -43,7 +43,7 @@ assert.equal(qualify({ ...standard, sex: 'female' }, {}, reviews, [legal]), '対
 console.log('Development calculations, eligibility and record correction passed.');
 
 const rankingFunctions = html.slice(html.indexOf('function rankCompetition68'), html.indexOf('async function loadTeamRanking68'));
-const rankUi = vm.runInNewContext(rankingFunctions + '\n({pages:rankingPages68,group:rankCompetition68,filter:filterRank68})');
+const rankUi = vm.runInNewContext(rankingFunctions + '\n({pages:rankingPages68,group:rankCompetition68,filter:filterRank68,division:rankingDivision68})');
 const rowId = n => '70000000-0000-0000-0000-' + String(n).padStart(12, '0');
 (async () => {
   // Simulate a lower API page cap and more than the old 1,000-row threshold.
@@ -70,5 +70,19 @@ const rowId = n => '70000000-0000-0000-0000-' + String(n).padStart(12, '0');
   const rows=rankUi.filter(rank[0].rows,'中学生','female');
   assert.equal(JSON.stringify(rows.map(r=>[r.rank,r.value])),JSON.stringify([[1,12],[1,12],[3,14]]));
   assert.equal(rankUi.filter(rank[0].rows,'高校生','all').length,0);
+  for(const [value,division] of [['大学２年生','大学生'],['大６','大学生'],['社会人','一般'],['マスターズクラス','マスターズ'],['実業団','実業団'],['サークル',null],['大学7年',null],['',null]]){
+    assert.equal(rankUi.division(value),division);
+  }
+  const divisionRows=[
+    {grade:'大２',category:'female'}, {grade:'実業団',category:'male'},
+    {grade:'一般',category:'male'}, {grade:'マスターズ',category:'female'},
+    {grade:'',category:'female'}, {grade:'実業団',category:null},
+  ].map((row,i)=>({...row,name:'Division '+i,unit:'seconds',value:260+i,date:'2026-12-13'}));
+  assert.equal(rankUi.filter(divisionRows,'all','all').length,4);
+  for(const [division,category,n] of [['大学生','female',0],['実業団','male',1],['一般','male',2],['マスターズ','female',3]]){
+    assert.equal(rankUi.filter(divisionRows,division,category)[0].name,'Division '+n);
+    assert.equal(rankUi.filter(divisionRows,division,category)[0].rank,1);
+  }
+  assert.equal(rankUi.filter(divisionRows,'実業団','female').length,0);
   console.log('Team ranking pagination, scope, best marks and ties passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
