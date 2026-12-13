@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createReflectionService} from '../reflection-service-052.mjs';
-const template={period:'weekly',enabled:true,fields:[{id:'reflection',label:'振り返り',type:'text',mode:'required'}]};
+const template={period:'monthly',enabled:true,fields:[{id:'reflection',label:'振り返り',type:'text',mode:'required'}]};
 const now='2026-12-13T00:00:00Z';
 function fixture(){
  const records=new Map();
