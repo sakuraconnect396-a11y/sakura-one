@@ -124,20 +124,24 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
    entry.ontoggle=async()=>{
     const g=++opened, entryCurrent=()=>viewingHistory()&&entry.open&&g===opened;
     body.replaceChildren();if(!entryCurrent())return;
-    let visible=row;
-    if(ctx.role==='parent'){
-     try{visible=await rpc(ctx.call,'load',{...scope(ctx),p_period:row.period,p_target:row.target_key});}
-     catch(e){if(entryCurrent())body.replaceChildren(note(doc,statusError(e)));return;}
-     if(!entryCurrent())return;
-     if(!visible){body.append(note(doc,'この振り返りは現在共有されていません。'));return;}
+    // The list is only an index. Re-fetch the body so an assignment or
+    // sharing change on another device takes effect when reopening an entry.
+    const unavailable=ctx.role==='parent'?'この振り返りは現在共有されていません。':'この振り返りは現在閲覧できません。';
+    body.append(note(doc,'閲覧できる内容を確認中…'));
+    let visible;
+    try{visible=await rpc(ctx.call,'load',{...scope(ctx),p_period:row.period,p_target:row.target_key});}
+    catch(e){if(entryCurrent())body.replaceChildren(note(doc,e?.code==='42501'?unavailable:statusError(e)));return;}
+    if(!entryCurrent())return;
+    if(visible?.id!==row.id||!['memo','submitted'].includes(visible.status)){
+     body.replaceChildren(note(doc,unavailable));return;
     }
-    const section=card(doc,visible,'振り返りの内容');body.append(section);
+    const section=card(doc,visible,'振り返りの内容');body.replaceChildren(section);
     if(!coach&&ctx.role!=='athlete')return;
     const comments=el(doc,'div'),info=note(doc);section.append(comments,info);
     const current=()=>entryCurrent()&&section.isConnected;
-    async function refresh(){try{const items=await feedbackRows(ctx.call,ctx.team,row.id);if(!current())return;comments.replaceChildren(...items.map(x=>{const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';return p;}));}catch(e){if(current())info.textContent=statusError(e);}}
+    async function refresh(){try{const items=await feedbackRows(ctx.call,ctx.team,visible.id);if(!current())return;comments.replaceChildren(...items.map(x=>{const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';return p;}));}catch(e){if(current())info.textContent=statusError(e);}}
     let feedback=false;
-    if(coach&&row.status!=='memo'){
+    if(coach&&visible.status!=='memo'){
      try{const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:row.period});feedback=config?.enabled&&config?.feedbackEnabled;}
      catch(e){if(current())info.textContent=statusError(e);}
     }
@@ -146,7 +150,7 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
      const input=el(doc,'textarea');input.maxLength=10000;section.append(labelled(doc,'コーチコメント',input));
      const send=button(doc,'コメントを保存',async()=>{
       if(!current()||send.disabled||!input.value.trim())return;
-      send.disabled=true;try{await rpc(ctx.call,'add_feedback',{p_team:ctx.team,p_record:row.id,p_body:input.value});if(current()){input.value='';info.textContent='コメントを保存しました。';await refresh();}}catch(e){if(current())info.textContent=statusError(e);}finally{send.disabled=false;}
+      send.disabled=true;try{await rpc(ctx.call,'add_feedback',{p_team:ctx.team,p_record:visible.id,p_body:input.value});if(current()){input.value='';info.textContent='コメントを保存しました。';await refresh();}}catch(e){if(current())info.textContent=statusError(e);}finally{send.disabled=false;}
      });section.append(send);
     }
     await refresh();

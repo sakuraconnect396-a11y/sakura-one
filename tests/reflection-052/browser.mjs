@@ -57,7 +57,7 @@ const setup=async(browser,device)=>{
   const path=url.pathname, auth=req.headers().authorization?.split(' ')[1]??'';
   const args=req.postDataJSON()??{};
   let data=[];
-  const visible=row=>!!row&&(auth!=='parent'||privacy[row.period]&&row.status==='submitted');
+  const visible=row=>!!row&&(auth!=='coach'||assigned)&&(auth!=='parent'||privacy[row.period]&&row.status==='submitted');
   if(path==='/auth/v1/signup'){
    signupCalls++;
    assert.equal(legacy?url.searchParams.has('redirect_to'):url.searchParams.get('redirect_to'),legacy?false:origin+'/');
@@ -181,7 +181,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,seedEventReflections,signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,seedEventReflections,setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -230,7 +230,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls,seedEventReflections}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,seedEventReflections,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -421,7 +421,19 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');await coach.locator('summary').first().click();
   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
-  await coach.getByText('メモ・月間：2026-10',{exact:true}).click();
+  const coachMemo=coach.getByText('メモ・月間：2026-10',{exact:true});
+  await coachMemo.click();
+  await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
+  await coachMemo.click();
+  await coach.getByText('保存だけのメモ',{exact:true}).waitFor({state:'detached'});
+  setAssignment(false);
+  await coachMemo.click();
+  await coach.getByText('この振り返りは現在閲覧できません。',{exact:true}).waitFor();
+  assert.equal(await coach.getByText('保存だけのメモ',{exact:true}).count(),0);
+  await coachMemo.click();
+  await coach.getByText('この振り返りは現在閲覧できません。',{exact:true}).waitFor({state:'detached'});
+  setAssignment(true);
+  await coachMemo.click();
   await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
   const notes=page.locator('#teamNotes052');
   const openNotes=async()=>page.locator('#contactTab49').click();
