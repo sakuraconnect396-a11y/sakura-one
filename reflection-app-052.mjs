@@ -2,6 +2,7 @@ import {summaryLabels} from './reflection-summary-settings-052.mjs';
 import {periods,defaultFields,prepareSubmission} from './reflection-core-052.mjs';
 import {mountReflectionSettings} from './reflection-settings-view-052.mjs';
 import {mountReflectionPrivacy} from './reflection-privacy-view-052.mjs';
+import {reflectionTargetAtJst} from './reflection-target-052.mjs';
 
 const label={monthly:'月間',annual:'年間',competition:'大会',camp:'合宿'};
 const statusError=e=>e?.code==='40001'
@@ -130,10 +131,20 @@ async function targets(call,{team,athlete},period){
  return rows.sort((a,b)=>b.team_events.event_date.localeCompare(a.team_events.event_date));
 }
 function newTarget(doc,period){
- const now=new Date();
  const input=el(doc,'input');
- if(period==='monthly'){input.type='month';input.value=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');}
- else{input.type='number';input.min='1000';input.max='9999';input.value=now.getFullYear()-(now.getMonth()<3?1:0);}
+ input.required=true;
+ if(period==='monthly'){
+  input.type='month';
+  input.min='1000-01';input.max='9999-12';
+  if(input.type!=='month'){
+   input.pattern='[1-9][0-9]{3}-(0[1-9]|1[0-2])';
+   input.placeholder='例：2027-04';input.maxLength=7;input.title='年4桁、ハイフン、月2桁で入力';
+  }
+ }else{
+  input.type='text';input.inputMode='numeric';input.pattern='[1-9][0-9]{3}';
+  input.placeholder='例：2027';input.maxLength=4;input.title='年度を西暦4桁で入力';
+ }
+ input.value=reflectionTargetAtJst(period);
  return input;
 }
 function renderAthlete(root,ctx,valid){
@@ -175,7 +186,7 @@ function renderAthlete(root,ctx,valid){
   let recordGeneration=0;
   const load=button(doc,'振り返りを開く',async()=>{
    const k=key.value;
-   if(!current()||!k||!key.checkValidity())return;
+   if(!current()||!key.reportValidity()||!k)return;
    const rg=++recordGeneration, active=()=>current()&&rg===recordGeneration&&key.value===k;
    editorRoot.replaceChildren(note(doc,'取得中…'));
    const args={...scope(ctx),p_period:p,p_target:k};
@@ -266,7 +277,7 @@ function renderCoachStatus(root,ctx,valid,rows){
    if(submission&&k&&key.checkValidity())void mountCoachDeadline(deadline,ctx,p,k,()=>active()&&deadlineSeq===seq&&key.value===k);
   }
   const refresh=button(doc,'提出状況を確認',async()=>{
-   if(!active()||!key.value||!key.checkValidity())return;
+   if(!active()||!key.reportValidity()||!key.value)return;
    const n=++loadSeq,k=key.value,current=()=>active()&&n===loadSeq&&k===key.value;
    results=[];render();msg.textContent='取得中…';
    try{

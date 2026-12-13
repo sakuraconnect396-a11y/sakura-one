@@ -8,3 +8,11 @@ export function reflectionTarget(period,date){
  default:throw new Error('Event target requires an existing event ID');
  }
 }
+const calendarJst = new Intl.DateTimeFormat('en-CA',{
+ timeZone:'Asia/Tokyo',calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'
+});
+
+export function reflectionTargetAtJst(period,instant=new Date()){
+ const parts=Object.fromEntries(calendarJst.formatToParts(new Date(instant)).map(p=>[p.type,p.value]));
+ return reflectionTarget(period,parts.year+'-'+parts.month+'-'+parts.day);
+}
