@@ -11,7 +11,7 @@ export function createReflectionDbAdapter(client){
   return {p_team:t.teamId,p_athlete:t.athleteId};
  }
  function target(t){
-  if(!['daily','weekly','monthly','annual','competition','camp'].includes(t?.period)||typeof t.targetKey!=='string'||!t.targetKey.trim())throw new Error('Invalid target');
+  if(!['monthly','annual','competition','camp'].includes(t?.period)||typeof t.targetKey!=='string'||!t.targetKey.trim())throw new Error('Invalid target');
   return {...scope(t),p_period:t.period,p_target:t.targetKey.trim()};
  }
  return {
