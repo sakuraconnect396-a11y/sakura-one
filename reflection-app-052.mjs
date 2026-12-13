@@ -18,7 +18,31 @@ const table=(call,name,params)=>call('/rest/v1/'+name+'?'+new URLSearchParams(pa
 const rpc=(call,name,params)=>call('/rest/v1/rpc/reflection_'+name+'_052',{method:'POST',body:JSON.stringify(params)});
 const scope=({team,athlete})=>({p_team:team,p_athlete:athlete});
 const fieldsFor=row=>row.snapshot?.fields?.filter(f=>f.mode!=='hidden')??[];
-const periodTitle=row=>(row.status==='memo'?'メモ・':'')+label[row.period]+'：'+(row.period==='annual'?row.target_key+'年度':row.target_key);
+const eventPeriod=p=>p==='competition'||p==='camp';
+const historyDateFormat=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium'});
+const eventKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function periodTitle(row,event){
+ let name=row.period==='annual'?row.target_key+'年度':row.target_key;
+ if(eventPeriod(row.period)){
+  const timestamp=row.submitted_at??row.updated_at;
+  const date=typeof timestamp==='string'?new Date(timestamp):null;
+  name=event?.event_type===row.period&&event.title&&event.event_date
+    ?event.event_date+' '+event.title
+    :'予定名を確認できません'+(date&&Number.isFinite(+date)?'（記録日 '+historyDateFormat.format(date)+'）':'');
+ }
+ return (row.status==='memo'?'メモ・':'')+label[row.period]+'：'+name;
+}
+async function historyEvents({team,call},ids,valid,add){
+ for(let i=0;i<ids.length&&valid();i+=40){
+  const chunk=new Set(ids.slice(i,i+40));
+  try{
+   const list=await table(call,'team_events',{team_id:'eq.'+team,id:'in.('+[...chunk].join(',')+')',
+    select:'id,title,event_date,event_type'});
+   if(!valid())return;
+   for(const event of list)if(chunk.has(event.id))add(event);
+  }catch{/* Missing event access or a network failure must not hide history. */}
+ }
+}
 function card(doc,row,heading=periodTitle(row)){
  const out=el(doc,'article');out.className='item';out.append(el(doc,'h4',heading));
  for(const f of fieldsFor(row)){
@@ -84,15 +108,21 @@ async function feedbackRows(call,team,record){
 }
 async function renderHistory(root,ctx,valid,{coach=false}={}){
  const doc=root.ownerDocument, msg=note(doc,'取得中…');root.replaceChildren(msg);
+ const viewingHistory=()=>valid()&&msg.parentNode===root;
  try{
-  const rows=await rpc(ctx.call,'history',scope(ctx));if(!valid())return;
+  const rows=await rpc(ctx.call,'history',scope(ctx));if(!viewingHistory())return;
+  const eventLabels=new Map();
   msg.textContent=rows.length?'':ctx.role==='parent'?'表示できる共有済みの振り返りはありません。':'保存済みのメモや提出済みの振り返りはありません。';
   for(const row of rows){
    const entry=el(doc,'details'),title=el(doc,'summary',periodTitle(row)),body=el(doc,'div');
    entry.append(title,body);root.append(entry);
+   if(eventPeriod(row.period)&&eventKey.test(row.target_key)){
+    if(!eventLabels.has(row.target_key))eventLabels.set(row.target_key,[]);
+    eventLabels.get(row.target_key).push({row,title});
+   }
    let opened=0;
    entry.ontoggle=async()=>{
-    const g=++opened, entryCurrent=()=>valid()&&entry.open&&g===opened;
+    const g=++opened, entryCurrent=()=>viewingHistory()&&entry.open&&g===opened;
     body.replaceChildren();if(!entryCurrent())return;
     let visible=row;
     if(ctx.role==='parent'){
@@ -122,7 +152,10 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
     await refresh();
    };
   }
- }catch(e){if(valid())msg.textContent=statusError(e);}
+  if(eventLabels.size)void historyEvents(ctx,[...eventLabels.keys()],viewingHistory,event=>{
+   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=periodTitle(row,event);
+  });
+ }catch(e){if(viewingHistory())msg.textContent=statusError(e);}
 }
 async function targets(call,{team,athlete},period){
  const rows=await table(call,'event_attendance',{team_id:'eq.'+team,athlete_id:'eq.'+athlete,

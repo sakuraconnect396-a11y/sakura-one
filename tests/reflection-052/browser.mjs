@@ -42,6 +42,12 @@ const setup=async(browser,device)=>{
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
  const deadlines=new Map(), records=new Map();
+ const meetId='51000000-0000-0000-0000-000000000001', campId='51000000-0000-0000-0000-000000000002';
+ const meet={id:meetId,title:'架空記録会',event_date:'2026-11-23',event_type:'competition'};
+ const seedEventReflections=()=>{
+  records.set(meetId,{id:meetId,period:'competition',target_key:meetId,status:'submitted',answers:{reflection:'架空の大会振り返り'},snapshot:template});
+  records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
+ };
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -51,7 +57,7 @@ const setup=async(browser,device)=>{
   const path=url.pathname, auth=req.headers().authorization?.split(' ')[1]??'';
   const args=req.postDataJSON()??{};
   let data=[];
-  const visible=row=>!!row&&(auth!=='parent'||privacy.monthly&&row.status==='submitted');
+  const visible=row=>!!row&&(auth!=='parent'||privacy[row.period]&&row.status==='submitted');
   if(path==='/auth/v1/signup'){
    signupCalls++;
    assert.equal(legacy?url.searchParams.has('redirect_to'):url.searchParams.get('redirect_to'),legacy?false:origin+'/');
@@ -136,6 +142,13 @@ const setup=async(browser,device)=>{
    assert.deepEqual(args.p_athlete_ids,[athlete.id]);
    data=[{position:1,athlete_name:athlete.name,total:7}];
   }
+  if(path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date,event_type'){
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   if(auth==='parent'){
+    assert.equal(url.searchParams.get('id').includes(campId),false,'Never request event metadata for reflections not shared to this parent');
+   }
+   data=url.searchParams.get('id').includes(meetId)?[meet]:[];
+  }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   if(path==='/rest/v1/reflection_coach_assignments_052')data=assigned?[{athlete_id:athlete.id}]:[];
@@ -168,7 +181,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,seedEventReflections,signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -217,7 +230,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,seedEventReflections}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -300,6 +313,14 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await detail.getByLabel('月間振り返りを保護者に共有').check();
   await detail.getByRole('button',{name:'共有設定を保存'}).click();
   await detail.getByText('共有設定を保存しました。').waitFor();
+  seedEventReflections();
+  await detail.locator('summary').first().click();
+  await detail.getByLabel('振り返りの種類').waitFor({state:'detached'});
+  await detail.locator('summary').first().click();
+  await detail.getByText('大会：2026-11-23 架空記録会',{exact:true}).waitFor();
+  await detail.getByText('メモ・合宿：予定名を確認できません',{exact:true}).click();
+  await detail.getByText('架空の合宿メモ',{exact:true}).waitFor();
+  assert.equal(await detail.getByText('51000000-0000-0000-0000-000000000002',{exact:false}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   assert.equal(await page.getByText('架空のテスト記録').count(),0);
@@ -309,6 +330,8 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const parentRecord=parent.locator('article');
   await parent.locator('details summary').click();
   await parentRecord.getByText('架空のテスト記録').waitFor();
+  assert.equal(await parent.getByText('架空記録会',{exact:false}).count(),0);
+  assert.equal(await parent.getByText('架空の合宿メモ',{exact:true}).count(),0);
   await parent.locator('details summary').click();revoke();
   await parent.locator('details summary').click();
   await parent.getByText('この振り返りは現在共有されていません。').waitFor();
