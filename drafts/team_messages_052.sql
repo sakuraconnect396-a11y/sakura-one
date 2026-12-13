@@ -44,7 +44,14 @@ begin
  then raise exception 'Invalid chat change' using errcode='22023';
  end if;
  if action='send' then
-   select m.role into author from public.team_members m where m.team_id=t and m.user_id=u
+   select m.role into author from public.team_members m where m.team_id=t and m.user_id=u and (
+     m.role='coach' or (m.role='athlete' and exists (
+       select 1 from public.athletes a where a.team_id=t and a.user_id=u and a.status='active'
+     )) or (m.role='parent' and exists (
+       select 1 from public.parent_links l join public.athletes a on (a.team_id,a.id)=(l.team_id,l.athlete_id)
+       where l.team_id=t and l.parent_user_id=u and a.status='active'
+     ))
+   )
    order by case m.role when 'coach' then 0 when 'athlete' then 1 else 2 end limit 1;
    insert into private.team_messages_052(id,team_id,author_id,author_role,author_label,body)
    values(mid,t,u,author,btrim(label),btrim(text_body)) on conflict(id) do nothing;
