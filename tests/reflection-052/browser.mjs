@@ -60,6 +60,19 @@ const setup=async(browser,device)=>{
     result_value:280+i,competition_date:'2026-12-03',official:true,approval_status:'approved',wind:null
    })));
   }
+  if(path==='/rest/v1/team_locations')data=[
+   {id:'fixture-east',name:'架空の東拠点',is_active:true},
+   {id:'fixture-west',name:'架空の西拠点',is_active:false}];
+  if(path==='/rest/v1/training_metric_definitions')data=[{id:'fixture-metric',label:'反復回数',unit:'本'}];
+  if(path.endsWith('/preview_training_metric_ranking')){
+   assert.equal(auth,'coach');assert.ok(!('p_location_id' in args));
+   data=[{position:1,athlete_name:athlete.name,total:21}];
+  }
+  if(path.endsWith('/preview_training_venue_ranking_052')){
+   assert.equal(auth,'coach');assert.equal(args.p_location_id,'fixture-east');
+   assert.deepEqual(args.p_athlete_ids,[athlete.id]);
+   data=[{position:1,athlete_name:athlete.name,total:7}];
+  }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   if(path==='/rest/v1/reflection_coach_assignments_052')data=assigned?[{athlete_id:athlete.id}]:[];
@@ -152,6 +165,15 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await ranking.getByLabel('競技区分').selectOption('female');
   await ranking.getByText(/1位.*架空ランクA/).waitFor();
   await ranking.getByText(/2位.*架空ランクB/).waitFor();
+  const volume=page.locator('#ranking41');
+  await volume.locator('summary').click();
+  await volume.getByLabel('架空の選手',{exact:true}).check();
+  await volume.getByLabel('集計する拠点').selectOption('fixture-east');
+  await volume.getByRole('button',{name:'集計',exact:true}).click();
+  await volume.getByText('1位 架空の選手：7',{exact:true}).waitFor();
+  await volume.getByLabel('集計する拠点').selectOption('');
+  await volume.getByRole('button',{name:'集計',exact:true}).click();
+  await volume.getByText('1位 架空の選手：21',{exact:true}).waitFor();
   const coach=page.locator('#reflectionCoach052');
   await coach.locator('summary').first().click();
   await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
@@ -202,7 +224,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
-  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, logout');
+  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, logout');
  }finally{await browser.close();}
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}

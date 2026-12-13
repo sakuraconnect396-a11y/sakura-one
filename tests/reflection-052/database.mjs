@@ -278,5 +278,24 @@ try{
     assert.equal(await generate('2027-01-01'),0);
     await assert.rejects(set(coach,'2026-07','2026-07-31',true),e=>e.code==='22023');
   });
+  await check('coach training ranking uses diary venue, does not guess missing venue, and rejects other roles',async()=>{
+    await file('drafts/training_venue_ranking_052.sql');
+    const east=toId('5',61),west=toId('5',62),foreignVenue=toId('5',63),metric=toId('6',61);
+    await db.query("insert into public.team_locations(id,team_id,name) values($1,$4,'Fixture East'),($2,$4,'Fixture West'),($3,$5,'Other fixture venue')",[east,west,foreignVenue,team,toId('0',2)]);
+    await db.query("insert into public.training_metric_definitions(id,team_id,label,unit) values($1,$2,'Fixture repetitions','本')",[metric,team]);
+    for(const [i,location,day,n] of [[1,east,'2027-01-01',4],[2,east,'2027-01-02',6],[3,west,'2027-01-01',20],[4,null,'2027-01-01',30],[5,east,'2027-01-03',40]]){
+      const log=toId('8',60+i);
+      await db.query('insert into public.training_logs(id,team_id,athlete_id,log_date,location_id) values($1,$2,$3,$4,$5)',[log,team,athlete,day,location]);
+      await db.query('insert into public.training_metric_values(team_id,athlete_id,log_id,metric_id,value) values($1,$2,$3,$4,$5)',[team,athlete,log,metric,n]);
+    }
+    const totals=(id,l)=>runAs(db,id,tx=>query(tx,"select total::int from public.preview_training_venue_ranking_052($1,$2,$3,'2027-01-01','2027-01-03',$4)",[team,metric,[athlete],l]));
+    assert.deepEqual(await totals(coach,east),[{total:10}]);
+    assert.deepEqual(await totals(coach,west),[{total:20}]);
+    assert.equal(await runAs(db,coach,tx=>value(tx,"select total::int from public.preview_training_metric_ranking($1,$2,$3,'2027-01-01','2027-01-03')",[team,metric,[athlete]])),60);
+    await db.query('update public.team_locations set is_active=false where id=$1',[east]);
+    assert.deepEqual(await totals(coach,east),[{total:10}]);
+    for(const id of [parent,self,other,null])await assert.rejects(totals(id,east),e=>e.code==='42501');
+    await assert.rejects(totals(coach,foreignVenue),e=>e.code==='22023');
+  });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}
