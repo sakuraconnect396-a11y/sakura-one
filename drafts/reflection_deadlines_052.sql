@@ -18,6 +18,8 @@ create table private.reflection_reminder_history_052 (
  foreign key(team_id,period,target_key) references private.reflection_deadlines_052(team_id,period,target_key) on delete cascade,
  foreign key(team_id,athlete_id) references public.athletes(team_id,id) on delete cascade
 );
+alter table private.reflection_deadlines_052 enable row level security;
+alter table private.reflection_reminder_history_052 enable row level security;
 revoke all on private.reflection_deadlines_052,private.reflection_reminder_history_052 from public,anon,authenticated;
 create index reflection_due_reminders_052 on private.reflection_deadlines_052(due_on) where remind;
 

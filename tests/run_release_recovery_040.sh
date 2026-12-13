@@ -186,6 +186,8 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(fingerprint "$restore_db" reflection_restore)" = "$base_original"
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_050_fingerprint.sql)" = "$org_original"
+  sql "$restore_db" reflection_restore -At -f - < scripts/check_beta_access_052.sql |
+    python3 -c 'import json,sys; result=json.load(sys.stdin); assert result=={"state":"candidate_access_expected","issues":[]}, result'
   sql "$restore_db" reflection_restore < tests/recovery_052_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_contact_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_050_access.sql

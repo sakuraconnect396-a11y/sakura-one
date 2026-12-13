@@ -415,5 +415,26 @@ try{
     for(const id of [parent,self,other,null])await assert.rejects(totals(id,east),e=>e.code==='42501');
     await assert.rejects(totals(coach,foreignVenue),e=>e.code==='22023');
   });
+  await check('beta access gate rejects broad grants, removed RLS and missing client RPCs',async()=>{
+    const gate=readFileSync('scripts/check_beta_access_052.sql','utf8');
+    const reads=instance=>value(instance,gate);
+    const expected={state:'candidate_access_expected',issues:[]};
+    assert.deepEqual(await reads(db),expected);
+    for(const [sql,name,issue] of [
+      ['grant select (voter) on private.team_ballots_052 to authenticated','private.team_ballots_052','unexpected_client_table_grant'],
+      ['alter table public.reflection_records_052 disable row level security','public.reflection_records_052','row_security_disabled'],
+      ['grant execute on function public.team_poll_list_052(uuid,timestamptz,uuid) to public','public.team_poll_list_052(uuid,timestamptz,uuid)','anonymous_function_grant'],
+      ['revoke execute on function public.reflection_load_052(uuid,uuid,text,text) from authenticated','public.reflection_load_052(uuid,uuid,text,text)','unexpected_client_function_grant'],
+      ['drop function public.reflection_load_052(uuid,uuid,text,text)','public.reflection_load_052(uuid,uuid,text,text)','missing_function']
+    ]){
+      const rollback=Error('test rollback');
+      await assert.rejects(db.transaction(async tx=>{
+        await tx.exec(sql);
+        assert.deepEqual(await reads(tx),{state:'blocked',issues:[{name,issue}]});
+        throw rollback;
+      }),e=>e===rollback);
+    }
+    assert.deepEqual(await reads(db),expected);
+  });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}

@@ -35,12 +35,13 @@ def selected_sql(path):
 
 def build(fault=False):
     gate = (ROOT/"scripts/check_beta_schema_052.sql").read_text(encoding="utf-8").strip().removesuffix(";")
-    def check(state):
+    access = (ROOT/"scripts/check_beta_access_052.sql").read_text(encoding="utf-8").strip().removesuffix(";")
+    def check(state, sql, column):
         return f"""do $rehearse$
 declare status jsonb;
 begin
- select x.schema_gate into status from (
-{gate}
+ select x.{column} into status from (
+{sql}
  ) x;
  if status->>'state' is distinct from '{state}' then
   raise exception 'Unexpected beta rehearsal schema state: %',status;
@@ -56,11 +57,12 @@ begin
  end if;
 end
 $rehearse$;"""
-    yield check("baseline_040")
+    yield check("baseline_040", gate, "schema_gate")
     for name in DRAFTS:
         yield f"-- {name}"
         yield selected_sql(ROOT/"drafts"/f"{name}.sql")
-    yield check("candidate_markers_present")
+    yield check("candidate_markers_present", gate, "schema_gate")
+    yield check("candidate_access_expected", access, "access_gate")
     if fault:
         yield "do $$begin raise exception 'EXPECTED_BETA_UPGRADE_FAILURE'; end$$;"
     yield "rollback;"
