@@ -32,4 +32,22 @@ begin
 end $$;
 revoke all on function private.reflection_add_feedback_052(uuid,uuid,text) from public,anon,authenticated;
 -- No client grants until RPC and authorization tests are complete.
+create function public.reflection_add_feedback_052(p_team uuid,p_record uuid,p_body text)
+returns uuid language plpgsql security definer set search_path='' as $
+begin
+ if auth.uid() is null or public.is_team_coach(p_team) is not true then
+  raise exception 'Access denied' using errcode='42501';
+ end if;
+ return private.reflection_add_feedback_052(p_team,p_record,p_body);
+end $;
+revoke all on function public.reflection_add_feedback_052(uuid,uuid,text) from public,anon,authenticated;
+-- Existing comments remain intact when feedback is disabled.
+-- Read access follows the record's visibility, excluding parents until explicitly specified.
+create policy reflection_feedback_read_052 on public.reflection_feedback_052
+ for select to authenticated using (exists (
+ select 1 from public.reflection_records_052 r
+ where r.team_id=reflection_feedback_052.team_id and r.id=reflection_feedback_052.record_id
+ and (private.development_self_038(r.team_id,r.athlete_id) or public.is_team_coach(r.team_id))
+ ));
+-- No SELECT grant until isolated tests pass.
 commit;
