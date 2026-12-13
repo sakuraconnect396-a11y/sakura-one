@@ -91,7 +91,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
     page = replace_once(page, r"<title>SAKURA ONE</title>",
         f'<meta http-equiv="Content-Security-Policy" content="connect-src {beta_url}; form-action \'none\'">'
         '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>SAKURA ONE 確認版</title>')
-    page = replace_once(page, r"<body>", '<body><p class="notice" role="note">SAKURA ONE 確認版：入力した内容は本番にコピーされません。</p>')
+    page = replace_once(page, r"<body>", '<body><p class="notice" role="note">SAKURA ONE 確認版：全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です。</p>')
     guard = ('\nif (location.origin !== ' + json.dumps(site_origin) + ') {'
         'document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));'
         'throw new Error("Beta site origin mismatch");}\n')

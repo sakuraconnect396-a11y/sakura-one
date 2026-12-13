@@ -345,7 +345,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   }
   if(!legacy)await verifyOfflineShell(browser,devices[descriptor],engine===webkit?'http':'transport');
   await login(page,'athlete');
-  if(!legacy)await page.getByText('SAKURA ONE 確認版：入力した内容は本番にコピーされません。').waitFor();
+  if(!legacy)await page.getByText('SAKURA ONE 確認版：全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です。').waitFor();
   await page.locator('#scheduleTab49').click();
   const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
   await attendance.locator('summary').click();

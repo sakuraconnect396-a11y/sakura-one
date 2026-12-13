@@ -14,6 +14,7 @@ on:
       - 'scripts/beta_*_052.*'
       - 'tests/test_beta_build_052.py'
       - 'tests/test_beta_stage_052.py'
+      - 'tests/test_beta_history_052.py'
       - 'tests/reflection-*-052.test.mjs'
       - '.github/workflows/reflection-052.yml'
 permissions:
@@ -28,6 +29,7 @@ jobs:
         with:
           node-version: '22'
       - run: python3 tests/test_beta_stage_052.py
+      - run: python3 tests/test_beta_history_052.py
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
