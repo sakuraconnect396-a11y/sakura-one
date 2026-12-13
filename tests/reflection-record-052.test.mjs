@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {saveReflection,reflectionHistory} from '../reflection-record-052.mjs';
+const template={period:'weekly',enabled:true,fields:[{id:'reflection',label:'振り返り',type:'text',mode:'required'}]};
+const now='2026-12-13T00:00:00Z';
+test('empty draft allowed',()=>assert.equal(saveReflection({template,answers:{},now}).record.status,'draft'));
+test('empty submission rejected',()=>assert.equal(saveReflection({template,answers:{},now,submit:true}).ok,false));
+test('draft retains original template',()=>{const previous=saveReflection({template,answers:{},now}).record;const r=saveReflection({previous,template:{...template,fields:[]},answers:{reflection:'記録'},now,submit:true});assert.equal(r.record.snapshot.fields[0].label,'振り返り');assert.equal(r.record.answers.reflection,'記録')});
+test('submitted record cannot be overwritten',()=>{const previous=saveReflection({template,answers:{reflection:'記録'},now,submit:true}).record;assert.throws(()=>saveReflection({previous,template,answers:{},now}))});
+test('history excludes drafts and sorts newest first',()=>{const a=saveReflection({template,answers:{reflection:'a'},now,submit:true}).record;const b=saveReflection({template,answers:{reflection:'b'},now:'2026-12-14T00:00:00Z',submit:true}).record;const d=saveReflection({template,answers:{},now}).record;assert.deepEqual(reflectionHistory([a,d,b]),[b,a])});
