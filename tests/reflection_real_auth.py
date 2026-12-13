@@ -124,14 +124,35 @@ assert ok("load", unlinked, target)["answers"] == draft["p_answers"]
 assert ok("assignment_save", coach, dict(assignment, p_assigned=False)) is True
 assert ok("load", unlinked, target) is None
 assert ok("history", parent, who) == []
+# The app's history index reads headings only and relies on the same RLS as the full record.
+index_url = (API + "/reflection_records_052?select=id,period,target_key,status,submitted_at,updated_at"
+             + "&order=id.asc&status=in.(submitted,memo)&team_id=eq." + TEAM + "&athlete_id=eq." + ATHLETE)
+index_fields = {"id", "period", "target_key", "status", "submitted_at", "updated_at"}
+
+def history_index(access):
+    req = Request(index_url, headers={"Authorization": "Bearer " + access})
+    with urlopen(req, timeout=5) as response:
+        return json.load(response)
+
+
+assert history_index(parent) == []
+assert history_index(another_team) == []
+assert history_index(unlinked) == []
+for actor in (self_, coach):
+    heads = history_index(actor)
+    assert len(heads) == 1 and set(heads[0]) == index_fields
+    assert heads[0]["target_key"] == "2026-12"
 prefs = dict(**who, p_monthly=True, p_annual=False, p_competition=False, p_camp=False)
 assert ok("privacy_save", self_, prefs) is True
 assert ok("load", parent, target)["status"] == "submitted"
+assert len(history_index(parent)) == 1 and set(history_index(parent)[0]) == index_fields
 assert ok("load", unlinked, target) is None
 assert ok("load", another_team, target) is None
 prefs["p_monthly"] = False
 assert ok("privacy_save", self_, prefs) is True
 assert ok("history", parent, who) == []
+assert history_index(parent) == []
+print("Real PostgREST: history headings exclude reflection body and honor parent sharing and coach assignment PASS")
 
 assert ok("settings_save", coach, dict(settings, p_expected_version=1, p_submission_mode="memo")) == 2
 memo_target = dict(target, p_target="2026-10")

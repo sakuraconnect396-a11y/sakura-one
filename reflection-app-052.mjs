@@ -125,7 +125,13 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
  const doc=root.ownerDocument, msg=note(doc,'取得中…');root.replaceChildren(msg);
  const viewingHistory=()=>valid()&&msg.parentNode===root;
  try{
-  const rows=await rpc(ctx.call,'history',scope(ctx));if(!viewingHistory())return;
+  const rows=await readPages(query=>table(ctx.call,'reflection_records_052',{
+   team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,status:'in.(submitted,memo)',
+   select:'id,period,target_key,status,submitted_at,updated_at',...query
+  }),viewingHistory,'id');
+  if(!viewingHistory())return;
+  const stamp=row=>Date.parse(row.submitted_at??row.updated_at)||0;
+  rows.sort((a,b)=>stamp(b)-stamp(a)||a.id.localeCompare(b.id));
   const eventLabels=new Map();
   msg.textContent=rows.length?'':ctx.role==='parent'?'表示できる共有済みの振り返りはありません。':'保存済みのメモや提出済みの振り返りはありません。';
   for(const row of rows){
@@ -174,7 +180,10 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
   if(eventLabels.size)void historyEvents(ctx,[...eventLabels.keys()],viewingHistory,event=>{
    for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=periodTitle(row,event);
   });
- }catch(e){if(viewingHistory())msg.textContent=statusError(e);}
+ }catch(e){if(viewingHistory()){
+  msg.textContent=statusError(e);
+  root.append(button(doc,'履歴を再取得',()=>renderHistory(root,ctx,valid,{coach})));
+ }}
 }
 async function targets(ctx,period,current){
  const {call,team,athlete}=ctx;

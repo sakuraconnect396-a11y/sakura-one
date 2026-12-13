@@ -194,7 +194,19 @@ const setup=async(browser,device)=>{
   }
   if(path.endsWith('/reflection_template_current_052'))data=template;
   if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,enabled:args.p_enabled,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
-  if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
+  if(path.endsWith('/reflection_history_052'))throw Error('History must not preload reflection answers');
+  if(path==='/rest/v1/reflection_records_052'){
+   assert.equal(auth==='coach'||auth==='parent'||auth==='athlete',true);
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
+   assert.equal(url.searchParams.get('select'),'id,period,target_key,status,submitted_at,updated_at');
+   assert.equal(url.searchParams.get('status'),'in.(submitted,memo)');
+   assert.equal(url.searchParams.get('order'),'id.asc');
+   const after=url.searchParams.get('id')?.slice(3)??'';
+   data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft'&&row.id>after)
+    .sort((a,b)=>a.id.localeCompare(b.id)).slice(0,1)
+    .map(({id,period,target_key,status,submitted_at,updated_at})=>({id,period,target_key,status,submitted_at,updated_at}));
+  }
   if(path.endsWith('/reflection_coach_status_052')){
    assert.equal(auth,'coach');assert.equal(args.p_team,team);
    if(failStatusPage&&url.searchParams.has('athlete_id'))return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
@@ -211,7 +223,7 @@ const setup=async(browser,device)=>{
    const snapshot=previous?.snapshot??template;
    const status=snapshot.submissionMode==='memo'?'memo':args.p_submit?'submitted':'draft';
    if(status==='memo')assert.equal(args.p_submit,false);
-   record={id:args.p_target,period:'monthly',target_key:args.p_target,status,revision:(previous?.revision??0)+1,answers:args.p_answers,snapshot};
+   record={id:'52000000-0000-0000-0000-'+args.p_target.replace('-','').padStart(12,'0'),period:'monthly',target_key:args.p_target,status,revision:(previous?.revision??0)+1,answers:args.p_answers,snapshot};
    records.set(args.p_target,record);data=record;
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
