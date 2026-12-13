@@ -86,6 +86,29 @@ rejected("save", parent, draft)
 draft.update(p_answers={"reflection": "Synthetic submitted"}, p_submit=True, p_expected_revision=1)
 assert ok("save", self_, draft)["status"] == "submitted"
 assert ok("load", coach, target)["answers"] == draft["p_answers"]
+
+# Use the real PostgREST query shape from the browser, with a one-row limit
+# to require a second page. Assignment and role checks still run in SQL.
+additional_athlete = "11000000-0000-0000-0000-000000000003"
+extra_assignment = dict(p_team=TEAM, p_athlete=additional_athlete,
+                        p_coach="10000000-0000-0000-0000-000000000001",
+                        p_assigned=True)
+assert ok("assignment_save", coach, extra_assignment) is True
+status_url = API + "/rpc/reflection_coach_status_052?order=athlete_id.asc&limit=1"
+report = dict(p_team=TEAM, p_period="monthly", p_target="2026-12")
+
+def status_page(after=""):
+    code, rows = exchange(status_url + ("&athlete_id=gt." + after if after else ""), report, coach)
+    assert code == 200, ("Paginated status", code)
+    return rows
+
+assert status_page() == [dict(athlete_id=additional_athlete, submitted=False)]
+assert status_page(additional_athlete) == [dict(athlete_id=ATHLETE, submitted=True)]
+assert status_page(ATHLETE) == []
+assert exchange(status_url, report, parent)[0] in (401, 403)
+assert ok("assignment_save", coach, dict(extra_assignment, p_assigned=False)) is True
+print("Real PostgREST: all coach status pages, ordering, and parent denial PASS")
+
 roster = dict(**who, p_search="")
 assignment = dict(**who, p_coach="10000000-0000-0000-0000-000000000005", p_assigned=True)
 assert ok("assignment_roster", unlinked, roster) is None
