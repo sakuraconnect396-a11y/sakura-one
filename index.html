@@ -3458,6 +3458,7 @@ async function saveDiaryOnce42(payload){
  let id=diaryRetryIds42.get(key);
  if(!id){id=crypto.randomUUID();diaryRetryIds42.set(key,id);}
  const result=await request('/rest/v1/rpc/'+(Object.prototype.hasOwnProperty.call(payload,'p_edit')?'save_training_session_039':Object.prototype.hasOwnProperty.call(payload,'p_environment')?'create_training_diary_with_environment':Object.prototype.hasOwnProperty.call(payload,'p_location_id')?'create_training_diary_with_venue':Object.prototype.hasOwnProperty.call(payload,'p_scores')?'create_training_diary_once_with_scores':'create_training_diary_once'),{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
+ if(result!==id)throw new Error('保存した日誌のIDが一致しません。');
  diaryRetryIds42.delete(key);
  return result;
 }
@@ -3574,10 +3575,12 @@ function appendMemberDiary40(panel,team,athlete,role,session){
               ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
               save.disabled=true;cancel.disabled=true;
               try{
-                await request('/rest/v1/rpc/save_training_session_039',{method:'POST',body:JSON.stringify({p_edit:true,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_request_id:row.id,p_environment:environment.values(),p_location_id:venue.value(),p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{intensity:scores.values().intensity,...(healthLoaded?{condition:scores.values().condition}:{}),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
+                form.inert=true;
+                const saved=await request('/rest/v1/rpc/save_training_session_039',{method:'POST',body:JSON.stringify({p_edit:true,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_request_id:row.id,p_environment:environment.values(),p_location_id:venue.value(),p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{intensity:scores.values().intensity,...(healthLoaded?{condition:scores.values().condition}:{}),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
+                if(saved!==row.id)throw new Error('保存した日誌のIDが一致しません。');
                 if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
               }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
-              finally{if(current()){save.disabled=false;cancel.disabled=false;}}
+              finally{form.inert=false;if(current()){save.disabled=false;cancel.disabled=false;}}
             };
           };
           item.append(edit);
@@ -3676,10 +3679,11 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     }
     save.disabled=true;
     try{
+      form.inert=true;
       await saveDiaryOnce42({p_edit:false,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
       if(current()){scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
-    finally{if(current())save.disabled=false;}
+    finally{form.inert=false;if(current())save.disabled=false;}
   };
 }
 

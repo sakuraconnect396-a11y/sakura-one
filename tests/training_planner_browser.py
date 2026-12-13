@@ -25,6 +25,7 @@ class TrainingApi:
         self.accept_calls = 0
         self.signups = 0
         self.diary_rows = []
+        self.diary_requests = []
         self.conflict_id = None
         self.patches = []
         self.athletes = {
@@ -119,12 +120,19 @@ class TrainingApi:
             assert self.role == "athlete" and request.method == "POST"
             payload = request.post_data_json
             assert payload["p_athlete_id"] == "a" and payload["p_team_id"] == "fixture-team"
+            self.diary_requests.append(payload)
+            if len(self.diary_requests) == 1:
+                route.fulfill(status=204)
+                return
+            if payload["p_edit"]:
+                route.fulfill(json="wrong-id")
+                return
             self.diary_rows.append({
-                "id": "fixture-diary", "log_date": payload["p_log_date"],
+                "id": payload["p_request_id"], "log_date": payload["p_log_date"],
                 "detail": payload["p_detail"], "intensity": None, "condition": None,
                 "training_metric_values": [],
             })
-            route.fulfill(json="fixture-diary")
+            route.fulfill(json=payload["p_request_id"])
         elif url.path == "/rest/v1/training_menus":
             self.training_menus(route, parse_qs(url.query))
         else:
@@ -405,7 +413,16 @@ def check_diary_roles(page, api):
     diary.locator("summary").click()
     diary.get_by_label("練習内容").fill("架空の選手が保存した日誌")
     diary.get_by_role("button", name="日誌を保存").click()
+    expect(diary).to_contain_text("保存結果を確認できませんでした")
+    expect(diary.get_by_label("練習内容")).to_have_value("架空の選手が保存した日誌")
+    diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
+    assert api.diary_requests[0] == api.diary_requests[1]
+    diary.get_by_role("button", name="編集", exact=True).click()
+    diary.locator("textarea").filter(visible=True).last.fill("変更中の架空日誌")
+    diary.get_by_role("button", name="変更を保存").click()
+    expect(diary).to_contain_text("変更結果を確認できませんでした")
+    expect(diary.locator("textarea").last).to_have_value("変更中の架空日誌")
     assert len(api.diary_rows) == 1
     page.locator("#logout20").click()
     expect(page.locator("#login20")).to_be_visible()
