@@ -1,0 +1,445 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {PGlite} from '@electric-sql/pglite';
+
+process.chdir(fileURLToPath(new URL('../../',import.meta.url)));
+const db=await PGlite.create();
+const file=(f,edit=x=>x)=>db.exec(edit(readFileSync(f,'utf8'))).catch(e=>{throw Error(f+': '+e.message,{cause:e});});
+const query=async (instance, statement,params=[]) => (await instance.query(statement,params)).rows;
+const value=async (instance, statement,params=[])=>Object.values((await query(instance,statement,params))[0])[0];
+const runAs=(instance,id,fn)=>instance.transaction(async tx=>{
+  await tx.exec('set local role '+(id?'authenticated':'anon'));
+  if(id) await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[id]);
+  return fn(tx);
+});
+const toId=(prefix,n)=>prefix+'0000000-0000-0000-0000-'+String(n).padStart(12,'0');
+const team=toId('0',1), athlete=toId('2',1);
+const [coach,self,parent,unassigned,other]=[1,2,3,4,5].map(n=>toId('1',n));
+const target=[team,athlete,'monthly','2026-12'];
+const sqlSave='select public.reflection_save_052($1,$2,$3,$4,$5,$6,$7)';
+const sqlRead='select public.reflection_load_052($1,$2,$3,$4)';
+const sqlHistory='select public.reflection_history_052($1,$2)';
+const sqlPrivacy='select public.reflection_privacy_save_052($1,$2,$3,$4,$5,$6)';
+const history=instance=>runAs(instance,parent,tx=>value(tx,sqlHistory,[team,athlete]));
+const read=(id,t=target)=>runAs(db,id,tx=>value(tx,sqlRead,t));
+let cases=0;
+async function check(name,fn){await fn();cases++;console.log('PASS '+name);}
+const fingerprint=instance=>value(instance,`select md5(jsonb_build_array(
+ (select jsonb_agg(to_jsonb(x) order by id) from public.athletes x),
+ (select jsonb_agg(to_jsonb(x) order by id) from public.training_logs x),
+ (select jsonb_agg(to_jsonb(x) order by id) from public.competition_records x),
+ (select jsonb_agg(to_jsonb(x) order by team_id,event_id,athlete_id) from public.event_attendance x where event_id='70000000-0000-0000-0000-000000000002'))::text)`);
+try{
+  // Catalog fixture contains no live credentials or users. PGlite provides built-in gen_random_uuid.
+  await file('tests/fixtures/legacy_catalog_platform.sql',s=>s.replace('create extension pgcrypto with schema extensions;',''));
+  await file('tests/fixtures/legacy_catalog_schema.sql');
+  await file('tests/recovery_existing_rows.sql');
+  await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
+  for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  const before=await fingerprint(db);
+  await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
+    for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary','deadlines','assignments']) await file('drafts/reflection_'+f+'_052.sql');
+    assert.equal(await fingerprint(db),before);
+  });
+  await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
+  await db.query('insert into public.reflection_coach_assignments_052 values($1,$2,$3)',[team,athlete,coach]);
+  await check('team notes: coach publication, active members, revocation, versioned update and archive', async()=>{
+    // Simulate a separately retained legacy room note; neither its content nor audience is changed.
+    await db.exec("create table public.team_notes(id int, body text); insert into public.team_notes values (1,'Legacy room note');");
+    await file('drafts/team_notes_052.sql');
+    const writeNote=(actor,t=team,title='架空の連絡')=>runAs(db,actor,tx=>query(tx,
+      'insert into public.team_notes_052(team_id,title,body,pinned) values($1,$2,$3,true) returning id,revision',
+      [t,title,'持ち物の確認\n水筒']));
+    const [note]=await writeNote(coach);
+    const notes=actor=>runAs(db,actor,tx=>query(tx,'select id,title,body,pinned,revision,archived from public.team_notes_052 where team_id=$1',[team]));
+    for(const actor of [coach,self,parent])assert.deepEqual(await notes(actor),[{...note,title:'架空の連絡',body:'持ち物の確認\n水筒',pinned:true,archived:false}]);
+    assert.deepEqual(await notes(other),[]);
+    await assert.rejects(notes(null),e=>e.code==='42501');
+    for(const actor of [self,parent,other])await assert.rejects(writeNote(actor),e=>e.code==='42501');
+    await assert.rejects(writeNote(coach,team,'　 '),e=>e.code==='23514');
+    const update=(actor,rev)=>runAs(db,actor,tx=>query(tx,
+      "update public.team_notes_052 set title='更新済み',pinned=false where team_id=$1 and id=$2 and revision=$3 returning title,revision",
+      [team,note.id,rev]));
+    for(const actor of [self,parent,other])assert.deepEqual(await update(actor,1),[]);
+    assert.deepEqual(await update(coach,1),[{title:'更新済み',revision:2}]);
+    assert.deepEqual(await update(coach,1),[]);
+    await assert.rejects(runAs(db,coach,tx=>query(tx,'update public.team_notes_052 set team_id=$1 where id=$2',[toId('0',2),note.id])),e=>e.code==='42501');
+    await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+    assert.deepEqual(await notes(parent),[]);
+    await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+    await db.query("update public.athletes set status='paused' where id=$1",[athlete]);
+    assert.deepEqual(await notes(parent),[]);assert.deepEqual(await notes(self),[]);
+    await db.query("update public.athletes set status='active' where id=$1",[athlete]);
+    await db.query('delete from public.team_members where team_id=$1 and user_id=$2',[team,unassigned]);
+    assert.deepEqual(await notes(unassigned),[]);
+    await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
+    assert.deepEqual(await runAs(db,coach,tx=>query(tx,"update public.team_notes_052 set archived=true where team_id=$1 and id=$2 and revision=2 returning archived,revision",[team,note.id])),[{archived:true,revision:3}]);
+    assert.deepEqual(await update(coach,3),[]);
+    assert.deepEqual(await notes(parent),[]);assert.deepEqual(await notes(self),[]);
+    assert.equal((await notes(coach))[0].archived,true);
+    await assert.rejects(runAs(db,coach,tx=>query(tx,'delete from public.team_notes_052 where id=$1',[note.id])),e=>e.code==='42501');
+    assert.equal(await value(db,'select body from public.team_notes where id=1'),'Legacy room note');
+  });
+  await check('team polls: private ballots, independent roles, multiple choices, withdrawal and closed totals',async()=>{
+    await file('drafts/team_polls_052.sql');
+    const create=(id,options=['A','B'],multi=true)=>runAs(db,id,tx=>value(tx,
+      "select public.team_poll_create_052($1,'架空のアンケート',$2,$3,now()+interval '1 day')",[team,options,multi]));
+    const list=(id,t=team)=>runAs(db,id,tx=>value(tx,'select public.team_poll_list_052($1)',[t]));
+    const vote=(id,poll,picks,t=team)=>runAs(db,id,tx=>value(tx,'select public.team_poll_vote_052($1,$2,$3)',[t,poll,picks]));
+    const close=(id,poll)=>runAs(db,id,tx=>value(tx,'select public.team_poll_close_052($1,$2)',[team,poll]));
+    await assert.rejects(create(self),e=>e.code==='42501');
+    await assert.rejects(create(parent),e=>e.code==='42501');
+    await assert.rejects(create(other),e=>e.code==='42501');
+    await assert.rejects(create(coach,['A','a']),e=>e.code==='22023');
+    const poll=await create(coach), single=await create(coach,['C','D'],false);
+    const read=async(id,p=poll)=>(await list(id)).find(x=>x.id===p);
+    assert.deepEqual(await list(other),[]);
+    await assert.rejects(list(null),e=>e.code==='42501');
+    await assert.rejects(vote(other,poll,[1]),e=>e.code==='42501');
+    await assert.rejects(vote(self,poll,[1],toId('0',2)),e=>e.code==='42501');
+    await assert.rejects(vote(self,single,[1,2]),e=>e.code==='22023');
+    await assert.rejects(vote(self,poll,[1,1]),e=>e.code==='22023');
+    await assert.rejects(vote(self,poll,[3]),e=>e.code==='22023');
+    await assert.rejects(close(parent,poll),e=>e.code==='42501');
+    for(const id of [coach,self,parent])
+      await assert.rejects(runAs(db,id,tx=>query(tx,'select * from private.team_ballots_052')),e=>e.code==='42501');
+    assert.equal(await vote(self,poll,[1,2]),true);
+    assert.deepEqual((await read(self)).myChoices,[1,2]);
+    assert.deepEqual((await read(coach)).myChoices,[]);
+    assert.equal((await read(coach)).totals,null);
+    assert.equal(await vote(self,poll,[2]),true);
+    assert.equal(await vote(self,poll,[]),true);
+    assert.deepEqual((await read(self)).myChoices,[]);
+    await vote(self,poll,[1]);await vote(parent,poll,[1,2]);await vote(coach,poll,[2]);
+    assert.equal((await read(parent)).totals,null);
+    assert.equal(await close(coach,poll),true);
+    for(const [id,own] of [[self,[1]],[parent,[1,2]],[coach,[2]]]){
+      const row=await read(id);
+      assert.deepEqual(row.totals,[2,2]);assert.deepEqual(row.myChoices,own);assert.equal(row.closed,true);
+      assert.deepEqual(Object.keys(row).sort(),['closed','createdAt','deadline','id','multiple','myChoices','options','title','totals']);
+    }
+    await assert.rejects(vote(self,poll,[]),e=>e.code==='22023');
+    await vote(self,single,[2]);
+    await db.query("update private.team_polls_052 set deadline=now()-interval '1 second' where id=$1",[single]);
+    assert.equal((await read(self,single)).closed,true);assert.equal((await read(coach,single)).totals,null);
+    await assert.rejects(vote(self,single,[1]),e=>e.code==='22023');
+    await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+    assert.deepEqual(await list(parent),[]);
+    await assert.rejects(vote(parent,poll,[1]),e=>e.code==='42501');
+    await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+  });
+  await check('whole-team chat: independent roles, retry, editing, moderation and unlink revocation',async()=>{
+    await file('drafts/team_messages_052.sql');
+    const id=toId('8',1);
+    const post=(actor,action,body=null,label=null,rev=null)=>runAs(db,actor,tx=>value(tx,
+      'select public.team_messages_write_052($1,$2,$3,$4,$5,$6)',[team,id,action,body,label,rev]));
+    const list=(actor)=>runAs(db,actor,tx=>value(tx,'select public.team_messages_list_052($1)',[team]));
+    await assert.rejects(post(other,'send','cross-team','fake'),e=>e.code==='42501');
+    await assert.rejects(post(self,'send','　 ','fake'),e=>e.code==='22023');
+    assert.equal(await post(self,'send','Synthetic chat line','Fixture athlete'),true);
+    assert.equal(await post(self,'send','Synthetic chat line','Fixture athlete'),true);
+    assert.equal(await post(coach,'send','Different author','Fixture coach'),false);
+    assert.equal((await list(self)).length,1);
+    const [note]=await list(parent);
+    assert.deepEqual(Object.keys(note).sort(),['body','id','label','mine','revision','role','sentAt']);
+    assert.equal(note.body,'Synthetic chat line');assert.equal(note.role,'athlete');assert.equal(note.mine,false);
+    assert.equal((await list(self))[0].mine,true);
+    assert.deepEqual(await list(other),[]);
+    await assert.rejects(list(null),e=>e.code==='42501');
+    await assert.rejects(runAs(db,coach,tx=>query(tx,'select author_id from private.team_messages_052')),e=>e.code==='42501');
+    assert.equal(await post(parent,'edit','Unauthorized',null,1),false);
+    assert.equal(await post(coach,'edit','Unauthorized',null,1),false);
+    assert.equal(await post(self,'edit','Synthetic corrected line',null,1),true);
+    assert.equal(await post(self,'edit','Stale edit',null,1),false);
+    assert.equal((await list(parent))[0].body,'Synthetic corrected line');
+    await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+    assert.deepEqual(await list(parent),[]);
+    await assert.rejects(post(parent,'archive',null,null,2),e=>e.code==='42501');
+    await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+    assert.equal(await post(parent,'archive',null,null,2),false);
+    assert.equal(await post(coach,'archive',null,null,2),true);
+    assert.deepEqual(await list(self),[]);
+    assert.equal(await value(db,'select archived from private.team_messages_052 where id=$1',[id]),true);
+  });
+  const fields=JSON.stringify([{id:'reflection',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'評価',type:'rating',mode:'optional'}]);
+  const configure=(role,period,version,feedback=true,mode='submission')=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5,$6)',[team,period,fields,feedback,version,mode]));
+  const save=(role,t,answers,submit,rev)=>runAs(db,role,tx=>value(tx,sqlSave,[...t,JSON.stringify(answers),submit,rev]));
+  await check('default disabled, coach-only configuration, template revisions',async()=>{
+    assert.equal(await runAs(db,self,tx=>value(tx,'select public.reflection_template_current_052($1,$2,$3)',target.slice(0,3))),null);
+    await assert.rejects(configure(other,'monthly',0),e=>e.code==='42501');
+    await assert.rejects(configure(parent,'monthly',0),e=>e.code==='42501');
+    assert.equal(await configure(coach,'monthly',0),1);
+    await assert.rejects(configure(coach,'monthly',0),e=>e.code==='40001');
+  });
+  let record;
+  await check('drafts stay private, server rejects invalid submissions and stale writes',async()=>{
+    const draft=await save(self,target,{rating:4},false,null);
+    assert.equal(draft.revision,1);
+    assert.equal(await read(parent),null);
+    assert.equal(await read(coach),null);
+    await assert.rejects(save(self,target,{rating:4},true,1),/Required field/);
+    await assert.rejects(save(self,target,{reflection:'OK',rating:6},true,1),/Invalid rating/);
+    await assert.rejects(save(self,target,{reflection:'OK'},false,null),e=>e.code==='40001');
+    await assert.rejects(save(parent,target,{reflection:'No'},true,1),e=>e.code==='42501');
+    record=await save(self,target,{reflection:'架空の振り返り',rating:4},true,1);
+    assert.equal(record.status,'submitted');
+    await assert.rejects(save(self,target,{reflection:'No'},true,1),e=>e.code==='40001');
+  });
+  await check('assigned coach only; unrelated team and anonymous cannot read',async()=>{
+    assert.equal((await read(coach)).id,record.id);
+    assert.equal(await read(unassigned),null);
+    assert.equal(await read(other),null);
+    await assert.rejects(read(null),e=>e.code==='42501');
+    assert.deepEqual(await history(db),[]);
+    assert.equal(await runAs(db,parent,tx=>value(tx,'select count(*)::int from public.reflection_records_052')),0);
+  });
+  await check('only explicitly provisioned managers can assign; removal immediately revokes record access',async()=>{
+    const roster=(id,t=team,a=null,term='')=>runAs(db,id,tx=>value(tx,'select public.reflection_assignment_roster_052($1,$2,$3)',[t,a,term]));
+    const change=(id,c,enabled,t=team,a=athlete)=>runAs(db,id,tx=>value(tx,'select public.reflection_assignment_save_052($1,$2,$3,$4)',[t,a,c,enabled]));
+    await db.query("insert into public.staff_permissions_040(team_id,user_id,role) values($1,$2,'admin')",[team,unassigned]);
+    for(const id of [coach,self,parent,unassigned,other]){
+      assert.equal(await roster(id),null);
+      await assert.rejects(change(id,id,true),e=>e.code==='42501');
+    }
+    await assert.rejects(roster(null),e=>e.code==='42501');
+    await db.query('insert into private.reflection_assignment_managers_052(team_id,user_id) values($1,$2)',[team,coach]);
+    assert.deepEqual((await roster(coach,team,null,'Synthetic A')).items,[{id:athlete,name:'Synthetic A'}]);
+    assert.deepEqual((await roster(coach,team,null,'%')).items,[]);
+    assert.equal(await roster(coach,toId('0',2)),null);
+    await assert.rejects(change(coach,unassigned,true, toId('0',2)),e=>e.code==='42501');
+    await assert.rejects(change(coach,other,true),/Coach unavailable/);
+    await assert.rejects(change(coach,self,true),/Coach unavailable/);
+    await assert.rejects(change(coach,unassigned,true,team,toId('2',999)),/Athlete unavailable/);
+    assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,false);
+    assert.equal(await change(coach,unassigned,true),true);
+    assert.equal(await change(coach,unassigned,true),true);
+    assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,true);
+    assert.equal((await read(unassigned)).id,record.id);
+    assert.equal(await read(unassigned,[team,athlete,'monthly','2026-11']),null);
+    assert.equal(await change(coach,unassigned,false),true);
+    assert.equal(await read(unassigned),null);
+    assert.equal((await read(coach)).id,record.id);
+    await db.query('insert into private.reflection_assignment_managers_052(team_id,user_id) values($1,$2)',[team,unassigned]);
+    await db.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='coach'",[team,unassigned]);
+    await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
+    await assert.rejects(change(unassigned,unassigned,true),e=>e.code==='42501');
+  });
+  const privacy=(id,settings)=>runAs(db,id,tx=>value(tx,sqlPrivacy,[team,athlete,...settings]));
+  await check('only athlete changes sharing; annual, event and monthly are independent',async()=>{
+    await assert.rejects(privacy(parent,[true,true,true,true]),e=>e.code==='42501');
+    await assert.rejects(privacy(coach,[true,true,true,true]),e=>e.code==='42501');
+    assert.equal(await configure(coach,'annual',0),1);
+    assert.equal(await configure(coach,'competition',0),1);
+    assert.equal(await configure(coach,'camp',0),1);
+    const meet=toId('5',21), camp=toId('5',22);
+    await db.query("insert into public.team_events(id,team_id,event_type,event_date,title) values($1,$3,'competition','2026-12-20','Fixture meet'),($2,$3,'camp','2026-12-22','Fixture camp')",[meet,camp,team]);
+    await db.query('insert into public.event_attendance(team_id,event_id,athlete_id) values($1,$2,$4),($1,$3,$4)',[team,meet,camp,athlete]);
+    for(const [period,key] of [['annual','2026'],['competition',meet],['camp',camp]]) await save(self,[team,athlete,period,key],{reflection:'Fixture '+period},true,null);
+    await assert.rejects(save(self,[team,athlete,'camp',meet],{reflection:'Invalid event'},true,null),/Event unavailable/);
+    await save(self,[team,athlete,'monthly','2026-11'],{},false,null);
+    for(const [i,period] of ['monthly','annual','competition','camp'].entries()){
+      await privacy(self,[0,1,2,3].map(j=>i===j));
+      assert.deepEqual((await history(db)).map(r=>r.period),[period]);
+      assert.equal(await runAs(db,parent,tx=>value(tx,'select count(*)::int from public.reflection_records_052')),1);
+    }
+    await privacy(self,[false,false,false,false]);
+    assert.deepEqual(await history(db),[]);
+    await privacy(self,[true,false,false,false]);
+    assert.equal((await history(db))[0].id,record.id);
+  });
+  await check('coach dashboard reports submitted and missing only for assigned and eligible athletes',async()=>{
+    const status=(id,period,key)=>runAs(db,id,tx=>query(tx,'select * from public.reflection_coach_status_052($1,$2,$3)',[team,period,key]));
+    assert.deepEqual(await status(coach,'monthly','2026-12'),[{athlete_id:athlete,submitted:true}]);
+    assert.deepEqual(await status(coach,'monthly','2026-11'),[{athlete_id:athlete,submitted:false}]);
+    assert.deepEqual(await status(coach,'competition',toId('5',21)),[{athlete_id:athlete,submitted:true}]);
+    assert.deepEqual(await status(coach,'camp',toId('5',21)),[]);
+    const camp=toId('5',22);
+    assert.deepEqual(await status(coach,'camp',camp),[{athlete_id:athlete,submitted:true}]);
+    assert.equal(await runAs(db,coach,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,false,$3,array[]::text[],false,1,$4)',[team,'camp',fields,'submission'])),2);
+    assert.deepEqual(await status(coach,'camp',camp),[]);
+    assert.equal((await read(coach,[team,athlete,'camp',camp])).status,'submitted');
+    assert.deepEqual(await status(unassigned,'monthly','2026-12'),[]);
+    await assert.rejects(status(other,'monthly','2026-12'),e=>e.code==='42501');
+    await assert.rejects(status(parent,'monthly','2026-12'),e=>e.code==='42501');
+    await assert.rejects(status(coach,'monthly','2026-99'),e=>e.code==='22023');
+  });
+  await check('coach comments require current assignment; history survives disabling',async()=>{
+    const note=id=>runAs(db,id,tx=>value(tx,'select public.reflection_add_feedback_052($1,$2,$3)',[team,record.id,'Fixture coach comment']));
+    await assert.rejects(note(unassigned),/Feedback unavailable/);
+    await assert.rejects(note(other),e=>e.code==='42501');
+    assert.ok(await note(coach));
+    assert.equal(await configure(coach,'monthly',1,false),2);
+    await assert.rejects(note(coach),/Feedback unavailable/);
+    for(const [id,count] of [[self,1],[coach,1],[parent,0],[unassigned,0]]){
+      assert.equal(await runAs(db,id,tx=>value(tx,'select count(*)::int from public.reflection_feedback_052')),count);
+    }
+    assert.equal((await read(self)).snapshot.fields[0].label,'振り返り');
+    assert.equal(await fingerprint(db),before);
+  });
+  await check('save-only notes remain editable, assigned-coach-only and separate from submitted history',async()=>{
+    const memo=[team,athlete,'monthly','2026-10'];
+    assert.equal(await configure(coach,'monthly',2,false,'memo'),3);
+    let row=await save(self,memo,{reflection:'Fixture memo'},false,null);
+    assert.equal(row.status,'memo');assert.equal(row.submitted_at,null);assert.equal(row.snapshot.submissionMode,'memo');
+    assert.equal((await read(coach,memo)).answers.reflection,'Fixture memo');
+    assert.equal(await read(unassigned,memo),null);assert.equal(await read(other,memo),null);
+    assert.equal(await read(parent,memo),null);
+    assert.deepEqual((await history(db)).map(r=>r.id),[record.id]);
+    assert.deepEqual(await runAs(db,coach,tx=>query(tx,"select * from public.reflection_coach_status_052($1,'monthly','2026-10')",[team])),[]);
+    await assert.rejects(save(self,memo,{reflection:'No'},true,1),e=>e.code==='22023');
+    await assert.rejects(save(self,memo,{},false,1),e=>e.code==='22023');
+    await assert.rejects(save(self,memo,{reflection:'stale'},false,99),e=>e.code==='40001');
+    await assert.rejects(save(coach,memo,{reflection:'No'},false,1),e=>e.code==='42501');
+    assert.equal(await configure(coach,'monthly',3,false,'submission'),4);
+    row=await save(self,memo,{reflection:'Fixture memo updated'},false,1);
+    assert.equal(row.status,'memo');assert.equal(row.revision,2);
+    assert.equal((await read(coach,memo)).answers.reflection,'Fixture memo updated');
+    assert.equal(await read(parent,memo),null);
+    assert.equal((await read(self,target)).status,'submitted');
+    const oldDraft=await read(self,[team,athlete,'monthly','2026-11']);
+    assert.equal(oldDraft.status,'draft');
+    assert.equal(oldDraft.snapshot.submissionMode,'submission');
+  });
+  await check('separate PostgreSQL restore preserves protected rows and revocations',async()=>{
+    const restored=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    try {
+      assert.equal(await fingerprint(restored),before);
+      assert.equal((await history(restored))[0].id,record.id);
+      await restored.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+      assert.deepEqual(await history(restored),[]);
+      await restored.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+      await restored.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='parent'",[team,parent]);
+      assert.deepEqual(await history(restored),[]);
+      await restored.query("update public.athletes set status='withdrawn' where team_id=$1 and id=$2",[team,athlete]);
+      assert.equal(await runAs(restored,self,tx=>value(tx,sqlRead,target)),null);
+      await assert.rejects(runAs(restored,self,tx=>value(tx,sqlPrivacy,[team,athlete,false,false,false,false])),e=>e.code==='42501');
+    }finally{await restored.close();}
+  });
+  await check('automatic summary uses enabled metrics, excludes rest, and honors historical snapshots',async()=>{
+    const summary=(id,key='2026-09',period='monthly')=>runAs(db,id,tx=>value(tx,'select public.reflection_summary_052($1,$2,$3,$4)',[team,athlete,period,key]));
+    assert.deepEqual(await summary(self),{});
+    await assert.rejects(summary(coach),e=>e.code==='42501');
+    await assert.rejects(summary(parent),e=>e.code==='42501');
+    await assert.rejects(summary(other),e=>e.code==='42501');
+    await assert.rejects(summary(null),e=>e.code==='42501');
+    await assert.rejects(summary(self,'2026-99'),e=>e.code==='22023');
+    await assert.rejects(summary(self,toId('5',21),'camp'),e=>e.code==='42501');
+    const metrics=['sessionCount','trainingDays','distanceMeters','durationMinutes','competitionResults','personalBestCount'];
+    assert.equal(await runAs(db,coach,tx=>value(tx,
+      'select public.reflection_settings_save_052($1,$2,true,$3,$4,false,4)',
+      [team,'monthly',fields,metrics])),5);
+    await db.query(`insert into public.training_logs(team_id,athlete_id,log_date,distance_km,duration_minutes,session_kind) values
+      ($1,$2,'2026-09-05',2,30,'morning'),($1,$2,'2026-09-05',3.2,null,'evening'),
+      ($1,$2,'2026-09-06',0,0,'rest'),($1,$2,'2026-09-07',null,null,'other')`,[team,athlete]);
+    await db.query(`insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit,wind,official,approval_status,created_by) values
+      ($1,$2,'2026-08-20','Fixture meet','100m',15,'seconds',1,true,'approved',$3),
+      ($1,$2,'2026-09-03','Fixture meet','100m',14.5,'seconds',1,true,'approved',$3),
+      ($1,$2,'2026-09-03','Fixture meet','100m',14.2,'seconds',1,true,'approved',$3),
+      ($1,$2,'2026-09-05','Fixture meet','100m',13,'seconds',3,true,'approved',$3),
+      ($1,$2,'2026-09-05','Fixture meet','走幅跳',5.2,'meters',1,true,'approved',$3),
+      ($1,$2,'2026-09-06','Fixture meet','100m',12,'seconds',1,true,'pending',$3)`,[team,athlete,self]);
+    const stats=await summary(self);
+    assert.equal(stats.sessionCount,3);assert.equal(stats.trainingDays,2);
+    assert.equal(stats.distanceMeters,5200);assert.equal(stats.durationMinutes,30);
+    assert.equal(stats.competitionResultCount,4);
+    assert.equal(stats.competitionResults.length,4);assert.equal(stats.personalBestCount,1);
+    assert.deepEqual(await summary(self,'2026-12'),{});
+    assert.equal((await summary(self,'2026-08')).distanceMeters,null);
+    await save(self,[team,athlete,'monthly','2026-09'],{reflection:'Has summary'},false,null);
+    await configure(coach,'monthly',5,false);
+    assert.equal((await summary(self)).sessionCount,3);
+    assert.deepEqual(await summary(self,'2026-07'),{});
+    const selectDistance=(period,version)=>runAs(db,coach,tx=>value(tx,
+      'select public.reflection_settings_save_052($1,$2,true,$3,$4,false,$5)',
+      [team,period,fields,['distanceMeters'],version]));
+    assert.equal(await selectDistance('annual',1),2);
+    await db.query(`insert into public.training_logs(team_id,athlete_id,log_date,distance_km) values
+      ($1,$2,'2025-03-31',99),($1,$2,'2025-04-01',2),($1,$2,'2026-03-31',3),($1,$2,'2026-04-01',99)`,[team,athlete]);
+    assert.deepEqual(await summary(self,'2025','annual'),{distanceMeters:5000});
+    assert.equal(await selectDistance('camp',2),3);
+    const newCamp=toId('5',24);
+    await db.query(`insert into public.team_events(id,team_id,event_type,event_date,end_date,title)
+      values($1,$2,'camp','2026-09-05','2026-09-06','Fixture new camp')`,[newCamp,team]);
+    await db.query('insert into public.event_attendance(team_id,event_id,athlete_id) values($1,$2,$3)',[team,newCamp,athlete]);
+    assert.deepEqual(await summary(self,newCamp,'camp'),{distanceMeters:5200});
+
+  });
+  await check('optional JST deadline and notices are authorized, deduplicated and exclude submissions and memos',async()=>{
+    const set=(id,key,day,remind,period='monthly')=>runAs(db,id,tx=>value(tx,'select public.reflection_deadline_save_052($1,$2,$3,$4,$5)',[team,period,key,day,remind]));
+    const policy=(id,key,person=athlete)=>runAs(db,id,tx=>value(tx,"select public.reflection_deadline_load_052($1,$2,'monthly',$3)",[team,person,key]));
+    const generate=day=>value(db,'select private.generate_reflection_reminders_052($1)',[day]);
+    const notices=()=>value(db,"select count(*)::int from public.notifications where title='振り返りが未提出です'");
+    await assert.rejects(set(parent,'2026-09','2026-10-03',true),e=>e.code==='42501');
+    await assert.rejects(set(other,'2026-09','2026-10-03',true),e=>e.code==='42501');
+    await assert.rejects(set(coach,'2026-09',null,true),e=>e.code==='22023');
+    await assert.rejects(set(coach,'2026-99','2026-10-03',true),e=>e.code==='22023');
+    await assert.rejects(set(coach,toId('5',21),'2026-10-03',true,'camp'),e=>e.code==='22023');
+    await assert.rejects(policy(parent,'2026-09'),e=>e.code==='42501');
+    await assert.rejects(runAs(db,self,tx=>value(tx,"select private.generate_reflection_reminders_052('2027-01-01')")),e=>e.code==='42501');
+    assert.deepEqual(await policy(self,'2026-09'),null);
+    assert.equal(await set(coach,'2026-09','2026-10-03',true),true);
+    assert.equal((await policy(self,'2026-09')).dueOn,'2026-10-03');
+    assert.equal((await policy(coach,'2026-09',null)).remind,true);
+    assert.equal(await generate('2026-10-03'),0);
+    assert.equal(await generate('2026-10-04'),1);
+    assert.equal(await generate('2026-10-05'),0);
+    assert.equal(await notices(),1);
+    assert.equal(await value(db,"select user_id from public.notifications where title='振り返りが未提出です'"),self);
+    // Late submission remains available and a saved memo never receives a reminder.
+    assert.equal((await save(self,[team,athlete,'monthly','2026-09'],{reflection:'Late fixture'},true,1)).status,'submitted');
+    await set(coach,'2026-10','2026-11-01',true);
+    await set(coach,'2026-12','2026-12-22',true);
+    assert.deepEqual(await policy(self,'2026-10'),null);
+    await set(coach,'2026-08','2026-09-01',false);
+    assert.equal(await generate('2027-01-01'),0);
+    assert.equal(await notices(),1);
+    await set(coach,'2026-07','2026-07-31',true);
+    await configure(coach,'monthly',6,false,'memo');
+    assert.deepEqual(await policy(self,'2026-07'),null);
+    assert.equal(await generate('2027-01-01'),0);
+    await assert.rejects(set(coach,'2026-07','2026-07-31',true),e=>e.code==='22023');
+  });
+  await check('coach training ranking uses diary venue, does not guess missing venue, and rejects other roles',async()=>{
+    await file('drafts/training_venue_ranking_052.sql');
+    const east=toId('5',61),west=toId('5',62),foreignVenue=toId('5',63),metric=toId('6',61);
+    await db.query("insert into public.team_locations(id,team_id,name) values($1,$4,'Fixture East'),($2,$4,'Fixture West'),($3,$5,'Other fixture venue')",[east,west,foreignVenue,team,toId('0',2)]);
+    await db.query("insert into public.training_metric_definitions(id,team_id,label,unit) values($1,$2,'Fixture repetitions','本')",[metric,team]);
+    for(const [i,location,day,n] of [[1,east,'2027-01-01',4],[2,east,'2027-01-02',6],[3,west,'2027-01-01',20],[4,null,'2027-01-01',30],[5,east,'2027-01-03',40]]){
+      const log=toId('8',60+i);
+      await db.query('insert into public.training_logs(id,team_id,athlete_id,log_date,location_id) values($1,$2,$3,$4,$5)',[log,team,athlete,day,location]);
+      await db.query('insert into public.training_metric_values(team_id,athlete_id,log_id,metric_id,value) values($1,$2,$3,$4,$5)',[team,athlete,log,metric,n]);
+    }
+    const totals=(id,l)=>runAs(db,id,tx=>query(tx,"select total::int from public.preview_training_venue_ranking_052($1,$2,$3,'2027-01-01','2027-01-03',$4)",[team,metric,[athlete],l]));
+    assert.deepEqual(await totals(coach,east),[{total:10}]);
+    assert.deepEqual(await totals(coach,west),[{total:20}]);
+    assert.equal(await runAs(db,coach,tx=>value(tx,"select total::int from public.preview_training_metric_ranking($1,$2,$3,'2027-01-01','2027-01-03')",[team,metric,[athlete]])),60);
+    await db.query('update public.team_locations set is_active=false where id=$1',[east]);
+    assert.deepEqual(await totals(coach,east),[{total:10}]);
+    for(const id of [parent,self,other,null])await assert.rejects(totals(id,east),e=>e.code==='42501');
+    await assert.rejects(totals(coach,foreignVenue),e=>e.code==='22023');
+  });
+  await check('beta access gate rejects broad grants, removed RLS and missing client RPCs',async()=>{
+    const gate=readFileSync('scripts/check_beta_access_052.sql','utf8');
+    const reads=instance=>value(instance,gate);
+    const expected={state:'candidate_access_expected',issues:[]};
+    assert.deepEqual(await reads(db),expected);
+    for(const [sql,name,issue] of [
+      ['grant select (voter) on private.team_ballots_052 to authenticated','private.team_ballots_052','unexpected_client_table_grant'],
+      ['alter table public.reflection_records_052 disable row level security','public.reflection_records_052','row_security_disabled'],
+      ['grant execute on function public.team_poll_list_052(uuid,timestamptz,uuid) to public','public.team_poll_list_052(uuid,timestamptz,uuid)','anonymous_function_grant'],
+      ['revoke execute on function public.reflection_load_052(uuid,uuid,text,text) from authenticated','public.reflection_load_052(uuid,uuid,text,text)','unexpected_client_function_grant'],
+      ['drop function public.reflection_load_052(uuid,uuid,text,text)','public.reflection_load_052(uuid,uuid,text,text)','missing_function']
+    ]){
+      const rollback=Error('test rollback');
+      await assert.rejects(db.transaction(async tx=>{
+        await tx.exec(sql);
+        assert.deepEqual(await reads(tx),{state:'blocked',issues:[{name,issue}]});
+        throw rollback;
+      }),e=>e===rollback);
+    }
+    assert.deepEqual(await reads(db),expected);
+  });
+  console.log(cases+' isolated PostgreSQL scenarios passed');
+}finally{await db.close();}

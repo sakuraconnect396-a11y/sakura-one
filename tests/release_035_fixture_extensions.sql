@@ -13,7 +13,9 @@ select ('10000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid
 from generate_series(1,5) i;
 insert into auth.users(id) values
  ('62000000-0000-0000-0000-000000000001'),
- ('62000000-0000-0000-0000-000000000002');
+ ('62000000-0000-0000-0000-000000000002'),
+ ('62000000-0000-0000-0000-000000000003'),
+ ('62000000-0000-0000-0000-000000000004');
 alter table public.team_members add foreign key (team_id) references public.teams(id),
  add foreign key (user_id) references auth.users(id);
 alter table public.athletes add foreign key (team_id) references public.teams(id),

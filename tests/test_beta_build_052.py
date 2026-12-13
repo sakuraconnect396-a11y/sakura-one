@@ -1,0 +1,103 @@
+"""Standalone builder guard tests: python3 tests/test_beta_build_052.py."""
+import base64
+import json
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from build_beta_052 import build, ROOT, canonical_site_origin
+
+FIXTURE_REF = "f" * 20
+FIXTURE_URL = f"https://{FIXTURE_REF}.supabase.co"
+FIXTURE_SITE = "https://beta.example.invalid"
+PROD = re.search(r"^const base='([^']+)';$", (ROOT / "index.html").read_text(), re.M)[1]
+
+
+def fixture_key(ref=FIXTURE_REF, role="anon"):
+    claim = base64.urlsafe_b64encode(json.dumps({"ref": ref, "role": role}).encode()).decode().rstrip("=")
+    return f"local-fixture.{claim}.not-a-real-signature"
+
+
+class BetaBuild(unittest.TestCase):
+    def test_separate_csp_cache_assets_and_identity(self):
+        with TemporaryDirectory() as d:
+            out = Path(d) / "beta"
+            build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, out)
+            page = (out / "index.html").read_text()
+            self.assertIn(f"connect-src {FIXTURE_URL}", page)
+            self.assertEqual(page.count(f'location.origin !== "{FIXTURE_SITE}"'), 3)
+            self.assertIn("全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です", page)
+            self.assertNotIn("本番にコピーされません", page)
+            self.assertNotIn(PROD, page)
+            self.assertRegex(page, r'id="registerInvite34"[^>]* required>')
+            self.assertNotIn("招待コード（任意）",page)
+            self.assertIn("/auth/v1/signup?'+new URLSearchParams({redirect_to:" + json.dumps(FIXTURE_SITE + '/'), page)
+            self.assertIn('name="referrer" content="no-referrer"', page)
+            self.assertEqual(page.count("const hasAuthReturn"), 1)
+            self.assertNotIn("docs", {p.name for p in out.iterdir()})
+            self.assertIn("確認版", json.loads((out / "manifest.webmanifest").read_text())["name"])
+            worker = (out / "sw.js").read_text()
+            self.assertIn("sakura-beta-" + FIXTURE_REF, worker)
+            offline=(out / "offline.html").read_text()
+            self.assertIn("インターネットに接続できません", offline)
+            self.assertNotIn("<form", offline)
+            self.assertNotIn(FIXTURE_URL, offline)
+            self.assertNotIn("startsWith('sakura-one-')", worker)
+            for module in out.glob("*.mjs"):
+                for dep in re.findall(r"['\"]\./(reflection-[a-z0-9-]+-052\.mjs)['\"]", module.read_text()):
+                    self.assertTrue((out / dep).exists(), dep)
+            with self.assertRaises(FileExistsError):
+                build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, out)
+
+    def test_copied_root_uses_the_exact_browser_origin(self):
+        with TemporaryDirectory() as d:
+            out = Path(d) / "beta"
+            build(FIXTURE_URL, fixture_key(), "HTTPS://Beta.Example.Invalid:0443/", out)
+            page = (out/"index.html").read_text()
+            self.assertEqual(page.count(f'location.origin !== "{FIXTURE_SITE}"'), 3)
+            self.assertIn(f'redirect_to:"{FIXTURE_SITE}/"', page)
+            self.assertIn(f'SITE="{FIXTURE_SITE}"', (out/"sw.js").read_text())
+        self.assertEqual(canonical_site_origin("http://127.0.0.1:080/", allow_local=True), "http://127.0.0.1")
+        self.assertEqual(canonical_site_origin("https://beta.example.invalid:8443/"), FIXTURE_SITE + ":8443")
+
+    def test_reject_noncanonical_or_non_separate_destinations(self):
+        for value in (
+            "https://sakuraconnect396-a11y.GitHub.io:443/",
+            "https://sakuraconnect396-a11y.github.io./",
+            "https://beta.example.invalid:65536",
+            "https://beta.example.invalid:0",
+            "https://-beta.example.invalid",
+            "https://beta..invalid",
+            "https://beta.example.123",
+            "https://beta.example.invalid/?a=b",
+            "https://beta.example.invalid/#start",
+            "https://other@beta.example.invalid",
+            "https://127.1",
+            "https://fakesakura.supabase.co/",
+            "http://127.0.0.1:18766",
+        ):
+            with self.subTest(origin=value), self.assertRaises(ValueError):
+                canonical_site_origin(value)
+
+    def test_reject_misconfigured_target_and_key(self):
+        cases = [(PROD, fixture_key(), FIXTURE_SITE),
+                 (FIXTURE_URL, fixture_key("b" * 20), FIXTURE_SITE),
+                 (FIXTURE_URL, fixture_key(role="service_role"), FIXTURE_SITE),
+                 (FIXTURE_URL, "sb_secret_fixture", FIXTURE_SITE),
+                 (FIXTURE_URL, "a.eHh4.b", FIXTURE_SITE),
+                 (FIXTURE_URL, fixture_key(), "https://sakuraconnect396-a11y.github.io"),
+                 (FIXTURE_URL, fixture_key(), FIXTURE_SITE + "/subpath"),
+                 (FIXTURE_URL + "/rest/v1", fixture_key(), FIXTURE_SITE)]
+        with TemporaryDirectory() as d:
+            out = Path(d) / "beta"
+            for params in cases:
+                with self.subTest(params=params), self.assertRaises(ValueError):
+                    build(*params, out)
+                self.assertFalse(out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

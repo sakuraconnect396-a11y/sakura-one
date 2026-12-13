@@ -1,0 +1,396 @@
+/* Team-wide coach notes; never import local demo notes or legacy chat rooms. */
+function createTeamNotes052(root, request) {
+  let generation = 0;
+  let selected = '';
+  const el = (tag, value) => {
+    const node = document.createElement(tag);
+    if (value !== undefined) node.textContent = value;
+    return node;
+  };
+  const button = (label) => Object.assign(el('button', label), {type: 'button', className: 'soft'});
+  const endpoint = '/rest/v1/team_notes_052?';
+  function clear(resetTeam = false) {
+    generation++;
+    root.replaceChildren();
+    if (resetTeam) selected = '';
+  }
+  function open(memberships, isSession) {
+    clear();
+    const current = generation, valid = () => current === generation && isSession();
+    const heading = el('h2', 'チームノート');
+    root.append(heading);
+    if (!memberships.length) {
+      root.append(el('p', '参加中のチームがありません。'));
+      return;
+    }
+    const label = el('label', 'チーム'), select = el('select'), refresh = button('ノートを更新');
+    for (const {teams} of memberships) select.add(new Option(teams.name, teams.id));
+    select.value = memberships.some(m => m.teams.id === selected) ? selected : memberships[0].teams.id;
+    selected = select.value;
+    const rerender = () => {
+      if (!valid()) return;
+      selected = select.value;
+      open(memberships, isSession);
+    };
+    select.onchange = rerender;
+    refresh.onclick = rerender;
+    const status = el('p'), results = el('div');
+    status.setAttribute('role', 'status');
+    label.append(select);
+    root.append(label, refresh, status, results);
+    const team = selected;
+    const coach = memberships.find(m => m.teams.id === team)?.role === 'coach';
+    const pollArea = el('section');
+    pollArea.id = 'teamPolls052';
+    root.append(pollArea);
+    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button});
+    const chat = el('details');
+    chat.id = 'teamChat052';
+    const chatArea = el('section');
+    chat.append(el('summary','全体チャット'),chatArea);
+    root.append(chat);
+    chat.addEventListener('toggle',() => {
+      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button});
+    });
+    const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
+    const text = (tag, caption, max, val) => {
+      const label = el('label', caption), field = el(tag);
+      field.value = val;
+      field.required = true;
+      field.maxLength = max;
+      if (tag === 'textarea') field.rows = 5;
+      label.append(field);
+      return [label, field];
+    };
+    const formFor = (row) => {
+      const form = el('form'), [titleLabel,title] = text('input','タイトル',100,row?.title ?? '');
+      const [bodyLabel,body] = text('textarea','本文',4000,row?.body ?? '');
+      const pinLabel = el('label'), pin = Object.assign(el('input'), {type:'checkbox',checked:row?.pinned ?? false});
+      pinLabel.append(pin, ' 上に固定');
+      const save = button(row ? '変更を保存' : 'ノートを掲載');
+      save.type = 'submit';
+      const feedback = el('p');
+      feedback.setAttribute('role','status');
+      form.append(titleLabel,bodyLabel,pinLabel,save);
+      const archive = row && button('ノートを取り下げ');
+      if (archive) form.append(archive);
+      form.append(feedback);
+      const write = async (data) => {
+        if (!valid() || save.disabled) return;
+        save.disabled = true;
+        if (archive) archive.disabled = true;
+        feedback.textContent = '保存中…';
+        try {
+          const filter = row ? {team_id:'eq.' + team,id:'eq.'+row.id,revision:'eq.'+row.revision} : {};
+          const result = await request(endpoint + new URLSearchParams({...filter,select:'id,revision'}), {
+            method: row ? 'PATCH' : 'POST', prefer:'return=representation',
+            body:JSON.stringify(row ? data : {...data,team_id:team})
+          });
+          if (!valid()) return;
+          if (!Array.isArray(result) || result.length !== 1) {
+            feedback.textContent = '別の端末で変更されたか、権限が変わりました。入力を控えてから一覧を更新してください。';
+            return;
+          }
+          rerender();
+        } catch {
+          if (valid()) feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
+        } finally {
+          save.disabled = false;
+          if (archive) archive.disabled = false;
+        }
+      };
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (!title.value.trim() || !body.value.trim()) {
+          feedback.textContent = 'タイトルと本文を入力してください。';
+          return;
+        }
+        if (!row && !confirm('このチームの選手・保護者全員に公開します。掲載しますか？')) return;
+        write({title:title.value.trim(), body:body.value.trim(), pinned:pin.checked});
+      };
+      if (archive) archive.onclick = () => {
+        if (valid() && confirm('このノートを選手・保護者の一覧から取り下げますか？')) write({archived:true});
+      };
+      return form;
+    };
+    const load = async (after = null) => {
+      const paramsForPage = new URLSearchParams({...params,order:'pinned.desc,updated_at.desc,id.desc',limit:'51'});
+      if (after) {
+        const {pinned,updated_at,id} = after;
+        const older = pinned ? 'pinned.eq.false,' : '';
+        paramsForPage.set('or', '(' + older +
+          'and(pinned.eq.'+pinned+',updated_at.lt.'+updated_at+'),' +
+          'and(pinned.eq.'+pinned+',updated_at.eq.'+updated_at+',id.lt.'+id+'))');
+      }
+      status.textContent = '取得中…';
+      const rows = await request(endpoint + paramsForPage);
+      if (!valid()) return;
+      if (!Array.isArray(rows)) throw Error('Unexpected notes response');
+      status.textContent = rows.length || after ? '' : 'チームノートはまだありません。';
+      if (coach && !after) {
+        const create = el('details');
+        create.append(el('summary','新しいノートを書く'),
+          el('p','チーム全体に公開されます。選手個人に関する情報は書かないでください。'), formFor(null));
+        results.append(create);
+      }
+      for (const row of rows.slice(0,50)) {
+        const card = el('article'), body = el('p', row.body);
+        card.className = 'item';
+        body.style.whiteSpace = 'pre-wrap';
+        body.style.overflowWrap = 'anywhere';
+        card.append(el('h3', (row.pinned ? '【固定】' : '') + row.title),body);
+        if (coach) {
+          const edit = el('details');
+          edit.append(el('summary','ノートを編集'),formFor(row));
+          card.append(edit);
+        }
+        results.append(card);
+      }
+      if (rows.length > 50) {
+        const more = button('続きのノートを表示');
+        more.onclick = async () => {
+          if (!valid() || more.disabled) return;
+          more.disabled = true;
+          try { await load(rows[49]); more.remove(); }
+          catch { if (valid()) status.textContent = '続きのノートを取得できませんでした。'; }
+          finally { more.disabled = false; }
+        };
+        results.append(more);
+      }
+    };
+    load().catch(() => {
+      if (valid()) status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
+    });
+  }
+  return {clear, open};
+}
+
+/* Anonymous results are enforced and redacted by the server, not by this renderer. */
+function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
+  const rpc = (action, fields = {}) => request('/rest/v1/rpc/team_poll_' + action + '_052', {
+    method:'POST', body:JSON.stringify({p_team:team,...fields})
+  });
+  const field = (type, label, input) => {
+    const wrapper = el('label', label);
+    const node = el(type);
+    Object.assign(node, input);
+    wrapper.append(node);
+    return [wrapper,node];
+  };
+  const status = el('p'), results = el('div');
+  status.setAttribute('role','status');
+  const refresh = button('投票を更新');
+  root.append(el('h2','チーム投票'),refresh,status,results);
+  let loadVersion = 0;
+  refresh.onclick = () => { if (valid()) load(); };
+  const write = async (action, payload, buttons, message) => {
+    if (!valid() || buttons[0].disabled) return;
+    buttons.forEach(b=>b.disabled=true);
+    message.textContent = '送信中…';
+    try {
+      const result = await rpc(action,payload);
+      if (!valid()) return;
+      if (action==='create' ? typeof result!=='string' || !result : result!==true) throw Error('Unexpected result');
+      await load();
+    } catch (error) {
+      if (valid()) message.textContent = error?.code==='22023' && action==='vote'
+        ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
+        : '操作結果を確認できません。投票一覧を更新してご確認ください。';
+    } finally {
+      buttons.forEach(b=>b.disabled=false);
+    }
+  };
+  function createForm() {
+    const box=el('details'), form=el('form'), msg=el('p');
+    msg.setAttribute('role','status');
+    const [lt,title]=field('input','投票タイトル',{required:true,maxLength:120});
+    const [lo,options]=field('textarea','選択肢（1行に1つ、2〜10件）',{required:true,rows:4,maxLength:1210});
+    const [ld,due]=field('input','締切日（日本時間・当日中）',{required:true,type:'date'});
+    const [lm,multi]=field('input','複数回答を許可',{type:'checkbox'});
+    const submit=button('匿名投票を掲載');submit.type='submit';
+    box.append(el('summary','新しい投票を作る'),el('p','チーム全員への匿名投票です。締切後、3人以上の回答がある場合に合計だけを表示します。'),form);
+    form.append(lt,lo,ld,lm,submit,msg);
+    form.onsubmit = e => {
+      e.preventDefault();
+      const list=options.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      if (!title.value.trim()||list.length<2||list.length>10||list.some(x=>x.length>120)||
+          new Set(list.map(x=>x.toLowerCase())).size!==list.length) {
+        msg.textContent='タイトルと、異なる選択肢を2〜10件入力してください。';return;
+      }
+      const deadline=new Date(due.value+'T00:00:00+09:00');
+      if (!Number.isFinite(deadline.getTime())||deadline.getTime()+86400000<=Date.now()) {
+        msg.textContent='今日以降の締切日を選んでください。';return;
+      }
+      if (valid() && confirm('選手・保護者が回答できる匿名投票を掲載しますか？')) {
+        write('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
+          p_deadline:new Date(deadline.getTime()+86400000).toISOString()},[submit],msg);
+      }
+    };
+    return box;
+  }
+  function cardFor(row) {
+    const card=el('article'), form=el('form'), group=el('fieldset'), msg=el('p');
+    card.className='item';msg.setAttribute('role','status');
+    const deadline=new Date(new Date(row.deadline).getTime()-1)
+      .toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo'});
+    card.append(el('h3',row.title),el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
+    if(row.closed) {
+      if(row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+      if(!Array.isArray(row.totals)) card.append(el('p','回答が3人未満のため、結果は表示されません。'));
+      else {
+        const list=el('ul');
+        row.options.forEach((name,i)=>list.append(el('li',name+'：'+row.totals[i]+'票')));
+        card.append(list);
+      }
+      return card;
+    }
+    group.append(el('legend',row.multiple?'複数回答可':'1つ選択'));
+    const options=row.options.map((name,i)=>{
+      const label=el('label'), input=el('input');
+      input.type=row.multiple?'checkbox':'radio';input.name='poll-'+row.id;
+      input.checked=row.myChoices.includes(i+1);
+      label.append(input,' '+name);group.append(label);return input;
+    });
+    const save=button('回答を保存');save.type='submit';
+    const clear=button('回答を取り消す'),close=button('投票を締め切る');
+    form.append(group,save);
+    if(row.myChoices.length)form.append(clear);
+    if(coach)form.append(close);
+    card.append(form,msg);
+    const actions=[save,clear,close];
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const choices=options.flatMap((node,i)=>node.checked?[i+1]:[]);
+      if(!choices.length){msg.textContent='選択肢を選んでください。';return;}
+      write('vote',{p_poll:row.id,p_choices:choices},actions,msg);
+    };
+    clear.onclick=()=>{if(valid()&&confirm('この投票の自分の回答を取り消しますか？'))
+      write('vote',{p_poll:row.id,p_choices:[]},actions,msg);};
+    close.onclick=()=>{if(valid()&&confirm('回答の受け付けを終了しますか？'))
+      write('close',{p_poll:row.id},actions,msg);};
+    return card;
+  }
+  async function load(after=null, previous=null) {
+    const step=++loadVersion;
+    status.textContent='投票を取得中…';
+    try {
+      const rows=await rpc('list',after?{p_before:after.createdAt,p_cursor:after.id}:{});
+      if (!valid()||step!==loadVersion) return;
+      if (!Array.isArray(rows)) throw Error('Unexpected result');
+      if (!after) {
+        results.replaceChildren();
+        if (coach) results.append(createForm());
+      }
+      previous?.remove();
+      rows.slice(0,30).forEach(row=>results.append(cardFor(row)));
+      if(rows.length>30){
+        const more=button('続きの投票を表示');
+        more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+        results.append(more);
+      }
+      status.textContent=rows.length||after?'':'チーム投票はまだありません。';
+    } catch {
+      if(valid()&&step===loadVersion)status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+    }
+  }
+  load();
+}
+
+function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
+  const rpc = (method,payload={}) => request('/rest/v1/rpc/team_messages_'+method+'_052',{
+    method:'POST',body:JSON.stringify({p_team:team,...payload})
+  });
+  const input = (tag, caption, settings={}) => {
+    const label=el('label',caption), node=Object.assign(el(tag),settings);
+    label.append(node);return [label,node];
+  };
+  const status=el('p'), list=el('div'), form=el('form'), refresh=button('チャットを更新');
+  status.setAttribute('role','status');
+  const [nameLabel,name]=input('input','投稿に表示する名前（任意）',{maxLength:40});
+  const [bodyLabel,body]=input('textarea','メッセージ',{rows:3,required:true,maxLength:2000});
+  const send=button('チーム全体に送信'),feedback=el('p');
+  send.type='submit';feedback.setAttribute('role','status');
+  form.append(el('p','在籍中の選手と紐付け済みの保護者を含む、チーム全体に表示されます。連絡先などの個人情報は書かないでください。'),
+    nameLabel,bodyLabel,send,feedback);
+  root.append(form,refresh,status,list);
+  let generation=0, pending=null;
+  refresh.onclick=()=>{if(valid())load();};
+  async function write(args,buttons,msg) {
+    if(!valid()||buttons[0].disabled)return false;
+    buttons.forEach(b=>b.disabled=true);msg.textContent='保存中…';
+    try{
+      const result=await rpc('write',args);
+      if(!valid())return false;
+      if(result!==true){msg.textContent='変更されていないか、別の端末で更新済みです。チャットを更新してください。';return false;}
+      await load();return valid();
+    }catch{
+      if(valid())msg.textContent='保存結果を確認できません。更新してご確認ください。';
+      return false;
+    }finally{buttons.forEach(b=>b.disabled=false);}
+  }
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const message=body.value.trim(),label=name.value.trim();
+    if(!message){feedback.textContent='メッセージを入力してください。';return;}
+    if(!valid()||send.disabled)return;
+    if(!pending||pending.message!==message||pending.label!==label)
+      pending={message,label,id:crypto.randomUUID()};
+    const sent=await write({p_id:pending.id,p_action:'send',p_body:message,p_label:label},[send],feedback);
+    if(sent){pending=null;if(body.value.trim()===message)body.value='';feedback.textContent='送信しました。';}
+  };
+  function card(row){
+    const box=el('article'), head=el('p'), message=el('p',row.body), msg=el('p');
+    box.className='item';message.style.whiteSpace='pre-wrap';message.style.overflowWrap='anywhere';
+    msg.setAttribute('role','status');
+    head.append(el('strong',({coach:'コーチ',athlete:'選手',parent:'保護者'})[row.role]??'チームメンバー'));
+    if(row.label)head.append(' ／ 投稿名：'+row.label);
+    if(row.mine)head.append('（自分）');
+    head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
+    box.append(head,message);
+    if(row.mine){
+      const editor=el('details'),editForm=el('form');
+      const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:row.body});
+      const save=button('編集を保存');save.type='submit';
+      editForm.append(editLabel,save);editor.append(el('summary','メッセージを編集'),editForm);box.append(editor);
+      editForm.onsubmit=e=>{
+        e.preventDefault();
+        if(edit.value.trim())write({p_id:row.id,p_action:'edit',p_body:edit.value.trim(),p_revision:row.revision},[save],msg);
+        else msg.textContent='メッセージを入力してください。';
+      };
+    }
+    if(row.mine||coach){
+      const withdraw=button('メッセージを取り下げ');
+      withdraw.onclick=()=>{
+        if(valid()&&confirm('チーム全体のチャットから取り下げますか？'))
+          write({p_id:row.id,p_action:'archive',p_revision:row.revision},[withdraw],msg);
+      };
+      box.append(withdraw);
+    }
+    box.append(msg);return box;
+  }
+  async function load(cursor=null, previous=null){
+    const step=++generation;
+    status.textContent='チャットを取得中…';
+    try{
+      const rows=await rpc('list',cursor?{p_before:cursor.sentAt,p_cursor:cursor.id}:{});
+      if(!valid()||step!==generation)return;
+      if(!Array.isArray(rows))throw Error('Unexpected messages');
+      if(!cursor)list.replaceChildren();
+      previous?.remove();
+      rows.slice(0,30).forEach(row=>list.append(card(row)));
+      if(rows.length>30){
+        const more=button('前のメッセージを表示');
+        more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+        list.append(more);
+      }
+      status.textContent=rows.length||cursor?'':'メッセージはまだありません。';
+    }catch{
+      if(valid()&&step===generation){
+        // Do not leave older private content on the screen when refresh fails.
+        list.replaceChildren();
+        status.textContent='チャットを取得できません。「チャットを更新」でご確認ください。';
+      }
+    }
+  }
+  load();
+}
