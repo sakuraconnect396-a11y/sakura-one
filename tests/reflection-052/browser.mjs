@@ -183,6 +183,13 @@ const setup=async(browser,device)=>{
    }
    data=url.searchParams.get('id').includes(meetId)?[meet]:[];
   }
+  if(path==='/rest/v1/training_logs'&&url.searchParams.get('select')==='id'){
+   assert.equal(auth,'athlete');
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
+   assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
+   data=[];
+  }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   const oneAssignedRow=(items)=>{
@@ -394,6 +401,11 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),'2026-12-13');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'11');
   await importPanel.getByText(/入力済みの値は変更していません/).waitFor();
+  assert.equal(await picker.isEnabled(),false);
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  assert.equal(await distance.inputValue(),'4');
+  assert.equal(await picker.isEnabled(),true);
+
   const tcxBody='<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
    +'<Activity Sport="Running"><Id>2026-12-12T15:10:00Z</Id>'
    +'<Lap StartTime="2026-12-12T15:10:00Z"><TotalTimeSeconds>480</TotalTimeSeconds><DistanceMeters>1800.5</DistanceMeters></Lap>'

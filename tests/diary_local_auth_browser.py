@@ -307,13 +307,14 @@ def run_browser(browser, base):
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
     gps = creator.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
     gps.locator("summary").click()
-    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+    first_watch_file = {
         "name": "fictional.gpx", "mimeType": "application/gpx+xml",
         "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
                   b'<trkpt lat="0" lon="0"><time>2026-12-11T23:30:00Z</time></trkpt>'
                   b'<trkpt lat="0" lon="0.0562076"><time>2026-12-12T00:00:00Z</time></trkpt>'
                   b'</trkseg></trk></gpx>',
-    })
+    }
+    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files(first_watch_file)
     expect(gps).to_contain_text("6.25 km")
     gps.get_by_role("button", name="日誌の入力欄に反映").click()
     expect(creator.get_by_label("練習日", exact=True)).to_have_value("2026-12-12")
@@ -335,6 +336,13 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
+    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+        **first_watch_file, "name": "same-file-with-a-different-name.gpx"
+    })
+    expect(gps).to_contain_text("このファイルは登録済みです。")
+    expect(gps.get_by_role("button", name="日誌の入力欄に反映")).to_be_disabled()
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
     saved_entry = diary.get_by_text("ブラウザから保存した架空日誌", exact=True).locator("..")

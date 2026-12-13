@@ -91,18 +91,28 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  return Object.freeze({date:recordedAt===null?null:shortDate.format(recordedAt),
   distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60)});
 }
-export function mountGpsFileImport(root,{date,distance,minutes,isCurrent}){
+export async function watchDiaryId(bytes,team,athlete){
+ // Stable only within this athlete's team, and unrelated to their other files.
+ const hash=await crypto.subtle.digest('SHA-256',bytes);
+ const hex=byte=>byte.toString(16).padStart(2,'0');
+ const scoped=new TextEncoder().encode(JSON.stringify(['sakura-watch-diary-v1',team,athlete,Array.from(new Uint8Array(hash),hex).join('')]));
+ const uuid=new Uint8Array(await crypto.subtle.digest('SHA-256',scoped)).slice(0,16);
+ uuid[6]=(uuid[6]&15)|128;uuid[8]=(uuid[8]&63)|128;
+ return [uuid.slice(0,4),uuid.slice(4,6),uuid.slice(6,8),uuid.slice(8,10),uuid.slice(10)].map(piece=>Array.from(piece,hex).join('')).join('-');
+}
+export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
- const message=doc.createElement('p'), apply=doc.createElement('button'), help=doc.createElement('p');
+ const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
  const buttonText='日誌の入力欄に反映';
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
- let generation=0, summary=null;
+ let generation=0, summary=null, application=null;
  file.type='file';file.accept='.gpx,.tcx,application/gpx+xml,application/vnd.garmin.tcx+xml';file.setAttribute('aria-label','GPX・TCXファイル');
  label.append('ウォッチのGPX・TCX記録を選ぶ',file);
  help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXはラップに記録された距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
- root.append(label,help,message,apply);
+ undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
+ root.append(label,help,message,apply,undo);
  file.onchange=async()=>{
   const g=++generation, picked=file.files?.[0];
   summary=null;apply.disabled=true;message.textContent='';
@@ -112,9 +122,16 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent}){
   if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPXまたはTCXを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   try{
-   const result=(kind==='gpx'?readGpxSummary:readTcxSummary)(await picked.text());
+   const bytes=await picked.arrayBuffer();
+   const result=(kind==='gpx'?readGpxSummary:readTcxSummary)(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+   const id=await watchDiaryId(bytes,team,athlete);
    if(!isCurrent()||g!==generation)return;
-   summary=result;
+   let found;
+   try{found=await wasSaved(id);}
+   catch{fail('保存済みの記録を確認できませんでした。通信状態を確認して、ファイルを選び直してください。');}
+   if(!isCurrent()||g!==generation)return;
+   if(found){message.textContent='このファイルは登録済みです。日誌の履歴を確認してください。';return;}
+   summary={result,id};
    message.textContent=[result.date?'練習日 '+result.date:'練習日は手入力',format.format(result.distanceKm)+' km',
     result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
    apply.disabled=false;
@@ -122,14 +139,26 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent}){
  };
  apply.onclick=()=>{
   if(!summary||!isCurrent())return;
+  const {result,id}=summary, filled=[];
   let retained=false;
-  for(const [field,value,replace] of [[date,summary.date,date.value===initialDate],[distance,summary.distanceKm,false],[minutes,summary.durationMinutes,false]]){
+  for(const [field,value,replace] of [[date,result.date,date.value===initialDate],[distance,result.distanceKm,false],[minutes,result.durationMinutes,false]]){
    if(value===null)continue;
-   if(!field.value||replace)field.value=String(value);
+   if(!field.value||replace){filled.push({field,before:field.value,applied:String(value)});field.value=String(value);}
    else if(field.value!==String(value))retained=true;
   }
+  application=filled;onSource(id);file.disabled=true;undo.hidden=false;
   message.textContent=retained?'反映しました。入力済みの値は変更していません。内容を確認して保存してください。':'反映しました。内容を確認して保存してください。';
   summary=null;apply.disabled=true;
  };
- return ()=>{generation++;summary=null;file.value='';message.textContent='';apply.disabled=true;};
+ function reset(saved=false){
+  generation++;summary=null;file.value='';apply.disabled=true;
+  if(saved){application=null;onSource(null);file.disabled=false;undo.hidden=true;}
+  message.textContent=application?'取り込み済みです。日誌から保存してください。':'';
+ }
+ undo.onclick=()=>{
+  if(!isCurrent()||!application)return;
+  for(const {field,before,applied} of application)if(field.value===applied)field.value=before;
+  reset(true);message.textContent='取り込みを取り消しました。';
+ };
+ return reset;
 }
