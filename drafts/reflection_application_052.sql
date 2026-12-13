@@ -41,7 +41,7 @@ end $$;
 create function public.reflection_coach_status_052(p_team uuid,p_period text,p_target text)
 returns table(athlete_id uuid,submitted boolean)
 language plpgsql stable security invoker set search_path='' as $$
-declare target_event uuid;
+declare target_event uuid; config jsonb;
 begin
  if auth.uid() is null or public.is_team_coach(p_team) is not true then
   raise exception 'Access denied' using errcode='42501';
@@ -52,7 +52,8 @@ begin
   target_event:=p_target::uuid;
  else raise exception 'Invalid target' using errcode='22023';
  end if;
- if public.reflection_template_current_052(p_team,null,p_period)->>'submissionMode'='memo' then return; end if;
+ config:=public.reflection_template_current_052(p_team,null,p_period);
+ if config->'enabled' is distinct from 'true'::jsonb or config->>'submissionMode' is distinct from 'submission' then return; end if;
  return query select s.athlete_id,exists(
   select 1 from public.reflection_records_052 r where r.team_id=p_team and r.athlete_id=s.athlete_id
   and r.period=p_period and r.target_key=p_target and r.status='submitted'

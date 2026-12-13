@@ -281,6 +281,7 @@ function renderCoachStatus(root,ctx,valid,rows){
  filter.append(option(doc,'all','すべて'),option(doc,'missing','未提出のみ'),option(doc,'submitted','提出済みのみ'));
  root.replaceChildren(el(doc,'h4','提出状況'),labelled(doc,'集計する種類',period),keyRoot,deadline,labelled(doc,'提出状況の絞り込み',filter),msg,body);
  const names=new Map(rows.map(row=>[row.id,row.name]));let generation=0, results=[];
+ const mounted=()=>valid()&&root.contains(keyRoot);
  function render(){
   body.replaceChildren();
   for(const row of results){
@@ -291,7 +292,19 @@ function renderCoachStatus(root,ctx,valid,rows){
  filter.onchange=render;
  async function choose(){
   const g=++generation,p=period.value;keyRoot.replaceChildren();deadline.replaceChildren();body.replaceChildren();msg.textContent='';results=[];
-  const active=()=>valid()&&generation===g;
+  const active=()=>mounted()&&generation===g;
+  filter.disabled=true;
+  keyRoot.textContent='提出設定を取得中…';
+  try{
+   const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
+   if(!active())return;
+   if(config?.enabled!==true){
+    keyRoot.replaceChildren(note(doc,'この種類は利用していません。過去の記録は履歴で確認できます。'));return;
+   }
+   if(config.submissionMode==='memo'){
+    keyRoot.replaceChildren(note(doc,'この種類はメモのみです。提出状況はありません。'));return;
+   }
+  }catch(e){if(active())keyRoot.replaceChildren(note(doc,statusError(e)));return;}
   let key;
   if(p==='competition'||p==='camp'){
    keyRoot.textContent='対象の予定を取得中…';
@@ -304,10 +317,10 @@ function renderCoachStatus(root,ctx,valid,rows){
    }catch(e){if(active())keyRoot.textContent=statusError(e);return;}
   }else key=newTarget(doc,p);
   key.setAttribute('aria-label','集計対象');
-  let loadSeq=0, deadlineSeq=0, submission=false;
+  let loadSeq=0, deadlineSeq=0;
   function loadDeadline(){
    const seq=++deadlineSeq,k=key.value;deadline.replaceChildren();
-   if(submission&&k&&key.checkValidity())void mountCoachDeadline(deadline,ctx,p,k,()=>active()&&deadlineSeq===seq&&key.value===k);
+   if(k&&key.checkValidity())void mountCoachDeadline(deadline,ctx,p,k,()=>active()&&deadlineSeq===seq&&key.value===k);
   }
   const refresh=button(doc,'提出状況を確認',async()=>{
    if(!active()||!key.reportValidity()||!key.value)return;
@@ -323,12 +336,8 @@ function renderCoachStatus(root,ctx,valid,rows){
   });
   key.onchange=()=>{loadSeq++;results=[];render();msg.textContent='';loadDeadline();};
   keyRoot.replaceChildren(labelled(doc,'集計対象',key),refresh);
-  try{
-   const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
-   if(active()&&config?.submissionMode==='memo'){
-    loadSeq++;results=[];render();keyRoot.replaceChildren(note(doc,'この種類はメモのみです。提出状況はありません。'));msg.textContent='';
-   }else if(active()&&config?.enabled){submission=true;loadDeadline();}
-  }catch{/* The status endpoint independently excludes memo-only periods. */}
+  filter.disabled=false;
+  loadDeadline();
  }
  period.onchange=choose;void choose();
 }

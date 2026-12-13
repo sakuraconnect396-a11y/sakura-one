@@ -255,6 +255,11 @@ try{
     assert.deepEqual(await status(coach,'monthly','2026-11'),[{athlete_id:athlete,submitted:false}]);
     assert.deepEqual(await status(coach,'competition',toId('5',21)),[{athlete_id:athlete,submitted:true}]);
     assert.deepEqual(await status(coach,'camp',toId('5',21)),[]);
+    const camp=toId('5',22);
+    assert.deepEqual(await status(coach,'camp',camp),[{athlete_id:athlete,submitted:true}]);
+    assert.equal(await runAs(db,coach,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,false,$3,array[]::text[],false,1,$4)',[team,'camp',fields,'submission'])),2);
+    assert.deepEqual(await status(coach,'camp',camp),[]);
+    assert.equal((await read(coach,[team,athlete,'camp',camp])).status,'submitted');
     assert.deepEqual(await status(unassigned,'monthly','2026-12'),[]);
     await assert.rejects(status(other,'monthly','2026-12'),e=>e.code==='42501');
     await assert.rejects(status(parent,'monthly','2026-12'),e=>e.code==='42501');
@@ -353,7 +358,7 @@ try{
     await db.query(`insert into public.training_logs(team_id,athlete_id,log_date,distance_km) values
       ($1,$2,'2025-03-31',99),($1,$2,'2025-04-01',2),($1,$2,'2026-03-31',3),($1,$2,'2026-04-01',99)`,[team,athlete]);
     assert.deepEqual(await summary(self,'2025','annual'),{distanceMeters:5000});
-    assert.equal(await selectDistance('camp',1),2);
+    assert.equal(await selectDistance('camp',2),3);
     const newCamp=toId('5',24);
     await db.query(`insert into public.team_events(id,team_id,event_type,event_date,end_date,title)
       values($1,$2,'camp','2026-09-05','2026-09-06','Fixture new camp')`,[newCamp,team]);

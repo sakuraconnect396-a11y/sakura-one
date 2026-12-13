@@ -162,7 +162,7 @@ const setup=async(browser,device)=>{
    assert.equal(args.p_athlete,athlete.id);assigned=args.p_assigned;data=true;
   }
   if(path.endsWith('/reflection_template_current_052'))data=template;
-  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
+  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,enabled:args.p_enabled,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
   if(path.endsWith('/reflection_history_052'))data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft');
   if(path.endsWith('/reflection_coach_status_052'))data=[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'}];
   if(path.endsWith('/reflection_deadline_load_052'))data=deadlines.get(args.p_target)??null;
@@ -383,6 +383,15 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.locator('details summary').filter({hasText:/^月間：/}).click();
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
+  await coach.getByRole('checkbox',{name:'振り返りを利用する'}).uncheck();
+  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
+  await coach.getByText('この種類は利用していません。過去の記録は履歴で確認できます。',{exact:true}).waitFor();
+  assert.equal(await coach.getByRole('button',{name:'提出状況を確認'}).count(),0);
+  assert.equal(await coach.getByRole('button',{name:'期限設定を保存'}).count(),0);
+  await coach.locator('article').getByText('架空のテスト記録').waitFor();
+  await coach.getByRole('checkbox',{name:'振り返りを利用する'}).check();
+  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
+  await coach.getByRole('button',{name:'提出状況を確認'}).waitFor();
   await coach.getByRole('button',{name:'担当コーチを割り当てる'}).click();
   await coach.getByLabel('選手名で検索').fill('架空');
   await coach.getByRole('button',{name:'選手を検索'}).click();
