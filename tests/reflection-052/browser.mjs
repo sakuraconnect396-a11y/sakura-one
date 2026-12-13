@@ -52,6 +52,8 @@ const setup=async(browser,device)=>{
   records.set(meetId,{id:meetId,period:'competition',target_key:meetId,status:'submitted',answers:{reflection:'架空の大会振り返り'},snapshot:template});
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
+ const practiceId='51000000-0000-0000-0000-000000000005';
+ let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok';
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -146,6 +148,18 @@ const setup=async(browser,device)=>{
    assert.deepEqual(args.p_athlete_ids,[athlete.id]);
    data=[{position:1,athlete_name:athlete.name,total:7}];
   }
+  if(path==='/rest/v1/event_attendance'&&req.method()==='PATCH'){
+   assert.equal(auth,'athlete');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   assert.equal(url.searchParams.get('event_id'),'eq.'+practiceId);
+   assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
+   assert.equal(url.searchParams.get('select'),'event_id,athlete_id,status,reason');
+   if(attendanceResult==='offline')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+   if(attendanceResult==='ok')absence={...absence,...args};
+   data=attendanceResult==='ok'?[absence]:[];
+  }else if(path==='/rest/v1/event_attendance'&&url.searchParams.get('team_events.attendance_required')==='eq.true'&&auth==='athlete'){
+   assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
+   data=[{...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点'}}];
+  }
   const eventForAthlete=path==='/rest/v1/event_attendance'&&url.searchParams.get('order')==='event_id.asc';
   const eventForCoach=path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date';
   if(eventForAthlete||eventForCoach){
@@ -228,7 +242,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -277,7 +291,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -332,6 +346,30 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   if(!legacy)await verifyOfflineShell(browser,devices[descriptor],engine===webkit?'http':'transport');
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE 確認版：入力した内容は本番にコピーされません。').waitFor();
+  await page.locator('#scheduleTab49').click();
+  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
+  await attendance.locator('summary').click();
+  const practice=attendance.locator('form').filter({hasText:'架空の練習'});
+  await practice.getByLabel('出欠',{exact:true}).selectOption('absent');
+  await practice.getByLabel('欠席理由',{exact:true}).selectOption('学校行事');
+  await practice.getByLabel('欠席理由の補足').fill('架空の補足');
+  const saveAttendance=practice.getByRole('button',{name:'出欠を保存'});
+  setAttendanceResult('offline');
+  await saveAttendance.click();
+  await practice.getByText(/通信状態を確認し/).waitFor();
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
+  setAttendanceResult('no-row');
+  await saveAttendance.click();
+  await practice.getByText(/予定や所属を確認/).waitFor();
+  assert.equal(await practice.getByText('保存しました。',{exact:true}).count(),0);
+  setAttendanceResult('ok');
+  await saveAttendance.click();
+  await practice.getByText('保存しました。',{exact:true}).waitFor();
+  await attendance.locator('summary').click();
+  await attendance.locator('form').waitFor({state:'detached'});
+  await attendance.locator('summary').click();
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
+  await page.locator('#recordsTab49').click();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
   // not persist into the independent attendance, poll and logout flows.
