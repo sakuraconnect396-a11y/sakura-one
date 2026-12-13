@@ -9,6 +9,9 @@ on:
       - 'tests/reflection-052/**'
       - 'index.html'
       - 'sw.js'
+      - 'scripts/build_beta_052.py'
+      - 'scripts/beta_*_052.*'
+      - 'tests/test_beta_build_052.py'
       - 'tests/reflection-*-052.test.mjs'
       - '.github/workflows/reflection-052.yml'
 permissions:

@@ -7,14 +7,15 @@ import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium,webkit,devices} from 'playwright';
 const repo=new URL('../../',import.meta.url);
-let root=repo;
+let root=repo,dropNavigation=false;
 const mime={html:'text/html',mjs:'text/javascript',js:'text/javascript',png:'image/png'};
 const server=createServer(async(req,res)=>{
  try{
   const p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
   if(!/^[a-zA-Z0-9./_-]+$/.test(p)||p.split('/').includes('..'))throw Error('Invalid path');
+  if(dropNavigation&&p==='index.html'){req.socket.destroy();return;}
   const contents=await readFile(fileURLToPath(new URL(p,root)));
-  res.writeHead(200,{'content-type':(mime[p.split('.').at(-1)]??'application/octet-stream')});res.end(contents);
+  res.writeHead(200,{'cache-control':'no-store','content-type':(mime[p.split('.').at(-1)]??'application/octet-stream')});res.end(contents);
  }catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -161,6 +162,42 @@ const setup=async(browser,device)=>{
  });
  return {context,revoke:()=>{privacy.monthly=false;}};
 };
+async function verifyOfflineShell(browser,device){
+ const context=await browser.newContext({...device,serviceWorkers:'allow'});
+ try{
+  const page=await context.newPage();
+  // Create old beta and unrelated caches before the new worker is registered.
+  await page.goto(origin+'/offline.html');
+  await page.evaluate(async({beta,unrelated})=>{
+    await caches.open(beta);
+    await caches.open(unrelated);
+  },{beta:'sakura-beta-'+betaRef+'-052',unrelated:'unrelated-origin-cache'});
+  await page.goto(origin);
+  await page.locator('#email20').fill('offline-fixture@example.invalid');
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  const inventory=await page.evaluate(async prefix=>{
+   const keys=await caches.keys(),beta=keys.filter(k=>k.startsWith(prefix));
+   const requests=beta.length===1?await (await caches.open(beta[0])).keys():[];
+   return {keys:keys.sort(),beta,paths:requests.map(r=>new URL(r.url).pathname)};
+  },'sakura-beta-'+betaRef+'-');
+  assert.deepEqual(inventory.paths,['/offline.html']);
+  assert.match(inventory.beta[0],/-offline-[0-9a-f]{12}$/);
+  assert.ok(inventory.keys.includes('unrelated-origin-cache'));
+
+  // Drop the real transport for the worker as well as the window. Browser
+  // offline emulation alone does not reliably affect service workers.
+  dropNavigation=true;
+  await page.goto(origin+'/index.html?fixture=transient#access_token=fixture-return');
+  await page.getByText('インターネットに接続できません。',{exact:true}).waitFor();
+  assert.equal(await page.locator('#login20').count(),0);
+  assert.equal(await page.locator('input').count(),0);
+  assert.equal(page.url(),origin+'/index.html');
+  dropNavigation=false;
+  await page.getByRole('link',{name:'もう一度開く'}).click();
+  await page.locator('#login20').waitFor();
+  assert.equal(await page.locator('#email20').inputValue(),'');
+ }finally{dropNavigation=false;await context.close();}
+}
 async function login(page,role){
  await page.goto(origin);await page.locator('#email20').fill(role+'@example.invalid');
  await page.locator('#password20').fill('local-fixture-only');
@@ -193,6 +230,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
    assert.equal(await wrong.locator('#email20').count(),0);
    await wrong.close();
   }
+  if(!legacy)await verifyOfflineShell(browser,devices[descriptor]);
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE 確認版：入力した内容は本番にコピーされません。').waitFor();
   const detail=page.locator('[data-reflection052]');

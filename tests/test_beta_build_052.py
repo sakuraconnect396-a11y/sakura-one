@@ -38,6 +38,10 @@ class BetaBuild(unittest.TestCase):
             self.assertIn("確認版", json.loads((out / "manifest.webmanifest").read_text())["name"])
             worker = (out / "sw.js").read_text()
             self.assertIn("sakura-beta-" + FIXTURE_REF, worker)
+            offline=(out / "offline.html").read_text()
+            self.assertIn("インターネットに接続できません", offline)
+            self.assertNotIn("<form", offline)
+            self.assertNotIn(FIXTURE_URL, offline)
             self.assertNotIn("startsWith('sakura-one-')", worker)
             for module in out.glob("*.mjs"):
                 for dep in re.findall(r"['\"]\./(reflection-[a-z0-9-]+-052\.mjs)['\"]", module.read_text()):

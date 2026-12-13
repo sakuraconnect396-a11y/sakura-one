@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -100,12 +101,16 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
 
     manifest = json.loads((root / "manifest.webmanifest").read_text(encoding="utf-8"))
     manifest.update(name="SAKURA ONE 確認版", short_name="SAKURA 確認版")
-    worker = (root / "sw.js").read_text(encoding="utf-8")
-    worker = replace_once(worker, r"const CACHE='sakura-one-[^']+';",
-        f"const CACHE='sakura-beta-{target[1]}-052';")
-    worker = replace_once(worker, r"startsWith\('sakura-one-'\)",
-        f"startsWith('sakura-beta-{target[1]}-')")
-    worker = f"if(self.location.origin!=={json.dumps(site_origin)})throw new Error('Beta site origin mismatch');\n" + worker
+    offline_page = (root / "scripts/beta_offline_052.html").read_bytes()
+    worker_source = (root / "scripts/beta_worker_052.js").read_text(encoding="utf-8")
+    cache_prefix = f"sakura-beta-{target[1]}-"
+    revision = sha256(offline_page + worker_source.encode()).hexdigest()[:12]
+    worker = worker_source
+    for marker, value in (
+        ("__BETA_SITE__", site_origin), ("__BETA_CACHE__", cache_prefix + "offline-" + revision),
+        ("__BETA_PREFIX__", cache_prefix),
+    ):
+        worker = replace_once(worker, marker, json.dumps(value))
 
     names = [*ASSETS]
     pending = ["reflection-app-052.mjs", "team-notes-052.js"]
@@ -119,7 +124,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
         names.append(module)
         pending.extend(re.findall(r"['\"]\./(reflection-[a-z0-9-]+-052\.mjs)['\"]", assets))
     contents = {name: (root / name).read_bytes() for name in names}
-    contents.update({"index.html": page.encode(), "sw.js": worker.encode(),
+    contents.update({"index.html": page.encode(), "sw.js": worker.encode(), "offline.html": offline_page,
         "manifest.webmanifest": (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()})
     output.mkdir(exist_ok=False)
     for name, data in contents.items():
