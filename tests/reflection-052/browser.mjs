@@ -273,16 +273,22 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE 確認版：入力した内容は本番にコピーされません。').waitFor();
   const detail=page.locator('[data-reflection052]');
-  await page.clock.setFixedTime(new Date('2027-03-31T15:30:00Z'));
+  // Check the calendar boundary in a separate tab so the fixed clock does
+  // not persist into the independent attendance, poll and logout flows.
+  const calendarPage=await context.newPage();
+  try{
+   await login(calendarPage,'athlete');
+   await calendarPage.clock.setFixedTime(new Date('2027-03-31T15:30:00Z'));
+   const calendar=calendarPage.locator('[data-reflection052]');
+   await calendar.locator('summary').first().click();
+   assert.equal(await calendar.getByLabel('対象月',{exact:true}).inputValue(),'2027-04');
+   await calendar.getByLabel('振り返りの種類').selectOption('annual');
+   const year=calendar.getByLabel('年度（4月始まり）');
+   assert.equal(await year.inputValue(),'2027');
+   await year.fill('2e3');
+   assert.equal(await year.evaluate(el=>el.validity.patternMismatch),true);
+  }finally{await calendarPage.close();}
   await detail.locator('summary').first().click();
-  assert.equal(await detail.getByLabel('対象月',{exact:true}).inputValue(),'2027-04');
-  await detail.getByLabel('振り返りの種類').selectOption('annual');
-  const year=detail.getByLabel('年度（4月始まり）');
-  assert.equal(await year.inputValue(),'2027');
-  await year.fill('2e3');
-  assert.equal(await year.evaluate(el=>el.validity.patternMismatch),true);
-  await page.clock.setFixedTime(new Date());
-  await detail.getByLabel('振り返りの種類').selectOption('monthly');
   await detail.getByRole('button',{name:'振り返りを開く'}).click();
   const input=detail.getByLabel('振り返り（必須）');
   await input.fill('架空のテスト記録');
