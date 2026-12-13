@@ -162,6 +162,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$source_db" organization_restore < tests/recovery_052_seed.sql
   sql "$source_db" organization_restore < drafts/team_notes_052.sql
   sql "$source_db" organization_restore < drafts/team_polls_052.sql
+  sql "$source_db" organization_restore < drafts/team_messages_052.sql
   sql "$source_db" organization_restore < tests/recovery_052_contact_seed.sql
   reflection_original=$(sql "$source_db" organization_restore -At -f - < tests/recovery_052_fingerprint.sql)
   archive "$source_db" organization_restore "$work/reflection.dump"
@@ -174,6 +175,6 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < tests/recovery_052_contact_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_050_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_040_access.sql
-  printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes and private poll ballots.'
+  printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes, private poll ballots and chat.'
 
 fi

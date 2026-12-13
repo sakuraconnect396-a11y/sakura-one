@@ -4,6 +4,9 @@ create function pg_temp.contact_poll(title_filter text) returns jsonb language s
  select item from jsonb_array_elements(public.team_poll_list_052('00000000-0000-0000-0000-000000000001')) item
  where item->>'title'=title_filter
 $$;
+create function pg_temp.contact_chat() returns jsonb language sql as $$
+ select public.team_messages_list_052('00000000-0000-0000-0000-000000000001')
+$$;
 set local role authenticated;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
 do $$
@@ -16,7 +19,12 @@ begin
  if vote->'totals' is distinct from '[2,2]'::jsonb or vote->'myChoices' is distinct from '[1]'::jsonb
     or (pg_temp.contact_poll('Recovery small poll')->'totals') is distinct from 'null'::jsonb
  then raise exception 'Restored coach poll aggregate, own response, or small response privacy changed'; end if;
+ if jsonb_array_length(pg_temp.contact_chat())<>1
+    or pg_temp.contact_chat()->0->>'body' is distinct from 'Synthetic restored chat'
+    or pg_temp.contact_chat()->0->>'revision' is distinct from '2'
+ then raise exception 'Restored chat version or archived visibility changed'; end if;
  if has_table_privilege(current_user,'private.team_ballots_052','SELECT')
+    or has_table_privilege(current_user,'private.team_messages_052','SELECT')
  then raise exception 'Authenticated user can read restored private ballots'; end if;
  begin
    perform public.team_poll_vote_052('00000000-0000-0000-0000-000000000001',(vote->>'id')::uuid,array[2]);
@@ -40,7 +48,7 @@ end$$;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000005';
 do $$
 begin
- if exists(select 1 from public.team_notes_052) or pg_temp.contact_poll('Recovery closed poll') is not null
+ if exists(select 1 from public.team_notes_052) or pg_temp.contact_poll('Recovery closed poll') is not null or pg_temp.contact_chat() <> '[]'::jsonb
  then raise exception 'Restored contact data crossed team boundaries'; end if;
 end$$;
 reset role;
@@ -49,7 +57,7 @@ set local role authenticated;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000003';
 do $$
 begin
- if exists(select 1 from public.team_notes_052) or pg_temp.contact_poll('Recovery closed poll') is not null
+ if exists(select 1 from public.team_notes_052) or pg_temp.contact_poll('Recovery closed poll') is not null or pg_temp.contact_chat() <> '[]'::jsonb
  then raise exception 'Restored contact access survived parent unlink'; end if;
 end$$;
 set local role anon;

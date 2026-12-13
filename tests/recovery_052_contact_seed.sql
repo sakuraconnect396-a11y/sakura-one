@@ -21,4 +21,16 @@ select public.team_poll_vote_052(current_setting('test.contact_team')::uuid,curr
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
 select public.team_poll_close_052(current_setting('test.contact_team')::uuid,current_setting('test.contact_poll')::uuid);
 select public.team_poll_close_052(current_setting('test.contact_team')::uuid,current_setting('test.small_poll')::uuid);
+do $$
+declare team uuid:=current_setting('test.contact_team')::uuid;
+begin
+ if not public.team_messages_write_052(team,'81000000-0000-0000-0000-000000000001','send','Synthetic pre-edit chat','Fixture')
+ then raise exception 'Could not seed active chat'; end if;
+ if not public.team_messages_write_052(team,'81000000-0000-0000-0000-000000000001','edit','Synthetic restored chat',null,1)
+ then raise exception 'Could not edit active chat'; end if;
+ if not public.team_messages_write_052(team,'81000000-0000-0000-0000-000000000002','send','Synthetic hidden chat','Fixture')
+ then raise exception 'Could not seed hidden chat'; end if;
+ if not public.team_messages_write_052(team,'81000000-0000-0000-0000-000000000002','archive',null,null,1)
+ then raise exception 'Could not archive hidden chat'; end if;
+end$$;
 commit;

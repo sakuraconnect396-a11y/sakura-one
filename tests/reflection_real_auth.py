@@ -194,3 +194,31 @@ assert result["totals"] == [2, 2] and result["myChoices"] == [1, 2]
 assert not {"voters", "voter", "votes"} & result.keys()
 assert poll_api("vote", parent, p_poll=poll, p_choices=[])[0] == 400
 print("Real GoTrue + PostgREST: anonymous poll vote, withdrawal, permission and closed totals PASS")
+
+
+def chat_api(action, access, **kwargs):
+    return exchange(API + "/rpc/team_messages_" + action + "_052",
+                    dict(p_team=TEAM, **kwargs), access)
+
+
+message = dict(p_id="80000000-0000-0000-0000-000000000001",
+               p_action="send", p_body="Synthetic chat", p_label="Fixture athlete")
+assert chat_api("write", another_team, **message)[0] == 403
+assert chat_api("write", self_, **message) == (200, True)
+assert chat_api("write", self_, **message) == (200, True)
+assert chat_api("list", another_team) == (200, [])
+assert chat_api("list", None)[0] in (401, 403)
+status, rows = chat_api("list", parent)
+assert status == 200 and len(rows) == 1 and rows[0]["mine"] is False
+assert rows[0]["role"] == "athlete" and rows[0]["body"] == "Synthetic chat"
+assert "author_id" not in rows[0]
+edit = dict(p_id=message["p_id"], p_action="edit", p_body="Updated synthetic chat", p_revision=1)
+assert chat_api("write", parent, **edit) == (200, False)
+assert chat_api("write", self_, **edit) == (200, True)
+assert chat_api("write", self_, **edit) == (200, False)
+assert chat_api("list", parent)[1][0]["body"] == "Updated synthetic chat"
+hide = dict(p_id=message["p_id"], p_action="archive", p_revision=2)
+assert chat_api("write", parent, **hide) == (200, False)
+assert chat_api("write", coach, **hide) == (200, True)
+assert chat_api("list", self_) == (200, [])
+print("Real GoTrue + PostgREST: shared chat role access, retry, edit conflict and withdrawal PASS")

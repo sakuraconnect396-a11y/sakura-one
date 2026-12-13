@@ -37,7 +37,7 @@ const setup=async(browser,device)=>{
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
  const deadlines=new Map(), records=new Map();
- let noteRow,pollRow;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -81,6 +81,20 @@ const setup=async(browser,device)=>{
    }
    if(path.endsWith('close_052')){
     assert.equal(auth,'coach');assert.equal(args.p_poll,pollRow.id);pollRow.closed=true;data=true;
+   }
+  }
+  if(path.startsWith('/rest/v1/rpc/team_messages_')){
+   assert.equal(args.p_team,team);
+   if(path.endsWith('list_052'))data=chatRow&&!chatRow.archived?[{...chatRow,mine:chatOwner===auth}]:[];
+   else if(args.p_action==='send'){
+    assert.equal(auth,'athlete');assert.match(args.p_id,/^[0-9a-f-]{36}$/);
+    chatOwner=auth;chatRow={id:args.p_id,role:auth,label:args.p_label,body:args.p_body,revision:1,sentAt:'2026-12-13T00:00:00Z'};
+    data=true;
+   }else{
+    assert.equal(args.p_id,chatRow.id);assert.equal(args.p_revision,chatRow.revision);
+    if(args.p_action==='edit'){assert.equal(auth,chatOwner);chatRow.body=args.p_body;}
+    else{assert.equal(auth,'coach');chatRow.archived=true;}
+    chatRow.revision++;data=true;
    }
   }
   if(path==='/rest/v1/athletes')data=[athlete];
@@ -325,9 +339,31 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await polls.getByText('日曜：2票',{exact:true}).waitFor();
   await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
   assert.equal(await polls.getByRole('button',{name:'回答を保存'}).count(),0);
+  await switchRole('athlete');
+  const chat=page.locator('#teamChat052');
+  const expandChat=()=>chat.locator('summary').first().click();
+  await expandChat();
+  await chat.getByLabel('投稿に表示する名前（任意）').fill('架空の投稿者');
+  await chat.getByLabel('メッセージ',{exact:true}).fill('架空の集合連絡');
+  await chat.getByRole('button',{name:'チーム全体に送信'}).click();
+  await chat.getByText('架空の集合連絡',{exact:true}).waitFor();
+  await chat.getByText('メッセージを編集',{exact:true}).click();
+  await chat.getByLabel('編集するメッセージ',{exact:true}).fill('架空の集合連絡・変更済み');
+  await chat.getByRole('button',{name:'編集を保存'}).click();
+  await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
+  await switchRole('parent');await expandChat();
+  await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
+  assert.equal(await chat.getByText('メッセージを編集',{exact:true}).count(),0);
+  await switchRole('coach');await expandChat();
+  await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await chat.getByRole('button',{name:'メッセージを取り下げ'}).click();
+  await chat.getByText('メッセージはまだありません。').waitFor();
+  await switchRole('parent');await expandChat();
+  await chat.getByText('メッセージはまだありません。').waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
-  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes and anonymous poll roles, logout');
+  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes, anonymous polls, shared chat and logout');
  }finally{await browser.close();}
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}
