@@ -56,14 +56,18 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
         def __init__(self):
             super().__init__()
             self.scripts = []
+            self.external = []
         def handle_starttag(self, tag, attrs):
             if tag == "script":
+                if attrs == [("src", "./team-notes-052.js")]:
+                    self.external.append(attrs[0][1])
+                    return
                 if attrs:
                     raise ValueError("Inspect every app script before adding beta script attributes.")
                 self.scripts.append(self.getpos())
     parser = Scripts()
     parser.feed(page)
-    if len(parser.scripts) != 3:
+    if len(parser.scripts) != 3 or parser.external != ["./team-notes-052.js"]:
         raise ValueError("Inspect every app script before adding new script tags.")
     starts = [0]
     starts.extend(m.end() for m in re.finditer("\n", page))
@@ -83,7 +87,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
     worker = f"if(self.location.origin!=={json.dumps(site_origin)})throw new Error('Beta site origin mismatch');\n" + worker
 
     names = [*ASSETS]
-    pending = ["reflection-app-052.mjs"]
+    pending = ["reflection-app-052.mjs", "team-notes-052.js"]
     while pending:
         module = pending.pop()
         if module in names:

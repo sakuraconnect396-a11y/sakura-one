@@ -36,7 +36,8 @@ const setup=async(browser,device)=>{
  const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
- const deadlines=new Map(), records=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ const deadlines=new Map(), records=new Map();
+ let noteRow;let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -48,6 +49,19 @@ const setup=async(browser,device)=>{
   const visible=row=>!!row&&(auth!=='parent'||privacy.monthly&&row.status==='submitted');
   if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
   if(path==='/rest/v1/team_members')data=[{role:auth,teams:{id:team,name:'架空チーム'}}];
+  if(path==='/rest/v1/team_notes_052'){
+   if(req.method()==='GET'){
+    assert.equal(url.searchParams.get('team_id'),'eq.'+team);assert.equal(url.searchParams.get('archived'),'eq.false');
+    data=noteRow&&!noteRow.archived?[noteRow]:[];
+   }else if(req.method()==='POST'){
+    assert.equal(auth,'coach');assert.equal(args.team_id,team);
+    noteRow={...args,id:'fixture-note',revision:1,updated_at:'2026-12-13T00:00:00+00:00'};data=[noteRow];
+   }else{
+    assert.equal(auth,'coach');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+    assert.equal(url.searchParams.get('id'),'eq.fixture-note');assert.equal(url.searchParams.get('revision'),'eq.'+noteRow.revision);
+    noteRow={...noteRow,...args,revision:noteRow.revision+1};data=[noteRow];
+   }
+  }
   if(path==='/rest/v1/athletes')data=[athlete];
   if(url.searchParams.get('order')==='id.asc'){
    const id1='20000000-0000-0000-0000-000000000001',id2='20000000-0000-0000-0000-000000000002';
@@ -222,9 +236,43 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
   await coach.getByText('メモ・月間：2026-10',{exact:true}).click();
   await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
+  const notes=page.locator('#teamNotes052');
+  const openNotes=async()=>page.locator('#contactTab49').click();
+  const switchRole=async role=>{
+   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
+   assert.equal(await notes.locator('article').count(),0);
+   await login(page,role);await openNotes();
+  };
+  await openNotes();
+  await notes.getByText('新しいノートを書く',{exact:true}).click();
+  await notes.getByLabel('タイトル',{exact:true}).fill('練習の持ち物');
+  await notes.getByLabel('本文',{exact:true}).fill('水筒を持ってきてください。');
+  await notes.getByLabel('上に固定').check();
+  page.once('dialog',dialog=>dialog.accept());
+  await notes.getByRole('button',{name:'ノートを掲載'}).click();
+  await notes.getByRole('heading',{name:'【固定】練習の持ち物'}).waitFor();
+  await switchRole('athlete');
+  await notes.getByText('水筒を持ってきてください。').waitFor();
+  assert.equal(await notes.getByText('新しいノートを書く').count(),0);
+  await switchRole('coach');
+  await notes.getByText('ノートを編集',{exact:true}).click();
+  await notes.locator('article').getByLabel('本文',{exact:true}).fill('帽子と水筒を持ってきてください。');
+  await notes.getByRole('button',{name:'変更を保存'}).click();
+  await notes.getByText('帽子と水筒を持ってきてください。').waitFor();
+  await switchRole('parent');
+  await notes.getByText('帽子と水筒を持ってきてください。').waitFor();
+  assert.equal(await notes.getByText('ノートを編集').count(),0);
+  await switchRole('coach');
+  await notes.getByText('ノートを編集',{exact:true}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await notes.getByRole('button',{name:'ノートを取り下げ'}).click();
+  await notes.getByText('チームノートはまだありません。').waitFor();
+  await switchRole('parent');
+  await notes.getByText('チームノートはまだありません。').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   assert.deepEqual(uncaught,[]);
   await context.close();
-  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, logout');
+  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes publish/edit/archive and role visibility, logout');
  }finally{await browser.close();}
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}

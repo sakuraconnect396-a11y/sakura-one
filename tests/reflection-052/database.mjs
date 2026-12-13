@@ -45,6 +45,43 @@ try{
   });
   await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
   await db.query('insert into public.reflection_coach_assignments_052 values($1,$2,$3)',[team,athlete,coach]);
+  await check('team notes: coach publication, active members, revocation, versioned update and archive', async()=>{
+    // Simulate a separately retained legacy room note; neither its content nor audience is changed.
+    await db.exec("create table public.team_notes(id int, body text); insert into public.team_notes values (1,'Legacy room note');");
+    await file('drafts/team_notes_052.sql');
+    const writeNote=(actor,t=team,title='架空の連絡')=>runAs(db,actor,tx=>query(tx,
+      'insert into public.team_notes_052(team_id,title,body,pinned) values($1,$2,$3,true) returning id,revision',
+      [t,title,'持ち物の確認\n水筒']));
+    const [note]=await writeNote(coach);
+    const notes=actor=>runAs(db,actor,tx=>query(tx,'select id,title,body,pinned,revision,archived from public.team_notes_052 where team_id=$1',[team]));
+    for(const actor of [coach,self,parent])assert.deepEqual(await notes(actor),[{...note,title:'架空の連絡',body:'持ち物の確認\n水筒',pinned:true,archived:false}]);
+    assert.deepEqual(await notes(other),[]);
+    await assert.rejects(notes(null),e=>e.code==='42501');
+    for(const actor of [self,parent,other])await assert.rejects(writeNote(actor),e=>e.code==='42501');
+    await assert.rejects(writeNote(coach,team,'　 '),e=>e.code==='23514');
+    const update=(actor,rev)=>runAs(db,actor,tx=>query(tx,
+      "update public.team_notes_052 set title='更新済み',pinned=false where team_id=$1 and id=$2 and revision=$3 returning title,revision",
+      [team,note.id,rev]));
+    for(const actor of [self,parent,other])assert.deepEqual(await update(actor,1),[]);
+    assert.deepEqual(await update(coach,1),[{title:'更新済み',revision:2}]);
+    assert.deepEqual(await update(coach,1),[]);
+    await assert.rejects(runAs(db,coach,tx=>query(tx,'update public.team_notes_052 set team_id=$1 where id=$2',[toId('0',2),note.id])),e=>e.code==='42501');
+    await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+    assert.deepEqual(await notes(parent),[]);
+    await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+    await db.query("update public.athletes set status='paused' where id=$1",[athlete]);
+    assert.deepEqual(await notes(parent),[]);assert.deepEqual(await notes(self),[]);
+    await db.query("update public.athletes set status='active' where id=$1",[athlete]);
+    await db.query('delete from public.team_members where team_id=$1 and user_id=$2',[team,unassigned]);
+    assert.deepEqual(await notes(unassigned),[]);
+    await db.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,unassigned]);
+    assert.deepEqual(await runAs(db,coach,tx=>query(tx,"update public.team_notes_052 set archived=true where team_id=$1 and id=$2 and revision=2 returning archived,revision",[team,note.id])),[{archived:true,revision:3}]);
+    assert.deepEqual(await update(coach,3),[]);
+    assert.deepEqual(await notes(parent),[]);assert.deepEqual(await notes(self),[]);
+    assert.equal((await notes(coach))[0].archived,true);
+    await assert.rejects(runAs(db,coach,tx=>query(tx,'delete from public.team_notes_052 where id=$1',[note.id])),e=>e.code==='42501');
+    assert.equal(await value(db,'select body from public.team_notes where id=1'),'Legacy room note');
+  });
   const fields=JSON.stringify([{id:'reflection',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'評価',type:'rating',mode:'optional'}]);
   const configure=(role,period,version,feedback=true,mode='submission')=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5,$6)',[team,period,fields,feedback,version,mode]));
   const save=(role,t,answers,submit,rev)=>runAs(db,role,tx=>value(tx,sqlSave,[...t,JSON.stringify(answers),submit,rev]));

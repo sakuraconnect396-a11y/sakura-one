@@ -125,3 +125,44 @@ assert ok("deadline_load", self_, memo_target) is None
 rejected("deadline_save", coach, dict(due, p_target="2026-10"))
 assert ok("coach_status", coach, dict(p_team=TEAM, p_period="monthly", p_target="2026-10")) == []
 print("Real GoTrue + PostgREST: deadline, draft/submit, parent share/revoke, assignment add/revoke, memo edit and role isolation PASS")
+
+
+def note_api(method, access, payload=None, filters=""):
+    headers = {"Content-Type": "application/json", "Prefer": "return=representation"}
+    if access:
+        headers["Authorization"] = "Bearer " + access
+    req = Request(API + "/team_notes_052?select=id,revision,title,body,pinned" + filters,
+                  method=method, headers=headers,
+                  data=json.dumps(payload).encode() if payload is not None else None)
+    try:
+        stream = urlopen(req, timeout=5)
+    except HTTPError as error:
+        stream = error
+    with stream:
+        return stream.status, json.load(stream)
+
+
+entry = dict(team_id=TEAM, title="Synthetic team note", body="Bring water.", pinned=True)
+for actor in (self_, parent, another_team, None):
+    assert note_api("POST", actor, entry)[0] in (401, 403)
+status, added = note_api("POST", coach, entry)
+assert status == 201 and len(added) == 1 and added[0]["revision"] == 1, (status, added)
+team_filter = "&team_id=eq." + TEAM
+active_filter = team_filter + "&archived=eq.false"
+row_filter = team_filter + "&id=eq." + added[0]["id"] + "&revision=eq."
+for actor in (self_, parent):
+    assert note_api("GET", actor, filters=active_filter) == (200, added)
+assert note_api("GET", another_team, filters=active_filter) == (200, [])
+assert note_api("GET", None, filters=active_filter)[0] in (401, 403)
+for actor in (self_, parent, another_team):
+    assert note_api("PATCH", actor, {"pinned": False}, row_filter + "1") == (200, [])
+status, edited = note_api("PATCH", coach, {"body": "Bring water and a cap."}, row_filter + "1")
+assert status == 200 and len(edited) == 1 and edited[0]["revision"] == 2, (status, edited)
+assert note_api("PATCH", coach, {"body": "Stale overwrite"}, row_filter + "1") == (200, [])
+assert note_api("GET", parent, filters=active_filter) == (200, edited)
+status, archived = note_api("PATCH", coach, {"archived": True}, row_filter + "2")
+assert status == 200 and len(archived) == 1 and archived[0]["revision"] == 3, (status, archived)
+assert note_api("GET", parent, filters=team_filter) == (200, [])
+assert note_api("GET", coach, filters=active_filter) == (200, [])
+assert note_api("GET", coach, filters=team_filter) == (200, archived)
+print("Real GoTrue + PostgREST: team note publish/read/pin/edit/archive and stale update rejection PASS")

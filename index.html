@@ -187,7 +187,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="teamNotes052"></section></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
 <div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary>選手育成・成長レポート</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
@@ -605,7 +605,7 @@ function csv18(rows){return '\ufeff'+rows.map(r=>r.map(v=>{let t=String(v??'');i
 function export18(type){let a=currentRole==='coach'?athleteById(document.getElementById('exportAthlete').value):activeAthlete();if(!a)return alert('選手を選択してください');let logs=db.dailyLogs.filter(r=>r.athlete===a.id),records=db.records.filter(r=>r.athlete===a.id),name=(a.name||'athlete').replace(/[\\/:*?"<>|]/g,'_');if(type==='json'){dl(name+'_競技データ.json',JSON.stringify({profile:{name:a.name,grade:a.grade,event:a.event},training:logs,records},null,2),'application/json');return}let keys=type==='logs'?['date','detail','times','distance','condition','intensity','fatigue','sleep','weather','comment','custom']:['date','meet','event','mark','rank','status','pending15'];let labels=type==='logs'?['日付','練習内容','タイム','距離km','体調','強度','疲労','睡眠','天候','コメント','追加項目']:['日付','大会','種目','記録','順位','公認区分','承認待ち'];dl(name+'_'+type+'.csv',csv18([labels,...(type==='logs'?logs:records).map(r=>keys.map(k=>k==='custom'?JSON.stringify(r[k]||{}):r[k]))]),'text/csv')}
 for(let id of ['settings','studentRecords','parentHome']){let e=document.getElementById(id);if(e)e.insertAdjacentHTML('beforeend','<div class="card"><h2>個人競技データ出力</h2><button class="soft" onclick="export18(\'logs\')">練習日誌 CSV</button> <button class="soft" onclick="export18(\'records\')">大会記録 CSV</button> <button class="soft" onclick="export18(\'json\')">競技データ JSON</button></div>')}
 const render18=render;render=function(){render18();document.getElementById('albumStudent18').checked=!!db.albumRights18?.student;document.getElementById('albumParent18').checked=!!db.albumRights18?.parent};render();
-</script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));}</script><script>
+</script><script src="./team-notes-052.js"></script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.error));}</script><script>
 (()=>{
 const base='https://svpuclllwqcyqyvfsrse.supabase.co';
 const key='sb_publishable_lKqLFVQGQL4nBDAXpyuotg_t-LP5fN2';
@@ -672,7 +672,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -779,6 +779,8 @@ async function loadMakeup50(){
 }
 $('makeupRefresh50').onclick=loadMakeup50;
 $('makeupCoach50').ontoggle=()=>{if($('makeupCoach50').open)loadMakeup50();};
+let teamNotesMembership052=[];
+const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request):null;
 let homeGeneration45=0;
 function showHome45(manage){showCloudTab49(manage?'manage':'home');}
 function showCloudTab49(tab){
@@ -799,7 +801,7 @@ function showCloudTab49(tab){
  for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
  $('planner26').dataset.cloudTab=tab;
  updateMemberTab035($('member22'),tab);
- const notices=$('notices48');if(tab==='contact'){extra.append(notices);notices.open=true;loadNotices48();}else home.prepend(notices);
+ const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token);}else{home.prepend(notices);teamNotes052?.clear();}
  if(admin)loadFinanceTab041();else closeFinance041();
  if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();if(tab==='home')loadHome45();if(admin){loadDashboard51();loadLocations58();}
 }
@@ -2743,7 +2745,7 @@ async function membership22(){clear21();clearAthleteFilters30();clearMenus23();c
   const linked=new Set(links.map(link=>link.athlete_id));
   appendParentAthletes035(panel,r.teams.id,list.filter(a=>linked.has(a.id)&&a.status!=='withdrawn'),session);
  }else for(const a of list.filter(a=>a.user_id===uid)){appendMemberAthlete035(panel,r.teams.id,a,r.role,session);}
- }showCloudTab49(rows.length?'home':'manage');}
+ }teamNotesMembership052=rows.filter(r=>r.teams?.id);showCloudTab49(rows.length?'home':'manage');}
 $('join22').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled||$('logout20').disabled)return;const code=$('code22').value.trim();if(!inviteCodePattern32.test(code)){ $('joinStatus22').textContent='コードの形式を確認してください';return;}const b=ev.target.querySelector('button');b.disabled=true;$('logout20').disabled=true;try{await request('/rest/v1/rpc/accept_invite',{method:'POST',body:JSON.stringify({p_code:code})});$('join22').reset();
 $('joinStatus22').textContent='チームに参加しました。';
 try{await membership22();showHome45(true);}catch{
