@@ -40,6 +40,10 @@ function createTeamNotes052(root, request) {
     root.append(label, refresh, status, results);
     const team = selected;
     const coach = memberships.find(m => m.teams.id === team)?.role === 'coach';
+    const pollArea = el('section');
+    pollArea.id = 'teamPolls052';
+    root.append(pollArea);
+    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button});
     const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
     const text = (tag, caption, max, val) => {
       const label = el('label', caption), field = el(tag);
@@ -151,4 +155,135 @@ function createTeamNotes052(root, request) {
     });
   }
   return {clear, open};
+}
+
+/* Anonymous results are enforced and redacted by the server, not by this renderer. */
+function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
+  const rpc = (action, fields = {}) => request('/rest/v1/rpc/team_poll_' + action + '_052', {
+    method:'POST', body:JSON.stringify({p_team:team,...fields})
+  });
+  const field = (type, label, input) => {
+    const wrapper = el('label', label);
+    const node = el(type);
+    Object.assign(node, input);
+    wrapper.append(node);
+    return [wrapper,node];
+  };
+  const status = el('p'), results = el('div');
+  status.setAttribute('role','status');
+  const refresh = button('投票を更新');
+  root.append(el('h2','チーム投票'),refresh,status,results);
+  let loadVersion = 0;
+  refresh.onclick = () => { if (valid()) load(); };
+  const write = async (action, payload, buttons, message) => {
+    if (!valid() || buttons[0].disabled) return;
+    buttons.forEach(b=>b.disabled=true);
+    message.textContent = '送信中…';
+    try {
+      const result = await rpc(action,payload);
+      if (!valid()) return;
+      if (action==='create' ? typeof result!=='string' || !result : result!==true) throw Error('Unexpected result');
+      await load();
+    } catch (error) {
+      if (valid()) message.textContent = error?.code==='22023' && action==='vote'
+        ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
+        : '操作結果を確認できません。投票一覧を更新してご確認ください。';
+    } finally {
+      buttons.forEach(b=>b.disabled=false);
+    }
+  };
+  function createForm() {
+    const box=el('details'), form=el('form'), msg=el('p');
+    msg.setAttribute('role','status');
+    const [lt,title]=field('input','投票タイトル',{required:true,maxLength:120});
+    const [lo,options]=field('textarea','選択肢（1行に1つ、2〜10件）',{required:true,rows:4,maxLength:1210});
+    const [ld,due]=field('input','締切日（日本時間・当日中）',{required:true,type:'date'});
+    const [lm,multi]=field('input','複数回答を許可',{type:'checkbox'});
+    const submit=button('匿名投票を掲載');submit.type='submit';
+    box.append(el('summary','新しい投票を作る'),el('p','チーム全員への匿名投票です。締切後、3人以上の回答がある場合に合計だけを表示します。'),form);
+    form.append(lt,lo,ld,lm,submit,msg);
+    form.onsubmit = e => {
+      e.preventDefault();
+      const list=options.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      if (!title.value.trim()||list.length<2||list.length>10||list.some(x=>x.length>120)||
+          new Set(list.map(x=>x.toLowerCase())).size!==list.length) {
+        msg.textContent='タイトルと、異なる選択肢を2〜10件入力してください。';return;
+      }
+      const deadline=new Date(due.value+'T00:00:00+09:00');
+      if (!Number.isFinite(deadline.getTime())||deadline.getTime()+86400000<=Date.now()) {
+        msg.textContent='今日以降の締切日を選んでください。';return;
+      }
+      if (valid() && confirm('選手・保護者が回答できる匿名投票を掲載しますか？')) {
+        write('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
+          p_deadline:new Date(deadline.getTime()+86400000).toISOString()},[submit],msg);
+      }
+    };
+    return box;
+  }
+  function cardFor(row) {
+    const card=el('article'), form=el('form'), group=el('fieldset'), msg=el('p');
+    card.className='item';msg.setAttribute('role','status');
+    const deadline=new Date(new Date(row.deadline).getTime()-1)
+      .toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo'});
+    card.append(el('h3',row.title),el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
+    if(row.closed) {
+      if(row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+      if(!Array.isArray(row.totals)) card.append(el('p','回答が3人未満のため、結果は表示されません。'));
+      else {
+        const list=el('ul');
+        row.options.forEach((name,i)=>list.append(el('li',name+'：'+row.totals[i]+'票')));
+        card.append(list);
+      }
+      return card;
+    }
+    group.append(el('legend',row.multiple?'複数回答可':'1つ選択'));
+    const options=row.options.map((name,i)=>{
+      const label=el('label'), input=el('input');
+      input.type=row.multiple?'checkbox':'radio';input.name='poll-'+row.id;
+      input.checked=row.myChoices.includes(i+1);
+      label.append(input,' '+name);group.append(label);return input;
+    });
+    const save=button('回答を保存');save.type='submit';
+    const clear=button('回答を取り消す'),close=button('投票を締め切る');
+    form.append(group,save);
+    if(row.myChoices.length)form.append(clear);
+    if(coach)form.append(close);
+    card.append(form,msg);
+    const actions=[save,clear,close];
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const choices=options.flatMap((node,i)=>node.checked?[i+1]:[]);
+      if(!choices.length){msg.textContent='選択肢を選んでください。';return;}
+      write('vote',{p_poll:row.id,p_choices:choices},actions,msg);
+    };
+    clear.onclick=()=>{if(valid()&&confirm('この投票の自分の回答を取り消しますか？'))
+      write('vote',{p_poll:row.id,p_choices:[]},actions,msg);};
+    close.onclick=()=>{if(valid()&&confirm('回答の受け付けを終了しますか？'))
+      write('close',{p_poll:row.id},actions,msg);};
+    return card;
+  }
+  async function load(after=null, previous=null) {
+    const step=++loadVersion;
+    status.textContent='投票を取得中…';
+    try {
+      const rows=await rpc('list',after?{p_before:after.createdAt,p_cursor:after.id}:{});
+      if (!valid()||step!==loadVersion) return;
+      if (!Array.isArray(rows)) throw Error('Unexpected result');
+      if (!after) {
+        results.replaceChildren();
+        if (coach) results.append(createForm());
+      }
+      previous?.remove();
+      rows.slice(0,30).forEach(row=>results.append(cardFor(row)));
+      if(rows.length>30){
+        const more=button('続きの投票を表示');
+        more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+        results.append(more);
+      }
+      status.textContent=rows.length||after?'':'チーム投票はまだありません。';
+    } catch {
+      if(valid()&&step===loadVersion)status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+    }
+  }
+  load();
 }

@@ -82,6 +82,54 @@ try{
     await assert.rejects(runAs(db,coach,tx=>query(tx,'delete from public.team_notes_052 where id=$1',[note.id])),e=>e.code==='42501');
     assert.equal(await value(db,'select body from public.team_notes where id=1'),'Legacy room note');
   });
+  await check('team polls: private ballots, independent roles, multiple choices, withdrawal and closed totals',async()=>{
+    await file('drafts/team_polls_052.sql');
+    const create=(id,options=['A','B'],multi=true)=>runAs(db,id,tx=>value(tx,
+      "select public.team_poll_create_052($1,'架空のアンケート',$2,$3,now()+interval '1 day')",[team,options,multi]));
+    const list=(id,t=team)=>runAs(db,id,tx=>value(tx,'select public.team_poll_list_052($1)',[t]));
+    const vote=(id,poll,picks,t=team)=>runAs(db,id,tx=>value(tx,'select public.team_poll_vote_052($1,$2,$3)',[t,poll,picks]));
+    const close=(id,poll)=>runAs(db,id,tx=>value(tx,'select public.team_poll_close_052($1,$2)',[team,poll]));
+    await assert.rejects(create(self),e=>e.code==='42501');
+    await assert.rejects(create(parent),e=>e.code==='42501');
+    await assert.rejects(create(other),e=>e.code==='42501');
+    await assert.rejects(create(coach,['A','a']),e=>e.code==='22023');
+    const poll=await create(coach), single=await create(coach,['C','D'],false);
+    const read=async(id,p=poll)=>(await list(id)).find(x=>x.id===p);
+    assert.deepEqual(await list(other),[]);
+    await assert.rejects(list(null),e=>e.code==='42501');
+    await assert.rejects(vote(other,poll,[1]),e=>e.code==='42501');
+    await assert.rejects(vote(self,poll,[1],toId('0',2)),e=>e.code==='42501');
+    await assert.rejects(vote(self,single,[1,2]),e=>e.code==='22023');
+    await assert.rejects(vote(self,poll,[1,1]),e=>e.code==='22023');
+    await assert.rejects(vote(self,poll,[3]),e=>e.code==='22023');
+    await assert.rejects(close(parent,poll),e=>e.code==='42501');
+    for(const id of [coach,self,parent])
+      await assert.rejects(runAs(db,id,tx=>query(tx,'select * from private.team_ballots_052')),e=>e.code==='42501');
+    assert.equal(await vote(self,poll,[1,2]),true);
+    assert.deepEqual((await read(self)).myChoices,[1,2]);
+    assert.deepEqual((await read(coach)).myChoices,[]);
+    assert.equal((await read(coach)).totals,null);
+    assert.equal(await vote(self,poll,[2]),true);
+    assert.equal(await vote(self,poll,[]),true);
+    assert.deepEqual((await read(self)).myChoices,[]);
+    await vote(self,poll,[1]);await vote(parent,poll,[1,2]);await vote(coach,poll,[2]);
+    assert.equal((await read(parent)).totals,null);
+    assert.equal(await close(coach,poll),true);
+    for(const [id,own] of [[self,[1]],[parent,[1,2]],[coach,[2]]]){
+      const row=await read(id);
+      assert.deepEqual(row.totals,[2,2]);assert.deepEqual(row.myChoices,own);assert.equal(row.closed,true);
+      assert.deepEqual(Object.keys(row).sort(),['closed','createdAt','deadline','id','multiple','myChoices','options','title','totals']);
+    }
+    await assert.rejects(vote(self,poll,[]),e=>e.code==='22023');
+    await vote(self,single,[2]);
+    await db.query("update private.team_polls_052 set deadline=now()-interval '1 second' where id=$1",[single]);
+    assert.equal((await read(self,single)).closed,true);assert.equal((await read(coach,single)).totals,null);
+    await assert.rejects(vote(self,single,[1]),e=>e.code==='22023');
+    await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
+    assert.deepEqual(await list(parent),[]);
+    await assert.rejects(vote(parent,poll,[1]),e=>e.code==='42501');
+    await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3)',[team,athlete,parent]);
+  });
   const fields=JSON.stringify([{id:'reflection',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'評価',type:'rating',mode:'optional'}]);
   const configure=(role,period,version,feedback=true,mode='submission')=>runAs(db,role,tx=>value(tx,'select public.reflection_settings_save_052($1,$2,true,$3,array[]::text[],$4,$5,$6)',[team,period,fields,feedback,version,mode]));
   const save=(role,t,answers,submit,rev)=>runAs(db,role,tx=>value(tx,sqlSave,[...t,JSON.stringify(answers),submit,rev]));

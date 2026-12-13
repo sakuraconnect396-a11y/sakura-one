@@ -166,3 +166,31 @@ assert note_api("GET", parent, filters=team_filter) == (200, [])
 assert note_api("GET", coach, filters=active_filter) == (200, [])
 assert note_api("GET", coach, filters=team_filter) == (200, archived)
 print("Real GoTrue + PostgREST: team note publish/read/pin/edit/archive and stale update rejection PASS")
+
+
+def poll_api(action, access, **kwargs):
+    return exchange(API + "/rpc/team_poll_" + action + "_052",
+                    dict(p_team=TEAM, **kwargs), access)
+
+
+setup = dict(p_title="Synthetic poll", p_options=["Sat", "Sun"], p_multi=True,
+             p_deadline="2035-11-22T15:00:00Z")
+for actor in (self_, parent, another_team, None):
+    assert poll_api("create", actor, **setup)[0] in (401, 403)
+status, poll = poll_api("create", coach, **setup)
+assert status == 200 and isinstance(poll, str), (status, poll)
+assert poll_api("list", another_team) == (200, [])
+assert poll_api("vote", another_team, p_poll=poll, p_choices=[1])[0] == 403
+for actor, choices in ((self_, [1]), (coach, [2]), (parent, [1, 2])):
+    assert poll_api("vote", actor, p_poll=poll, p_choices=choices) == (200, True)
+assert poll_api("vote", self_, p_poll=poll, p_choices=[]) == (200, True)
+assert poll_api("list", self_)[1][0]["myChoices"] == []
+assert poll_api("vote", self_, p_poll=poll, p_choices=[1]) == (200, True)
+assert poll_api("list", coach)[1][0]["totals"] is None
+assert poll_api("close", self_, p_poll=poll)[0] == 403
+assert poll_api("close", coach, p_poll=poll) == (200, True)
+result = poll_api("list", parent)[1][0]
+assert result["totals"] == [2, 2] and result["myChoices"] == [1, 2]
+assert not {"voters", "voter", "votes"} & result.keys()
+assert poll_api("vote", parent, p_poll=poll, p_choices=[])[0] == 400
+print("Real GoTrue + PostgREST: anonymous poll vote, withdrawal, permission and closed totals PASS")

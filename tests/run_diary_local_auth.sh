@@ -169,6 +169,7 @@ SQL
   psql_fixture -c "insert into public.reflection_coach_assignments_052(team_id,athlete_id,coach_id) values ('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');"
   psql_fixture -c "insert into private.reflection_assignment_managers_052(team_id,user_id) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001'); insert into public.team_members(team_id,user_id,role) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000005','coach');"
   psql_fixture < drafts/team_notes_052.sql
+  psql_fixture < drafts/team_polls_052.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/reflection_real_auth.py
 fi

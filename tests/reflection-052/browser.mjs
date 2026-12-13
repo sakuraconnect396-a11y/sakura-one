@@ -37,7 +37,7 @@ const setup=async(browser,device)=>{
  const fields=[{id:'reflection',label:'振り返り',type:'text',mode:'required'}];
  let template={period:'monthly',enabled:true,fields,version:1,metrics:[],feedbackEnabled:false,submissionMode:'submission'};
  const deadlines=new Map(), records=new Map();
- let noteRow;let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let noteRow,pollRow;const ballots=new Map();let assigned=true, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -60,6 +60,27 @@ const setup=async(browser,device)=>{
     assert.equal(auth,'coach');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
     assert.equal(url.searchParams.get('id'),'eq.fixture-note');assert.equal(url.searchParams.get('revision'),'eq.'+noteRow.revision);
     noteRow={...noteRow,...args,revision:noteRow.revision+1};data=[noteRow];
+   }
+  }
+  if(path.startsWith('/rest/v1/rpc/team_poll_')){
+   assert.equal(args.p_team,team);
+   if(path.endsWith('list_052')){
+    const totals=pollRow?.closed&&ballots.size>=3?pollRow.options.map((_,i)=>[...ballots.values()].filter(v=>v.includes(i+1)).length):null;
+    data=pollRow?[{...pollRow,myChoices:ballots.get(auth)??[],totals}]:[];
+   }
+   if(path.endsWith('create_052')){
+    assert.equal(auth,'coach');assert.deepEqual(args.p_options,['土曜','日曜']);assert.equal(args.p_multi,true);
+    assert.equal(args.p_deadline,'2035-11-22T15:00:00.000Z');
+    pollRow={id:'fixture-poll',title:args.p_title,options:args.p_options,multiple:args.p_multi,
+      deadline:args.p_deadline,createdAt:'2026-12-13T00:00:00Z',closed:false};
+    data=pollRow.id;
+   }
+   if(path.endsWith('vote_052')){
+    assert.equal(args.p_poll,pollRow.id);assert.equal(pollRow.closed,false);
+    if(args.p_choices.length)ballots.set(auth,args.p_choices);else ballots.delete(auth);data=true;
+   }
+   if(path.endsWith('close_052')){
+    assert.equal(auth,'coach');assert.equal(args.p_poll,pollRow.id);pollRow.closed=true;data=true;
    }
   }
   if(path==='/rest/v1/athletes')data=[athlete];
@@ -270,9 +291,43 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await switchRole('parent');
   await notes.getByText('チームノートはまだありません。').waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+  await switchRole('coach');
+  const polls=page.locator('#teamPolls052');
+  await polls.getByText('新しい投票を作る',{exact:true}).click();
+  await polls.getByLabel('投票タイトル').fill('架空の練習日アンケート');
+  await polls.getByLabel('選択肢（1行に1つ、2〜10件）').fill('土曜\n日曜');
+  await polls.getByLabel('締切日（日本時間・当日中）').fill('2035-11-22');
+  await polls.getByLabel('複数回答を許可').check();
+  page.once('dialog',dialog=>dialog.accept());
+  await polls.getByRole('button',{name:'匿名投票を掲載'}).click();
+  await polls.getByRole('heading',{name:'架空の練習日アンケート'}).waitFor();
+  async function voteOn(...names){
+   for(const name of names)await polls.getByLabel(name,{exact:true}).check();
+   await polls.getByRole('button',{name:'回答を保存'}).click();
+   await polls.getByRole('button',{name:'回答を取り消す'}).waitFor();
+  }
+  await voteOn('土曜');
+  await switchRole('athlete');
+  assert.equal(await polls.getByText('新しい投票を作る').count(),0);
+  await voteOn('土曜','日曜');
+  page.once('dialog',dialog=>dialog.accept());
+  await polls.getByRole('button',{name:'回答を取り消す'}).click();
+  await polls.getByRole('button',{name:'回答を取り消す'}).waitFor({state:'detached'});
+  await voteOn('日曜');
+  await switchRole('parent');
+  await voteOn('土曜','日曜');
+  assert.equal(await polls.getByText('土曜：2票').count(),0);
+  await switchRole('coach');
+  page.once('dialog',dialog=>dialog.accept());
+  await polls.getByRole('button',{name:'投票を締め切る'}).click();
+  await polls.getByText('土曜：2票',{exact:true}).waitFor();
+  await switchRole('parent');
+  await polls.getByText('日曜：2票',{exact:true}).waitFor();
+  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
+  assert.equal(await polls.getByRole('button',{name:'回答を保存'}).count(),0);
   assert.deepEqual(uncaught,[]);
   await context.close();
-  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes publish/edit/archive and role visibility, logout');
+  console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes and anonymous poll roles, logout');
  }finally{await browser.close();}
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}
