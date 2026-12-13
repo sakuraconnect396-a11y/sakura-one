@@ -31,4 +31,18 @@ begin
  return r;
 end $$;
 revoke all on function private.reflection_write_052(uuid,uuid,text,text,jsonb,boolean,bigint) from public,anon,authenticated;
+-- Public entry point; explicit ownership check before privileged internal write.
+create function public.reflection_save_052(p_team uuid,p_athlete uuid,p_period text,p_target text,p_answers jsonb,p_submit boolean,p_expected_revision bigint)
+returns jsonb language plpgsql security definer set search_path='' as $
+declare r public.reflection_records_052; t public.reflection_templates_052;
+begin
+ if auth.uid() is null or private.development_self_038(p_team,p_athlete) is not true then
+  raise exception 'Access denied' using errcode='42501';
+ end if;
+ r:=private.reflection_write_052(p_team,p_athlete,p_period,p_target,p_answers,p_submit,p_expected_revision);
+ select * into strict t from public.reflection_templates_052 where team_id=r.team_id and id=r.template_id;
+ return to_jsonb(r)||jsonb_build_object('snapshot',jsonb_build_object('period',t.period,'enabled',t.enabled,'fields',t.fields));
+end $;
+-- Keep endpoint closed until isolated authorization and concurrency tests pass.
+revoke all on function public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint) from public,anon,authenticated;
 commit;
