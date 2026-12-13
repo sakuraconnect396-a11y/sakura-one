@@ -235,7 +235,7 @@ function renderAthlete(root,ctx,valid){
    try{
     const choices=await targets(ctx,p,current);if(!current())return;
     if(!choices.length){targetRoot.textContent='対象の予定がありません。';return;}
-    key=el(doc,'select');
+    key=el(doc,'select');key.setAttribute('aria-label','対象の予定');
     for(const x of choices){const text=x.event_date+' '+x.title;eventNames.set(x.id,text);key.append(option(doc,x.id,text));}
    }catch(e){if(current())targetRoot.replaceChildren(note(doc,statusError(e)),button(doc,'対象の予定を再取得',choosePeriod));return;}
   }else key=newTarget(doc,p);
