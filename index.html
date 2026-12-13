@@ -3654,6 +3654,19 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='日誌を保存';save.disabled=true;
   const feedback=document.createElement('p');feedback.setAttribute('role','status');
   const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);const environment=diaryEnvironment036(venue);const sessionFields=sessionFields039();form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
+  const gps=document.createElement('details'),gpsTitle=document.createElement('summary'),gpsBody=document.createElement('div');
+  gpsTitle.textContent='GPSウォッチの記録を取り込む';gps.append(gpsTitle,gpsBody);form.insertBefore(gps,detail);
+  let clearGps=()=>{},gpsReady=false;
+  gps.addEventListener('toggle',async()=>{
+    if(!gps.open){clearGps();return;}
+    if(gpsReady||!current())return;
+    try{
+      const {mountGpsFileImport}=await import('./gps-file-import-051.mjs');
+      if(gpsReady||!current()||!gps.open)return;
+      clearGps=mountGpsFileImport(gpsBody,{date,distance:distance.root.querySelector('input'),minutes:sessionFields.nodes[1].querySelector('input'),isCurrent:()=>current()&&gps.open&&section.open});
+      gpsReady=true;
+    }catch{if(current()&&gps.open)gpsBody.textContent='取り込み画面を開けませんでした。通信状態を確認してください。';}
+  });
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;
@@ -3681,7 +3694,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     try{
       form.inert=true;
       await saveDiaryOnce42({p_edit:false,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
-      if(current()){scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
+      if(current()){clearGps();scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{form.inert=false;if(current())save.disabled=false;}
   };

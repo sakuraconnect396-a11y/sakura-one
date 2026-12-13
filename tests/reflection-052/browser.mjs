@@ -370,6 +370,31 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await attendance.locator('summary').click();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   await page.locator('#recordsTab49').click();
+  const diary=page.locator('#member22 details').filter({hasText:'架空の選手の練習日誌'}).first();
+  await diary.locator(':scope > summary').click();
+  const importPanel=diary.locator('details').filter({hasText:'GPSウォッチの記録を取り込む'});
+  await importPanel.locator('summary').click();
+  const picker=importPanel.getByLabel('GPXファイル',{exact:true});
+  const file=(data)=>({name:'fictional.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(data)});
+  await picker.setInputFiles(file('<!DOCTYPE gpx><gpx/>'));
+  await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
+  const sample='<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+   +'<trkpt lat="0" lon="0"><time>2026-12-12T15:10:00Z</time></trkpt>'
+   +'<trkpt lat="0" lon="0.01"><time>2026-12-12T15:20:00Z</time></trkpt>'
+   +'</trkseg><trkseg><trkpt lat="10" lon="10"><time>2026-12-12T16:00:00Z</time></trkpt>'
+   +'<trkpt lat="10" lon="10"><time>2026-12-12T16:01:00Z</time></trkpt></trkseg></trk></gpx>';
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/2026-12-13.*1[.,]112 km.*11分/).waitFor();
+  const diaryCreator=diary.locator('form').filter({has:page.getByRole('button',{name:'日誌を保存',exact:true})});
+  const distance=diaryCreator.getByLabel('実走距離（km）',{exact:true});
+  assert.equal(await distance.inputValue(),'');
+  await distance.fill('4');
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  assert.equal(await distance.inputValue(),'4');
+  assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),'2026-12-13');
+  assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'11');
+  await importPanel.getByText(/入力済みの値は変更していません/).waitFor();
+  await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
   // not persist into the independent attendance, poll and logout flows.

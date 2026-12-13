@@ -157,7 +157,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
         worker = replace_once(worker, marker, json.dumps(value))
 
     names = [*ASSETS]
-    pending = ["reflection-app-052.mjs", "team-notes-052.js"]
+    pending = ["reflection-app-052.mjs", "team-notes-052.js", "gps-file-import-051.mjs"]
     while pending:
         module = pending.pop()
         if module in names:

@@ -304,11 +304,22 @@ def run_browser(browser, base):
     diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
     diary.locator("summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
-    diary.get_by_label("実走距離（km）").fill("6.25")
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
-    creator.get_by_label("練習日", exact=True).fill("2026-12-12")
+    gps = creator.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
+    gps.locator("summary").click()
+    gps.get_by_label("GPXファイル", exact=True).set_input_files({
+        "name": "fictional.gpx", "mimeType": "application/gpx+xml",
+        "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+                  b'<trkpt lat="0" lon="0"><time>2026-12-11T23:30:00Z</time></trkpt>'
+                  b'<trkpt lat="0" lon="0.0562076"><time>2026-12-12T00:00:00Z</time></trkpt>'
+                  b'</trkseg></trk></gpx>',
+    })
+    expect(gps).to_contain_text("6.25 km")
+    gps.get_by_role("button", name="日誌の入力欄に反映").click()
+    expect(creator.get_by_label("練習日", exact=True)).to_have_value("2026-12-12")
+    expect(creator.get_by_label("練習時間（分）")).to_have_value("30")
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("6.25")
     creator.get_by_label("練習の時間帯").select_option("early")
-    creator.get_by_label("練習時間（分）").fill("30")
     creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
     diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
     expect(diary.get_by_role("img", name="SAKURA ONE")).to_be_visible()

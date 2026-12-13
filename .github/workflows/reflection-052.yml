@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - 'reflection-*-052.mjs'
+      - 'gps-file-import-051.mjs'
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
       - 'index.html'
