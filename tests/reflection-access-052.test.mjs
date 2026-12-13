@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {canViewReflection as view} from '../reflection-access-052.mjs';
+const r={teamId:'t',athleteId:'a',status:'submitted',parentShared:true};
+const coach={active:true,teamId:'t',role:'coach',assignedAthleteIds:['a']};
+const parent={active:true,teamId:'t',role:'parent',linkedAthleteIds:['a']};
+test('assigned coach only sees submissions',()=>{assert.equal(view(coach,r),true);assert.equal(view(coach,{...r,status:'draft'}),false);assert.equal(view({...coach,assignedAthleteIds:[]},r),false)});
+test('parent requires explicit sharing and active link',()=>{assert.equal(view(parent,r),true);assert.equal(view(parent,{...r,parentShared:false}),false);assert.equal(view({...parent,linkedAthleteIds:[]},r),false);assert.equal(view(parent,{...r,status:'draft'}),false)});
+test('cross-team and inactive access denied',()=>{assert.equal(view({...coach,teamId:'other'},r),false);assert.equal(view({...parent,active:false},r),false);assert.equal(view(null,r),false)});
+test('athlete can see own draft only',()=>{const a={active:true,teamId:'t',role:'athlete',athleteId:'a'};assert.equal(view(a,{...r,status:'draft'}),true);assert.equal(view(a,{...r,athleteId:'b'}),false)});
