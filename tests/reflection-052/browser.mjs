@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
+import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium,webkit,devices} from 'playwright';
-const root=new URL('../../',import.meta.url);
+const repo=new URL('../../',import.meta.url);
+let root=repo;
 const mime={html:'text/html',mjs:'text/javascript',js:'text/javascript',png:'image/png'};
 const server=createServer(async(req,res)=>{
  try{
@@ -15,6 +19,18 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
+const legacy=process.env.REFLECTION_SOURCE_ONLY==='1';
+const betaRef='f'.repeat(20), betaOrigin='https://'+betaRef+'.supabase.co';
+const dir=await mkdtemp(join(tmpdir(),'sakura-beta-test-'));
+try{
+ if(!legacy){
+  const key=join(dir,'fixture-key.txt'),out=join(dir,'app');
+  await writeFile(key,'fixture.'+Buffer.from(JSON.stringify({ref:betaRef,role:'anon'})).toString('base64url')+'.fixture');
+  execFileSync('python3',['scripts/build_beta_052.py','--beta-url',betaOrigin,'--anon-key-file',key,
+   '--site-origin',origin,'--output',out],{cwd:fileURLToPath(repo),stdio:'inherit'});
+  root=pathToFileURL(out+'/');
+  execFileSync('python3',['tests/test_beta_build_052.py'],{cwd:fileURLToPath(repo),stdio:'inherit'});
+ }
 const setup=async(browser,device)=>{
  const context=await browser.newContext({...device,serviceWorkers:'block'});
  const team='fixture-team',athlete={id:'fixture-athlete',name:'架空の選手',user_id:'user-athlete',status:'active'};
@@ -25,6 +41,7 @@ const setup=async(browser,device)=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
   if(!url.pathname.startsWith('/rest/')&&!url.pathname.startsWith('/auth/'))return route.abort();
+  if(!legacy)assert.equal(url.origin,betaOrigin,'Generated preview must contact only the beta backend');
   const path=url.pathname, auth=req.headers().authorization?.split(' ')[1]??'';
   const args=req.postDataJSON()??{};
   let data=[];
@@ -78,7 +95,18 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  try{
   const {context,revoke}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
+  if(!legacy){
+   const wrong=await context.newPage();
+   // An alternate hostname reaches the same fixture files, but must not boot the beta app.
+   const wrongOrigin=origin.replace('127.0.0.1','localhost');
+   await wrong.route(wrongOrigin+'/**',async route=>route.fulfill({contentType:'text/html',body:await readFile(fileURLToPath(new URL('index.html',root)))}));
+   await wrong.goto(wrongOrigin);
+   await wrong.getByText('確認版の接続先を確認できません。指定されたURLから開いてください。').waitFor();
+   assert.equal(await wrong.locator('#email20').count(),0);
+   await wrong.close();
+  }
   await login(page,'athlete');
+  if(!legacy)await page.getByText('SAKURA ONE 確認版：入力した内容は本番にコピーされません。').waitFor();
   const detail=page.locator('[data-reflection052]');
   await detail.locator('summary').first().click();
   await detail.getByRole('button',{name:'振り返りを開く'}).click();
@@ -160,5 +188,5 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, logout');
  }finally{await browser.close();}
 }
-server.close();
+}finally{server.close();await rm(dir,{recursive:true,force:true});}
 function athleteId(){return 'fixture-athlete';}

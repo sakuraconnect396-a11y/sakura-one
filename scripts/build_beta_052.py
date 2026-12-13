@@ -1,0 +1,118 @@
+"""Build an unpublished beta directory. Never connects to a database or uploads files."""
+import argparse
+import base64
+import json
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+DB = re.compile(r"https://([a-z0-9]{20})\.supabase\.co")
+TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+ASSETS = ("icon-180.png", "icon-192.png", "icon-512.png", "sakura-one-logo.png", "sakura-one-logo-transparent.png")
+PUBLIC_SITE_HOST = "sakuraconnect396-a11y.github.io"
+
+
+def replace_once(text, pattern, value):
+    changed, count = re.subn(pattern, lambda _: value, text)
+    if count != 1:
+        raise ValueError("App layout changed; inspect the beta builder before publishing.")
+    return changed
+
+
+def build(beta_url, anon_key, site_origin, output, root=ROOT):
+    target = DB.fullmatch(beta_url)
+    if not target:
+        raise ValueError("Use the exact HTTPS Supabase project origin, with no path.")
+    if (not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]+)?|http://127\.0\.0\.1:[0-9]+", site_origin)
+        or urlsplit(site_origin).hostname in (PUBLIC_SITE_HOST, target[1] + ".supabase.co")):
+        raise ValueError("The beta must have its own site origin (or a local fixture origin).")
+
+    source = (root / "index.html").read_text(encoding="utf-8")
+    prod = re.findall(r"^const base='(https://[a-z0-9]{20}\.supabase\.co)';$", source, re.MULTILINE)
+    if len(prod) != 1 or beta_url == prod[0] or site_origin == prod[0]:
+        raise ValueError("Production or an unknown source configuration is not a beta target.")
+    if not TOKEN.fullmatch(anon_key) or len(anon_key) > 2048:
+        raise ValueError("Use the beta project's legacy anon key; never a secret/service key.")
+    try:
+        payload = anon_key.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (ValueError, UnicodeError):
+        raise ValueError("Invalid anon key.") from None
+    if not isinstance(claims, dict) or claims.get("role") != "anon" or claims.get("ref") != target[1]:
+        raise ValueError("Expected the matching beta project's anon key.")
+
+    page = replace_once(source, r"(?m)^const base='[^']+';$", f"const base='{beta_url}';")
+    page = replace_once(page, r"(?m)^const key='[^']+';$", f"const key='{anon_key}';")
+    page = replace_once(page, r"<title>SAKURA ONE</title>",
+        f'<meta http-equiv="Content-Security-Policy" content="connect-src {beta_url}; form-action \'none\'">'
+        '<meta name="robots" content="noindex,nofollow"><title>SAKURA ONE 確認版</title>')
+    page = replace_once(page, r"<body>", '<body><p class="notice" role="note">SAKURA ONE 確認版：入力した内容は本番にコピーされません。</p>')
+    guard = ('\nif (location.origin !== ' + json.dumps(site_origin) + ') {'
+        'document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));'
+        'throw new Error("Beta site origin mismatch");}\n')
+    class Scripts(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.scripts = []
+        def handle_starttag(self, tag, attrs):
+            if tag == "script":
+                if attrs:
+                    raise ValueError("Inspect every app script before adding beta script attributes.")
+                self.scripts.append(self.getpos())
+    parser = Scripts()
+    parser.feed(page)
+    if len(parser.scripts) != 3:
+        raise ValueError("Inspect every app script before adding new script tags.")
+    starts = [0]
+    starts.extend(m.end() for m in re.finditer("\n", page))
+    for line, col in reversed(parser.scripts):
+        offset = starts[line - 1] + col + len("<script>")
+        page = page[:offset] + guard + page[offset:]
+    if prod[0] in page:
+        raise ValueError("Production backend still appears in the beta app.")
+
+    manifest = json.loads((root / "manifest.webmanifest").read_text(encoding="utf-8"))
+    manifest.update(name="SAKURA ONE 確認版", short_name="SAKURA 確認版")
+    worker = (root / "sw.js").read_text(encoding="utf-8")
+    worker = replace_once(worker, r"const CACHE='sakura-one-[^']+';",
+        f"const CACHE='sakura-beta-{target[1]}-052';")
+    worker = replace_once(worker, r"startsWith\('sakura-one-'\)",
+        f"startsWith('sakura-beta-{target[1]}-')")
+    worker = f"if(self.location.origin!=={json.dumps(site_origin)})throw new Error('Beta site origin mismatch');\n" + worker
+
+    names = [*ASSETS]
+    pending = ["reflection-app-052.mjs"]
+    while pending:
+        module = pending.pop()
+        if module in names:
+            continue
+        assets = (root / module).read_text(encoding="utf-8")
+        if prod[0] in assets:
+            raise ValueError("Production backend appears in a beta module.")
+        names.append(module)
+        pending.extend(re.findall(r"['\"]\./(reflection-[a-z0-9-]+-052\.mjs)['\"]", assets))
+    contents = {name: (root / name).read_bytes() for name in names}
+    contents.update({"index.html": page.encode(), "sw.js": worker.encode(),
+        "manifest.webmanifest": (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()})
+    output.mkdir(exist_ok=False)
+    for name, data in contents.items():
+        (output / name).write_bytes(data)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--beta-url", required=True)
+    parser.add_argument("--anon-key-file", required=True, type=Path)
+    parser.add_argument("--site-origin", required=True)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        build(args.beta_url, args.anon_key_file.read_text(encoding="utf-8").strip(), args.site_origin, args.output)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()
