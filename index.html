@@ -688,10 +688,18 @@ const inviteCodePattern32=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 const sessionInvites32=[];
 const issuingInvites32=new Set();
 let signupInvite34=null, authRevision=0;
+function advanceAuthRevision20(){
+  const register=$('register23').querySelector('button[type=submit]');
+  if(register.disabled){
+    register.disabled=false;
+    $('registerStatus23').textContent='';
+  }
+  return ++authRevision;
+}
 function invalidateLogin20(){
   // An old membership request may still be pending when the form reappears.
   $('login20').querySelector('button[type=submit]').disabled=false;
-  return ++authRevision;
+  return advanceAuthRevision20();
 }
 // A fresh random value orders browser-wide cleanup across tabs. It carries
 // no account data and is never used for authentication or sent to the server.
@@ -768,7 +776,7 @@ $('login20').onsubmit=async event=>{
   const button=event.currentTarget.querySelector('button[type=submit]');
   if(button.disabled)return;
   const email=$('email20').value.trim();
-  const revision=++authRevision;
+  const revision=advanceAuthRevision20();
   showPassword31(false);
   button.disabled=true;
   $('status20').textContent='接続中…';
@@ -3427,7 +3435,7 @@ $('register23').onsubmit=async event=>{
   }catch(error){
     if(revision===authRevision&&!token)status.textContent=error.isKnownAuthError?error.message:'登録手続きを完了できませんでした。入力内容と通信状態を確認してください。';
   }finally{
-    button.disabled=false;
+    if(revision===authRevision)button.disabled=false;
   }
 };
 

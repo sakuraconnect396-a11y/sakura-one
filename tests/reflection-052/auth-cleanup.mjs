@@ -102,11 +102,42 @@ for(const engine of targets.map(([, engine]) => engine)){
     await page.fill('#registerEmail23','signup@example.invalid');
     await page.fill('#registerPassword23','fixture-only');
     await page.fill('#registerInvite34','10000000-0000-0000-0000-000000000001');
+    const releases=[];
+    await page.route('**/auth/v1/signup',async route=>{
+      await new Promise(resolve=>releases.push(resolve));
+      await route.fulfill({json:{id:'fixture'}});
+    });
+    await page.evaluate(()=>{
+      const form=document.querySelector('#register23'), submit=form.onsubmit;
+      window.registrations=[];
+      form.onsubmit=function(event){registrations.push(submit.call(this,event))};
+    });
+    const register=page.locator('#register23 button');
+    const submitRegistration=async()=>{
+      const sent=page.waitForRequest(req=>req.url().endsWith('/auth/v1/signup'));
+      await register.click();
+      assert.deepEqual(Object.keys((await sent).postDataJSON()).sort(),['email','password']);
+    };
+    await submitRegistration();
     await page.click('#demo20');
     await page.click('#back20');
     for(const id of ['registerEmail23','registerPassword23','registerInvite34']){
       assert.equal(await page.inputValue('#'+id),'',id);
     }
+    assert.equal(await register.isEnabled(),true,'demo exit should allow a new registration');
+    await page.fill('#registerEmail23','next@example.invalid');
+    await page.fill('#registerPassword23','fixture-only');
+    await submitRegistration();
+    releases[0]();
+    await page.evaluate(()=>registrations[0]);
+    assert.equal(await register.isDisabled(),true);
+    assert.equal(await page.inputValue('#registerEmail23'),'next@example.invalid');
+    assert.equal(await page.inputValue('#email20'),'');
+    releases[1]();
+    await page.evaluate(()=>registrations[1]);
+    assert.equal(await page.inputValue('#email20'),'next@example.invalid');
+    assert.equal(await register.isEnabled(),true);
+    console.log('PASS',engine.name(),'registration isolation after leaving demo');
     console.log('PASS',engine.name(),'immediate logout and stale response isolation');
     const other=await context.newPage();
     other.setDefaultTimeout(4000);
