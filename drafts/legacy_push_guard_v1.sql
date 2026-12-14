@@ -1,0 +1,71 @@
+-- Candidate only, after legacy_notice_access_v1.sql. No worker or schedule is installed.
+begin;
+do $guard$
+declare fn regprocedure;
+begin
+ foreach fn in array array['public.claim_push_deliveries(integer)'::regprocedure,
+                            'public.cancel_invalid_push_deliveries()'::regprocedure] loop
+  if has_function_privilege('anon',fn,'EXECUTE')
+     or has_function_privilege('authenticated',fn,'EXECUTE')
+     or not has_function_privilege('service_role',fn,'EXECUTE') then
+   raise exception 'Unexpected queue function privileges';
+  end if;
+ end loop;
+end
+$guard$;
+
+-- The worker has no end-user session. Check the recipient, not auth.uid().
+create function private.push_eligible_v1(notice uuid,subscription uuid)
+returns boolean language sql stable security invoker set search_path='' as $$
+ select exists (
+   select from public.notifications n
+   join public.push_subscriptions s on s.id=subscription and s.user_id=n.user_id
+   where n.id=notice and n.read_at is null and s.enabled
+     and private.team_poll_access_052(n.team_id,n.user_id)
+     and not exists (
+       select from public.notification_settings ns
+       where ns.team_id=n.team_id and ns.user_id=n.user_id
+         and ns.notification_type=n.notification_type and not ns.enabled
+     )
+     and (n.notification_type<>'chat' or exists (
+       select from public.chat_messages m join public.chat_rooms r
+         on r.team_id=m.team_id and r.id=m.room_id
+       where m.team_id=n.team_id and m.id=n.reference_id and m.deleted_at is null
+         and not r.archived and (r.room_type='team' or exists (
+           select from public.chat_room_members rm
+           where rm.team_id=r.team_id and rm.room_id=r.id and rm.user_id=n.user_id
+         ))
+     ))
+ )
+$$;
+revoke all on function private.push_eligible_v1(uuid,uuid) from public,anon,authenticated;
+
+create or replace function public.cancel_invalid_push_deliveries()
+returns integer language plpgsql security definer set search_path='' as $$
+declare n integer;
+begin
+ update public.push_delivery_queue q set status='cancelled',processing_started_at=null
+ where q.status='pending' and not private.push_eligible_v1(q.notification_id,q.subscription_id);
+ get diagnostics n=row_count;
+ return n;
+end $$;
+
+create or replace function public.claim_push_deliveries(p_limit integer default 50)
+returns setof public.push_delivery_queue language plpgsql security definer set search_path='' as $$
+begin
+ perform public.cancel_invalid_push_deliveries();
+ -- Recheck in the selection statement as new work can arrive after cleanup.
+ return query
+ with selected as (
+   select q.id from public.push_delivery_queue q
+   where q.status='pending' and q.next_attempt_at<=now() and q.attempt_count<5
+     and private.push_eligible_v1(q.notification_id,q.subscription_id)
+   order by q.next_attempt_at,q.id
+   limit least(greatest(coalesce(p_limit,50),1),100)
+   for update skip locked
+ )
+ update public.push_delivery_queue q
+ set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now()
+ from selected s where q.id=s.id returning q.*;
+end $$;
+commit;
