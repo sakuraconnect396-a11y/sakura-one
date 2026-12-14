@@ -65,15 +65,13 @@ begin
  if public.finish_push_delivery_v1(selected.id,1,true)
     or public.finish_push_delivery_v1(selected.id,2,null)
  then raise exception 'Invalid completion accepted'; end if;
- if not public.finish_push_delivery_v1(selected.id,2,true)
-    or public.finish_push_delivery_v1(selected.id,2,true)
- then raise exception 'Completion not exactly once'; end if;
+ if public.finish_push_delivery_v1(selected.id,2,true) is distinct from true then raise exception 'Completion failed'; end if;
+ if public.finish_push_delivery_v1(selected.id,2,true) is distinct from false then raise exception 'Duplicate completion accepted'; end if;
  if not exists(select from public.push_delivery_queue where id=selected.id and status='sent' and sent_at is not null and processing_started_at is null)
  then raise exception 'Completion state incorrect'; end if;
  update public.push_delivery_queue set status='processing',attempt_count=3,processing_started_at=now(),sent_at=null where id=selected.id;
- if not public.finish_push_delivery_v1(selected.id,3,false)
-    or public.finish_push_delivery_v1(selected.id,3,true)
- then raise exception 'Ambiguous send was not terminal'; end if;
+ if public.finish_push_delivery_v1(selected.id,3,false) is distinct from true then raise exception 'Cancellation failed'; end if;
+ if public.finish_push_delivery_v1(selected.id,3,true) is distinct from false then raise exception 'Ambiguous send was not terminal'; end if;
  update public.push_delivery_queue set status='processing',attempt_count=4,processing_started_at=now() where id=selected.id;
  update public.notifications set read_at=now() where id=normal;
  if public.recheck_push_delivery_v1(selected.id,4) then raise exception 'Read notification accepted after reclaim'; end if;

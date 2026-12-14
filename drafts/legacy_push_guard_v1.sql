@@ -79,7 +79,7 @@ begin
  where id=p_id and status='processing' and attempt_count=p_attempt
    and processing_started_at is not null for update;
  if not found then return false; end if;
- if private.push_eligible_v1(job.notification_id,job.subscription_id) then return true; end if;
+ if private.push_eligible_v1(job.notification_id,job.subscription_id) is true then return true; end if;
  update public.push_delivery_queue set status='cancelled',processing_started_at=null
  where id=p_id;
  return false;
