@@ -58,7 +58,7 @@ function detectWatchKind(buffer){
   if(root.localName==='gpx'&&GPX_NAMESPACES.has(root.namespaceURI))return 'gpx';
   if(root.localName==='TrainingCenterDatabase'&&root.namespaceURI===TCX_NAMESPACE)return 'tcx';
  }catch{}
- fail('対応するGPS記録ではありません。GPX・TCX・FIT、または対応ファイルが1つ入ったZIPを選んでください。');
+ return null;
 }
 export function readGpxSummary(xml,Parser=globalThis.DOMParser){
  const root=parseWorkoutXml(xml,'GPX',Parser), ns=root.namespaceURI;
@@ -302,7 +302,9 @@ export async function readWatchSelection(file,{allowUnknownName=false,isCurrent=
  try{bytes=await file.arrayBuffer();}
  catch{fail('端末からファイルを読み出せませんでした。ダウンロードが終わってから、もう一度ファイルを選んでください。');}
  if(!isCurrent())return null;
- if(!kind)kind=detectWatchKind(bytes);
+ // File providers may add the wrong extension. Content detection is opt-in.
+ if(allowUnknownName)kind=detectWatchKind(bytes)??kind;
+ if(!kind) fail('対応するGPS記録ではありません。GPX・TCX・FIT、または対応ファイルが1つ入ったZIPを選んでください。');
  if(kind==='zip'){
   ({bytes,kind}=await unwrapWatchZip(bytes));
   if(!isCurrent())return null;
@@ -322,7 +324,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
  let generation=0, summary=null, pending=null, application=null, appliedPreview='';
  const showAll=doc.createElement('input'), showAllLabel=doc.createElement('label');
- showAll.type='checkbox';showAllLabel.append(showAll,'ファイルが見つからない場合：すべての種類を表示');
+ showAll.type='checkbox';showAllLabel.append(showAll,'ファイルが見つからない・開けない場合：すべての種類を表示');
  const formats='.gpx,.tcx,.fit,.zip,application/zip,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';
  file.type='file';file.accept=formats;file.setAttribute('aria-label','GPX・TCX・FITファイル');
  label.append('ウォッチのGPX・TCX・FIT記録を選ぶ（1ファイルだけ入ったZIPも可）',file);

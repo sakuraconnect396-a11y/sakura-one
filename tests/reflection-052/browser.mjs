@@ -583,8 +583,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await importPanel.getByRole('button',{name:'別の練習として入力欄に反映',exact:true}).isEnabled(),true);
   const showAll=importPanel.getByRole('checkbox',{name:/すべての種類を表示/});
   assert.match(await picker.getAttribute('accept'),/\.fit/);
+  const wrongExtension={name:'workout.gpx',mimeType:'application/octet-stream',buffer:utf16Le(tcxBody).swap16()};
+  await picker.setInputFiles(wrongExtension);
+  await importPanel.getByText(/GPXとして読み込めません/).waitFor();
   await showAll.check();
   assert.equal(await picker.getAttribute('accept'),null);
+  await picker.setInputFiles(wrongExtension);
+  await importPanel.getByText(/開始 00:10（日本時間）.*2[.,]5 km.*12分/).waitFor();
   await picker.setInputFiles({name:'workout-xml',mimeType:'application/octet-stream',buffer:utf16Le(tcxBody).swap16()});
   await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
   const laps=importPanel.locator('details').filter({hasText:'ラップの内訳（2区間）'});

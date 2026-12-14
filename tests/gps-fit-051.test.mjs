@@ -121,3 +121,12 @@ test('a superseded selection stops after bytes arrive, before XML parsing',async
  }};
  assert.equal(await readWatchSelection(input,{isCurrent:()=>active}),null);
 });
+
+test('opt-in content detection recognizes a FIT export with the wrong extension',async()=>{
+ const body=bytes('run');
+ const file={name:'workout.gpx',size:body.length,arrayBuffer:async()=>Uint8Array.from(body).buffer};
+ const {result,kind,bytes:source}=await readWatchSelection(file,{allowUnknownName:true});
+ assert.equal(kind,'fit');
+ assert.equal(result.distanceKm,3.125);
+ assert.deepEqual(Buffer.from(source),body);
+});
