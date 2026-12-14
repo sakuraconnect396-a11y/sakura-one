@@ -49,7 +49,7 @@ try{
  const {readWatchSelection,watchPreviewDuration,watchPreviewPace}=await import(__PARSER__);
  file.disabled=false;result.textContent=idle;
  file.onchange=async()=>{
-  const picked=file.files?.[0],active=++generation;file.value='';
+  const picked=file.files?.[0],active=++generation;
   if(!picked){result.textContent=idle;return;}
   result.textContent='端末内で読み取り中…';
   try{
@@ -60,6 +60,9 @@ try{
      workout.distanceKm+' km',watchPreviewDuration(workout),pace?'平均ペース 約'+pace:''].filter(Boolean).join(' ／ ');
   }catch(e){
    if(active===generation)result.textContent=e?.constructor?.name==='WatchImportError'?e.message:'ファイルを読み込めませんでした。';
+  }finally{
+   // Keep the selected file attached until WebKit has finished reading it.
+   if(active===generation)file.value='';
   }
  };
 }catch{result.textContent='このブラウザで確認ツールを開けませんでした。PCのブラウザで開いてください。';}

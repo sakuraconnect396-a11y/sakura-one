@@ -322,8 +322,11 @@ async function verifyOfflineWatchInspector(browser){
   await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
   await page.context().setOffline(true);
   for(const [ext,expected] of [['gpx',/GPX.*1\.112 km/],['tcx',/TCX.*2\.5 km/]]){
-   await picker.setInputFiles(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+ext,repo)));
-   await page.getByText(expected).waitFor({timeout:8000});
+   const buffer=await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+ext,repo)));
+   await picker.setInputFiles({name:'fictional.'+ext,mimeType:'application/xml',buffer});
+   await page.getByText(expected).waitFor({timeout:8000}).catch(async err=>{
+    throw new Error('Offline inspector '+ext+': '+(await result.textContent()),{cause:err});
+   });
   }
   const fit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
   await picker.setInputFiles({name:'fictional.zip',mimeType:'application/zip',buffer:Buffer.from(fit.zipDeflate,'base64')});
