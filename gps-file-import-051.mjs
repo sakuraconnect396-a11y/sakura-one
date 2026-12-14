@@ -72,7 +72,7 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
  if(!edges||!Number.isFinite(distance)||distance>1000000)fail('距離を計算できる走行記録がありません。');
  if(complete&&elapsed>86400000)fail('24時間を超える記録は取り込めません。');
  return Object.freeze({date:complete&&first!==null?shortDate.format(first):null,
-  distanceKm:Math.round(distance)/1000,durationMinutes:complete&&elapsed?Math.round(elapsed/60000):null});
+  distanceKm:Math.round(distance)/1000,durationMinutes:complete&&elapsed?Math.round(elapsed/60000):null,previewSeconds:complete&&elapsed?elapsed/1000:null});
 }
 // Use the watch's lap totals, not the individual GPS points. Some exported
 // indoor workouts have no GPS points at all.
@@ -106,7 +106,7 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  const start=ids.length===1?instant(ids[0].textContent?.trim()??''):null;
  const recordedAt=start??(allStarts?first:null);
  return Object.freeze({date:recordedAt===null?null:shortDate.format(recordedAt),
-  distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60)});
+  distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60),previewSeconds:seconds});
 }
 // Single ordinary ZIP entry only; never extract to storage or process
 // account exports, nested archives, ZIP64, or encrypted files.
@@ -201,7 +201,7 @@ export async function readFitSummary(bytes){
  if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||centimeters===undefined||centimeters>100000000)
   fail('FITの日付・距離・時間を確認できません。');
  return Object.freeze({date:shortDate.format(fitTimestampToUnixMilliseconds(start)),
-  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000)});
+  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000});
 }
 export async function watchDiaryId(bytes,team,athlete){
  // Stable only within this athlete's team, and unrelated to their other files.
@@ -220,6 +220,13 @@ export function watchCandidateRange({date,distanceKm,durationMinutes}){
  const spread=Math.min(0.3,Math.max(0.05,distanceKm*0.02));
  return {date,minDistance:Math.max(0.001,distanceKm-spread).toFixed(3),maxDistance:(distanceKm+spread).toFixed(3),
   minMinutes:Math.max(1,durationMinutes-1),maxMinutes:durationMinutes+1};
+}
+// Display only: the diary still stores its existing whole-minute duration.
+export function watchPreviewPace({distanceKm,previewSeconds}){
+ if(!Number.isFinite(distanceKm)||!Number.isFinite(previewSeconds)||distanceKm<=0||previewSeconds<=0)return null;
+ const seconds=Math.round(previewSeconds/distanceKm);
+ if(!Number.isSafeInteger(seconds)||seconds<1||seconds>=3600)return null;
+ return Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒/km';
 }
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
@@ -259,9 +266,10 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    }
    summary={result,id};
    apply.textContent=similar?'別の練習として入力欄に反映':buttonText;
+   const pace=watchPreviewPace(result);
    const values=[result.date?'練習日 '+result.date:'練習日は手入力',format.format(result.distanceKm)+' km',
     result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
-   message.textContent=values+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
+   message.textContent=values+(pace?' ／ 平均ペース 約'+pace:'')+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
     :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');
    apply.disabled=false;
  }

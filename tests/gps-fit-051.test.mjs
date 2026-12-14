@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip} from '../gps-file-import-051.mjs';
+import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip,watchPreviewPace} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
-test('synthetic FIT exposes only date, distance and active minutes',async()=>{
- assert.deepEqual(await readFitSummary(bytes('run')),{date:'2026-12-12',distanceKm:3.125,durationMinutes:15});
+test('synthetic FIT exposes only date, distance and active time',async()=>{
+ assert.deepEqual(await readFitSummary(bytes('run')),{date:'2026-12-12',distanceKm:3.125,durationMinutes:15,previewSeconds:900});
 });
 test('multi-session and cycling FIT are rejected',async()=>{
  await assert.rejects(readFitSummary(bytes('multi')),/1回の練習/);
@@ -66,4 +66,11 @@ test('ambiguous ZIP entries and invalid ZIP data are rejected',async()=>{
  const damaged=bytes('zipStored');damaged[40]^=1;
  for(const example of [damaged,bytes('zipDeflate').subarray(0,-1)])
   await assert.rejects(unwrapFitZip(example),/ZIPを読み込めません/);
+});
+
+test('preview pace uses recorded seconds instead of rounded diary minutes',()=>{
+ assert.equal(watchPreviewPace({distanceKm:1,previewSeconds:299.7}),'5分00秒/km');
+ assert.equal(watchPreviewPace({distanceKm:3.125,previewSeconds:900}),'4分48秒/km');
+ assert.equal(watchPreviewPace({distanceKm:5,previewSeconds:null}),null);
+ assert.equal(watchPreviewPace({distanceKm:0,previewSeconds:30}),null);
 });

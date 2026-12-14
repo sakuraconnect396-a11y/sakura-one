@@ -463,7 +463,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
   await importPanel.getByText(/FITファイルが1つだけ入った、5 MB以下のZIP/).waitFor();
   await picker.setInputFiles({name:'watch-original.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipDeflate,'base64')});
-  await importPanel.getByText(/2026-12-12.*3[.,]125 km.*15分/).waitFor();
+  await importPanel.getByText(/2026-12-12.*3[.,]125 km.*15分.*平均ペース 約4分48秒\/km/).waitFor();
   await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'3.125');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'15');
