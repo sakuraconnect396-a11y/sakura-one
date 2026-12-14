@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {aggregateTraining} from './period-aggregation.mjs';
+const d=(date,minutes=60,rpe=5)=>({date,confirmed:true,sessions:[{minutes,rpe,distanceKm:5}]});
+const rows=Array.from({length:7},(_,i)=>d('2026-12-'+String(i+7).padStart(2,'0')));
+const [w]=aggregateTraining(rows);
+assert.equal(w.period,'2026-12-07');
+assert.equal(w.load,2100);
+assert.equal(w.complete,true);
+assert.equal(w.rpe,5);
+assert.equal(aggregateTraining(rows.slice(1))[0].complete,false);
+assert.equal(aggregateTraining([...rows.slice(1),{date:rows[0].date,confirmed:false}])[0].load,null);
+assert.equal(aggregateTraining([d('2024-02-01')],'month')[0].expectedDays,29);
+assert.equal(aggregateTraining([d('2024-03-31'),d('2024-04-01')],'fiscalYear').length,2);
+assert.equal(aggregateTraining([d('2024-02-01')],'year')[0].expectedDays,366);
+assert.throws(()=>aggregateTraining(rows,'invalid'));
+console.log('period aggregation: 10 assertions passed');
