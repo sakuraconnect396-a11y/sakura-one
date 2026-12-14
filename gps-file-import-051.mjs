@@ -401,7 +401,9 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    if(!field.value||replace){filled.push({field,before:field.value,applied:String(value)});field.value=String(value);}
    else if(field.value!==String(value))retained=true;
   }
-  application=filled;onSource(id);file.disabled=true;undo.hidden=false;
+  const matchesSource=(field,value)=>value!==null&&field.value!==''&&Number(field.value)===value;
+  const {distanceKm,durationMinutes}=result;
+  application=filled;onSource(id,()=>matchesSource(distance,distanceKm)||matchesSource(minutes,durationMinutes));file.disabled=true;undo.hidden=false;
   message.textContent=retained?'反映しました。入力済みの値は変更していません。内容を確認して保存してください。':'反映しました。内容を確認して保存してください。';
   summary=null;apply.disabled=true;syncDateChoices();showLaps(null);
  }

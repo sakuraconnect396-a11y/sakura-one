@@ -197,6 +197,7 @@ const setup=async(browser,device)=>{
     data=watchCheck==='saved'?[{id:url.searchParams.get('id').slice(3)}]:[];
    }
   }
+  if(path==='/rest/v1/rpc/save_training_session_039')data=args.p_request_id;
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   const oneAssignedRow=(items)=>{
@@ -501,8 +502,38 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByRole('button',{name:'ウォッチの日付で反映',exact:true}).click();
   assert.equal(await diaryDate.inputValue(),'2026-12-12');
   assert.equal(await distance.inputValue(),'3.125');
-  assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'15');
-
+  const diaryDuration=diaryCreator.getByLabel('練習時間（分）');
+  assert.equal(await diaryDuration.inputValue(),'15');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  await diaryDate.fill('2026-12-13');
+  await picker.setInputFiles(tcx(tcxBody));
+  await laps.locator(':scope > summary').click();
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await importPanel.getByRole('button',{name:'別の練習として入力欄に反映',exact:true}).click();
+  await diaryCreator.getByLabel('練習内容',{exact:true}).fill('架空のウォッチ日誌');
+  const isDiarySave=req=>req.method()==='POST'&&new URL(req.url()).pathname==='/rest/v1/rpc/save_training_session_039';
+  const saveDiary=diaryCreator.getByRole('button',{name:'日誌を保存',exact:true});
+  const saveCalls=[];
+  const observeDiarySave=req=>{if(isDiarySave(req))saveCalls.push(req.postDataJSON());};
+  page.on('request',observeDiarySave);
+  await distance.fill('7');
+  await diaryDuration.fill('30');
+  await saveDiary.click();
+  await diaryCreator.getByText(/ウォッチの距離・時間がどちらも変更/).waitFor();
+  assert.equal(saveCalls.length,0,'Do not bind a watch file to an unrelated diary');
+  await diaryDuration.fill('12');
+  await saveDiary.click();
+  await diaryCreator.getByText('保存しました。',{exact:true}).waitFor();
+  page.off('request',observeDiarySave);
+  assert.equal(saveCalls.length,1);
+  const [{p_request_id,...sent}]=saveCalls;
+  assert.match(p_request_id,/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  // No place for the source start time, path, laps, or file in the write.
+  assert.deepEqual(sent,{
+   p_edit:false,p_session_kind:null,p_duration:12,p_team_id:'fixture-team',p_athlete_id:athleteId(),
+   p_log_date:'2026-12-13',p_detail:'架空のウォッチ日誌',p_metrics:{},p_environment:null,
+   p_location_id:null,p_scores:{intensity:null,condition:null,distance_km:7},
+  });
 
   await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');

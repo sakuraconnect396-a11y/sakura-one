@@ -3656,7 +3656,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);const environment=diaryEnvironment036(venue);const sessionFields=sessionFields039();form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
   const gps=document.createElement('details'),gpsTitle=document.createElement('summary'),gpsBody=document.createElement('div');
   gpsTitle.textContent='GPSウォッチの記録を取り込む';gps.append(gpsTitle,gpsBody);form.insertBefore(gps,detail);
-  let clearGps=()=>{},gpsReady=false,importId=null;
+  let clearGps=()=>{},gpsReady=false,importId=null,matchesImport=()=>true;
   async function importedDiaryExists(id){
     if(!current())throw new Error('Inactive diary');
     const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,id:'eq.'+id,select:'id'}));
@@ -3678,7 +3678,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       const {mountGpsFileImport}=await import('./gps-file-import-051.mjs');
       if(gpsReady||!current()||!gps.open)return;
       clearGps=mountGpsFileImport(gpsBody,{date,distance:distance.root.querySelector('input'),minutes:sessionFields.nodes[1].querySelector('input'),
-       team,athlete:athlete.id,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:id=>{importId=id;},isCurrent:()=>current()&&gps.open&&section.open});
+       team,athlete:athlete.id,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:(id,matches=()=>true)=>{importId=id;matchesImport=matches;},isCurrent:()=>current()&&gps.open&&section.open});
       gpsReady=true;
     }catch{if(current()&&gps.open)gpsBody.textContent='取り込み画面を開けませんでした。通信状態を確認してください。';}
   });
@@ -3699,6 +3699,10 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   });
   form.onsubmit=async ev=>{
     ev.preventDefault();if(!current()||save.disabled||!loaded||!detail.value.trim())return;
+    if(importId&&!matchesImport()){
+      feedback.textContent='ウォッチの距離・時間がどちらも変更されています。ウォッチの値を戻すか、「取り込みを取り消す」を押して手入力として保存してください。';
+      return;
+    }
     const metrics={};
     for(const input of fields.querySelectorAll('input')){
       if(input.value==='')continue;
