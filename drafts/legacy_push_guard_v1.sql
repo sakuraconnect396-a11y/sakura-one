@@ -210,4 +210,21 @@ begin
 end $$;
 revoke all on function public.defer_unsent_push_v1(uuid,integer) from public,anon,authenticated;
 grant execute on function public.defer_unsent_push_v1(uuid,integer) to service_role;
+-- Retention is opt-in and bounded; preserve pending/processing and recent history.
+create function public.prune_sent_push_v1(p_limit integer default 100)
+returns integer language plpgsql security definer set search_path='' as $$
+declare n integer;
+begin
+ with candidates as (
+ select q.id from public.push_delivery_queue q
+ where q.status='sent' and q.sent_at<now()-interval '90 days'
+ and q.processing_started_at is null
+ order by q.sent_at,q.id limit least(greatest(coalesce(p_limit,100),1),500)
+ for update skip locked
+ )
+ delete from public.push_delivery_queue q using candidates c where q.id=c.id;
+ get diagnostics n=row_count;
+ return n;
+end $$;
+revoke all on function public.prune_sent_push_v1(integer) from public,anon,authenticated,service_role;
 commit;

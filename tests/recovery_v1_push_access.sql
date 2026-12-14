@@ -122,12 +122,21 @@ begin
  if not exists(select from public.maintain_push_queue_v1(1) where invalid_cancelled=1 and stale_cancelled=1) then raise exception 'Maintenance batch limit failed'; end if;
  if not exists(select from public.maintain_push_queue_v1(1) where invalid_cancelled=1 and stale_cancelled=1) then raise exception 'Maintenance remainder failed'; end if;
  if not exists(select from public.maintain_push_queue_v1(1) where invalid_cancelled=0 and stale_cancelled=0) then raise exception 'Maintenance not idempotent'; end if;
+ -- Retention is owner-only and never removes recent or uncertain deliveries.
+ insert into public.push_delivery_queue(notification_id,subscription_id,status,sent_at)
+ values(normal,sub,'sent',now()-interval '91 days'),(normal,sub,'sent',now()-interval '92 days'),
+ (normal,sub,'sent',now()),(normal,sub,'cancelled',now()-interval '100 days');
+ if public.prune_sent_push_v1(1)<>1 or public.prune_sent_push_v1(1)<>1 or public.prune_sent_push_v1(1)<>0 then raise exception 'Retention batch failed'; end if;
+ if not exists(select from public.push_delivery_queue where notification_id=normal and status='sent' and sent_at=now()) then raise exception 'Recent delivery pruned'; end if;
+ if not exists(select from public.push_delivery_queue where notification_id=normal and status='cancelled' and sent_at=now()-interval '100 days') then raise exception 'Uncertain delivery pruned'; end if;
+
 
 
 
 end $$;
 set local role service_role;
 do $$begin
+ if has_function_privilege(current_user,'public.prune_sent_push_v1(integer)','EXECUTE') then raise exception 'Worker retention exposed'; end if;
  if not has_function_privilege(current_user,'public.push_queue_health_v1()','EXECUTE') or not exists(select from public.push_queue_health_v1()) then raise exception 'Worker health unavailable'; end if;
  if has_function_privilege(current_user,'public.finish_push_delivery(uuid,boolean)','EXECUTE')
     or has_function_privilege(current_user,'public.recover_push_deliveries()','EXECUTE') then raise exception 'Legacy worker RPC still executable'; end if;
@@ -155,6 +164,7 @@ begin
     or has_function_privilege(actor,'public.push_queue_health_v1()','EXECUTE')
     or has_function_privilege(actor,'public.maintain_push_queue_v1(integer)','EXECUTE')
     or has_function_privilege(actor,'public.defer_unsent_push_v1(uuid,integer)','EXECUTE')
+    or has_function_privilege(actor,'public.prune_sent_push_v1(integer)','EXECUTE')
     or has_function_privilege(actor,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
   then raise exception 'Queue functions exposed to %',actor; end if;
