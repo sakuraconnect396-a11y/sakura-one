@@ -14,7 +14,8 @@ for(const [label,engine,device] of targets){
     page.setDefaultTimeout(6000);
     let release,revoked=false;
     const waiting=new Promise(resolve=>{release=resolve});
-    const reads=[];
+    const reads=[],competitionReads=[];
+    let recordsRevoked=false;
     let diaryRevoked=false;
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url()),path=url.pathname;
@@ -23,6 +24,14 @@ for(const [label,engine,device] of targets){
       if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'parent',teams:{id:'team',name:'架空'}}]});
       if(path==='/rest/v1/athletes')return route.fulfill({json:['A','B','C'].map(id=>({id,name:id,status:'active'}))});
       if(path==='/rest/v1/parent_links')return route.fulfill({json:[{athlete_id:'A'},{athlete_id:'B'}]});
+      if(path==='/rest/v1/competition_records'){
+        const athlete=url.searchParams.get('athlete_id');
+        competitionReads.push([url.searchParams.get('team_id'),athlete]);
+        return route.fulfill({json:recordsRevoked?[]:[{
+          competition_date:'2026-12-03',competition_name:'架空大会 '+athlete,event:'1500m',
+          result_unit:'seconds',result_value:280,official:true,approval_status:'approved'
+        }]});
+      }
       if(path==='/rest/v1/training_logs'){
         const id=url.searchParams.get('athlete_id');
         return route.fulfill({json:diaryRevoked?[]:[{id:'log',log_date:'2026-12-10',detail:'練習内容 '+id}]});
@@ -93,5 +102,20 @@ for(const [label,engine,device] of targets){
     await panel.getByText('Bの練習日誌').click();
     await panel.getByText('日誌はまだありません。').waitFor();
     console.log('PASS',label,'sibling attendance and diary isolation after revocation');
+    await panel.getByText('Bの大会記録').click();
+    await panel.getByText(/架空大会 eq.B ／ 1500m.*公式 ／ 承認済/).waitFor();
+    await selector.selectOption('A');
+    assert.doesNotMatch(await panel.textContent(),/架空大会 eq.B/);
+    const competition=panel.getByText('Aの大会記録',{exact:true});
+    await competition.click();
+    await panel.getByText(/架空大会 eq.A ／ 1500m.*公式 ／ 承認済/).waitFor();
+    await page.click('#scheduleTab49');
+    assert.doesNotMatch(await panel.textContent(),/架空大会/);
+    recordsRevoked=true;
+    await page.click('#recordsTab49');
+    await competition.click();
+    await panel.getByText('大会記録はありません。').waitFor();
+    assert.deepEqual(competitionReads,[['eq.team','eq.B'],['eq.team','eq.A'],['eq.team','eq.A']]);
+    console.log('PASS',label,'parent competition results cleared across siblings and rechecked on return');
   }finally{await browser.close()}
 }
