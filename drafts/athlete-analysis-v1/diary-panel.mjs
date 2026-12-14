@@ -19,8 +19,10 @@ export function mountDiaryPanel(root,{loadAuthorized,scope,start:initialStart,en
    if(disposed||token!==generation)return;
    if(result?.authorized!==true)throw new Error('Access denied');
    const days=diaryRowsToDays(result.rows,{...scope,restDates:result.restDates??[]});
+   if(days.some(d=>d.date<range.start||d.date>range.end))throw new RangeError('Unexpected diary date');
+   const observations=projectObservations(result.observations??[],result.allowedFields??[]);
    clear();
-   unmount=mountAnalysis(root,{days,start,end,mode,onRangeChange:setRange,...projectObservations(result.observations??[],result.allowedFields??[])});
+   unmount=mountAnalysis(root,{days,start,end,mode,onRangeChange:setRange,...observations});
   }catch{
    if(disposed||token!==generation)return;
    clear();status('分析データを表示できません。閲覧権限または記録を確認してください。');
