@@ -992,11 +992,13 @@ async function loadHome45(){
 
  }catch(e){if(current())root.textContent='取得できませんでした。'+e.message;}
 }
+const clearParentFees035=new WeakMap();
 function updateMemberTab035(panel,tab){
  for(const detail of panel.querySelectorAll(':scope > details, :scope > [data-parent-athlete] > details')){
   const schedule=/出欠|振替/.test(detail.firstElementChild.textContent);
   if(tab!=='records'&&detail.hasAttribute('data-reflection052')){detail.open=false;detail.lastElementChild.replaceChildren();}
   detail.hidden=tab!==(schedule?'schedule':'records')||detail.hasAttribute('data-team-fee039')&&teamSettings039.get(detail.dataset.teamFee039)?.show_fees===false;
+  if(detail.hidden)clearParentFees035.get(detail)?.();
  }
 }
 function bindReflection052(detail,root,session,scope){
@@ -1053,10 +1055,16 @@ function appendParentFees035(panel,team,athlete,session){
  const section=document.createElement('details'),heading=document.createElement('summary'),root=document.createElement('div');
  section.dataset.teamFee039=team;
  heading.textContent=athlete.name+'の月謝';section.append(heading,root);panel.append(section);
- const current=()=>session===token&&section.isConnected;
+ const current=()=>session===token&&section.isConnected&&section.open&&!section.hidden;
  let generation=0;
+ function clear(){
+  generation++;
+  section.open=false;
+  root.replaceChildren();
+ }
+ clearParentFees035.set(section,clear);
  section.addEventListener('toggle',async()=>{
-  if(!section.open||!current())return;
+  if(!current()){clear();return;}
   const requestGeneration=++generation;root.textContent='取得中…';
   try{
    const rows=await request('/rest/v1/monthly_fees?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'billing_month,amount,payment_method,due_date,payment_status',order:'billing_month.desc',limit:'24'}));
@@ -1775,7 +1783,7 @@ function appendTeamTraining039(root,team,current){
 function applyTeamFeatures039(){
  for(const item of document.querySelectorAll('[data-team-fee039]')){
   const allowed=teamSettings039.get(item.dataset.teamFee039)?.show_fees!==false;
-  if(!allowed)item.hidden=true;
+  if(!allowed){item.hidden=true;clearParentFees035.get(item)?.();}
   else updateMemberTab035($('member22'),$('manage45').dataset.cloudTab);
  }
 }
