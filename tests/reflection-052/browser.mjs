@@ -319,7 +319,7 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
  try{
   await page.goto(pathToFileURL(inspector).href);
   const picker=page.getByLabel(/GPX・TCX・FIT/);
-  const result=page.locator('#result'),diary=page.locator('#diary');
+  const result=page.locator('#result'),diary=page.locator('#diary'),comparison=page.locator('#comparison');
   await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
   // WebKit's offline emulator also interferes with local file IO. Both engines block and count HTTP(S) from startup.
   if(simulateOffline)await page.context().setOffline(true);
@@ -330,6 +330,10 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
     throw new Error('Offline inspector '+ext+': '+(await result.textContent())+' '+diagnostics.join(', '),{cause:err});
    });
   }
+  await comparison.filter({hasText:'異なる元データ'}).waitFor();
+  const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
+  await picker.setInputFiles({name:'renamed.zip',mimeType:'application/zip',buffer:Buffer.from(xmlArchives.tcx,'base64')});
+  await comparison.filter({hasText:'同じ元データです'}).waitFor();
   const short=Buffer.from('<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-12-12T15:00:00Z</time></trkpt><trkpt lat="0" lon="0.0003"><time>2026-12-12T15:00:25Z</time></trkpt></trkseg></trk></gpx>');
   await picker.setInputFiles({name:'no-extension',mimeType:'application/octet-stream',buffer:short});
   await page.getByText(/GPX.*約25秒/).waitFor({timeout:8000});
@@ -346,6 +350,10 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
   await page.getByRole('button',{name:'表示を消す'}).click();
   assert.equal(await result.textContent(),'ファイルを選ぶと確認できます。');
   assert.equal(await diary.textContent(),'');
+  assert.equal(await comparison.textContent(),'');
+  await picker.setInputFiles({name:'fictional.fit',mimeType:'application/octet-stream',buffer:Buffer.from(fit.run,'base64')});
+  await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
+  assert.equal(await comparison.isVisible(),false);
   assert.deepEqual(requests,[]);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
