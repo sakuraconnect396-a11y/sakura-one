@@ -3,8 +3,10 @@ import {diaryRowsToDays} from './diary-row-adapter.mjs';
 import {projectObservations} from './analysis-access.mjs';
 import {analysisHistoryRange} from './analysis-history.mjs';
 // Candidate UI bridge. The loader must enforce current membership and field consent on the server.
-export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
+export function mountDiaryPanel(root,{loadAuthorized,scope,start:initialStart,end:initialEnd}){
  if(typeof loadAuthorized!=='function'||!scope?.teamId||!scope?.athleteId)throw new TypeError('Explicit authorized loader required');
+ let start=initialStart,end=initialEnd;
+ analysisHistoryRange(start,end);
  let generation=0,disposed=false,unmount;
  const clear=()=>{unmount?.();unmount=undefined;root.replaceChildren();};
  const status=message=>{const p=root.ownerDocument.createElement('p');p.setAttribute('role','status');p.textContent=message;root.append(p);};
@@ -25,5 +27,11 @@ export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
   }
  }
  function dispose(){disposed=true;generation++;clear();}
- return {refresh,dispose};
+ function setRange(nextStart,nextEnd){
+  if(disposed)return;
+  analysisHistoryRange(nextStart,nextEnd);
+  start=nextStart;end=nextEnd;
+  return refresh();
+ }
+ return {refresh,dispose,setRange};
 }
