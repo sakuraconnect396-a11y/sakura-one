@@ -403,7 +403,22 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   }
   const matchesSource=(field,value)=>value!==null&&field.value!==''&&Number(field.value)===value;
   const {distanceKm,durationMinutes}=result;
-  application=filled;onSource(id,()=>matchesSource(distance,distanceKm)||matchesSource(minutes,durationMinutes));file.disabled=true;undo.hidden=false;
+  let reviewedDate=date.value;
+  async function reviewDateBeforeSave(chosenDate){
+   if(chosenDate===reviewedDate)return null;
+   const range=watchCandidateRange({date:chosenDate,distanceKm,durationMinutes});
+   if(!range)return null;
+   let warning=null;
+   try{
+    if(await findSimilar(range))warning='変更した日付に、距離・時間が似た日誌があります。';
+   }catch{warning='変更した日付の重複を照合できませんでした。';}
+   // A second save on this date confirms the athlete has reviewed the warning.
+   reviewedDate=chosenDate;
+   return warning;
+  }
+  application=filled;
+  onSource(id,()=>matchesSource(distance,distanceKm)||matchesSource(minutes,durationMinutes),reviewDateBeforeSave);
+  file.disabled=true;undo.hidden=false;
   message.textContent=retained?'反映しました。入力済みの値は変更していません。内容を確認して保存してください。':'反映しました。内容を確認して保存してください。';
   summary=null;apply.disabled=true;syncDateChoices();showLaps(null);
  }

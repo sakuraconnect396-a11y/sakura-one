@@ -522,6 +522,10 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await diaryCreator.getByText(/ウォッチの距離・時間がどちらも変更/).waitFor();
   assert.equal(saveCalls.length,0,'Do not bind a watch file to an unrelated diary');
   await diaryDuration.fill('12');
+  await diaryDate.fill('2026-12-10');
+  await saveDiary.click();
+  await diaryCreator.getByText(/変更した日付に、距離・時間が似た日誌があります/).waitFor();
+  assert.equal(saveCalls.length,0,'Do not save until the changed date warning is confirmed');
   await saveDiary.click();
   await diaryCreator.getByText('保存しました。',{exact:true}).waitFor();
   page.off('request',observeDiarySave);
@@ -531,7 +535,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   // No place for the source start time, path, laps, or file in the write.
   assert.deepEqual(sent,{
    p_edit:false,p_session_kind:null,p_duration:12,p_team_id:'fixture-team',p_athlete_id:athleteId(),
-   p_log_date:'2026-12-13',p_detail:'架空のウォッチ日誌',p_metrics:{},p_environment:null,
+   p_log_date:'2026-12-10',p_detail:'架空のウォッチ日誌',p_metrics:{},p_environment:null,
    p_location_id:null,p_scores:{intensity:null,condition:null,distance_km:7},
   });
 
