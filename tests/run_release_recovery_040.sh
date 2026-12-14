@@ -64,6 +64,13 @@ case "${1:-synthetic}" in
   catalog)
     sql "$source_db" postgres < tests/fixtures/legacy_catalog_platform.sql
     sql "$source_db" postgres < tests/fixtures/legacy_catalog_schema.sql
+    sql "$source_db" postgres < tests/fixtures/legacy_table_grants_v1.sql
+    legacy_metadata=$(sql "$source_db" postgres -At -f - < scripts/v1_catalog_fingerprint.sql)
+    grep -q '^table_access|37|' <<<"$legacy_metadata"
+    grep -q '^functions|17|' <<<"$legacy_metadata"
+    grep -q '^function_access|34|' <<<"$legacy_metadata"
+    grep -q '^triggers|7|' <<<"$legacy_metadata"
+    grep -q '^column_access|277|' <<<"$legacy_metadata"
     ;;
   *) printf '%s\n' 'Usage: run_release_recovery_040.sh [synthetic|catalog]' >&2; exit 2 ;;
 esac
@@ -75,6 +82,9 @@ docker exec "$source_db" pg_dumpall -U postgres --roles-only --no-role-passwords
 sed '/^CREATE ROLE postgres;$/d' "$work/roles.sql" | sql "$restore_db" postgres
 archive "$source_db" postgres "$work/legacy.dump"
 restore legacy_restore "$work/legacy.dump"
+if [[ "${1:-synthetic}" == catalog ]]; then
+  test "$(sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
+fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster with identical existing data.'
 
@@ -82,6 +92,13 @@ python3 tests/build_release_035_sql.py >"$work/035.sql"
 sql "$restore_db" legacy_restore <"$work/035.sql"
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 if [[ "${1:-synthetic}" == catalog ]]; then
+  # The original catalog must agree with the fixture.
+  # The upgraded database must no longer be mistaken for that starting point.
+  python3 scripts/check_v1_legacy.py >"$work/legacy-check.sql"
+  sql "$source_db" postgres -At -f - <"$work/legacy-check.sql" |
+    python3 -c 'import json,sys; n,d=sys.stdin.read().strip().split("|"); assert n=="137" and json.loads(d)==[]'
+  sql "$restore_db" legacy_restore -At -f - <"$work/legacy-check.sql" |
+    python3 -c 'import json,sys; n,d=sys.stdin.read().strip().split("|"); assert ["athletes.competition_category","extra"] in json.loads(d)'
   sql "$restore_db" legacy_restore < tests/release_035_legacy_access.sql
 fi
 for migration in training_diary_environment season_schedule_037 athlete_development_038 training_management_039; do
@@ -98,6 +115,9 @@ grep -q 'division by zero' "$work/040-error.log" || { cat "$work/040-error.log" 
 test "$(sql "$restore_db" legacy_restore -At -c "select to_regclass('public.health_access_history_040') is null and has_column_privilege('authenticated','public.training_logs','condition','SELECT')")" = t
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 sql "$restore_db" legacy_restore < drafts/staff_dashboard_040.sql
+if [[ "${1:-synthetic}" == catalog ]]; then
+  sql "$restore_db" legacy_restore < tests/recovery_v1_health_grants.sql
+fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 printf '%s\n' '0.35 through 0.40 migration and 0.40 rollback preserved the existing data.'
 
@@ -199,6 +219,8 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore -At -f - < scripts/check_beta_access_052.sql |
     python3 -c 'import json,sys; result=json.load(sys.stdin); assert result=={"state":"candidate_access_expected","issues":[]}, result'
   test "$(sql "$restore_db" reflection_restore -At -c "$invite_rows")" = "$invited"
+  sql "$restore_db" reflection_restore < tests/recovery_v1_health_grants.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_notification_hooks.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_contact_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_fee_access.sql
