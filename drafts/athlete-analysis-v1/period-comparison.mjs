@@ -21,7 +21,11 @@ export function comparePeriods(current, previous) {
     return {days:rows.length,confirmed,loadDays,distanceKm:confirmed?distance:null,load:loadDays?load:null,complete:rows.length>0&&confirmed===rows.length};
   };
   const a=summarize(current), b=summarize(previous);
-  const comparable=a.complete&&b.complete&&a.days===b.days;
+  const contiguous=rows=>{
+    const dates=rows.map(r=>Date.parse(r.date+'T00:00:00Z')).sort((x,y)=>x-y);
+    return dates.every((d,i)=>i===0||d-dates[i-1]===86400000);
+  };
+  const comparable=a.complete&&b.complete&&a.days===b.days&&contiguous(current)&&contiguous(previous)&&previous.every(p=>current.every(c=>p.date<c.date));
   const change=(x,y)=>y>0?(x-y)/y*100:null;
   return {current:a,previous:b,comparable,
     distanceChangePct:comparable?change(a.distanceKm,b.distanceKm):null,

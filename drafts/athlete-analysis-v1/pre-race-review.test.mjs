@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {preRaceReview} from './pre-race-review.mjs';
+import {comparePeriods} from './period-comparison.mjs';
+const rows=Array.from({length:14},(_,i)=>({date:new Date(Date.UTC(2026,11,i+1)).toISOString().slice(0,10),confirmed:true,distanceKm:i<7?10:5,load:i<7?300:150}));
+const r=preRaceReview('2026-12-15',rows);
+assert.equal(r.distanceChangePct,-50);
+assert.equal(r.loadChangePct,-50);
+assert.equal(r.current.distanceKm,35);
+assert.equal(preRaceReview('2026-12-15',rows.slice(1)).comparable,false);
+assert.equal(preRaceReview('2026-12-15',[...rows,{date:'2026-12-15',confirmed:true,distanceKm:100}]).current.distanceKm,35);
+assert.throws(()=>preRaceReview('2026-02-30',rows));
+assert.throws(()=>preRaceReview('2026-12-15',[...rows,rows[0]]));
+assert.throws(()=>preRaceReview('2026-12-15',rows,0));
+assert.equal(comparePeriods([rows[8],rows[10]],[rows[0],rows[1]]).comparable,false);
+assert.equal(comparePeriods([rows[0]],[rows[0]]).comparable,false);
+console.log('pre-race review: 10 assertions passed');
