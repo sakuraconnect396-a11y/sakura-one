@@ -448,11 +448,10 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   if(alternateRange&&preview.alternate?.date!==chosenDate){
    if(!await checkInputDate(preview,alternateRange))return;
   }
-  // The date alone cannot identify a workout. Don't reserve this source
-  // for a diary when neither of its measurements would be used.
-  const canUse=(field,value)=>value!==null&&(!field.value||Number(field.value)===value);
+  // A day or a zero caused by rounding is not enough to identify a workout.
+  const canUse=(field,value)=>value>0&&(!field.value||Number(field.value)===value);
   if(!canUse(distance,result.distanceKm)&&!canUse(minutes,result.durationMinutes)){
-   message.textContent='ウォッチの距離・時間は取り込んでいません。取り込みたい項目の入力欄を空にして、もう一度押してください。';
+   message.textContent='ウォッチの距離・時間は取り込んでいません。距離か時間のうち、ウォッチで0より大きい項目の入力欄を空にして、もう一度押してください。';
    return;
   }
   let retained=false;
@@ -461,7 +460,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    if(!field.value||replace){filled.push({field,before:field.value,applied:String(value)});field.value=String(value);}
    else if(field.value!==String(value))retained=true;
   }
-  const matchesSource=(field,value)=>value!==null&&field.value!==''&&Number(field.value)===value;
+  const matchesSource=(field,value)=>value>0&&Number(field.value)===value;
   const {distanceKm,durationMinutes,previewSeconds}=result;
   let reviewedDate=date.value;
   async function reviewDateBeforeSave(chosenDate){

@@ -3717,7 +3717,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   form.onsubmit=async ev=>{
     ev.preventDefault();if(!current()||save.disabled||!loaded||!detail.value.trim())return;
     if(importId&&!matchesImport()){
-      feedback.textContent='ウォッチの距離・時間がどちらも変更されています。ウォッチの値を戻すか、「取り込みを取り消す」を押して手入力として保存してください。';
+      feedback.textContent='ウォッチ由来の距離または時間（0より大きい値）が必要です。その値を戻すか、「取り込みを取り消す」を押して手入力として保存してください。';
       return;
     }
     const metrics={};
