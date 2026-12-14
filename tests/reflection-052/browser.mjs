@@ -309,7 +309,9 @@ async function verifyOfflineWatchInspector(browser){
   execFileSync('python3',['scripts/build_watch_inspector_051.py',inspector,'--commit','a'.repeat(40)],{cwd:fileURLToPath(repo)});
   watchInspectorBuilt=true;
  }
- const page=await browser.newPage({offline:true});
+ const page=await browser.newPage();
+ // WebKit rejects file: navigation when the context starts offline. Block HTTP even during startup.
+ await page.route(/^https?:/,route=>route.abort());
  const requests=[],errors=[];
  page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url());});
  page.on('pageerror',err=>errors.push(err.message));
@@ -318,6 +320,7 @@ async function verifyOfflineWatchInspector(browser){
   const picker=page.getByLabel(/GPX・TCX・FIT/);
   const result=page.locator('#result');
   await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
+  await page.context().setOffline(true);
   for(const [ext,expected] of [['gpx',/GPX.*1\.112 km/],['tcx',/TCX.*2\.5 km/]]){
    await picker.setInputFiles(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+ext,repo)));
    await page.getByText(expected).waitFor({timeout:8000});
