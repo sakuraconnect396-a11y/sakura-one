@@ -148,7 +148,16 @@ export async function unwrapFitZip(buffer){
  }else{
   let reader;
   try{
-   reader=new Blob([content]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+   // Keep native decoder allocations bounded even on engines that buffer
+   // a whole chunk of decoded output before returning to JavaScript.
+   let cursor=0;
+   const stream=new ReadableStream({pull(controller){
+    const next=Math.min(content.byteLength,cursor+2048);
+    controller.enqueue(content.subarray(cursor,next));
+    cursor=next;
+    if(cursor===content.byteLength)controller.close();
+   }});
+   reader=stream.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
    result=new Uint8Array(size);
    let offset=0;
    for(;;){
