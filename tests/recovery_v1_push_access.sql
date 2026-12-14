@@ -71,13 +71,16 @@ begin
  then raise exception 'Revoked processing job not cancelled'; end if;
  if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Cancelled job accepted'; end if;
  update public.athletes set status='active' where id=a;
- update public.push_delivery_queue set status='processing',attempt_count=1,processing_started_at=now() where id=selected.id;
+ update public.push_delivery_queue set status='processing',attempt_count=1,processing_started_at=now()  ,sent_at=now()-interval '1 day' where id=selected.id;
+
  if public.defer_unsent_push_v1(selected.id,1) is distinct from true then raise exception 'Unsent attempt not deferred'; end if;
+ if exists(select from public.push_delivery_queue where id=selected.id and sent_at is not null) then raise exception 'Deferred job retained stale sent timestamp'; end if;
  if public.defer_unsent_push_v1(selected.id,1) is distinct from false then raise exception 'Duplicate defer accepted'; end if;
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Deferred job claimed early'; end if;
- update public.push_delivery_queue set next_attempt_at=now() where id=selected.id;
+ update public.push_delivery_queue set next_attempt_at=now() ,sent_at=now()-interval '1 day' where id=selected.id;
  select * into strict selected from public.claim_push_deliveries(50);
  if selected.attempt_count<>2 then raise exception 'Deferred attempt fence failed'; end if;
+ if selected.sent_at is not null then raise exception 'Claim retained stale sent timestamp'; end if;
 
  update public.push_delivery_queue set status='processing',attempt_count=2,processing_started_at=now()
  where id=selected.id;

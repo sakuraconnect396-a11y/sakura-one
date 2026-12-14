@@ -199,7 +199,7 @@ begin
    for update skip locked
  )
  update public.push_delivery_queue q
- set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now()
+ set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now(),sent_at=null
  from selected s where q.id=s.id returning q.*;
 end $$;
 -- Explicitly retire only a processing attempt that has never received a send ticket.
@@ -214,7 +214,7 @@ begin
  if not found then return false; end if;
  if exists(select from private.push_send_ticket_v1 where queue_id=p_id and attempt=p_attempt) then return false; end if;
  if private.push_eligible_v1(job.notification_id,job.subscription_id) is distinct from true then return false; end if;
- update public.push_delivery_queue set status='pending',processing_started_at=null,
+ update public.push_delivery_queue set status='pending',processing_started_at=null,sent_at=null,
  next_attempt_at=now()+make_interval(secs=>60*p_attempt) where id=p_id;
  return found;
 end $$;
