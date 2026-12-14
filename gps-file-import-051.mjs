@@ -20,6 +20,23 @@ function meters(a,b){
  const x=Math.sin((b.lat-a.lat)*RAD/2)**2+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*Math.sin((b.lon-a.lon)*RAD/2)**2;
  return 12742000*Math.asin(Math.sqrt(Math.min(1,Math.max(0,x))));
 }
+// Files from some XML exporters are UTF-16. Detect BOM or initial XML
+// signature without trusting the filename or an arbitrary encoding declaration.
+export function decodeWorkoutXml(buffer){
+ const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
+ const [a,b,c,d]=bytes.subarray(0,4);
+ if(!bytes.length||bytes.length>LIMIT||(a===0xff&&b===0xfe&&c===0&&d===0)||(a===0&&b===0&&c===0xfe&&d===0xff))
+  fail('GPX・TCXはUTF-8またはUTF-16で書き出したファイルを選んでください。');
+ const encoding=(a===0xff&&b===0xfe)||(a===0x3c&&b===0&&c>0&&d===0)?'utf-16le'
+  :(a===0xfe&&b===0xff)||(a===0&&b===0x3c&&c===0&&d>0)?'utf-16be':'utf-8';
+ let xml;
+ try{xml=new TextDecoder(encoding,{fatal:true}).decode(bytes);}
+ catch{fail('GPX・TCXはUTF-8またはUTF-16で書き出したファイルを選んでください。');}
+ const declared=xml.match(/^<\?xml\s+[^?]*?\bencoding\s*=\s*(['"])([^'"]+)\1/i)?.[2]?.toLowerCase();
+ if(declared&&declared!==encoding&&!(declared==='utf-16'&&encoding!=='utf-8')&&!(declared==='us-ascii'&&encoding==='utf-8'&&!/[^\x00-\x7f]/.test(xml)))
+  fail('ファイルの文字コードが一致しません。GPX・TCXを書き出し直してください。');
+ return xml;
+}
 function parseWorkoutXml(xml,kind,Parser){
  if(typeof xml!=='string'||!xml.length||xml.length>LIMIT||/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml))
   fail('この'+kind+'ファイルは読み込めません。');
@@ -156,7 +173,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   message.textContent='取り込む内容を確認中…';
   try{
    const bytes=await picked.arrayBuffer();
-   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
    const id=await watchDiaryId(bytes,team,athlete);
    if(!isCurrent()||g!==generation)return;
    let found;

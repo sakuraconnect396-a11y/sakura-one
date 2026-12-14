@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readFitSummary,watchDiaryId,watchCandidateRange} from '../gps-file-import-051.mjs';
+import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
 test('synthetic FIT exposes only date, distance and active minutes',async()=>{
@@ -32,4 +32,23 @@ test('similarity only compares a recorded day, positive distance and positive du
   {date:'2026-12-12',minDistance:'4.900',maxDistance:'5.100',minMinutes:29,maxMinutes:31});
  assert.equal(watchCandidateRange({date:null,distanceKm:5,durationMinutes:30}),null);
  assert.equal(watchCandidateRange({date:'2026-12-12',distanceKm:5,durationMinutes:null}),null);
+});
+
+test('watch XML supports UTF-8 and both UTF-16 byte orders',()=>{
+ const xml=encoding=>'<?xml version="1.0" encoding="'+encoding+'"?><gpx>架空</gpx>';
+ assert.equal(decodeWorkoutXml(Buffer.from(xml('UTF-8'))),xml('UTF-8'));
+ const utf16=Buffer.from(xml('UTF-16'),'utf16le');
+ assert.equal(decodeWorkoutXml(utf16),xml('UTF-16'));
+ assert.equal(decodeWorkoutXml(Buffer.concat([Buffer.from([0xff,0xfe]),utf16])),xml('UTF-16'));
+ const bigEndian=Buffer.from(utf16).swap16();
+ assert.equal(decodeWorkoutXml(bigEndian),xml('UTF-16'));
+ assert.equal(decodeWorkoutXml(Buffer.concat([Buffer.from([0xfe,0xff]),bigEndian])),xml('UTF-16'));
+});
+test('watch XML refuses broken, unsupported or contradictory encodings',()=>{
+ for(const bytes of [Buffer.from([0xff,0xfe,0x3c]),Buffer.from([0xff,0xfe,0,0]),Buffer.from([0xff])])
+  assert.throws(()=>decodeWorkoutXml(bytes),/UTF-8またはUTF-16/);
+ for(const xml of ['<?xml version="1.0" encoding="utf-16"?><gpx/>',
+   '<?xml version="1.0" encoding="Shift_JIS"?><gpx/>',
+   '<?xml version="1.0" encoding="us-ascii"?><gpx>架空</gpx>'])
+  assert.throws(()=>decodeWorkoutXml(Buffer.from(xml)),/文字コードが一致しません/);
 });

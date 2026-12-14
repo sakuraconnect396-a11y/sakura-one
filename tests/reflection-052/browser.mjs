@@ -393,7 +393,10 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
    +'<trkpt lat="0" lon="0.01"><time>2026-12-12T15:20:00Z</time></trkpt>'
    +'</trkseg><trkseg><trkpt lat="10" lon="10"><time>2026-12-12T16:00:00Z</time></trkpt>'
    +'<trkpt lat="10" lon="10"><time>2026-12-12T16:01:00Z</time></trkpt></trkseg></trk></gpx>';
-  await picker.setInputFiles(file(sample));
+  const utf16Le=(xml)=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('<?xml version="1.0" encoding="UTF-16"?>'+xml,'utf16le')]);
+  await picker.setInputFiles(file(utf16Le('<!DOCTYPE gpx><gpx/>')));
+  await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
+  await picker.setInputFiles(file(utf16Le(sample)));
   await importPanel.getByText(/2026-12-13.*1[.,]112 km.*11分/).waitFor();
   const diaryCreator=diary.locator('form').filter({has:page.getByRole('button',{name:'日誌を保存',exact:true})});
   const distance=diaryCreator.getByLabel('実走距離（km）',{exact:true});
@@ -418,7 +421,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
-  await picker.setInputFiles(tcx(tcxBody));
+  await picker.setInputFiles({...tcx(''),buffer:utf16Le(tcxBody).swap16()});
   await importPanel.getByText(/2026-12-13.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
   assert.equal(await distance.inputValue(),'4');
