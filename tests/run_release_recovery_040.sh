@@ -67,6 +67,9 @@ case "${1:-synthetic}" in
     sql "$source_db" postgres < tests/fixtures/legacy_table_grants_v1.sql
     legacy_metadata=$(sql "$source_db" postgres -At -f - < scripts/v1_catalog_fingerprint.sql)
     grep -q '^table_access|37|' <<<"$legacy_metadata"
+    grep -q '^functions|17|' <<<"$legacy_metadata"
+    grep -q '^function_access|34|' <<<"$legacy_metadata"
+    grep -q '^triggers|7|' <<<"$legacy_metadata"
     grep -q '^column_access|277|' <<<"$legacy_metadata"
     ;;
   *) printf '%s\n' 'Usage: run_release_recovery_040.sh [synthetic|catalog]' >&2; exit 2 ;;
@@ -216,6 +219,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
     python3 -c 'import json,sys; result=json.load(sys.stdin); assert result=={"state":"candidate_access_expected","issues":[]}, result'
   test "$(sql "$restore_db" reflection_restore -At -c "$invite_rows")" = "$invited"
   sql "$restore_db" reflection_restore < tests/recovery_v1_health_grants.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_notification_hooks.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_contact_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_050_access.sql

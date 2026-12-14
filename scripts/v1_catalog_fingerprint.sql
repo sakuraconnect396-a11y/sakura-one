@@ -6,7 +6,24 @@ with relations as (
       'fee_courses','fee_deadlines','monthly_fees','notifications','parent_links','team_events',
       'team_invites','team_members','teams','training_logs','training_menus','training_targets')
 ), clients(actor) as (values ('anon'::name),('authenticated'::name)),
+routines as (
+  select oid,proname::text as fn from pg_catalog.pg_proc
+  where pronamespace='public'::regnamespace and prokind='f'
+    and proname in ('accept_invite','can_manage_attendance','cancel_fee_confirmation',
+      'check_record_approval','confirm_monthly_fees','create_invite','generate_monthly_fees',
+      'is_team_coach','is_team_member','mark_notification_read','notify_athlete_update',
+      'notify_attendance_change','notify_team_event','notify_training_menu',
+      'register_event_athletes','revoke_invite','update_attendance_time')
+),
 items(tbl,category,item) as (
+  select fn,'functions',jsonb_build_array(replace(pg_get_functiondef(oid),E'\r\n',E'\n')) from routines
+  union all
+  select fn,'function_access',jsonb_build_array(pg_get_function_identity_arguments(oid),
+    actor,has_function_privilege(actor,oid,'EXECUTE')) from routines cross join clients
+  union all
+  select r.tbl,case when r.tbl='notifications' then 'notification_triggers' else 'triggers' end,jsonb_build_array(t.tgname,t.tgenabled,pg_get_triggerdef(t.oid))
+  from relations r join pg_catalog.pg_trigger t on t.tgrelid=r.oid where not t.tgisinternal
+  union all
   select r.tbl,'constraints',jsonb_build_array(c.conname,pg_get_constraintdef(c.oid),
     c.convalidated,c.condeferrable,c.condeferred)
   from relations r join pg_catalog.pg_constraint c on c.conrelid=r.oid
