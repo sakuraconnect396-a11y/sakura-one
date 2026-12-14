@@ -1,0 +1,26 @@
+import {mountAnalysis} from './analysis-panel.mjs';
+import {diaryRowsToDays} from './diary-row-adapter.mjs';
+// Candidate UI bridge. The loader must enforce current membership and field consent on the server.
+export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
+ if(typeof loadAuthorized!=='function'||!scope?.teamId||!scope?.athleteId)throw new TypeError('Explicit authorized loader required');
+ let generation=0,disposed=false,unmount;
+ const clear=()=>{unmount?.();unmount=undefined;root.replaceChildren();};
+ const status=message=>{const p=root.ownerDocument.createElement('p');p.setAttribute('role','status');p.textContent=message;root.append(p);};
+ async function refresh(){
+  if(disposed)return;
+  const token=++generation;clear();status('分析データを読み込み中');
+  try{
+   const result=await loadAuthorized({teamId:scope.teamId,athleteId:scope.athleteId,start,end});
+   if(disposed||token!==generation)return;
+   if(result?.authorized!==true)throw new Error('Access denied');
+   const days=diaryRowsToDays(result.rows,{...scope,restDates:result.restDates??[]});
+   clear();
+   unmount=mountAnalysis(root,{days,start,end,observations:result.observations??[],allowedFields:result.allowedFields??[]});
+  }catch{
+   if(disposed||token!==generation)return;
+   clear();status('分析データを表示できません。閲覧権限または記録を確認してください。');
+  }
+ }
+ function dispose(){disposed=true;generation++;clear();}
+ return {refresh,dispose};
+}

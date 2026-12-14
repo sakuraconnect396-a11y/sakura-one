@@ -1,0 +1,18 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mountDiaryPanel} from './diary-panel.mjs';
+const root=()=>({children:[],ownerDocument:{createElement:()=>({setAttribute(){}})},replaceChildren(){this.children=[];},append(p){this.children.push(p);}});
+const scope={teamId:'t',athleteId:'a'};
+test('denied loader does not expose private error',async()=>{
+ const r=root();const p=mountDiaryPanel(r,{scope,loadAuthorized:async()=>{throw Error('private');}});
+ await p.refresh();assert.match(r.children[0].textContent,/表示できません/);assert.doesNotMatch(r.children[0].textContent,/private/);
+});
+test('late response after disposal cannot render',async()=>{
+ const r=root();let resolve;const p=mountDiaryPanel(r,{scope,loadAuthorized:()=>new Promise(r=>resolve=r)});
+ const pending=p.refresh();p.dispose();resolve({authorized:true,rows:[]});await pending;assert.equal(r.children.length,0);
+});
+test('older response cannot overwrite newer denial',async()=>{
+ const r=root();let resolve;let calls=0;const p=mountDiaryPanel(r,{scope,loadAuthorized:()=>++calls===1?new Promise(r=>resolve=r):Promise.resolve({authorized:false})});
+ const old=p.refresh();await p.refresh();resolve({authorized:true,rows:[]});await old;assert.match(r.children[0].textContent,/表示できません/);
+});
+test('missing scope rejected',()=>assert.throws(()=>mountDiaryPanel(root(),{loadAuthorized:async()=>({})})));
