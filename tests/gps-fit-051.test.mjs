@@ -7,6 +7,14 @@ const bytes=kind=>Buffer.from(fixture[kind],'base64');
 test('synthetic FIT exposes only date, start time, distance and active time',async()=>{
  assert.deepEqual(await readFitSummary(bytes('run')),{date:'2026-12-12',startTime:'01:00',distanceKm:3.125,durationMinutes:15,previewSeconds:900});
 });
+test('FIT without a distance retains the timer without reporting zero kilometers',async()=>{
+ for(const key of ['noDistance','unknownDistance']){
+  const {result}=await readWatchSelection(new File([bytes(key)],'timer-only.fit'));
+  assert.deepEqual(result,{date:'2026-12-12',startTime:'01:00',distanceKm:null,durationMinutes:15,previewSeconds:900});
+  assert.equal(watchPreviewPace(result),null);
+  assert.equal(watchCandidateRange(result),null);
+ }
+});
 test('multi-session and cycling FIT are rejected',async()=>{
  await assert.rejects(readFitSummary(bytes('multi')),/1回の練習/);
  await assert.rejects(readFitSummary(bytes('cycling')),/この種目/);

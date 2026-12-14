@@ -378,6 +378,10 @@ with ZipFile(sys.argv[1]) as archive:
   assert.equal(await comparison.isVisible(),false);
   await picker.setInputFiles(join(kitDir,'demo-fit-original.zip'));
   await comparison.filter({hasText:'同じ元データです'}).waitFor();
+  const syntheticFit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
+  await picker.setInputFiles({name:'timer-only.fit',mimeType:'application/octet-stream',buffer:Buffer.from(syntheticFit.noDistance,'base64')});
+  await result.filter({hasText:/距離は手入力.*15分/}).waitFor();
+  assert.match(await diary.textContent(),/距離 手入力.*時間 15分/);
   assert.deepEqual(requests,[]);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
@@ -706,6 +710,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await laps.locator(':scope > summary').click();
   await laps.getByText(/1[,.]000 m.*5分00秒/).waitFor();
   await laps.getByText(/2[,.]125 m.*10分00秒/).waitFor();
+  await picker.setInputFiles(fit('noDistance'));
+  await importPanel.getByText(/距離は手入力.*15分/).waitFor();
+  assert.equal(await importPanel.getByText(/平均ペース/).count(),0);
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).click();
+  assert.equal(await distance.inputValue(),'');
+  assert.equal(await duration.inputValue(),'15');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
   await picker.setInputFiles(fit('incompleteLaps'));
   await importPanel.getByText(/3[.,]125 km.*15分/).waitFor();
   assert.equal(await laps.isVisible(),false);

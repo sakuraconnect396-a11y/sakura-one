@@ -260,7 +260,7 @@ export async function readFitSummary(bytes){
  if(sport!==0&&sport!==1&&sport!==11)
   fail('この種目のFITは取り込めません。ランニングなどの記録を選んでください。');
  const start=value(session,2,6,4),millis=value(session,8,6,4),centimeters=value(session,9,6,4);
- if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||centimeters===undefined||centimeters>100000000)
+ if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||(centimeters!==undefined&&centimeters>100000000))
   fail('FITの日付・距離・時間を確認できません。');
  // FIT session field 7 includes pauses; field 8 excludes them.
  // An optional second value is only for the preview, not a substitute.
@@ -273,7 +273,7 @@ export async function readFitSummary(bytes){
  // Incomplete or excessive lap summaries do not invalidate the workout.
  const laps=messages.filter(row=>row.globalMessageNumber===19);
  let lapPreview={};
- if(laps.length>=2&&laps.length<=2000){
+ if(centimeters!==undefined&&laps.length>=2&&laps.length<=2000){
   try{
    const previewLaps=[];
    for(const lap of laps){
@@ -285,7 +285,7 @@ export async function readFitSummary(bytes){
   }catch{}
  }
  return Object.freeze({...timing(fitTimestampToUnixMilliseconds(start)),
-  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000,...(elapsedSeconds!==undefined?{elapsedSeconds}:{}),...lapPreview});
+  distanceKm:centimeters===undefined?null:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000,...(elapsedSeconds!==undefined?{elapsedSeconds}:{}),...lapPreview});
 }
 export async function watchDiaryId(bytes,team,athlete){
  // Stable only within this athlete's team, and unrelated to their other files.
@@ -428,7 +428,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
     pending=preview;retry.hidden=false;retry.textContent='似た記録の照合を再試行';
    }
    const pace=watchPreviewPace(result);
-   const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
+   const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),result.distanceKm===null?'距離は手入力':format.format(result.distanceKm)+' km',
     watchPreviewDuration(result)+(result.previewSeconds>=60?(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）'):'')].join(' ／ ');
    const elapsed=Math.round(result.elapsedSeconds??0);
    const elapsedLabel=elapsed>Math.round(result.previewSeconds??0)?' ／ 休憩込み '+Math.floor(elapsed/60)+'分'+String(elapsed%60).padStart(2,'0')+'秒':'';

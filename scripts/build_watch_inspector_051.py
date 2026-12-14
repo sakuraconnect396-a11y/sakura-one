@@ -66,8 +66,8 @@ try{
    if(active!==generation)return;
    const pace=watchPreviewPace(workout);
    result.textContent=[kind.toUpperCase(),workout.date??'日付なし',workout.startTime?workout.startTime+'（日本時間）':'',
-     workout.distanceKm+' km',watchPreviewDuration(workout),pace?'平均ペース 約'+pace:''].filter(Boolean).join(' ／ ');
-   diary.textContent='日誌の空欄に入る候補：練習日 '+(workout.date??'手入力')+' ／ 距離 '+workout.distanceKm+' km ／ 時間 '+
+     workout.distanceKm===null?'距離は手入力':workout.distanceKm+' km',watchPreviewDuration(workout),pace?'平均ペース 約'+pace:''].filter(Boolean).join(' ／ ');
+   diary.textContent='日誌の空欄に入る候補：練習日 '+(workout.date??'手入力')+' ／ 距離 '+(workout.distanceKm===null?'手入力':workout.distanceKm+' km')+' ／ 時間 '+
     (workout.durationMinutes===null?'手入力':workout.durationMinutes+'分（分単位）')+'。開始時刻やペースは保存しません。';
    diary.hidden=false;
    if(!id||previous){
