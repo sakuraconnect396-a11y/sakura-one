@@ -227,4 +227,15 @@ begin
  return n;
 end $$;
 revoke all on function public.prune_sent_push_v1(integer) from public,anon,authenticated,service_role;
+-- Read-only retention preview; no user identifiers or message content.
+create function public.preview_sent_push_retention_v1()
+returns table(eligible bigint,oldest_sent_at timestamptz)
+language sql stable security definer set search_path='' as $$
+ select count(*),min(q.sent_at) from public.push_delivery_queue q
+ where q.status='sent' and q.sent_at<now()-interval '90 days'
+ and q.processing_started_at is null
+$$;
+revoke all on function public.preview_sent_push_retention_v1() from public,anon,authenticated,service_role;
+create index if not exists push_sent_retention_v1_idx on public.push_delivery_queue(sent_at,id)
+ where status='sent' and processing_started_at is null;
 commit;
