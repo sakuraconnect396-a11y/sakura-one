@@ -35,6 +35,12 @@ begin
  insert into public.push_delivery_queue(notification_id,subscription_id,next_attempt_at) values(normal,sub,now()+interval '1 day');
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Future job claimed early'; end if;
  delete from public.push_delivery_queue where notification_id=normal and status='pending';
+ insert into public.push_delivery_queue(notification_id,subscription_id,attempt_count)
+ select normal,sub,5 from generate_series(1,101);
+ if exists(select from public.claim_push_deliveries(1)) then raise exception 'Invalid job claimed during bounded cleanup'; end if;
+ if (select count(*) from public.push_delivery_queue where notification_id=normal and status='pending')<>1 then raise exception 'Claim cleanup exceeded batch'; end if;
+ if public.cancel_invalid_push_deliveries()<>1 then raise exception 'Remaining invalid job not cancelled'; end if;
+
 
  if not public.recheck_push_delivery_v1(selected.id,1)
     or public.recheck_push_delivery_v1(selected.id,2)

@@ -54,24 +54,6 @@ begin
  return n;
 end $$;
 
-create or replace function public.claim_push_deliveries(p_limit integer default 50)
-returns setof public.push_delivery_queue language plpgsql security definer set search_path='' as $$
-begin
- perform public.cancel_invalid_push_deliveries();
- -- Recheck in the selection statement as new work can arrive after cleanup.
- return query
- with selected as (
-   select q.id from public.push_delivery_queue q
-   where q.status='pending' and q.next_attempt_at<=now() and q.attempt_count<5
-     and private.push_eligible_v1(q.notification_id,q.subscription_id)
-   order by q.next_attempt_at,q.id
-   limit least(greatest(coalesce(p_limit,50),1),100)
-   for update skip locked
- )
- update public.push_delivery_queue q
- set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now()
- from selected s where q.id=s.id returning q.*;
-end $$;
 -- Worker-only last check. Attempt number fences stale workers after a reclaim.
 -- A true result is not an atomic guarantee across an external network request.
 create function public.recheck_push_delivery_v1(p_id uuid,p_attempt integer)
@@ -192,4 +174,22 @@ begin
 end $$;
 revoke all on function public.maintain_push_queue_v1(integer) from public,anon,authenticated;
 grant execute on function public.maintain_push_queue_v1(integer) to service_role;
+create or replace function public.claim_push_deliveries(p_limit integer default 50)
+returns setof public.push_delivery_queue language plpgsql security definer set search_path='' as $$
+begin
+ perform public.maintain_push_queue_v1(100);
+ -- Recheck in the selection statement as new work can arrive after cleanup.
+ return query
+ with selected as (
+   select q.id from public.push_delivery_queue q
+   where q.status='pending' and q.next_attempt_at<=now() and q.attempt_count<5
+     and private.push_eligible_v1(q.notification_id,q.subscription_id)
+   order by q.next_attempt_at,q.id
+   limit least(greatest(coalesce(p_limit,50),1),100)
+   for update skip locked
+ )
+ update public.push_delivery_queue q
+ set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now()
+ from selected s where q.id=s.id returning q.*;
+end $$;
 commit;
