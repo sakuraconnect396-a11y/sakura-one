@@ -78,8 +78,16 @@ begin
  if (select status from public.push_delivery_queue where id=selected.id)<>'cancelled'
  then raise exception 'Read processing job not cancelled'; end if;
 
+ update public.push_delivery_queue set status='processing',attempt_count=5,processing_started_at=now()-interval '31 minutes' where id=selected.id;
+ if public.quarantine_stale_push_v1()<>1 then raise exception 'Stale processing not quarantined'; end if;
+ if public.finish_push_delivery_v1(selected.id,5,true) then raise exception 'Quarantined completion accepted'; end if;
+ if exists(select from public.claim_push_deliveries(50)) then raise exception 'Quarantined job reclaimed'; end if;
+ update public.push_delivery_queue set status='processing',processing_started_at=now() where id=selected.id;
+ if public.quarantine_stale_push_v1()<>0 then raise exception 'Fresh processing quarantined'; end if;
+ if not public.finish_push_delivery_v1(selected.id,5,false) then raise exception 'Fixture cleanup failed'; end if;
 
-end $$;
+
+end $;
 set local role service_role;
 do $$begin
  if not has_function_privilege(current_user,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE') or public.recheck_push_delivery_v1(null,1) then raise exception 'Unexpected worker recheck access'; end if;
@@ -93,6 +101,7 @@ begin
     or has_function_privilege(actor,'public.cancel_invalid_push_deliveries()','EXECUTE')
     or has_function_privilege(actor,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'public.finish_push_delivery_v1(uuid,integer,boolean)','EXECUTE')
+    or has_function_privilege(actor,'public.quarantine_stale_push_v1()','EXECUTE')
     or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
   then raise exception 'Queue functions exposed to %',actor; end if;
  end loop;

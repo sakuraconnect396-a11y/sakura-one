@@ -102,4 +102,30 @@ begin
 end $$;
 revoke all on function public.finish_push_delivery_v1(uuid,integer,boolean) from public,anon,authenticated;
 grant execute on function public.finish_push_delivery_v1(uuid,integer,boolean) to service_role;
+-- Quarantine abandoned attempts; never put an uncertain delivery back in pending.
+create function public.quarantine_stale_push_v1()
+returns integer language plpgsql security definer set search_path='' as $$
+declare n integer;
+begin
+ update public.push_delivery_queue
+ set status='cancelled',processing_started_at=null
+ where status='processing' and processing_started_at<=now()-interval '30 minutes';
+ get diagnostics n=row_count;
+ return n;
+end $$;
+revoke all on function public.quarantine_stale_push_v1() from public,anon,authenticated;
+grant execute on function public.quarantine_stale_push_v1() to service_role;
+-- Block legacy RPCs from client roles if present; scheduled owner calls must
+-- still be stopped and inspected separately before applying this candidate.
+do $legacy$
+declare fn regprocedure;
+begin
+ for fn in select p.oid::regprocedure from pg_catalog.pg_proc p
+ join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public' and p.proname in ('finish_push_delivery','recover_push_deliveries') and p.prokind='f'
+ loop
+  execute format('revoke execute on function %s from public,anon,authenticated,service_role',fn);
+ end loop;
+end
+$legacy$;
 commit;
