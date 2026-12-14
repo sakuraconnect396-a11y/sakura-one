@@ -52,15 +52,25 @@ begin
  if public.recheck_push_delivery_v1(selected.id,2) then raise exception 'Stale attempt accepted'; end if;
  if (select status from public.push_delivery_queue where id=selected.id)<>'processing'
  then raise exception 'Stale attempt modified job'; end if;
- if public.recheck_push_delivery_v1(selected.id,1)
-    or (select status from public.push_delivery_queue where id=selected.id)<>'cancelled'
+ if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Revoked processing job accepted'; end if;
+ if (select status from public.push_delivery_queue where id=selected.id)<>'cancelled'
     or (select processing_started_at from public.push_delivery_queue where id=selected.id) is not null
  then raise exception 'Revoked processing job not cancelled'; end if;
  if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Cancelled job accepted'; end if;
+ update public.athletes set status='active' where id=a;
+ update public.push_delivery_queue set status='processing',attempt_count=2,processing_started_at=now()
+ where id=selected.id;
+ if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Old worker accepted after reclaim'; end if;
+ if not public.recheck_push_delivery_v1(selected.id,2) then raise exception 'New worker rejected after reclaim'; end if;
+ update public.notifications set read_at=now() where id=normal;
+ if public.recheck_push_delivery_v1(selected.id,2) then raise exception 'Read notification accepted after reclaim'; end if;
+ if (select status from public.push_delivery_queue where id=selected.id)<>'cancelled'
+ then raise exception 'Read processing job not cancelled'; end if;
+
 
 end $$;
 set local role service_role;
-do $begin
+do $$begin
  if not has_function_privilege(current_user,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE') or public.recheck_push_delivery_v1(null,1) then raise exception 'Unexpected worker recheck access'; end if;
  if exists(select from public.claim_push_deliveries(1)) then raise exception 'Unexpected worker claim'; end if;
 end $$;
