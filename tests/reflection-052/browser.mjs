@@ -1,3 +1,4 @@
+import './album-retry.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
