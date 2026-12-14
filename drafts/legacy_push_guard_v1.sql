@@ -14,6 +14,10 @@ begin
 end
 $guard$;
 
+-- Bound the queue scans without changing the existing queue payload.
+create index if not exists push_pending_due_v1_idx on public.push_delivery_queue(next_attempt_at,id) where status='pending';
+create index if not exists push_processing_age_v1_idx on public.push_delivery_queue(processing_started_at) where status='processing';
+
 -- The worker has no end-user session. Check the recipient, not auth.uid().
 create function private.push_eligible_v1(notice uuid,subscription uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
@@ -45,7 +49,7 @@ returns integer language plpgsql security definer set search_path='' as $$
 declare n integer;
 begin
  update public.push_delivery_queue q set status='cancelled',processing_started_at=null
- where q.status='pending' and not private.push_eligible_v1(q.notification_id,q.subscription_id);
+ where q.status='pending' and (q.attempt_count is null or q.attempt_count<0 or q.attempt_count>=5 or q.next_attempt_at is null or not private.push_eligible_v1(q.notification_id,q.subscription_id));
  get diagnostics n=row_count;
  return n;
 end $$;

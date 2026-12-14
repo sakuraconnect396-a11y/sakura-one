@@ -29,6 +29,13 @@ begin
     or (select count(*) from public.push_delivery_queue where status='cancelled' and attempt_count=0)<>4
  then raise exception 'Claim did not isolate eligible recipient'; end if;
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Duplicate claim'; end if;
+ insert into public.push_delivery_queue(notification_id,subscription_id,attempt_count,next_attempt_at)
+ values(normal,sub,5,now()),(normal,sub,-1,now()),(normal,sub,null,now()),(normal,sub,0,null);
+ if public.cancel_invalid_push_deliveries()<>4 then raise exception 'Malformed pending jobs not cancelled'; end if;
+ insert into public.push_delivery_queue(notification_id,subscription_id,next_attempt_at) values(normal,sub,now()+interval '1 day');
+ if exists(select from public.claim_push_deliveries(50)) then raise exception 'Future job claimed early'; end if;
+ delete from public.push_delivery_queue where notification_id=normal and status='pending';
+
  if not public.recheck_push_delivery_v1(selected.id,1)
     or public.recheck_push_delivery_v1(selected.id,2)
     or public.recheck_push_delivery_v1(selected.id,null)
