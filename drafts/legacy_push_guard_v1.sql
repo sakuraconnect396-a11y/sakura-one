@@ -79,7 +79,8 @@ begin
  where id=p_id and status='processing' and attempt_count=p_attempt
    and processing_started_at is not null for update;
  if not found then return false; end if;
- if private.push_eligible_v1(job.notification_id,job.subscription_id) is true then return true; end if;
+ if job.processing_started_at>now()-interval '30 minutes'
+    and private.push_eligible_v1(job.notification_id,job.subscription_id) is true then return true; end if;
  update public.push_delivery_queue set status='cancelled',processing_started_at=null
  where id=p_id;
  return false;
@@ -118,7 +119,7 @@ declare n integer;
 begin
  update public.push_delivery_queue
  set status='cancelled',processing_started_at=null
- where status='processing' and processing_started_at<=now()-interval '30 minutes';
+ where status='processing' and (processing_started_at is null or processing_started_at<=now()-interval '30 minutes');
  get diagnostics n=row_count;
  return n;
 end $$;

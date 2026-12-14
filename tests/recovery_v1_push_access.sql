@@ -83,6 +83,8 @@ begin
  then raise exception 'Read processing job not cancelled'; end if;
 
  update public.push_delivery_queue set status='processing',attempt_count=5,processing_started_at=now()-interval '31 minutes' where id=selected.id;
+ if public.authorize_push_send_once_v1(selected.id,5) is distinct from false then raise exception 'Expired attempt authorized'; end if;
+ update public.push_delivery_queue set status='processing',processing_started_at=null where id=selected.id;
  if public.quarantine_stale_push_v1()<>1 then raise exception 'Stale processing not quarantined'; end if;
  if public.finish_push_delivery_v1(selected.id,5,true) then raise exception 'Quarantined completion accepted'; end if;
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Quarantined job reclaimed'; end if;
@@ -94,6 +96,8 @@ begin
 end $;
 set local role service_role;
 do $$begin
+ if not has_function_privilege(current_user,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE') or public.authorize_push_send_once_v1(null,1) is distinct from false then raise exception 'Unexpected worker ticket access'; end if;
+ if has_table_privilege(current_user,'private.push_send_ticket_v1','INSERT') then raise exception 'Worker can forge ticket'; end if;
  if not has_function_privilege(current_user,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE') or public.recheck_push_delivery_v1(null,1) then raise exception 'Unexpected worker recheck access'; end if;
  if exists(select from public.claim_push_deliveries(1)) then raise exception 'Unexpected worker claim'; end if;
 end $$;
