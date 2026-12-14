@@ -69,7 +69,7 @@ create function public.recheck_push_delivery_v1(p_id uuid,p_attempt integer)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare job public.push_delivery_queue%rowtype;
 begin
- if p_id is null or p_attempt is null or p_attempt<1 then return false; end if;
+ if p_id is null or p_attempt is null or p_attempt not between 1 and 5 then return false; end if;
  select * into job from public.push_delivery_queue
  where id=p_id and status='processing' and attempt_count=p_attempt
    and processing_started_at is not null for update;
@@ -95,7 +95,7 @@ revoke all on private.push_send_ticket_v1 from public,anon,authenticated,service
 create function public.finish_push_delivery_v1(p_id uuid,p_attempt integer,p_sent boolean)
 returns boolean language plpgsql security definer set search_path='' as $$
 begin
- if p_id is null or p_attempt is null or p_attempt<1 or p_sent is null then return false; end if;
+ if p_id is null or p_attempt is null or p_attempt not between 1 and 5 or p_sent is null then return false; end if;
  update public.push_delivery_queue
  set status=case when p_sent then 'sent' else 'cancelled' end,
      sent_at=case when p_sent then now() else null end,
@@ -191,7 +191,7 @@ begin
  return query
  with selected as (
    select q.id from public.push_delivery_queue q
-   where q.status='pending' and q.next_attempt_at<=now() and q.attempt_count<5
+   where q.status='pending' and q.next_attempt_at<=now() and q.attempt_count between 0 and 4
      and private.push_eligible_v1(q.notification_id,q.subscription_id)
    order by q.next_attempt_at,q.id
    limit least(greatest(coalesce(p_limit,50),1),100)
