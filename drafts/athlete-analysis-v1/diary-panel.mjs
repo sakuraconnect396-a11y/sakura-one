@@ -1,5 +1,6 @@
 import {mountAnalysis} from './analysis-panel.mjs';
 import {diaryRowsToDays} from './diary-row-adapter.mjs';
+import {projectObservations} from './analysis-access.mjs';
 import {analysisHistoryRange} from './analysis-history.mjs';
 // Candidate UI bridge. The loader must enforce current membership and field consent on the server.
 export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
@@ -17,7 +18,7 @@ export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
    if(result?.authorized!==true)throw new Error('Access denied');
    const days=diaryRowsToDays(result.rows,{...scope,restDates:result.restDates??[]});
    clear();
-   unmount=mountAnalysis(root,{days,start,end,observations:result.observations??[],allowedFields:result.allowedFields??[]});
+   unmount=mountAnalysis(root,{days,start,end,...projectObservations(result.observations??[],result.allowedFields??[])});
   }catch{
    if(disposed||token!==generation)return;
    clear();status('分析データを表示できません。閲覧権限または記録を確認してください。');
