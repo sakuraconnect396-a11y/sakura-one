@@ -797,8 +797,8 @@ $('login20').onsubmit=async event=>{
       if(teamNotesMembership052.length&&!signupInvite34)showCloudTab49('contact');
     }
     if(session===token&&signupInvite34){
-      const signedInEmail=(account.user.email||email).trim().toLowerCase();
-      if(signupInvite34.email===signedInEmail&&!$('code22').value){
+      const signedInEmail=typeof account.user.email==='string'?account.user.email.trim().toLowerCase():'';
+      if(signedInEmail&&signupInvite34.email===signedInEmail&&!$('code22').value){
         $('code22').value=signupInvite34.code;
         showHome45(true);
         $('join22').scrollIntoView({block:'center'});
