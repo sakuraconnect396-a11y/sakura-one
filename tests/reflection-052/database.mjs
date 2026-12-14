@@ -477,5 +477,27 @@ try{
     assert.equal(await status(),'paid');
     assert.equal(await confirm(coach,[fee]),0);
   });
+  await check('fee confirmation preserves receipts on retry and rejects mixed months and methods',async()=>{
+    const a=toId('9',93), b=toId('9',94);
+    await db.query(`insert into public.monthly_fees(id,team_id,athlete_id,billing_month,course_name,base_amount,discount_amount,payment_method)
+      values($1,$3,$4,'2099-03-01','Fixture fee',12000,0,'bank'),
+            ($2,$3,$4,'2099-04-01','Fixture fee',12000,0,'cash')`,[a,b,team,athlete]);
+    const confirm=(actor,ids)=>runAs(db,actor,tx=>value(tx,'select public.confirm_monthly_fees($1,$2)',[team,ids]));
+    const receipts=()=>query(db,'select id,payment_status,paid_at,confirmed_by from public.monthly_fees where id=any($1::uuid[]) order by id',[[a,b]]);
+    const initial=await receipts();
+    for(const actor of [null,self,parent,other])await assert.rejects(confirm(actor,[a]),/Access denied|permission denied/);
+    for(const ids of [null,[],[a,b],[b,a]])await assert.rejects(confirm(coach,ids));
+    assert.deepEqual(await receipts(),initial);
+    assert.equal(await confirm(coach,[a]),1);
+    const first=await receipts();
+    assert.equal(first[0].confirmed_by,coach);
+    assert.equal(first[0].payment_status,'paid');
+    assert.equal(await confirm(unassigned,[a]),0);
+    assert.deepEqual(await receipts(),first);
+    assert.equal(await confirm(coach,[b]),1);
+    const final=await receipts();
+    assert.deepEqual(final[0],first[0]);
+    assert.equal(final[1].payment_status,'paid');
+  });
   console.log(cases+' isolated PostgreSQL scenarios passed');
 }finally{await db.close();}
