@@ -51,7 +51,7 @@ returns boolean language sql stable security invoker set search_path='' as $$
      ))
  )
 $$;
-revoke all on function private.push_eligible_v1(uuid,uuid) from public,anon,authenticated;
+revoke all on function private.push_eligible_v1(uuid,uuid) from public,anon,authenticated,service_role;
 
 create or replace function public.cancel_invalid_push_deliveries()
 returns integer language plpgsql security definer set search_path='' as $$

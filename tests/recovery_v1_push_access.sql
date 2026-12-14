@@ -121,7 +121,10 @@ begin
  update public.push_delivery_queue set status='processing',processing_started_at=now() where id=selected.id;
  if public.quarantine_stale_push_v1()<>0 then raise exception 'Fresh processing quarantined'; end if;
  update public.push_delivery_queue set processing_started_at=now()+interval '1 minute' where id=selected.id;
- if public.defer_unsent_push_v1(selected.id,5) then raise exception 'Future processing deferred'; end if;
+ update public.push_delivery_queue set attempt_count=4 where id=selected.id;
+ if public.defer_unsent_push_v1(selected.id,4) then raise exception 'Future processing deferred'; end if;
+ if public.finish_push_delivery_v1(selected.id,4,true) then raise exception 'Future success accepted'; end if;
+ update public.push_delivery_queue set attempt_count=5 where id=selected.id;
  if not exists(select from public.push_queue_health_v1() where stale=1) then raise exception 'Future processing not diagnosed'; end if;
  if public.quarantine_stale_push_v1()<>1 then raise exception 'Future processing not quarantined'; end if;
  update public.push_delivery_queue set status='processing',processing_started_at=now() where id=selected.id;
@@ -164,6 +167,13 @@ do $$begin
  if not exists(select from pg_catalog.pg_class where oid='private.push_send_ticket_v1'::regclass and relrowsecurity) then raise exception 'Ticket RLS disabled'; end if;
  if not exists(select from pg_catalog.pg_constraint where conrelid='private.push_send_ticket_v1'::regclass and contype='p') then raise exception 'Ticket uniqueness missing'; end if;
  if not exists(select from pg_catalog.pg_constraint where conrelid='private.push_send_ticket_v1'::regclass and contype='f' and confdeltype='c') then raise exception 'Ticket cascade missing'; end if;
+end $$;
+-- Validate the full worker RPC contract, not just selected functions.
+do $$declare fn text;
+begin
+ foreach fn in array array['public.claim_push_deliveries(integer)','public.cancel_invalid_push_deliveries()','public.recheck_push_delivery_v1(uuid,integer)','public.authorize_push_send_once_v1(uuid,integer)','public.finish_push_delivery_v1(uuid,integer,boolean)','public.quarantine_stale_push_v1()','public.maintain_push_queue_v1(integer)','public.defer_unsent_push_v1(uuid,integer)','public.push_queue_health_v1()'] loop
+ if not has_function_privilege('service_role',fn,'EXECUTE') then raise exception 'Worker RPC unavailable: %',fn; end if;
+ end loop;
 end $$;
 -- Resolve private object names as the fixture owner, not the restricted worker.
 do $$begin
