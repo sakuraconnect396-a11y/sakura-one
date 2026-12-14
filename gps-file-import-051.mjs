@@ -91,6 +91,30 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  return Object.freeze({date:recordedAt===null?null:shortDate.format(recordedAt),
   distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60)});
 }
+export async function readFitSummary(bytes){
+ const {readFitMessages,readFitUnsignedField,fitTimestampToUnixMilliseconds}=await import('./fit-raw-reader-051.mjs');
+ let messages;
+ try{({messages}=readFitMessages(bytes,{maxInputBytes:LIMIT,messageNumbers:[0,18]}));}
+ catch{fail('FITの形式やファイルの破損を確認してください。');}
+ const files=messages.filter(row=>row.globalMessageNumber===0);
+ const sessions=messages.filter(row=>row.globalMessageNumber===18);
+ function value(row,num,type,size){
+  const fields=row.fields.filter(field=>field.fieldNumber===num);
+  if(fields.length>1)fail('FITの日付・距離・時間を確認できません。');
+  try{return readFitUnsignedField(fields[0],type,size,row.littleEndian);}
+  catch{fail('FITの日付・距離・時間を確認できません。');}
+ }
+ if(files.length!==1||value(files[0],0,0,1)!==4||sessions.length!==1)
+  fail('1回の練習が入ったFITファイルを選んでください。');
+ const session=sessions[0],sport=value(session,5,0,1);
+ if(sport!==0&&sport!==1&&sport!==11)
+  fail('この種目のFITは取り込めません。ランニングなどの記録を選んでください。');
+ const start=value(session,2,6,4),millis=value(session,8,6,4),centimeters=value(session,9,6,4);
+ if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||centimeters===undefined||centimeters>100000000)
+  fail('FITの日付・距離・時間を確認できません。');
+ return Object.freeze({date:shortDate.format(fitTimestampToUnixMilliseconds(start)),
+  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000)});
+}
 export async function watchDiaryId(bytes,team,athlete){
  // Stable only within this athlete's team, and unrelated to their other files.
  const hash=await crypto.subtle.digest('SHA-256',bytes);
@@ -116,9 +140,9 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
  let generation=0, summary=null, application=null;
- file.type='file';file.accept='.gpx,.tcx,application/gpx+xml,application/vnd.garmin.tcx+xml';file.setAttribute('aria-label','GPX・TCXファイル');
- label.append('ウォッチのGPX・TCX記録を選ぶ',file);
- help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXはラップに記録された距離です。すでに保存した記録は重ねて登録しないでください。';
+ file.type='file';file.accept='.gpx,.tcx,.fit,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';file.setAttribute('aria-label','GPX・TCX・FITファイル');
+ label.append('ウォッチのGPX・TCX・FIT記録を選ぶ',file);
+ help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXとFITはウォッチの記録距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
  undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
  root.append(label,help,message,apply,undo);
@@ -127,12 +151,12 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   summary=null;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
-  const kind=picked.name.match(/\.(gpx|tcx)$/i)?.[1].toLowerCase();
-  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPXまたはTCXを選んでください。';return;}
+  const kind=picked.name.match(/\.(gpx|tcx|fit)$/i)?.[1].toLowerCase();
+  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FITを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   try{
    const bytes=await picked.arrayBuffer();
-   const result=(kind==='gpx'?readGpxSummary:readTcxSummary)(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
    const id=await watchDiaryId(bytes,team,athlete);
    if(!isCurrent()||g!==generation)return;
    let found;

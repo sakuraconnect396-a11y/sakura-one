@@ -314,7 +314,7 @@ def run_browser(browser, base):
                   b'<trkpt lat="0" lon="0.0562076"><time>2026-12-12T00:00:00Z</time></trkpt>'
                   b'</trkseg></trk></gpx>',
     }
-    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files(first_watch_file)
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files(first_watch_file)
     expect(gps).to_contain_text("6.25 km")
     gps.get_by_role("button", name="日誌の入力欄に反映").click()
     expect(creator.get_by_label("練習日", exact=True)).to_have_value("2026-12-12")
@@ -336,13 +336,13 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
-    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
         **first_watch_file, "name": "same-file-with-a-different-name.gpx"
     })
     expect(gps).to_contain_text("このファイルは登録済みです。")
     expect(gps.get_by_role("button", name="日誌の入力欄に反映")).to_be_disabled()
     expect(creator.get_by_label("実走距離（km）")).to_have_value("")
-    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
         "name": "same-workout-different-format.tcx", "mimeType": "application/xml",
         "buffer": b'<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
                   b'<Activity Sport="Running"><Id>2026-12-11T23:30:00Z</Id>'
@@ -372,7 +372,7 @@ def run_browser(browser, base):
         creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
         diary.get_by_label("練習内容").fill(location + " diary")
         if location.endswith("West"):
-            gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+            gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
                 "name": "fictional.tcx", "mimeType": "application/xml",
                 "buffer": b'<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
                           b'<Activity Sport="Running"><Id>2026-12-12T05:00:00Z</Id>'
@@ -383,7 +383,14 @@ def run_browser(browser, base):
             gps.get_by_role("button", name="日誌の入力欄に反映").click()
             expect(creator.get_by_label("実走距離（km）")).to_have_value("4.75")
         else:
-            diary.get_by_label("実走距離（km）").fill(distance)
+            fit_fixture = json.loads((ROOT / "tests/fixtures/watch_fit_051.json").read_text())
+            gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+                "name": "fictional.fit", "mimeType": "application/vnd.ant.fit",
+                "buffer": base64.b64decode(fit_fixture["fixtureCentral"]),
+            })
+            expect(gps).to_contain_text("3.5 km")
+            gps.get_by_role("button", name="日誌の入力欄に反映").click()
+            expect(creator.get_by_label("実走距離（km）")).to_have_value("3.5")
         diary.get_by_label("実際の練習拠点").select_option(label=location)
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")

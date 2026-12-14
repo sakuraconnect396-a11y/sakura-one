@@ -188,7 +188,7 @@ const setup=async(browser,device)=>{
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
    if(url.searchParams.has('and')){
-    assert.equal(url.searchParams.get('log_date'),'eq.2026-12-13');
+    assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[23]$/);
     assert.equal(url.searchParams.get('limit'),'1');
     data=url.searchParams.get('and').includes('distance_km.gte.2.450')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
    }else{assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);data=[];}
@@ -384,7 +384,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await diary.locator(':scope > summary').click();
   const importPanel=diary.locator('details').filter({hasText:'GPSウォッチの記録を取り込む'});
   await importPanel.locator('summary').click();
-  const picker=importPanel.getByLabel('GPX・TCXファイル',{exact:true});
+  const picker=importPanel.getByLabel('GPX・TCX・FITファイル',{exact:true});
   const file=(data)=>({name:'fictional.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(data)});
   await picker.setInputFiles(file('<!DOCTYPE gpx><gpx/>'));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
@@ -427,6 +427,17 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByRole('button',{name:'別の練習として入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'2.5');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  const fitFixture=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
+  const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});
+  await picker.setInputFiles(fit('cycling'));
+  await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
+  await picker.setInputFiles(fit('run'));
+  await importPanel.getByText(/2026-12-12.*3[.,]125 km.*15分/).waitFor();
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  assert.equal(await distance.inputValue(),'3.125');
+  assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'15');
+
 
   await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');
