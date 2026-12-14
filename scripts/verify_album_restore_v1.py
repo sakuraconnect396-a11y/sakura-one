@@ -17,7 +17,7 @@ def catalog(path):
             raise ValueError('unexpected columns')
         for row in reader:
             ident, team, album, media, thumb, size = row
-            if not all((ident, team, album, media)) or ident in rows or not size.isdecimal():
+            if not all(field.strip() for field in (ident, team, album, media)) or ident in rows or not size.isdecimal():
                 raise ValueError('missing or duplicate record')
             if not 0 < int(size) <= 20 * 1024 * 1024:
                 raise ValueError('invalid declared size')
@@ -63,6 +63,13 @@ def verify(source_csv, source_dir, restored_csv, restored_dir):
     a, b = source_dir.resolve(strict=True), restored_dir.resolve(strict=True)
     if a.is_relative_to(b) or b.is_relative_to(a) or a.samefile(b):
         raise ValueError('overlapping directories')
+    for path in (source_csv, restored_csv):
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError('linked or special catalog')
+        resolved = path.resolve(strict=True)
+        if resolved.is_relative_to(a) or resolved.is_relative_to(b):
+            raise ValueError('catalog inside media inventory')
     rows, sizes = catalog(source_csv)
     if catalog(restored_csv)[0] != rows:
         raise ValueError('catalog mismatch')

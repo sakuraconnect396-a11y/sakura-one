@@ -78,6 +78,37 @@ class AlbumRestore(unittest.TestCase):
         self.b = self.a
         self.check()
 
+    def test_linked_catalog(self):
+        for kind in ('symlink', 'hardlink'):
+            with self.subTest(kind=kind):
+                target = self.restored.with_suffix('.' + kind)
+                self.restored.rename(target)
+                if kind == 'symlink':
+                    self.restored.symlink_to(target)
+                else:
+                    self.restored.hardlink_to(target)
+                self.check()
+                self.restored.unlink()
+                target.rename(self.restored)
+
+    def test_catalog_cannot_double_as_media(self):
+        # Both exports look identical but the alleged thumbnail is the CSV itself.
+        for root, source in ((self.a, self.original), (self.b, self.restored)):
+            source.replace(root/'team/thumb.png')
+        self.original = self.a/'team/thumb.png'
+        self.restored = self.b/'team/thumb.png'
+        self.write(self.restored, self.rows)
+        self.check()
+
+    def test_blank_identifiers(self):
+        for index in (0, 1, 2):
+            with self.subTest(index=index):
+                rows = [row[:] for row in self.rows]
+                rows[0][index] = '  '
+                self.write(self.original, rows)
+                self.write(self.restored, rows)
+                self.check()
+
     def test_empty(self):
         self.write(self.original, [])
         self.write(self.restored, [])
