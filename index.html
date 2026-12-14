@@ -688,6 +688,17 @@ const inviteCodePattern32=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 const sessionInvites32=[];
 const issuingInvites32=new Set();
 let signupInvite34=null, authRevision=0;
+// A fresh random value orders browser-wide cleanup across tabs. It carries
+// no account data and is never used for authentication or sent to the server.
+const noticeOwnerKey48='sakura-notice-owner:'+new URL('./',location.href).pathname;
+let noticeOwner48=null;
+function claimNoticeCleanup48(){
+  try{
+    const owner=crypto.randomUUID();
+    localStorage.setItem(noticeOwnerKey48,owner);
+    noticeOwner48=owner;
+  }catch{noticeOwner48=null;}
+}
 async function request(path,opts={}){
   const headers={
     apikey:key,
@@ -765,6 +776,7 @@ $('login20').onsubmit=async event=>{
     if(!token||!account.user?.id)throw new Error('認証情報なし');
     $('password20').value='';
     uid=account.user.id;
+    claimNoticeCleanup48();
     const session=token;
     await membership22();
     if(session===token&&revision===authRevision&&location.hash==='#notices'){
@@ -3316,8 +3328,12 @@ async function load21(){
 $('team21').onchange=()=>{clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
 $('form21').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled)return;const t=$('team21').value,id=editing,b=$('save21');const data={name:$('name21').value.trim(),grade:$('grade21').value.trim()||null,competition_category:$('competitionCategory70').value||null,event:$('event21').value.trim()||null,status:$('state21').value};if(!data.name)return;const e=epoch;b.disabled=true;$('team21').disabled=true;$('refresh21').disabled=true;$('cancel21').disabled=true;$('join22').querySelector('button').disabled=true;try{const path='/rest/v1/athletes'+(id?'?id=eq.'+encodeURIComponent(id)+'&team_id=eq.'+encodeURIComponent(t):'');const rows=await request(path,{method:id?'PATCH':'POST',body:JSON.stringify(id?data:{...data,team_id:t}),prefer:'return=representation'});if(!Array.isArray(rows)||rows.length!==1)throw Error('保存結果を確認できません');if(e===epoch){clear21();await load21();}}catch(err){$('message21').textContent='保存失敗（'+err.message+'）。一覧を更新して確認してください。';}finally{b.disabled=false;$('team21').disabled=false;$('refresh21').disabled=false;$('cancel21').disabled=false;$('join22').querySelector('button').disabled=false;}};
 async function clearDeviceNotices48(revision){
-  const current=()=>revision===authRevision&&!token;
+  const owner=noticeOwner48;
+  noticeOwner48=null;
+  const current=()=>owner!==null&&revision===authRevision&&!token&&
+    localStorage.getItem(noticeOwnerKey48)===owner;
   try{
+    if(!current())return;
     const registration=await navigator.serviceWorker?.getRegistration();
     if(!current()||!registration)return;
     // A parent site may control this page. Never change its subscription.

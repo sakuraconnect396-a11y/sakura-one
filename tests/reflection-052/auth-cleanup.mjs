@@ -9,13 +9,14 @@ const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8')
 for(const engine of targets.map(([, engine]) => engine)){
   const browser=await engine.launch(launchOptions(engine));
   try{
-    const page=await browser.newPage({serviceWorkers:'block'});
+    const context=await browser.newContext({serviceWorkers:'block'});
+    const page=await context.newPage();
     page.setDefaultTimeout(4000);
     let release,finishInvite;
     let joinCount=0;
     const invitePending=new Promise(resolve=>{finishInvite=resolve});
     const pending=new Promise(resolve=>{release=resolve});
-    await page.route('**/*',async route=>{
+    await context.route('**/*',async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path==='/')return route.fulfill({contentType:'text/html',body:html});
       if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'10000000-0000-0000-0000-000000000001'}}});
@@ -31,7 +32,7 @@ for(const engine of targets.map(([, engine]) => engine)){
       if(path.startsWith('/rest/'))return route.fulfill({json:[]});
       return route.abort();
     });
-    await page.addInitScript(()=>{
+    await context.addInitScript(()=>{
       window.cleanup=[];
       const registration={
         scope:location.origin+'/',active:{scriptURL:location.origin+'/sw.js'},
@@ -107,5 +108,59 @@ for(const engine of targets.map(([, engine]) => engine)){
       assert.equal(await page.inputValue('#'+id),'',id);
     }
     console.log('PASS',engine.name(),'immediate logout and stale response isolation');
+    const other=await context.newPage();
+    other.setDefaultTimeout(4000);
+    await other.goto(origin);
+    const loginOther=async()=>{
+      await other.fill('#email20','other@example.invalid');
+      await other.fill('#password20','fixture-only');
+      await other.click('#login20 button[type=submit]');
+      await other.waitForSelector('#logout20');
+    };
+    await loginOther();
+    await other.evaluate(()=>{
+      fixtureRegistration.getNotifications=()=>new Promise(resolve=>{
+        window.releaseNotices=()=>resolve([{close:()=>cleanup.push('stale close')}]);
+      });
+      fixtureRegistration.pushManager.getSubscription=()=>new Promise(resolve=>{
+        window.releaseSubscription=()=>resolve({unsubscribe:()=>cleanup.push('stale unsubscribe')});
+      });
+    });
+    await other.click('#logout20');
+    await other.waitForFunction(()=>window.releaseSubscription&&window.releaseNotices);
+    await login('replacement');
+    await other.evaluate(async()=>{
+      releaseNotices();
+      releaseSubscription();
+      await new Promise(resolve=>setTimeout(resolve,0));
+    });
+    assert.deepEqual(await other.evaluate(()=>cleanup),[]);
+    await loginOther();
+    await page.evaluate(()=>{
+      fixtureRegistration.scope=location.origin+'/';
+    });
+    await page.click('#logout20');
+    await page.getByText(/サーバー側ログアウトは未確認です/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>cleanup),['closed','unsubscribed']);
+    assert.equal(await other.isVisible('#account20'),true);
+    console.log('PASS',engine.name(),'other-tab login protects notices and subscription before and during logout');
+    const marker=await other.evaluate(()=>localStorage.getItem('sakura-notice-owner:/'));
+    assert.match(marker,/^[a-f0-9-]{36}$/);
+    await page.evaluate(()=>{
+      const set=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key==='sakura-notice-owner:/')throw new DOMException('Full','QuotaExceededError');
+        return set.call(this,key,value);
+      };
+    });
+    await login('restricted');
+    await page.click('#logout20');
+    await page.getByText(/サーバー側ログアウトは未確認です/).waitFor();
+    assert.equal(await page.isVisible('#account20'),false);
+    assert.deepEqual(await page.evaluate(()=>cleanup),['closed','unsubscribed']);
+    assert.equal(await other.evaluate(()=>localStorage.getItem('sakura-notice-owner:/')),marker);
+    console.log('PASS',engine.name(),'blocked ownership storage preserves local logout and other subscription');
+
+
   }finally{await browser.close()}
 }
