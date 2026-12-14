@@ -303,7 +303,7 @@ async function login(page,role){
  await page.locator('#login20 button[type=submit]').click();
  await page.locator('#recordsTab49').click();
 }
-async function verifyOfflineWatchInspector(browser){
+async function verifyOfflineWatchInspector(browser,{simulateOffline}){
  const inspector=join(dir,'watch-check.html');
  if(!watchInspectorBuilt){
   execFileSync('python3',['scripts/build_watch_inspector_051.py',inspector,'--commit','a'.repeat(40)],{cwd:fileURLToPath(repo)});
@@ -312,20 +312,22 @@ async function verifyOfflineWatchInspector(browser){
  const page=await browser.newPage();
  // WebKit rejects file: navigation when the context starts offline. Block HTTP even during startup.
  await page.route(/^https?:/,route=>route.abort());
- const requests=[],errors=[];
+ const requests=[],errors=[],diagnostics=[];
  page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url());});
  page.on('pageerror',err=>errors.push(err.message));
+ page.on('console',msg=>{if(msg.text().startsWith('watch-inspector: '))diagnostics.push(msg.text());});
  try{
   await page.goto(pathToFileURL(inspector).href);
   const picker=page.getByLabel(/GPX・TCX・FIT/);
   const result=page.locator('#result');
   await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
-  await page.context().setOffline(true);
+  // WebKit's offline emulator also interferes with local file IO. Both engines block and count HTTP(S) from startup.
+  if(simulateOffline)await page.context().setOffline(true);
   for(const [ext,expected] of [['gpx',/GPX.*1\.112 km/],['tcx',/TCX.*2\.5 km/]]){
    const buffer=await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+ext,repo)));
    await picker.setInputFiles({name:'fictional.'+ext,mimeType:'application/xml',buffer});
    await page.getByText(expected).waitFor({timeout:8000}).catch(async err=>{
-    throw new Error('Offline inspector '+ext+': '+(await result.textContent()),{cause:err});
+    throw new Error('Offline inspector '+ext+': '+(await result.textContent())+' '+diagnostics.join(', '),{cause:err});
    });
   }
   const fit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
@@ -342,7 +344,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  await verifyOfflineWatchInspector(browser);
+  await verifyOfflineWatchInspector(browser,{simulateOffline:engine===chromium});
   const {context,revoke,signupCalls,setWatchCheck,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){

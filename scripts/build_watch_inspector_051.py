@@ -59,7 +59,11 @@ try{
    result.textContent=[kind.toUpperCase(),workout.date??'日付なし',workout.startTime?workout.startTime+'（日本時間）':'',
      workout.distanceKm+' km',watchPreviewDuration(workout),pace?'平均ペース 約'+pace:''].filter(Boolean).join(' ／ ');
   }catch(e){
-   if(active===generation)result.textContent=e?.constructor?.name==='WatchImportError'?e.message:'ファイルを読み込めませんでした。';
+   if(active===generation){
+    const known=e?.constructor?.name==='WatchImportError';
+    result.textContent=known?e.message:'ファイルを読み込めませんでした。';
+    if(!known)console.warn('watch-inspector: '+(e?.name??'Error'));
+   }
   }finally{
    // Keep the selected file attached until WebKit has finished reading it.
    if(active===generation)file.value='';
