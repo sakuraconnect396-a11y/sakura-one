@@ -68,4 +68,22 @@ begin
  set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now()
  from selected s where q.id=s.id returning q.*;
 end $$;
+-- Worker-only last check. Attempt number fences stale workers after a reclaim.
+-- A true result is not an atomic guarantee across an external network request.
+create function public.recheck_push_delivery_v1(p_id uuid,p_attempt integer)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare job public.push_delivery_queue%rowtype;
+begin
+ if p_id is null or p_attempt is null or p_attempt<1 then return false; end if;
+ select * into job from public.push_delivery_queue
+ where id=p_id and status='processing' and attempt_count=p_attempt
+   and processing_started_at is not null for update;
+ if not found then return false; end if;
+ if private.push_eligible_v1(job.notification_id,job.subscription_id) then return true; end if;
+ update public.push_delivery_queue set status='cancelled',processing_started_at=null
+ where id=p_id;
+ return false;
+end $$;
+revoke all on function public.recheck_push_delivery_v1(uuid,integer) from public,anon,authenticated;
+grant execute on function public.recheck_push_delivery_v1(uuid,integer) to service_role;
 commit;

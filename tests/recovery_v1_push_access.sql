@@ -29,6 +29,12 @@ begin
     or (select count(*) from public.push_delivery_queue where status='cancelled' and attempt_count=0)<>4
  then raise exception 'Claim did not isolate eligible recipient'; end if;
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Duplicate claim'; end if;
+ if not public.recheck_push_delivery_v1(selected.id,1)
+    or public.recheck_push_delivery_v1(selected.id,2)
+    or public.recheck_push_delivery_v1(selected.id,null)
+    or public.recheck_push_delivery_v1(null,1)
+ then raise exception 'Invalid processing attempt fence'; end if;
+
 
  insert into public.chat_room_members values(t,room,u);
  insert into public.push_delivery_queue(notification_id,subscription_id) values(chat,sub);
@@ -43,9 +49,19 @@ begin
  if public.cancel_invalid_push_deliveries()<>1 then raise exception 'Paused athlete pending'; end if;
  if (select status from public.push_delivery_queue where id=selected.id)<>'processing'
  then raise exception 'Changed an already claimed job'; end if;
+ if public.recheck_push_delivery_v1(selected.id,2) then raise exception 'Stale attempt accepted'; end if;
+ if (select status from public.push_delivery_queue where id=selected.id)<>'processing'
+ then raise exception 'Stale attempt modified job'; end if;
+ if public.recheck_push_delivery_v1(selected.id,1)
+    or (select status from public.push_delivery_queue where id=selected.id)<>'cancelled'
+    or (select processing_started_at from public.push_delivery_queue where id=selected.id) is not null
+ then raise exception 'Revoked processing job not cancelled'; end if;
+ if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Cancelled job accepted'; end if;
+
 end $$;
 set local role service_role;
-do $$begin
+do $begin
+ if not has_function_privilege(current_user,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE') or public.recheck_push_delivery_v1(null,1) then raise exception 'Unexpected worker recheck access'; end if;
  if exists(select from public.claim_push_deliveries(1)) then raise exception 'Unexpected worker claim'; end if;
 end $$;
 reset role;
@@ -54,6 +70,7 @@ begin
  foreach actor in array array['anon','authenticated'] loop
   if has_function_privilege(actor,'public.claim_push_deliveries(integer)','EXECUTE')
     or has_function_privilege(actor,'public.cancel_invalid_push_deliveries()','EXECUTE')
+    or has_function_privilege(actor,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
   then raise exception 'Queue functions exposed to %',actor; end if;
  end loop;
