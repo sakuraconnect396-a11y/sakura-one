@@ -261,7 +261,7 @@ export function watchPreviewPace({distanceKm,previewSeconds}){
  if(!Number.isSafeInteger(seconds)||seconds<1||seconds>=3600)return null;
  return Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒/km';
 }
-export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,findSimilar,onSource}){
+export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,isDateEdited,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
  const retry=doc.createElement('button'), useWatchDate=doc.createElement('button'), dateNote=doc.createElement('p');
@@ -297,7 +297,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   const remainder=result.lapCount-result.previewLaps.length;
   lapNotice.textContent=(remainder?'最初の'+result.previewLaps.length+'区間のみ表示。':'')+'ラップの内訳は日誌には保存しません。';
  }
- const hasDateConflict=()=>Boolean(summary?.result.date&&date.value&&date.value!==initialDate&&date.value!==summary.result.date);
+ const hasDateConflict=()=>Boolean(summary?.result.date&&date.value&&isDateEdited()&&date.value!==summary.result.date);
  function syncDateChoices(){
   const conflict=hasDateConflict();
   dateNote.hidden=useWatchDate.hidden=!conflict;
@@ -396,7 +396,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    return;
   }
   let retained=false;
-  for(const [field,value,replace] of [[date,result.date,watchDate||date.value===initialDate],[distance,result.distanceKm,false],[minutes,result.durationMinutes,false]]){
+  for(const [field,value,replace] of [[date,result.date,watchDate||!isDateEdited()],[distance,result.distanceKm,false],[minutes,result.durationMinutes,false]]){
    if(value===null)continue;
    if(!field.value||replace){filled.push({field,before:field.value,applied:String(value)});field.value=String(value);}
    else if(field.value!==String(value))retained=true;

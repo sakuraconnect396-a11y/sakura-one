@@ -539,6 +539,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
    p_location_id:null,p_scores:{intensity:null,condition:null,distance_km:7},
   });
 
+  // Returning to the originally displayed date is still an explicit edit.
+  await diaryDate.fill(dateBeforeImport);
+  await picker.setInputFiles(tcx(tcxBody.replaceAll('2026-12-12','2026-12-11').replaceAll('15:','23:')));
+  await importPanel.getByText(new RegExp('入力欄の日付 '+dateBeforeImport+' と、ウォッチの日付 2026-12-12')).waitFor();
+  assert.equal(await diaryDate.inputValue(),dateBeforeImport);
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
+
   await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does

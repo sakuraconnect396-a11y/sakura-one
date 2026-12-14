@@ -3657,6 +3657,10 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const gps=document.createElement('details'),gpsTitle=document.createElement('summary'),gpsBody=document.createElement('div');
   gpsTitle.textContent='GPSウォッチの記録を取り込む';gps.append(gpsTitle,gpsBody);form.insertBefore(gps,detail);
   let clearGps=()=>{},gpsReady=false,importId=null,matchesImport=()=>true,reviewImportDate=async()=>null;
+  let diaryDateEdited=false;
+  const noteDiaryDateEdit=()=>{diaryDateEdited=true;};
+  date.addEventListener('input',noteDiaryDateEdit);
+  date.addEventListener('change',noteDiaryDateEdit);
   async function importedDiaryExists(id){
     if(!current())throw new Error('Inactive diary');
     const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,id:'eq.'+id,select:'id'}));
@@ -3678,7 +3682,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       const {mountGpsFileImport}=await import('./gps-file-import-051.mjs');
       if(gpsReady||!current()||!gps.open)return;
       clearGps=mountGpsFileImport(gpsBody,{date,distance:distance.root.querySelector('input'),minutes:sessionFields.nodes[1].querySelector('input'),
-       team,athlete:athlete.id,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:(id,matches=()=>true,reviewDate=async()=>null)=>{importId=id;matchesImport=matches;reviewImportDate=reviewDate;},isCurrent:()=>current()&&gps.open&&section.open});
+       team,athlete:athlete.id,isDateEdited:()=>diaryDateEdited,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:(id,matches=()=>true,reviewDate=async()=>null)=>{importId=id;matchesImport=matches;reviewImportDate=reviewDate;},isCurrent:()=>current()&&gps.open&&section.open});
       gpsReady=true;
     }catch{if(current()&&gps.open)gpsBody.textContent='取り込み画面を開けませんでした。通信状態を確認してください。';}
   });
