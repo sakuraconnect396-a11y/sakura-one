@@ -595,6 +595,48 @@ def run_browser(browser, base):
     expect(card).to_have_count(0)
     logout()
 
+    # Distance-free FIT goes through the real session RPC, then a new Auth
+    # session reads it back. No synthetic REST responses in this path.
+    login(2)
+    page.locator("#recordsTab49").click()
+    diary.locator(":scope > summary").click()
+    timer_gps = diary.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
+    timer_gps.locator(":scope > summary").click()
+    timer_picker = timer_gps.get_by_label("GPX・TCX・FITファイル", exact=True)
+    timer_fixture = json.loads((ROOT / "tests/fixtures/watch_fit_051.json").read_text())
+    timer_file = {
+        "name": "fictional-timer.fit",
+        "mimeType": "application/vnd.ant.fit",
+        "buffer": base64.b64decode(timer_fixture["noDistance"]),
+    }
+    timer_picker.set_input_files(timer_file)
+    expect(timer_gps).to_contain_text("距離は手入力")
+    timer_gps.get_by_role("button", name="日誌の入力欄に反映", exact=True).click()
+    expect(creator.get_by_label("練習時間（分）")).to_have_value("15")
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+    diary.get_by_label("練習内容").fill("架空FITの時間のみ")
+    with page.expect_response(
+        lambda response: urlsplit(response.url).path == "/rest/v1/rpc/save_training_session_039"
+    ) as timer_save:
+        diary.get_by_role("button", name="日誌を保存", exact=True).click()
+    assert timer_save.value.ok, timer_save.value.status
+    expect(diary.get_by_text("架空FITの時間のみ", exact=True)).to_be_visible()
+    logout()
+
+    login(2)
+    page.locator("#recordsTab49").click()
+    diary.locator(":scope > summary").click()
+    timer_entry = diary.get_by_text("架空FITの時間のみ", exact=True)
+    expect(timer_entry).to_have_count(1)
+    expect(timer_entry.locator("..")).to_contain_text("練習時間 15分")
+    expect(timer_entry.locator("..")).not_to_contain_text("実走距離")
+    timer_gps.locator(":scope > summary").click()
+    timer_picker.set_input_files({**timer_file, "name": "renamed-timer.fit"})
+    expect(timer_gps).to_contain_text("このファイルは登録済みです")
+    expect(timer_gps.get_by_role("button", name="日誌の入力欄に反映", exact=True)).to_be_disabled()
+    expect(timer_entry).to_have_count(1)
+    logout()
+
     login(5)
     page.locator("#recordsTab49").click()
     expect(diary).to_have_count(0)
