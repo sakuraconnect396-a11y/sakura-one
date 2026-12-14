@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {trainingChart,explainLoad} from './training-chart.mjs';
+const d={date:'2026-12-01',confirmed:true,sessions:[{minutes:30,rpe:2,distanceKm:4},{minutes:60,rpe:8,distanceKm:8}]};
+const [a]=trainingChart([d]);
+assert.equal(a.load,540);
+assert.equal(a.rpe,6);
+assert.equal(a.minutes,90);
+assert.equal(a.distanceKm,12);
+assert.equal(trainingChart([{...d,confirmed:false}])[0].load,null);
+assert.equal(trainingChart([{date:d.date,confirmed:true,rest:true}])[0].rpe,null);
+assert.equal(trainingChart([{date:d.date,confirmed:true,rest:true}])[0].load,0);
+assert.equal(trainingChart([{...d,sessions:[{minutes:30}]}])[0].load,null);
+assert.throws(()=>trainingChart([d,d]));
+assert.throws(()=>trainingChart([{...d,sessions:[{minutes:30,rpe:11}]}]));
+assert.equal(explainLoad(a,{load:270,minutes:45,rpe:6}).changePct,100);
+assert.deepEqual(explainLoad(a,{load:270,minutes:45,rpe:6}).reasons,['練習時間が増加']);
+assert.equal(explainLoad(a,{load:0}).changePct,null);
+console.log('training chart: 13 assertions passed');
