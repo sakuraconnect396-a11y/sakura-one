@@ -14,3 +14,9 @@ assert.throws(()=>comparePeriods([a[0],a[0]],b));
 assert.throws(()=>comparePeriods([day('2026-02-30',1,1)],b));
 assert.throws(()=>comparePeriods([day('2026-12-01',-1,1)],b));
 console.log('period comparison candidate: 10 assertions passed');
+
+const noDistance=comparePeriods([{...a[0],distanceKm:null},a[1]],b);
+assert.equal(noDistance.distanceChangePct,null);
+assert.equal(noDistance.loadChangePct,50);
+assert.equal(noDistance.current.distanceDays,1);
+assert.equal(comparePeriods([{...a[0],distanceKm:null,load:null},a[1]],b).loadChangePct,null);

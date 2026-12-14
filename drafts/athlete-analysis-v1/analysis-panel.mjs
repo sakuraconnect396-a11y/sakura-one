@@ -71,7 +71,7 @@ export function mountAnalysis(root,data){
  for(const n of [7,14,21,28]){const o=el('option',n+'日間');o.value=String(n);windowSelect.append(o);}
  rf.append(windowSelect,el('button','調整を分析'));const result=el('div');result.setAttribute('aria-live','polite');
  rf.addEventListener('submit',e=>{e.preventDefault();result.replaceChildren();try{
- const rows=trainingChart(data.days).map(d=>({date:d.date,confirmed:d.status!=='missing'&&d.distanceKm!==null,distanceKm:d.distanceKm,load:d.load}));
+ const rows=trainingChart(data.days).map(d=>({date:d.date,confirmed:d.status!=='missing',distanceKm:d.distanceKm,load:d.load}));
  const r=preRaceReview(rd.value,rows,Number(windowSelect.value));
  const pct=v=>v===null?'比較データ不足':(v>0?'+':'')+v.toFixed(1)+'%';
  result.append(el('p','走行距離：'+pct(r.distanceChangePct)),el('p','練習負荷：'+pct(r.loadChangePct)),el('p','大会当日を除く直前期間と、その前の同じ日数を比較しています。'));
