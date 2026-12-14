@@ -138,9 +138,15 @@ try{
     const list=(actor)=>runAs(db,actor,tx=>value(tx,'select public.team_messages_list_052($1)',[team]));
     await assert.rejects(post(other,'send','cross-team','fake'),e=>e.code==='42501');
     await assert.rejects(post(self,'send','　 ','fake'),e=>e.code==='22023');
+    for(const label of ['', '　 ', '\t', 'x'.repeat(41)])await assert.rejects(post(self,'send','Valid body',label),e=>e.code==='22023');
+    await assert.rejects(post(self,'send','x'.repeat(2001),'Fixture athlete'),e=>e.code==='22023');
+    await assert.rejects(post(self,'send','Valid body','Fixture athlete',1),e=>e.code==='22023');
+    assert.deepEqual(await list(self),[]);
     assert.equal(await post(self,'send','Synthetic chat line','Fixture athlete'),true);
     assert.equal(await post(self,'send','Synthetic chat line','Fixture athlete'),true);
     assert.equal(await post(coach,'send','Different author','Fixture coach'),false);
+    assert.equal(await post(self,'send','Different body','Fixture athlete'),false);
+    assert.equal(await post(self,'send','Synthetic chat line','Different label'),false);
     assert.equal((await list(self)).length,1);
     const [note]=await list(parent);
     assert.deepEqual(Object.keys(note).sort(),['body','id','label','mine','revision','role','sentAt']);
@@ -153,6 +159,8 @@ try{
     assert.equal(await post(coach,'edit','Unauthorized',null,1),false);
     assert.equal(await post(self,'edit','Synthetic corrected line',null,1),true);
     assert.equal(await post(self,'edit','Stale edit',null,1),false);
+    assert.equal(await post(self,'send','Synthetic chat line','Fixture athlete'),false);
+    await assert.rejects(post(self,'edit','　 ',null,2),e=>e.code==='22023');
     assert.equal((await list(parent))[0].body,'Synthetic corrected line');
     await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,athlete,parent]);
     assert.deepEqual(await list(parent),[]);

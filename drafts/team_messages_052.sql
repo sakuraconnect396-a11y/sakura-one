@@ -40,7 +40,7 @@ begin
  if mid is null or action is null or action not in ('send','edit','archive')
      or (action<>'send' and (expected is null or expected<=0))
      or (action<>'archive' and (text_body is null or char_length(btrim(text_body))>2000 or text_body !~ '[^[:space:]　]'))
-     or (action='send' and (expected is not null or label is null or char_length(btrim(label))>40 or label ~ '[[:cntrl:]]'))
+     or (action='send' and (expected is not null or label is null or label !~ '[^[:space:]　]' or char_length(btrim(label))>40 or label ~ '[[:cntrl:]]'))
  then raise exception 'Invalid chat change' using errcode='22023';
  end if;
  if action='send' then
@@ -53,6 +53,9 @@ begin
      ))
    )
    order by case m.role when 'coach' then 0 when 'athlete' then 1 else 2 end limit 1;
+   if author is null then
+     raise exception 'Membership required' using errcode='42501';
+   end if;
    insert into private.team_messages_052(id,team_id,author_id,author_role,author_label,body)
    values(mid,t,u,author,btrim(label),btrim(text_body)) on conflict(id) do nothing;
    return found or exists (
