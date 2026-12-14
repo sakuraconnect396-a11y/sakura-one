@@ -93,7 +93,7 @@ begin
  if not public.finish_push_delivery_v1(selected.id,5,false) then raise exception 'Fixture cleanup failed'; end if;
 
 
-end $;
+end $$;
 set local role service_role;
 do $$begin
  if not has_function_privilege(current_user,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE') or public.authorize_push_send_once_v1(null,1) is distinct from false then raise exception 'Unexpected worker ticket access'; end if;
