@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip,watchPreviewPace} from '../gps-file-import-051.mjs';
+import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip,watchPreviewPace,watchPreviewDuration} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
 test('synthetic FIT exposes only date, start time, distance and active time',async()=>{
@@ -82,4 +82,14 @@ test('FIT shows complete lap timer and distance totals without changing the sess
  assert.deepEqual(previewLaps,[{meters:1000,seconds:300},{meters:2125,seconds:600}]);
  assert.deepEqual(summary,session);
  assert.deepEqual(await readFitSummary(bytes('incompleteLaps')),session);
+});
+
+test('short sprint previews keep seconds and compare against rounded diaries',()=>{
+ const sprint={date:'2026-12-12',distanceKm:0.1,durationMinutes:0,previewSeconds:14.6};
+ assert.equal(watchPreviewDuration(sprint),'約15秒（日誌は分単位）');
+ assert.equal(watchPreviewDuration({...sprint,previewSeconds:0.8}),'1秒未満（日誌は分単位）');
+ assert.deepEqual(watchCandidateRange(sprint),
+  {date:'2026-12-12',minDistance:'0.050',maxDistance:'0.150',minMinutes:0,maxMinutes:1});
+ assert.equal(watchCandidateRange({...sprint,previewSeconds:0}),null);
+ assert.equal(watchCandidateRange({...sprint,durationMinutes:1,previewSeconds:31}).minMinutes,0);
 });

@@ -190,7 +190,7 @@ const setup=async(browser,device)=>{
    if(url.searchParams.has('and')){
     assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[023]$/);
     assert.equal(url.searchParams.get('limit'),'1');
-    data=(url.searchParams.get('and').includes('distance_km.gte.2.450')||url.searchParams.get('log_date')==='eq.2026-12-10')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
+    data=(url.searchParams.get('and').includes('distance_km.gte.2.450')||url.searchParams.get('and').includes('duration_minutes.gte.0')||url.searchParams.get('log_date')==='eq.2026-12-10')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
    }else{
     assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
     if(watchCheck==='fail')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
@@ -448,6 +448,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  const sprintBody='<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">'
+   +'<Activities><Activity Sport="Running"><Id>2026-12-12T15:10:00Z</Id><Lap StartTime="2026-12-12T15:10:00Z">'
+   +'<TotalTimeSeconds>14.6</TotalTimeSeconds><DistanceMeters>100</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>';
+  await picker.setInputFiles(tcx(sprintBody));
+  await importPanel.getByText(/0[.,]1 km.*約15秒（日誌は分単位）.*同じ日の似た記録/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'別の練習として入力欄に反映',exact:true}).isEnabled(),true);
   const showAll=importPanel.getByRole('checkbox',{name:/すべての種類を表示/});
   assert.match(await picker.getAttribute('accept'),/\.fit/);
   await showAll.check();

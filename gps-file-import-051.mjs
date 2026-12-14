@@ -247,14 +247,20 @@ export async function watchDiaryId(bytes,team,athlete){
 }
 // A hint only: on the same training date, accept rounding and slight
 // differences between exports. Repeated similar workouts are still valid.
-export function watchCandidateRange({date,distanceKm,durationMinutes}){
+export function watchCandidateRange({date,distanceKm,durationMinutes,previewSeconds}){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date??'')||!Number.isFinite(distanceKm)||distanceKm<=0
-   ||!Number.isInteger(durationMinutes)||durationMinutes<=0)return null;
+   ||!Number.isInteger(durationMinutes)||durationMinutes<0||(durationMinutes===0&&!(previewSeconds>0)))return null;
  const spread=Math.min(0.3,Math.max(0.05,distanceKm*0.02));
  return {date,minDistance:Math.max(0.001,distanceKm-spread).toFixed(3),maxDistance:(distanceKm+spread).toFixed(3),
-  minMinutes:Math.max(1,durationMinutes-1),maxMinutes:durationMinutes+1};
+  minMinutes:Math.max(0,durationMinutes-1),maxMinutes:durationMinutes+1};
 }
 // Display only: the diary still stores its existing whole-minute duration.
+export function watchPreviewDuration({durationMinutes,previewSeconds}){
+ if(durationMinutes===null)return '時間は手入力';
+ if(previewSeconds>0&&previewSeconds<60)
+  return (previewSeconds<1?'1秒未満':'約'+Math.round(previewSeconds)+'秒')+'（日誌は分単位）';
+ return durationMinutes+'分';
+}
 export function watchPreviewPace({distanceKm,previewSeconds}){
  if(!Number.isFinite(distanceKm)||!Number.isFinite(previewSeconds)||distanceKm<=0||previewSeconds<=0)return null;
  const seconds=Math.round(previewSeconds/distanceKm);
@@ -339,7 +345,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    syncDateChoices();showLaps(result.lapCount?result:null);
    const pace=watchPreviewPace(result);
    const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
-    result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
+    watchPreviewDuration(result)+(result.previewSeconds>=60?(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）'):'')].join(' ／ ');
    message.textContent=values+(pace?' ／ 平均ペース 約'+pace:'')+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
     :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');
    apply.disabled=false;
@@ -402,11 +408,11 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    else if(field.value!==String(value))retained=true;
   }
   const matchesSource=(field,value)=>value!==null&&field.value!==''&&Number(field.value)===value;
-  const {distanceKm,durationMinutes}=result;
+  const {distanceKm,durationMinutes,previewSeconds}=result;
   let reviewedDate=date.value;
   async function reviewDateBeforeSave(chosenDate){
    if(chosenDate===reviewedDate)return null;
-   const range=watchCandidateRange({date:chosenDate,distanceKm,durationMinutes});
+   const range=watchCandidateRange({date:chosenDate,distanceKm,durationMinutes,previewSeconds});
    if(!range)return null;
    let warning=null;
    try{
