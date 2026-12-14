@@ -308,7 +308,7 @@ export async function readWatchSelection(file,{allowUnknownName=false}={}){
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,isDateEdited,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
- const retry=doc.createElement('button'), useWatchDate=doc.createElement('button'), dateNote=doc.createElement('p');
+ const retry=doc.createElement('button'), dateRetry=doc.createElement('button'), useWatchDate=doc.createElement('button'), dateNote=doc.createElement('p');
  const buttonText='日誌の入力欄に反映';
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
@@ -325,9 +325,10 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  showAll.onchange=()=>{if(showAll.checked)file.removeAttribute('accept');else file.accept=formats;};
  useWatchDate.type='button';useWatchDate.hidden=true;
  dateNote.hidden=true;dateNote.setAttribute('role','status');
+ dateRetry.type='button';dateRetry.hidden=true;dateRetry.textContent='入力欄の日付の照合を再試行';
  const lapDetails=doc.createElement('details'), lapTitle=doc.createElement('summary'), lapList=doc.createElement('ol'), lapNotice=doc.createElement('p');
  lapDetails.hidden=true;lapDetails.append(lapTitle,lapList,lapNotice);
- root.append(label,showAllLabel,help,message,lapDetails,retry,dateNote,apply,useWatchDate,undo);
+ root.append(label,showAllLabel,help,message,lapDetails,retry,dateNote,dateRetry,apply,useWatchDate,undo);
  function showLaps(result){
   lapDetails.open=false;lapDetails.hidden=!result||result.lapCount<2;lapList.replaceChildren();lapNotice.textContent='';
   if(lapDetails.hidden)return;
@@ -351,7 +352,8 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   const prefix=summary?.similar?'別の練習として':summary?.unchecked?'履歴を確認したので':'';
   const alternate=(conflict||missingWatchDate)&&summary.alternate?.date===date.value?summary.alternate:null;
   if(alternate?.similar)dateNote.textContent+=' 入力欄の日付にも距離・時間が似た日誌があります。同じ練習なら反映しないでください。';
-  if(alternate?.unchecked)dateNote.textContent+=' 入力欄の日付の照合に失敗しました。続ける前に日誌の履歴を確認してください。';
+  if(alternate?.unchecked)dateNote.textContent+=' 入力欄の日付の照合に失敗しました。通信が戻ったら再試行するか、日誌の履歴を確認してください。';
+  dateRetry.hidden=!alternate?.unchecked||Boolean(summary?.checking);
   apply.textContent=(conflict||missingWatchDate)?(alternate?.similar?'別の練習として入力欄の日付で反映'
    :alternate?.unchecked?'履歴を確認したので入力欄の日付で反映':conflict?prefix+'入力欄の日付で反映':buttonText)
    :summary?.similar?'別の練習として入力欄に反映':prefix+buttonText;
@@ -420,6 +422,23 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   // The retry can hold only the aggregate values and scoped ID, not the file.
   void checkSaved(parsed,g);
  };
+ async function checkInputDate(preview,range){
+  preview.checking=true;apply.disabled=useWatchDate.disabled=true;dateRetry.hidden=true;
+  dateNote.textContent='入力欄の日付に似た記録がないか確認中…';
+  let similar=false,unchecked=false;
+  try{similar=await findSimilar(range);}catch{unchecked=true;}
+  if(summary!==preview||!isCurrent())return false;
+  preview.checking=false;apply.disabled=false;
+  preview.alternate={date:range.date,similar,unchecked};
+  syncDateChoices();
+  return date.value===range.date&&!similar&&!unchecked;
+ }
+ dateRetry.onclick=()=>{
+  const preview=summary;
+  if(!preview||!isCurrent()||preview.checking||dateRetry.hidden)return;
+  const range=watchCandidateRange({...preview.result,date:date.value});
+  if(range)void checkInputDate(preview,range);
+ };
  async function applyPreview(watchDate){
   const preview=summary;
   if(!preview||!isCurrent()||preview.checking)return;
@@ -427,16 +446,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   const chosenDate=date.value;
   const alternateRange=!watchDate&&(hasDateConflict()||!result.date)?watchCandidateRange({...result,date:chosenDate}):null;
   if(alternateRange&&preview.alternate?.date!==chosenDate){
-   preview.checking=true;apply.disabled=useWatchDate.disabled=true;
-   dateNote.textContent='入力欄の日付に似た記録がないか確認中…';
-   let similar=false,unchecked=false;
-   try{similar=await findSimilar(alternateRange);}catch{unchecked=true;}
-   if(summary!==preview||!isCurrent())return;
-   useWatchDate.disabled=false;
-   preview.checking=false;apply.disabled=false;
-   preview.alternate={date:chosenDate,similar,unchecked};
-   syncDateChoices();
-   if(date.value!==chosenDate||similar||unchecked)return;
+   if(!await checkInputDate(preview,alternateRange))return;
   }
   // The date alone cannot identify a workout. Don't reserve this source
   // for a diary when neither of its measurements would be used.

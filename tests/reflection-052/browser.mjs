@@ -671,8 +671,15 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const undatedSprint=tcx(sprintBody.replace(/<Id>[^<]*<\/Id>/,'').replace(' StartTime="2026-12-12T15:10:00Z"',''));
   await picker.setInputFiles(undatedSprint);
   await importPanel.getByText(/練習日は手入力.*約15秒/).waitFor();
+  setWatchCheck('candidate-fail');
   await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).click();
+  const retryInputDay=importPanel.getByRole('button',{name:'入力欄の日付の照合を再試行',exact:true});
+  await retryInputDay.waitFor();
+  assert.equal(await duration.inputValue(),'');
+  setWatchCheck('clear');
+  await retryInputDay.click();
   await importPanel.getByText(/入力欄の日付にも距離・時間が似た日誌/).waitFor();
+  assert.equal(await retryInputDay.isVisible(),false);
   assert.equal(await inputDay.inputValue(),'2026-12-13');
   assert.equal(await distance.inputValue(),'');
   assert.equal(await duration.inputValue(),'');
