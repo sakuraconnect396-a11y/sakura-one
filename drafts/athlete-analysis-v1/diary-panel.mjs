@@ -5,7 +5,7 @@ import {analysisHistoryRange} from './analysis-history.mjs';
 // Candidate UI bridge. The loader must enforce current membership and field consent on the server.
 export function mountDiaryPanel(root,{loadAuthorized,scope,start:initialStart,end:initialEnd}){
  if(typeof loadAuthorized!=='function'||!scope?.teamId||!scope?.athleteId)throw new TypeError('Explicit authorized loader required');
- let start=initialStart,end=initialEnd;
+ let start=initialStart,end=initialEnd,mode='day';
  analysisHistoryRange(start,end);
  let generation=0,disposed=false,unmount;
  const clear=()=>{unmount?.();unmount=undefined;root.replaceChildren();};
@@ -20,17 +20,18 @@ export function mountDiaryPanel(root,{loadAuthorized,scope,start:initialStart,en
    if(result?.authorized!==true)throw new Error('Access denied');
    const days=diaryRowsToDays(result.rows,{...scope,restDates:result.restDates??[]});
    clear();
-   unmount=mountAnalysis(root,{days,start,end,...projectObservations(result.observations??[],result.allowedFields??[])});
+   unmount=mountAnalysis(root,{days,start,end,mode,onRangeChange:setRange,...projectObservations(result.observations??[],result.allowedFields??[])});
   }catch{
    if(disposed||token!==generation)return;
    clear();status('分析データを表示できません。閲覧権限または記録を確認してください。');
   }
  }
  function dispose(){disposed=true;generation++;clear();}
- function setRange(nextStart,nextEnd){
+ function setRange(nextStart,nextEnd,nextMode=mode){
   if(disposed)return;
   analysisHistoryRange(nextStart,nextEnd);
-  start=nextStart;end=nextEnd;
+  if(!['day','week','month','year','fiscalYear'].includes(nextMode))throw new RangeError('Invalid mode');
+  start=nextStart;end=nextEnd;mode=nextMode;
   return refresh();
  }
  return {refresh,dispose,setRange};
