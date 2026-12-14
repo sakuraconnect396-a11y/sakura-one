@@ -19,6 +19,7 @@ TEMPLATE = """<!doctype html>
 <label for="workout">GPX・TCX・FIT、または対応ファイル1つ入りのZIP</label><br>
 <input id="workout" type="file" disabled><button id="clear" type="button">表示を消す</button>
 <output id="result" aria-live="polite">確認ツールを準備中…</output>
+<p id="diary" hidden></p>
 <p><small>検証対象: __COMMIT__</small></p>
 </main><script type="module">__SCRIPT__</script></body></html>
 """
@@ -41,15 +42,17 @@ def build_inspector(commit: str) -> bytes:
     parser = parser.replace(source + "'", "'" + fit + "'")
     url = json.dumps(js_data_url(parser.encode("utf-8")))
     script = """
-const file=document.getElementById('workout'),result=document.getElementById('result');
+const file=document.getElementById('workout'),result=document.getElementById('result'),diary=document.getElementById('diary');
 let generation=0;
 const idle='ファイルを選ぶと確認できます。';
-document.getElementById('clear').onclick=()=>{generation++;file.value='';result.textContent=idle;};
+function clearDiary(){diary.textContent='';diary.hidden=true;}
+document.getElementById('clear').onclick=()=>{generation++;file.value='';clearDiary();result.textContent=idle;};
 try{
  const {readWatchSelection,watchPreviewDuration,watchPreviewPace}=await import(__PARSER__);
  file.disabled=false;result.textContent=idle;
  file.onchange=async()=>{
   const picked=file.files?.[0],active=++generation;
+  clearDiary();
   if(!picked){result.textContent=idle;return;}
   result.textContent='端末内で読み取り中…';
   try{
@@ -58,6 +61,9 @@ try{
    const pace=watchPreviewPace(workout);
    result.textContent=[kind.toUpperCase(),workout.date??'日付なし',workout.startTime?workout.startTime+'（日本時間）':'',
      workout.distanceKm+' km',watchPreviewDuration(workout),pace?'平均ペース 約'+pace:''].filter(Boolean).join(' ／ ');
+   diary.textContent='日誌の空欄に入る候補：練習日 '+(workout.date??'手入力')+' ／ 距離 '+workout.distanceKm+' km ／ 時間 '+
+    (workout.durationMinutes===null?'手入力':workout.durationMinutes+'分（分単位）')+'。開始時刻やペースは保存しません。';
+   diary.hidden=false;
   }catch(e){
    if(active===generation){
     const known=e?.constructor?.name==='WatchImportError';

@@ -319,7 +319,7 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
  try{
   await page.goto(pathToFileURL(inspector).href);
   const picker=page.getByLabel(/GPX・TCX・FIT/);
-  const result=page.locator('#result');
+  const result=page.locator('#result'),diary=page.locator('#diary');
   await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
   // WebKit's offline emulator also interferes with local file IO. Both engines block and count HTTP(S) from startup.
   if(simulateOffline)await page.context().setOffline(true);
@@ -330,11 +330,19 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
     throw new Error('Offline inspector '+ext+': '+(await result.textContent())+' '+diagnostics.join(', '),{cause:err});
    });
   }
+  const short=Buffer.from('<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-12-12T15:00:00Z</time></trkpt><trkpt lat="0" lon="0.0003"><time>2026-12-12T15:00:25Z</time></trkpt></trkseg></trk></gpx>');
+  await picker.setInputFiles({name:'no-extension',mimeType:'application/octet-stream',buffer:short});
+  await page.getByText(/GPX.*約25秒/).waitFor({timeout:8000});
+  assert.match(await diary.textContent(),/練習日 2026-12-13.*時間 0分/);
+  await picker.setInputFiles({name:'invalid.gpx',mimeType:'application/xml',buffer:Buffer.from('not XML')});
+  await diary.waitFor({state:'hidden',timeout:8000});
+  assert.equal(await diary.textContent(),'');
   const fit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
   await picker.setInputFiles({name:'fictional.zip',mimeType:'application/zip',buffer:Buffer.from(fit.zipDeflate,'base64')});
   await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
   await page.getByRole('button',{name:'表示を消す'}).click();
   assert.equal(await result.textContent(),'ファイルを選ぶと確認できます。');
+  assert.equal(await diary.textContent(),'');
   assert.deepEqual(requests,[]);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
