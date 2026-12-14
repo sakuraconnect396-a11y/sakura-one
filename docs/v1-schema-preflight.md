@@ -6,3 +6,11 @@
 2. `scripts/check_beta_schema_052.sql` で移行先の前提を確認する。今回は base_missing_or_unprotected。前提8項目と候補17項目が未達。team_locations、staff_permissions_040、health_access_history_040 と read_health_040 の対象シグネチャは存在しない。athletes.competition_category と training_logs の location_id、environment、session_kind も検査を通らない。confirm_monthly_fees の本体に FOR UPDATE がなく、候補版のロックを前提にできない。
 3. **この状態で候補版を公開しない。** 0.40 を前提とする更新を直接実行しない。旧版との差分があれば先に差分を精査する。差分なしでも既存の tests/run_release_recovery_040.sh catalog は架空環境専用。旧版から0.35、0.36〜0.40、以降の順で復元と権限の検証に使い、本番にそのまま流さない。
 4. 実際の移行には全対象の定義と権限の照合、承認済み差分と戻し手順、バックアップ復元の確認、個別承認が必要。移行後は旧版との不一致が正常なので、候補版のスキーマ検査と scripts/check_beta_access_052.sql および独立アカウントの操作検査で判定する。
+
+## 旧版の権限と制約の再現
+
+同日、`scripts/v1_catalog_fingerprint.sql` の読み取り専用集計を本番と隔離DBで比較した。旧版の16テーブルについて、制約85件、既定値・生成式44件、RLSポリシー33件、anon・authenticated の実効列権限277件は件数とSHA-256が一致した。テーブル権限は当初の検証用定義が9件、本番が37件だった。現在の全列に個別付与した権限とテーブル全体への付与は、列追加時の挙動が異なる。
+
+catalog モードの復元テストでは、使い捨てDBに限り `tests/fixtures/legacy_table_grants_v1.sql` で差分の SELECT 15件、INSERT 10件、UPDATE 3件を再現する。これで5分類すべてが一致した。**このファイルは本番移行に使用しない。** 実効権限を再現するもので、直接付与と継承の内訳、関数・トリガーの一致までは検査しない。
+
+再照合時は同じSQLの結果を分類ごとに比較する。PostgreSQLの版・検索パスによる定義の文字列表現の差にも注意する。差があれば内容を確認し、権限を自動変更しない。旧版でログイン利用者に列の読み取り権限があっても、個別の行はRLSに従う。0.40適用後と候補版復元後には、健康情報4列の直接SELECT拒否と通常の日誌列の権限維持を別途検査する。
