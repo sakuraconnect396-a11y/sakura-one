@@ -47,18 +47,20 @@ export function mountAnalysis(root,data){
     for(const d of r.daily){const tr=el('tr');for(const v of [d.date,...metrics.map(k=>fmt(d[k]))])tr.append(el('td',v));cb.append(tr);}
     ct.append(cb);output.append(el('h3','コンディション推移'));
     const metric=el('select');metric.setAttribute('aria-label','コンディション表示項目');
-    for(const k of metrics){const o=el('option',labels[k]);o.value=k;metric.append(o);}
+    const groups=[{key:'recovery',label:'疲労・筋肉痛',fields:['fatigue','soreness']},{key:'condition',label:'体調',fields:['condition']},{key:'sleepHours',label:'睡眠',fields:['sleepHours']}].map(g=>({...g,fields:g.fields.filter(k=>metrics.includes(k))})).filter(g=>g.fields.length);
+    for(const g of groups){const o=el('option',g.label);o.value=g.key;metric.append(o);}
+    const legend=el('p');
     const graph=document.createElementNS(svg.namespaceURI,'svg');graph.setAttribute('viewBox','0 0 640 220');graph.setAttribute('role','img');
     function drawCondition(){
-     graph.replaceChildren();const k=metric.value,limit=k==='sleepHours'?24:10;
-     graph.setAttribute('aria-label',labels[k]+'の推移。欠測日は線をつなぎません。');
+     graph.replaceChildren();const group=groups.find(g=>g.key===metric.value),limit=group.key==='sleepHours'?24:10;const colors={fatigue:'#0d9488',soreness:'#db2777',condition:'#2563eb',sleepHours:'#7c3aed'};legend.replaceChildren();for(const k of group.fields){const item=el('span',labels[k]+'（'+({fatigue:'青緑',soreness:'ピンク',condition:'青',sleepHours:'紫'})[k]+'） ');legend.append(item);}
+     graph.setAttribute('aria-label',group.fields.map(k=>labels[k]).join('・')+'の推移。欠測日は線をつなぎません。');
      const add=(tag,attrs,txt)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [a,v] of Object.entries(attrs))n.setAttribute(a,String(v));if(txt!==undefined)n.textContent=txt;graph.append(n);};
      for(let i=0;i<=4;i++){const y=190-i*40;add('line',{x1:35,x2:620,y1:y,y2:y,stroke:'#aaa','stroke-opacity':.35});add('text',{x:30,y:y+4,'text-anchor':'end','font-size':11,fill:'currentColor'},String(limit*i/4));}
-     let prev=null;
-     r.daily.forEach((d,i)=>{const v=d[k],x=35+(i+.5)*585/r.daily.length;if(v==null){prev=null;return;}const y=190-v/limit*160;if(prev)add('line',{x1:prev.x,y1:prev.y,x2:x,y2:y,stroke:'#0d9488','stroke-width':2});add('circle',{cx:x,cy:y,r:3,fill:'#0d9488'});prev={x,y};});
+     for(const k of group.fields){let prev=null;
+     r.daily.forEach((d,i)=>{const v=d[k],x=35+(i+.5)*585/r.daily.length;if(v==null){prev=null;return;}const y=190-v/limit*160;if(prev)add('line',{x1:prev.x,y1:prev.y,x2:x,y2:y,stroke:colors[k],'stroke-width':2});add('circle',{cx:x,cy:y,r:3,fill:colors[k]});prev={x,y};});}
      add('text',{x:35,y:212,'font-size':11,fill:'currentColor'},r.start);add('text',{x:620,y:212,'text-anchor':'end','font-size':11,fill:'currentColor'},r.end);
     }
-    metric.addEventListener('change',drawCondition);output.append(metric,graph,ct);drawCondition();
+    metric.addEventListener('change',drawCondition);output.append(metric,legend,graph,ct);drawCondition();
    }
   }catch{output.append(el('p','期間または記録データを確認してください。'));}
  }
