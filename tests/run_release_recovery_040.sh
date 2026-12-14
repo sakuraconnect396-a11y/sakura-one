@@ -204,4 +204,15 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < tests/recovery_040_access.sql
   printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes, private poll ballots and chat.'
 
+  # Use the untouched legacy database for the room model. Existing candidates
+  # without legacy room tables must not receive this draft unconditionally.
+  sql "$source_db" postgres < drafts/team_polls_052.sql
+  sql "$source_db" postgres < tests/fixtures/legacy_album_v1.sql
+  sql "$source_db" postgres < drafts/legacy_room_access_v1.sql
+  sql "$source_db" postgres < tests/recovery_v1_album_access.sql
+  archive "$source_db" postgres "$work/legacy_rooms.dump"
+  restore legacy_rooms_restore "$work/legacy_rooms.dump"
+  sql "$restore_db" legacy_rooms_restore < tests/recovery_v1_album_access.sql
+  printf '%s\n' 'Room and album role checks passed before and after isolated restore.'
+
 fi
