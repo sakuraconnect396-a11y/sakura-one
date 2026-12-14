@@ -21,6 +21,7 @@ export function mountDiaryPanel(root,{loadAuthorized,scope,start:initialStart,en
    const days=diaryRowsToDays(result.rows,{...scope,restDates:result.restDates??[]});
    if(days.some(d=>d.date<range.start||d.date>range.end))throw new RangeError('Unexpected diary date');
    const observations=projectObservations(result.observations??[],result.allowedFields??[]);
+   if(observations.observations.some(o=>!/^\d{4}-\d{2}-\d{2}$/.test(o.date)||o.date<range.start||o.date>range.end))throw new RangeError('Unexpected observation date');
    clear();
    unmount=mountAnalysis(root,{days,start,end,mode,onRangeChange:setRange,...observations});
   }catch{
