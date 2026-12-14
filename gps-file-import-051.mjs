@@ -4,6 +4,8 @@ const TCX_NAMESPACE='http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2'
 const LIMIT=5*1024*1024;
 const POINT_LIMIT=60000;
 const GPX_BATCH=2048;
+const ZIP_BATCH=256*1024;
+const yieldToDiary=()=>new Promise(resolve=>setTimeout(resolve,0));
 const RAD=Math.PI/180;
 const shortDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
 const localClock=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -108,7 +110,7 @@ async function readSelectedGpx(root,isCurrent){
  for(;;){
   const step=steps.next();
   if(step.done)return step.value;
-  await new Promise(resolve=>setTimeout(resolve,0));
+  await yieldToDiary();
   if(!isCurrent())return null;
  }
 }
@@ -154,7 +156,8 @@ function readTcxRoot(node){
 }
 // A single workout and optional empty parent folders; never extract to storage or process
 // account exports, nested archives, ZIP64, or encrypted files.
-export async function unwrapWatchZip(buffer){
+export async function unwrapWatchZip(buffer,{isCurrent}={}){
+ if(isCurrent&&!isCurrent())return null;
  const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
  const rejected=()=>fail('GPX・TCX・FITのいずれかが1つだけ入った、5 MB以下のZIPを選んでください。');
  const broken=()=>fail('ZIPを読み込めません。端末で展開して、中のGPX・TCX・FITファイルを選んでください。');
@@ -230,21 +233,37 @@ export async function unwrapWatchZip(buffer){
    }});
    reader=stream.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
    result=new Uint8Array(size);
-   let offset=0;
+   let offset=0,lastYield=0;
    for(;;){
     const {value,done}=await reader.read();
+    if(isCurrent&&!isCurrent()){
+     await reader.cancel().catch(()=>{});
+     return null;
+    }
     if(done)break;
     if(value.byteLength>size-offset){await reader.cancel();broken();}
     result.set(value,offset);
     offset+=value.byteLength;
+    if(isCurrent&&offset-lastYield>=ZIP_BATCH){
+     lastYield=offset;
+     await yieldToDiary();
+     if(!isCurrent()){
+      await reader.cancel().catch(()=>{});
+      return null;
+     }
+    }
    }
    if(offset!==size)broken();
   }catch{broken();}
   finally{reader?.releaseLock();}
  }
  let check=0xffffffff;
- for(const byte of result){
-  check^=byte;
+ for(let i=0;i<result.length;i++){
+  if(isCurrent&&i>0&&i%ZIP_BATCH===0){
+   await yieldToDiary();
+   if(!isCurrent())return null;
+  }
+  check^=result[i];
   for(let bit=0;bit<8;bit++)check=(check>>>1)^((check&1)?0xedb88320:0);
  }
  if(((check^0xffffffff)>>>0)!==crc)broken();
@@ -357,8 +376,9 @@ export async function readWatchSelection(file,{allowUnknownName=false,isCurrent=
  if(detected)kind=detected.kind;
  if(!kind) fail('対応するGPS記録ではありません。GPX・TCX・FIT、または対応ファイルが1つ入ったZIPを選んでください。');
  if(kind==='zip'){
-  ({bytes,kind}=await unwrapWatchZip(bytes));
-  if(!isCurrent())return null;
+  const archive=await unwrapWatchZip(bytes,{isCurrent});
+  if(!archive||!isCurrent())return null;
+  ({bytes,kind}=archive);
  }
  const root=detected?.root;
  let result;

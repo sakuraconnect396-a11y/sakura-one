@@ -70,6 +70,13 @@ test('ordinary ZIP with one FIT preserves the FIT values and duplicate identity'
   assert.equal(await watchDiaryId(unpacked,'team','athlete'),await watchDiaryId(bytes('run'),'team','athlete'));
  }
 });
+test('a superseded ZIP import stops inside the inflate loop',async()=>{
+ const archive=new File([bytes('zipDeflate')],'fictional.fit.zip');
+ let reads=0;
+ assert.equal(await readWatchSelection(archive,{isCurrent:()=>++reads<3}),null);
+ assert.equal(reads,3);
+ assert.equal((await readWatchSelection(archive)).result.distanceKm,3.125);
+});
 test('ambiguous ZIP entries and invalid ZIP data are rejected',async()=>{
  for(const example of ['zipMultiple','zipNonFit'])await assert.rejects(unwrapWatchZip(bytes(example)),/いずれかが1つ/);
  const damaged=bytes('zipStored');damaged[40]^=1;

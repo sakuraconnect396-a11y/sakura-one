@@ -725,6 +725,14 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/GPXとして読み込めません/).waitFor();
   const fitFixture=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
   const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});
+  const canceledArchive=await page.evaluate(async archive=>{
+   const {readWatchSelection}=await import('/gps-file-import-051.mjs?zip-cancel-test');
+   const file=new File([Uint8Array.from(atob(archive),char=>char.charCodeAt(0))],'fictional.fit.zip');
+   let checks=0;
+   return {selection:await readWatchSelection(file,{isCurrent:()=>++checks<3}),checks};
+  },fitFixture.zipDeflate);
+  assert.deepEqual(canceledArchive,{selection:null,checks:3});
+
   await context.route(origin+'/fit-raw-reader-051.mjs',route=>route.abort(),{times:1});
   await picker.setInputFiles(fit('cycling'));
   await importPanel.getByText(/FITの読み取りを準備できませんでした/).waitFor();
