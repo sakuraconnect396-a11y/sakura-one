@@ -246,7 +246,7 @@ export function watchPreviewPace({distanceKm,previewSeconds}){
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
- const retry=doc.createElement('button');
+ const retry=doc.createElement('button'), useWatchDate=doc.createElement('button'), dateNote=doc.createElement('p');
  const buttonText='日誌の入力欄に反映';
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
@@ -261,7 +261,20 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
  retry.type='button';retry.textContent='保存済み記録の照合を再試行';retry.hidden=true;
  showAll.onchange=()=>{if(showAll.checked)file.removeAttribute('accept');else file.accept=formats;};
- root.append(label,showAllLabel,help,message,retry,apply,undo);
+ useWatchDate.type='button';useWatchDate.hidden=true;
+ dateNote.hidden=true;dateNote.setAttribute('role','status');
+ root.append(label,showAllLabel,help,message,retry,dateNote,apply,useWatchDate,undo);
+ const hasDateConflict=()=>Boolean(summary?.result.date&&date.value&&date.value!==initialDate&&date.value!==summary.result.date);
+ function syncDateChoices(){
+  const conflict=hasDateConflict();
+  dateNote.hidden=useWatchDate.hidden=!conflict;
+  dateNote.textContent=conflict?'入力欄の日付 '+date.value+' と、ウォッチの日付 '+summary.result.date+' が異なります。反映する日付を選んでください。':'';
+  const prefix=summary?.similar?'別の練習として':'';
+  apply.textContent=conflict?prefix+'入力欄の日付で反映':prefix+buttonText;
+  useWatchDate.textContent=prefix+'ウォッチの日付で反映';
+ }
+ date.addEventListener('input',syncDateChoices);
+ date.addEventListener('change',syncDateChoices);
  async function checkSaved(preview,g){
    const {result,id,kind}=preview;
    if(!isCurrent()||g!==generation)return;
@@ -283,8 +296,8 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
     try{similar=await findSimilar(range);}catch{unchecked=true;}
     if(!isCurrent()||g!==generation)return;
    }
-   summary={result,id};
-   apply.textContent=similar?'別の練習として入力欄に反映':buttonText;
+   summary={result,id,similar};
+   syncDateChoices();
    const pace=watchPreviewPace(result);
    const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
     result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
@@ -298,7 +311,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  };
  file.onchange=async()=>{
   const g=++generation, picked=file.files?.[0];
-  pending=null;summary=null;retry.hidden=true;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
+  pending=null;summary=null;retry.hidden=true;apply.disabled=true;syncDateChoices();message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
   let kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
@@ -318,7 +331,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   // The retry can hold only the aggregate values and scoped ID, not the file.
   void checkSaved(parsed,g);
  };
- apply.onclick=()=>{
+ function applyPreview(watchDate){
   if(!summary||!isCurrent())return;
   const {result,id}=summary, filled=[];
   // The date alone cannot identify a workout. Don't reserve this source
@@ -329,17 +342,19 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    return;
   }
   let retained=false;
-  for(const [field,value,replace] of [[date,result.date,date.value===initialDate],[distance,result.distanceKm,false],[minutes,result.durationMinutes,false]]){
+  for(const [field,value,replace] of [[date,result.date,watchDate||date.value===initialDate],[distance,result.distanceKm,false],[minutes,result.durationMinutes,false]]){
    if(value===null)continue;
    if(!field.value||replace){filled.push({field,before:field.value,applied:String(value)});field.value=String(value);}
    else if(field.value!==String(value))retained=true;
   }
   application=filled;onSource(id);file.disabled=true;undo.hidden=false;
   message.textContent=retained?'反映しました。入力済みの値は変更していません。内容を確認して保存してください。':'反映しました。内容を確認して保存してください。';
-  summary=null;apply.disabled=true;
- };
+  summary=null;apply.disabled=true;syncDateChoices();
+ }
+ apply.onclick=()=>applyPreview(false);
+ useWatchDate.onclick=()=>{if(hasDateConflict())applyPreview(true);};
  function reset(saved=false){
-  generation++;pending=null;summary=null;retry.hidden=true;file.value='';apply.disabled=true;
+  generation++;pending=null;summary=null;retry.hidden=true;file.value='';apply.disabled=true;syncDateChoices();
   if(saved){
    // A date put in by this import belongs to the previous workout only.
    // Preserve the athlete's own date when they edited it after applying.

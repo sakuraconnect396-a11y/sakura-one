@@ -473,7 +473,15 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/2026-12-12.*開始 01:00（日本時間）.*3[.,]125 km.*15分.*平均ペース 約4分48秒\/km/).waitFor();
   await showAll.uncheck();
   assert.match(await picker.getAttribute('accept'),/\.zip/);
-  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  const diaryDate=diaryCreator.getByLabel('練習日',{exact:true});
+  await diaryDate.fill('2026-12-10');
+  await importPanel.getByText(/入力欄の日付 2026-12-10 と、ウォッチの日付 2026-12-12/).waitFor();
+  await importPanel.getByRole('button',{name:'入力欄の日付で反映',exact:true}).click();
+  assert.equal(await diaryDate.inputValue(),'2026-12-10');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  await picker.setInputFiles(fit('run'));
+  await importPanel.getByRole('button',{name:'ウォッチの日付で反映',exact:true}).click();
+  assert.equal(await diaryDate.inputValue(),'2026-12-12');
   assert.equal(await distance.inputValue(),'3.125');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'15');
 
