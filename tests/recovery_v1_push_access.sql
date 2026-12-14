@@ -101,11 +101,18 @@ do $$begin
  if has_function_privilege(current_user,'public.finish_push_delivery(uuid,boolean)','EXECUTE')
     or has_function_privilege(current_user,'public.recover_push_deliveries()','EXECUTE') then raise exception 'Legacy worker RPC still executable'; end if;
  if not has_function_privilege(current_user,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE') or public.authorize_push_send_once_v1(null,1) is distinct from false then raise exception 'Unexpected worker ticket access'; end if;
- if has_table_privilege(current_user,'private.push_send_ticket_v1','INSERT') then raise exception 'Worker can forge ticket'; end if;
+
  if not has_function_privilege(current_user,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE') or public.recheck_push_delivery_v1(null,1) then raise exception 'Unexpected worker recheck access'; end if;
  if exists(select from public.claim_push_deliveries(1)) then raise exception 'Unexpected worker claim'; end if;
 end $$;
 reset role;
+-- Resolve private object names as the fixture owner, not the restricted worker.
+do $$begin
+ if has_table_privilege('service_role','private.push_send_ticket_v1','INSERT')
+    or has_table_privilege('service_role','private.push_send_ticket_v1','UPDATE')
+    or has_table_privilege('service_role','private.push_send_ticket_v1','DELETE')
+ then raise exception 'Worker can forge or remove ticket'; end if;
+end $$;
 do $$declare actor text;
 begin
  foreach actor in array array['anon','authenticated'] loop
