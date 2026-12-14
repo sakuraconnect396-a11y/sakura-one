@@ -334,6 +334,9 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
   await picker.setInputFiles({name:'no-extension',mimeType:'application/octet-stream',buffer:short});
   await page.getByText(/GPX.*約25秒/).waitFor({timeout:8000});
   assert.match(await diary.textContent(),/練習日 2026-12-13.*時間 0分/);
+  await picker.setInputFiles({name:'stationary.gpx',mimeType:'application/xml',buffer:Buffer.from(short.toString().replace('0.0003','0'))});
+  await page.getByText(/日誌に取り込める距離・時間がありません/).waitFor();
+  assert.equal(await diary.isVisible(),false);
   await picker.setInputFiles({name:'invalid.gpx',mimeType:'application/xml',buffer:Buffer.from('not XML')});
   await diary.waitFor({state:'hidden',timeout:8000});
   assert.equal(await diary.textContent(),'');
@@ -448,6 +451,22 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
    .replace(/^<\?xml[^?]*\?>\s*/,'');
   const sample=await fixtureXml('gpx');
+  const rejectedLookups=[];
+  const countRejectedLookups=req=>{
+   const url=new URL(req.url());
+   if(url.pathname==='/rest/v1/training_logs'&&url.searchParams.get('select')==='id')rejectedLookups.push(url);
+  };
+  page.on('request',countRejectedLookups);
+  await picker.setInputFiles(file(''));
+  await importPanel.getByText(/ファイルが空です/).waitFor();
+  const stationary=sample.replace('lon="0.01"','lon="0"').replace('15:20:00Z','15:10:10Z').replace('16:01:00Z','16:00:10Z');
+  await picker.setInputFiles(file(stationary));
+  await importPanel.getByText(/日誌に取り込める距離・時間がありません/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  page.off('request',countRejectedLookups);
+  assert.equal(rejectedLookups.length,0);
+  await picker.setInputFiles(file(stationary.replace('15:10:10Z','15:11:10Z')));
+  await importPanel.getByText(/0 km.*1分/).waitFor();
   // Simulate a phone file provider that fails once, then allows a fresh selection.
   const partial=file(sample.replace('<time>2026-12-12T15:20:00Z</time>',''));
   await picker.evaluate(input=>{

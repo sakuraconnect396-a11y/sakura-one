@@ -294,6 +294,7 @@ export function watchPreviewPace({distanceKm,previewSeconds}){
 }
 // The app and the isolated, offline verifier use the same file parser.
 export async function readWatchSelection(file,{allowUnknownName=false}={}){
+ if(file.size===0)fail('ファイルが空です。ウォッチのアプリから練習記録を書き出し直してください。');
  let kind=file.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
  if((!kind&&!allowUnknownName)||file.size>LIMIT)
   fail('5 MB以下のGPX・TCX・FIT、または対応ファイルが1つだけ入ったZIPを選んでください。');
@@ -303,6 +304,9 @@ export async function readWatchSelection(file,{allowUnknownName=false}={}){
  if(!kind)kind=detectWatchKind(bytes);
  if(kind==='zip')({bytes,kind}=await unwrapWatchZip(bytes));
  const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+ // With neither measurement above zero the diary cannot attach this source.
+ if(!(result.distanceKm>0)&&!(result.durationMinutes>0))
+  fail('日誌に取り込める距離・時間がありません。ウォッチの記録を確認してください。');
  return {result,kind,bytes};
 }
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,isDateEdited,wasSaved,findSimilar,onSource}){
