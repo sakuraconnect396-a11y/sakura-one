@@ -8,3 +8,5 @@
 参考： [Garmin Training Center のエクスポート](https://support.garmin.com/id-ID/?faq=SZ5HxKSIBLAYbsP2r8PtE6) ・[GPX 1.1 仕様](https://www.topografix.com/gpx/1/1/)。
 
 FITの読み取りは [fit-file-parser 6.2.12 (MIT)](https://github.com/jimmykane/fit-parser) の依存なしの raw-message-reader（npm配布物）を改変せず同梱し、fit-raw-reader-051.LICENSE.txt を添付する。読み取り結果として必要なのはファイル種別とセッションの要約のみ。座標等の個別記録は読み取り結果に保持しない。Garmin SDKの再配布やCDN接続はしない。
+
+隔離テストは合成FITを使い、同じファイルの名前変更、別形式の候補警告、同時2回送信、再試行、内容の上書き拒否、別チームからのアクセス拒否を確認する。実機確認は使い捨てのテストアカウントと架空のファイルで、テスト環境の範囲が承認されてから行う。
