@@ -498,11 +498,17 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
   await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
   await importPanel.getByText(/反映しました.*ウォッチ記録：.*2[.,]5 km/).waitFor();
-  await importPanel.locator(':scope > summary').click();
-  await laps.waitFor({state:'hidden'});
-  await importPanel.locator(':scope > summary').click();
+  const importSummary=importPanel.locator(':scope > summary');
+  const appliedAfterClose=importPanel.getByText(/取り込み済み.*ウォッチ記録：.*2[.,]5 km/);
+  await importSummary.tap();
+  // Test disclosure state and the close handler, not the layout box of
+  // nested details, which WebKit can report even inside a closed ancestor.
+  await appliedAfterClose.waitFor({state:'attached'});
+  assert.equal(await importPanel.evaluate(el=>el.open),false);
+  await importSummary.tap();
+  assert.equal(await importPanel.evaluate(el=>el.open),true);
   await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
-  await importPanel.getByText(/取り込み済み.*ウォッチ記録：.*2[.,]5 km/).waitFor();
+  await appliedAfterClose.waitFor();
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
   assert.equal(await laps.isVisible(),false);
   const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
