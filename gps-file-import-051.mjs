@@ -5,6 +5,8 @@ const LIMIT=5*1024*1024;
 const POINT_LIMIT=60000;
 const RAD=Math.PI/180;
 const shortDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+const localClock=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const timing=instant=>instant===null?{date:null,startTime:null}:{date:shortDate.format(instant),startTime:localClock.format(instant)};
 class WatchImportError extends Error {}
 const fail=message=>{throw new WatchImportError(message);};
 const children=(node,name,ns)=>Array.from(node.children).filter(item=>item.localName===name&&item.namespaceURI===ns);
@@ -71,7 +73,7 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
  }
  if(!edges||!Number.isFinite(distance)||distance>1000000)fail('距離を計算できる走行記録がありません。');
  if(complete&&elapsed>86400000)fail('24時間を超える記録は取り込めません。');
- return Object.freeze({date:complete&&first!==null?shortDate.format(first):null,
+ return Object.freeze({...timing(complete?first:null),
   distanceKm:Math.round(distance)/1000,durationMinutes:complete&&elapsed?Math.round(elapsed/60000):null,previewSeconds:complete&&elapsed?elapsed/1000:null});
 }
 // Use the watch's lap totals, not the individual GPS points. Some exported
@@ -105,7 +107,7 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  const ids=children(activity,'Id',ns);
  const start=ids.length===1?instant(ids[0].textContent?.trim()??''):null;
  const recordedAt=start??(allStarts?first:null);
- return Object.freeze({date:recordedAt===null?null:shortDate.format(recordedAt),
+ return Object.freeze({...timing(recordedAt),
   distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60),previewSeconds:seconds});
 }
 // Single ordinary ZIP entry only; never extract to storage or process
@@ -200,7 +202,7 @@ export async function readFitSummary(bytes){
  const start=value(session,2,6,4),millis=value(session,8,6,4),centimeters=value(session,9,6,4);
  if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||centimeters===undefined||centimeters>100000000)
   fail('FITの日付・距離・時間を確認できません。');
- return Object.freeze({date:shortDate.format(fitTimestampToUnixMilliseconds(start)),
+ return Object.freeze({...timing(fitTimestampToUnixMilliseconds(start)),
   distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000});
 }
 export async function watchDiaryId(bytes,team,athlete){
@@ -267,7 +269,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    summary={result,id};
    apply.textContent=similar?'別の練習として入力欄に反映':buttonText;
    const pace=watchPreviewPace(result);
-   const values=[result.date?'練習日 '+result.date:'練習日は手入力',format.format(result.distanceKm)+' km',
+   const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
     result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
    message.textContent=values+(pace?' ／ 平均ペース 約'+pace:'')+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
     :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');

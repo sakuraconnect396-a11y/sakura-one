@@ -12,11 +12,11 @@ README = """SAKURA ONE：GPSウォッチ取り込みの実機確認用
 1. 生徒用・本番とは別の承認済み検証環境を使い、架空の選手でログインします。
 2. ZIPを「ファイル」等で展開し、記録 → 自分の練習日誌 → GPSウォッチの記録を取り込む、から1つ選びます。
 3. 選んだだけでは日誌が保存されず、以下の数値が表示されることを確認します（日付は日本時間）。
-   demo.gpx：2026-12-13、1.112 km、11分
-   demo.tcx：2026-12-13、2.5 km、12分
-   demo.fit：2026-12-12、3.125 km、15分
+   demo.gpx：2026-12-13 00:10、1.112 km、11分
+   demo.tcx：2026-12-13 00:10、2.5 km、12分
+   demo.fit：2026-12-12 01:00、3.125 km、15分
 4. 「日誌の入力欄に反映」を押し、練習内容に「架空の練習」と入力して保存します。再読み込み後も履歴が各1件であることを確認します。
-5. 同じファイルをもう一度選び、登録済みと表示されて追加されないことを確認します。
+5. demo.fit を保存した後、demo-fit-original.zip を解凍せずに選びます。「登録済み」と表示され、増えないことを確認します。同じファイルの再選択でも追加されません。
 6. iPhoneとAndroidは別々に、端末・OS・ブラウザ、各形式の成否を記録します。
 
 注意：このZIPだけでは日誌機能は開きません。生徒用テスト版・本番で検証しないでください。
@@ -32,6 +32,7 @@ def package(output: Path, commit: str) -> None:
         "demo.gpx": (FIXTURES / "watch_demo_051.gpx").read_bytes(),
         "demo.tcx": (FIXTURES / "watch_demo_051.tcx").read_bytes(),
         "demo.fit": b64decode(fit_data["run"], validate=True),
+        "demo-fit-original.zip": b64decode(fit_data["zipDeflate"], validate=True),
     }
     with ZipFile(output, "x") as archive:
         for name, data in files.items():

@@ -410,12 +410,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await retryWatch.waitFor();
   setWatchCheck('clear');
   await retryWatch.click();
-  await importPanel.getByText(/2026-12-13.*1[.,]112 km.*11分/).waitFor();
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*11分/).waitFor();
   const utf16Le=(xml)=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('<?xml version="1.0" encoding="UTF-16"?>'+xml,'utf16le')]);
   await picker.setInputFiles(file(utf16Le('<!DOCTYPE gpx><gpx/>')));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
   await picker.setInputFiles(file(utf16Le(sample)));
-  await importPanel.getByText(/2026-12-13.*1[.,]112 km.*11分/).waitFor();
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*11分/).waitFor();
   const diaryCreator=diary.locator('form').filter({has:page.getByRole('button',{name:'日誌を保存',exact:true})});
   const distance=diaryCreator.getByLabel('実走距離（km）',{exact:true});
   assert.equal(await distance.inputValue(),'');
@@ -447,7 +447,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
   await picker.setInputFiles({...tcx(''),buffer:utf16Le(tcxBody).swap16()});
-  await importPanel.getByText(/2026-12-13.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
   assert.equal(await distance.inputValue(),'4');
   await distance.fill('');
@@ -463,7 +463,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
   await importPanel.getByText(/FITファイルが1つだけ入った、5 MB以下のZIP/).waitFor();
   await picker.setInputFiles({name:'watch-original.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipDeflate,'base64')});
-  await importPanel.getByText(/2026-12-12.*3[.,]125 km.*15分.*平均ペース 約4分48秒\/km/).waitFor();
+  await importPanel.getByText(/2026-12-12.*開始 01:00（日本時間）.*3[.,]125 km.*15分.*平均ペース 約4分48秒\/km/).waitFor();
   await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'3.125');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'15');

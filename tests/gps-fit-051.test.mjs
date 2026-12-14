@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip,watchPreviewPace} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
-test('synthetic FIT exposes only date, distance and active time',async()=>{
- assert.deepEqual(await readFitSummary(bytes('run')),{date:'2026-12-12',distanceKm:3.125,durationMinutes:15,previewSeconds:900});
+test('synthetic FIT exposes only date, start time, distance and active time',async()=>{
+ assert.deepEqual(await readFitSummary(bytes('run')),{date:'2026-12-12',startTime:'01:00',distanceKm:3.125,durationMinutes:15,previewSeconds:900});
 });
 test('multi-session and cycling FIT are rejected',async()=>{
  await assert.rejects(readFitSummary(bytes('multi')),/1回の練習/);
