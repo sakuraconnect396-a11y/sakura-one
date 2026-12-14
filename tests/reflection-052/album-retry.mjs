@@ -15,6 +15,13 @@ for (const engine of engines) {
     await page.addScriptTag({content:`
       let currentRole='coach', tab17='', calls=0, errors=0;
       function draw17(){}
+      const db={albums18:[{id:'fixture'},{id:'other'}]}, KEY='fixture';
+      let full=false;
+      const safeStore={setItem(k,v){if(full)return false;localStorage.setItem(k,v);return true}};
+      function render(){}
+      function save(){safeStore.setItem(KEY,JSON.stringify(db))}
+      window.confirm=()=>true;
+      save();
       function actor17(){return 'coach'}
       function newId(){return String(++calls)}
       window.alert=()=>errors++;
@@ -37,6 +44,37 @@ for (const engine of engines) {
       return {failed, saved:await names(), errors};
     });
     assert.deepEqual(result,{failed:[],saved:['a.png','b.png'],errors:1});
+    const removal = await page.evaluate(async()=>{
+      await media18('readwrite',s=>s.put({id:'other',album:'other',name:'keep.png'}));
+      const snapshot=async()=>({
+        names:(await media18('readonly',s=>s.getAll())).map(r=>r.name).sort(),
+        albums:JSON.parse(localStorage.getItem(KEY)).albums18.map(a=>a.id)
+      });
+      const before=await snapshot();
+      currentRole="parent";
+      await deleteAlbum18();
+      const denied=await snapshot();
+      currentRole="coach";
+      const proto=IDBObjectStore.prototype, remove=proto.delete;
+      let count=0;
+      proto.delete=function(...args){
+        if(++count===2)throw new DOMException('fixture','UnknownError');
+        return remove.apply(this,args);
+      };
+      try { await deleteAlbum18(); } finally { proto.delete=remove; }
+      const interrupted=await snapshot();
+      full=true;
+      await deleteAlbum18();
+      const quota=await snapshot();
+      full=false;
+      await Promise.all([deleteAlbum18(),deleteAlbum18()]);
+      return {before,denied,interrupted,quota,after:await snapshot(),errors};
+    });
+    assert.deepEqual(removal.denied,removal.before);
+    assert.deepEqual(removal.interrupted,removal.before);
+    assert.deepEqual(removal.quota,removal.before);
+    assert.deepEqual(removal.after,{names:['keep.png'],albums:['other']});
+    assert.equal(removal.errors,3);
     console.log('PASS',engine.name(),'album rollback and double submit');
   } finally { await browser.close(); }
 }
