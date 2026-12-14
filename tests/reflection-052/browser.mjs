@@ -643,3 +643,4 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}
 function athleteId(){return '20000000-0000-0000-0000-000000000010';}
+await import('./auth-cleanup.mjs');
