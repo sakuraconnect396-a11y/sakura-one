@@ -22,3 +22,17 @@ test('loader receives baseline history and explicit scope',async()=>{
  const r=root();let request;const p=mountDiaryPanel(r,{scope,...range,loadAuthorized:async args=>{request=args;return {authorized:false};}});
  await p.refresh();assert.deepEqual(request,{teamId:'t',athleteId:'a',start:'2026-11-10',end:'2026-12-14'});
 });
+
+test('range change refetches history and ignores previous response',async()=>{
+ const r=root(),requests=[];let resolve;
+ const p=mountDiaryPanel(r,{scope,...range,loadAuthorized:args=>{requests.push(args);return requests.length===1?new Promise(r=>resolve=r):Promise.resolve({authorized:false});}});
+ const old=p.refresh();await p.setRange('2027-01-01','2027-01-07');
+ resolve({authorized:true,rows:[]});await old;
+ assert.deepEqual(requests[1],{...scope,start:'2026-12-04',end:'2027-01-07'});
+ assert.match(r.children[0].textContent,/表示できません/);
+});
+test('invalid range never starts a request and disposed panel cannot refetch',async()=>{
+ let calls=0;const p=mountDiaryPanel(root(),{scope,...range,loadAuthorized:async()=>{calls++;return {authorized:false};}});
+ assert.throws(()=>p.setRange('2027-01-08','2027-01-07'),RangeError);
+ p.dispose();await p.setRange('2027-01-01','2027-01-07');assert.equal(calls,0);
+});
