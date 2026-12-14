@@ -9,6 +9,7 @@ export function mountAnalysis(root,data){
  const mode=el('select');mode.setAttribute('aria-label','集計期間');
  for(const [v,t] of [['day','日別'],['week','週別'],['month','月別'],['year','年間'],['fiscalYear','年度']]){const o=el('option',t);o.value=v;mode.append(o);}
  form.append(mode,el('button','表示更新'));
+ const coverage=el('p','取得済みの日誌の範囲で分析します。範囲外の記録は未取得として扱います。');
  function render(){
   output.replaceChildren();
   try{
@@ -18,8 +19,8 @@ export function mountAnalysis(root,data){
    for(const t of ['期間','負荷','RPE','距離(km)','記録状況'])head.append(el('th',t));
    const thead=el('thead');thead.append(head);table.append(thead);
    const body=el('tbody');
-   const fmt=v=>v===null?'—':v.toFixed(1);
-   for(const p of r.periods){const tr=el('tr');for(const t of [p.period,fmt(p.load),fmt(p.rpe),fmt(p.distanceKm),p.complete?'確定':p.confirmedDays+'/'+p.expectedDays+'日（部分）'])tr.append(el('td',t));body.append(tr);}
+   const fmt=v=>typeof v==='number'&&Number.isFinite(v)?v.toFixed(1):'—';
+   for(const p of r.periods){const tr=el('tr');for(const t of [p.period,fmt(p.load),fmt(p.rpe),fmt(p.distanceKm),p.complete?'確定':p.confirmedDays+'/'+p.expectedDays+'日（負荷未確定または期間途中）'])tr.append(el('td',t));body.append(tr);}
    table.append(body);output.append(table);
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
    svg.setAttribute('viewBox','0 0 640 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','日別負荷とRPE。欠測日は空白');
@@ -78,6 +79,6 @@ export function mountAnalysis(root,data){
  if(r.loadChangePct!==null&&r.loadChangePct<0)result.append(el('p','負荷が低下しています。大会前の計画的な調整の可能性があり、不足とは判定しません。'));
  result.append(el('p','競技結果や故障リスクを予測するものではありません。'));
  }catch{result.append(el('p','大会日または記録を確認してください。'));}});
- race.append(rf,result);root.replaceChildren(form,output,race);render();
+ race.append(rf,result);root.replaceChildren(form,coverage,output,race);render();
  return ()=>root.replaceChildren();
 }
