@@ -332,13 +332,13 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   const conflict=hasDateConflict();
   dateNote.hidden=useWatchDate.hidden=!conflict;
   dateNote.textContent=conflict?'入力欄の日付 '+date.value+' と、ウォッチの日付 '+summary.result.date+' が異なります。反映する日付を選んでください。':'';
-  const prefix=summary?.similar?'別の練習として':'';
+  const prefix=summary?.similar?'別の練習として':summary?.unchecked?'履歴を確認したので':'';
   const alternate=conflict&&summary.alternate?.date===date.value?summary.alternate:null;
   if(alternate?.similar)dateNote.textContent+=' 入力欄の日付にも距離・時間が似た日誌があります。同じ練習なら反映しないでください。';
   if(alternate?.unchecked)dateNote.textContent+=' 入力欄の日付の照合に失敗しました。続ける前に日誌の履歴を確認してください。';
   apply.textContent=conflict?(alternate?.similar?'別の練習として入力欄の日付で反映'
    :alternate?.unchecked?'履歴を確認したので入力欄の日付で反映':prefix+'入力欄の日付で反映')
-   :summary?.similar?'別の練習として入力欄に反映':buttonText;
+   :prefix+buttonText;
   useWatchDate.textContent=prefix+'ウォッチの日付で反映';
   useWatchDate.disabled=Boolean(summary?.checking);
  }
@@ -347,12 +347,13 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  async function checkSaved(preview,g){
    const {result,id,kind}=preview;
    if(!isCurrent()||g!==generation)return;
-   retry.hidden=true;message.textContent='保存済みの記録を照合中…';
+   retry.hidden=true;summary=null;apply.disabled=true;syncDateChoices();showLaps(null);
+   message.textContent='保存済みの記録を照合中…';
    let found;
    try{found=await wasSaved(id);}
    catch{
     if(!isCurrent()||g!==generation)return;
-    pending=preview;retry.hidden=false;
+    pending=preview;retry.hidden=false;retry.textContent='保存済み記録の照合を再試行';
     message.textContent='保存済みの記録を照合できませんでした。通信が戻ったら再試行できます。';
     return;
    }
@@ -365,7 +366,10 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
     try{similar=await findSimilar(range);}catch{unchecked=true;}
     if(!isCurrent()||g!==generation)return;
    }
-   summary={result,id,similar};
+   if(unchecked){
+    pending=preview;retry.hidden=false;retry.textContent='似た記録の照合を再試行';
+   }
+   summary={result,id,similar,unchecked};
    syncDateChoices();showLaps(result.lapCount?result:null);
    const pace=watchPreviewPace(result);
    const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
@@ -373,7 +377,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    const elapsed=Math.round(result.elapsedSeconds??0);
    const elapsedLabel=elapsed>Math.round(result.previewSeconds??0)?' ／ 休憩込み '+Math.floor(elapsed/60)+'分'+String(elapsed%60).padStart(2,'0')+'秒':'';
    message.textContent=values+(pace?' ／ 平均ペース 約'+pace:'')+elapsedLabel+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
-    :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');
+    :unchecked?'。似た記録との照合ができませんでした。通信が戻ってから再試行するか、日誌の履歴を確認してから反映してください。':'');
    apply.disabled=false;
  }
  retry.onclick=()=>{
@@ -452,7 +456,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   onSource(id,()=>matchesSource(distance,distanceKm)||matchesSource(minutes,durationMinutes),reviewDateBeforeSave);
   file.disabled=true;undo.hidden=false;
   message.textContent=retained?'反映しました。入力済みの値は変更していません。内容を確認して保存してください。':'反映しました。内容を確認して保存してください。';
-  summary=null;apply.disabled=true;syncDateChoices();showLaps(null);
+  summary=null;pending=null;retry.hidden=true;apply.disabled=true;syncDateChoices();showLaps(null);
  }
  apply.onclick=()=>applyPreview(false);
  useWatchDate.onclick=()=>{if(hasDateConflict())applyPreview(true);};

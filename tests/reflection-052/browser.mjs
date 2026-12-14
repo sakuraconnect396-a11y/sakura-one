@@ -190,6 +190,7 @@ const setup=async(browser,device)=>{
    if(url.searchParams.has('and')){
     assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[023]$/);
     assert.equal(url.searchParams.get('limit'),'1');
+    if(watchCheck==='candidate-fail')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
     data=(url.searchParams.get('and').includes('distance_km.gte.2.450')||url.searchParams.get('and').includes('duration_minutes.gte.0')||url.searchParams.get('log_date')==='eq.2026-12-10')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
    }else{
     assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
@@ -424,6 +425,16 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   setWatchCheck('clear');
   await retryWatch.click();
   await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*11分/).waitFor();
+  setWatchCheck('candidate-fail');
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/似た記録との照合ができませんでした/).waitFor();
+  const retryCandidates=importPanel.getByRole('button',{name:'似た記録の照合を再試行'});
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
+  assert.equal(await importPanel.getByRole('button',{name:'履歴を確認したので日誌の入力欄に反映',exact:true}).isEnabled(),true);
+  setWatchCheck('clear');
+  await retryCandidates.click();
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).waitFor();
+  assert.equal(await retryCandidates.count(),0);
   const utf16Le=(xml)=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('<?xml version="1.0" encoding="UTF-16"?>'+xml,'utf16le')]);
   await picker.setInputFiles(file(utf16Le('<!DOCTYPE gpx><gpx/>')));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
