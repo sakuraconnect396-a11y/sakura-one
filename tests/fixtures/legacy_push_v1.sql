@@ -16,3 +16,11 @@ revoke all on function public.cancel_invalid_push_deliveries(),public.claim_push
  from public,anon,authenticated;
 grant execute on function public.cancel_invalid_push_deliveries(),public.claim_push_deliveries(integer)
  to service_role;
+
+-- Synthetic legacy RPCs: verify the candidate removes their worker grants.
+create function public.finish_push_delivery(p_id uuid,p_sent boolean) returns void
+ language plpgsql security definer set search_path='' as $$begin return; end$$;
+create function public.recover_push_deliveries() returns integer
+ language sql security definer set search_path='' as $$select 0$$;
+revoke all on function public.finish_push_delivery(uuid,boolean),public.recover_push_deliveries() from public,anon,authenticated;
+grant execute on function public.finish_push_delivery(uuid,boolean),public.recover_push_deliveries() to service_role;

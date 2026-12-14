@@ -98,6 +98,8 @@ begin
 end $$;
 set local role service_role;
 do $$begin
+ if has_function_privilege(current_user,'public.finish_push_delivery(uuid,boolean)','EXECUTE')
+    or has_function_privilege(current_user,'public.recover_push_deliveries()','EXECUTE') then raise exception 'Legacy worker RPC still executable'; end if;
  if not has_function_privilege(current_user,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE') or public.authorize_push_send_once_v1(null,1) is distinct from false then raise exception 'Unexpected worker ticket access'; end if;
  if has_table_privilege(current_user,'private.push_send_ticket_v1','INSERT') then raise exception 'Worker can forge ticket'; end if;
  if not has_function_privilege(current_user,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE') or public.recheck_push_delivery_v1(null,1) then raise exception 'Unexpected worker recheck access'; end if;
