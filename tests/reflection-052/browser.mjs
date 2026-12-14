@@ -469,6 +469,27 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/0 km.*1分/).waitFor();
   // Simulate a phone file provider that fails once, then allows a fresh selection.
   const partial=file(sample.replace('<time>2026-12-12T15:20:00Z</time>',''));
+  // A slow Files-provider response cannot replace a newer choice.
+  const overlapLookups=[];
+  const observeOverlap=req=>{const url=new URL(req.url());if(url.pathname==='/rest/v1/training_logs'&&url.searchParams.has('id'))overlapLookups.push(url);};
+  page.on('request',observeOverlap);
+  await picker.evaluate(input=>{
+   const native=File.prototype.arrayBuffer;
+   File.prototype.arrayBuffer=async function(){
+    File.prototype.arrayBuffer=native;
+    const buffer=await native.call(this);
+    await new Promise(resolve=>{input.releaseEarlierWatchRead=resolve;});
+    return buffer;
+   };
+  });
+  await picker.setInputFiles(file(sample));
+  await page.waitForFunction(()=>Boolean(document.querySelector('input[aria-label="GPX・TCX・FITファイル"]')?.releaseEarlierWatchRead));
+  await picker.setInputFiles(partial);
+  await importPanel.getByText(/1[.,]112 km.*時間は手入力/).waitFor();
+  await picker.evaluate(async input=>{input.releaseEarlierWatchRead();delete input.releaseEarlierWatchRead;await new Promise(resolve=>setTimeout(resolve,0));});
+  assert.equal(await importPanel.getByText(/11分/).count(),0);
+  page.off('request',observeOverlap);
+  assert.equal(overlapLookups.length,1);
   await picker.evaluate(input=>{
    const read=File.prototype.arrayBuffer;
    File.prototype.arrayBuffer=async function(){

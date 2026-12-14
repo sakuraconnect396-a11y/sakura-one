@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapWatchZip,watchPreviewPace,watchPreviewDuration} from '../gps-file-import-051.mjs';
+import {readWatchSelection,readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapWatchZip,watchPreviewPace,watchPreviewDuration} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
 test('synthetic FIT exposes only date, start time, distance and active time',async()=>{
@@ -111,4 +111,13 @@ test('single GPX and TCX ZIP files retain format and exact uncompressed identity
   assert.equal(await watchDiaryId(bytes,'team','athlete'),await watchDiaryId(raw,'team','athlete'));
  }
  await assert.rejects(unwrapWatchZip(Buffer.from(archives.nested,'base64')),/いずれかが1つ/);
+});
+
+test('a superseded selection stops after bytes arrive, before XML parsing',async()=>{
+ let active=true;
+ const input={name:'old.gpx',size:10,arrayBuffer:async()=>{
+  active=false;
+  return new TextEncoder().encode('not a GPX').buffer;
+ }};
+ assert.equal(await readWatchSelection(input,{isCurrent:()=>active}),null);
 });
