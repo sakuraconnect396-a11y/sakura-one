@@ -29,9 +29,14 @@ BEGIN
     COUNT(DISTINCT payment_method),
     COUNT(DISTINCT billing_month)
   INTO v_found, v_methods, v_months
-  FROM public.monthly_fees
-  WHERE team_id = p_team_id
-    AND id = ANY(p_fee_ids);
+  FROM (
+    SELECT payment_method, billing_month
+    FROM public.monthly_fees
+    WHERE team_id = p_team_id
+      AND id = ANY(p_fee_ids)
+    ORDER BY id
+    FOR UPDATE
+  ) AS locked_fees;
 
   IF v_found <> cardinality(p_fee_ids) THEN
     RAISE EXCEPTION 'Invalid or duplicate fee selection' USING ERRCODE='22023';
