@@ -48,3 +48,18 @@ create policy storage_read on storage.objects for select to authenticated using(
  bucket_id='sakura-albums' and exists(select from public.album_media m join public.team_albums a
  on a.team_id=m.team_id and a.id=m.album_id where m.storage_path=objects.name
  and public.can_access_chat(a.team_id,a.room_id)));
+
+-- Legacy notification references use message IDs, not room IDs.
+create table public.chat_messages(id uuid primary key,team_id uuid,room_id uuid,deleted_at timestamptz);
+create function public.mark_all_notifications_read(p_team_id uuid)
+returns integer language plpgsql security definer set search_path='' as $$
+declare n integer;
+begin
+ if auth.uid() is null or not public.is_team_member(p_team_id) then raise exception 'Access denied'; end if;
+ update public.notifications set read_at=now()
+ where team_id=p_team_id and user_id=auth.uid() and read_at is null;
+ get diagnostics n=row_count;
+ return n;
+end $$;
+revoke all on function public.mark_all_notifications_read(uuid) from public,anon;
+grant execute on function public.mark_all_notifications_read(uuid) to authenticated;
