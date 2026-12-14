@@ -74,3 +74,12 @@ test('preview pace uses recorded seconds instead of rounded diary minutes',()=>{
  assert.equal(watchPreviewPace({distanceKm:5,previewSeconds:null}),null);
  assert.equal(watchPreviewPace({distanceKm:0,previewSeconds:30}),null);
 });
+
+test('FIT shows complete lap timer and distance totals without changing the session',async()=>{
+ const session=await readFitSummary(bytes('run'));
+ const {lapCount,previewLaps,...summary}=await readFitSummary(bytes('twoLaps'));
+ assert.equal(lapCount,2);
+ assert.deepEqual(previewLaps,[{meters:1000,seconds:300},{meters:2125,seconds:600}]);
+ assert.deepEqual(summary,session);
+ assert.deepEqual(await readFitSummary(bytes('incompleteLaps')),session);
+});

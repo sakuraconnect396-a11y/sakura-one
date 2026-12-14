@@ -200,7 +200,7 @@ export async function unwrapFitZip(buffer){
 export async function readFitSummary(bytes){
  const {readFitMessages,readFitUnsignedField,fitTimestampToUnixMilliseconds}=await import('./fit-raw-reader-051.mjs');
  let messages;
- try{({messages}=readFitMessages(bytes,{maxInputBytes:LIMIT,messageNumbers:[0,18]}));}
+ try{({messages}=readFitMessages(bytes,{maxInputBytes:LIMIT,messageNumbers:[0,18,19]}));}
  catch{fail('FITの形式やファイルの破損を確認してください。');}
  const files=messages.filter(row=>row.globalMessageNumber===0);
  const sessions=messages.filter(row=>row.globalMessageNumber===18);
@@ -218,8 +218,23 @@ export async function readFitSummary(bytes){
  const start=value(session,2,6,4),millis=value(session,8,6,4),centimeters=value(session,9,6,4);
  if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||centimeters===undefined||centimeters>100000000)
   fail('FITの日付・距離・時間を確認できません。');
+ // Lap messages (19) use the same timer and distance units as sessions.
+ // Incomplete or excessive lap summaries do not invalidate the workout.
+ const laps=messages.filter(row=>row.globalMessageNumber===19);
+ let lapPreview={};
+ if(laps.length>=2&&laps.length<=2000){
+  try{
+   const previewLaps=[];
+   for(const lap of laps){
+    const time=value(lap,8,6,4),distance=value(lap,9,6,4);
+    if(time===undefined||time>millis||distance===undefined||distance>centimeters)throw new Error('Invalid lap');
+    if(previewLaps.length<50)previewLaps.push(Object.freeze({meters:distance/100,seconds:time/1000}));
+   }
+   lapPreview={lapCount:laps.length,previewLaps:Object.freeze(previewLaps)};
+  }catch{}
+ }
  return Object.freeze({...timing(fitTimestampToUnixMilliseconds(start)),
-  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000});
+  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000,...lapPreview});
 }
 export async function watchDiaryId(bytes,team,athlete){
  // Stable only within this athlete's team, and unrelated to their other files.

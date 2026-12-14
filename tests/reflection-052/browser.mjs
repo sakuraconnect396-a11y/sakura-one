@@ -474,6 +474,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
   await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
   await importPanel.getByText(/FITファイルが1つだけ入った、5 MB以下のZIP/).waitFor();
+  await picker.setInputFiles(fit('twoLaps'));
+  await laps.locator(':scope > summary').click();
+  await laps.getByText(/1[,.]000 m.*5分00秒/).waitFor();
+  await laps.getByText(/2[,.]125 m.*10分00秒/).waitFor();
+  await picker.setInputFiles(fit('incompleteLaps'));
+  await importPanel.getByText(/3[.,]125 km.*15分/).waitFor();
+  assert.equal(await laps.isVisible(),false);
   await picker.setInputFiles({name:'not-a-workout',mimeType:'application/octet-stream',buffer:Buffer.from('other file')});
   await importPanel.getByText(/対応するGPS記録ではありません/).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
