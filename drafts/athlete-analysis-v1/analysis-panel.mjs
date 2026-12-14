@@ -28,6 +28,23 @@ export function mountAnalysis(root,data){
     if(d.rpe!==null){const y=190-16*d.rpe;if(prev)shape('line',{x1:prev.x,y1:prev.y,x2:x,y2:y,stroke:'#2563eb','stroke-width':2});shape('circle',{cx:x,cy:y,r:3,fill:'#2563eb'});prev={x,y};}else prev=null;
    });
    output.append(el('p','ピンク：負荷（最大 '+max.toFixed(1)+'）／青：RPE（0〜10）'),svg);
+   const detail=el('section');detail.append(el('h3','日別詳細'));
+   const picker=el('select');picker.setAttribute('aria-label','詳細を表示する日');
+   for(const d of r.daily){const o=el('option',d.date);o.value=d.date;picker.append(o);}
+   const values=el('dl');
+   const labels={load:'練習負荷',rpe:'練習強度',minutes:'練習時間（分）',distanceKm:'距離（km）',fatigue:'疲労度',soreness:'筋肉痛',sleepHours:'睡眠時間',condition:'体調'};
+   function showDay(){const d=r.daily.find(x=>x.date===picker.value);values.replaceChildren();if(!d)return;
+    values.append(el('dt','記録状況'),el('dd',({missing:'未入力',rest:'休養',training:'練習'})[d.status]));
+    for(const [k,label] of Object.entries(labels)){if(!Object.hasOwn(d,k))continue;values.append(el('dt',label),el('dd',fmt(d[k])));}
+   }
+   picker.addEventListener('change',showDay);detail.append(picker,values);showDay();output.append(detail);
+   const metrics=Object.keys(labels).filter(k=>['fatigue','soreness','sleepHours','condition'].includes(k)&&r.daily.some(d=>Object.hasOwn(d,k)));
+   if(metrics.length){
+    const ct=el('table'),header=el('tr'),ch=el('thead'),cb=el('tbody');
+    for(const label of ['日付',...metrics.map(k=>labels[k])])header.append(el('th',label));ch.append(header);ct.append(ch);
+    for(const d of r.daily){const tr=el('tr');for(const v of [d.date,...metrics.map(k=>fmt(d[k]))])tr.append(el('td',v));cb.append(tr);}
+    ct.append(cb);output.append(el('h3','コンディション推移'),ct);
+   }
   }catch{output.append(el('p','期間または記録データを確認してください。'));}
  }
  form.addEventListener('submit',e=>{e.preventDefault();render();});
