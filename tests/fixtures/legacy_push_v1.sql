@@ -4,7 +4,7 @@ create table public.notification_settings(team_id uuid,user_id uuid,notification
 create table public.push_delivery_queue(
  id uuid primary key default gen_random_uuid(), notification_id uuid, subscription_id uuid,
  status text default 'pending', attempt_count integer default 0,
- next_attempt_at timestamptz default now(), processing_started_at timestamptz
+ next_attempt_at timestamptz default now(), processing_started_at timestamptz, sent_at timestamptz
 );
 -- Existing signatures and grants must survive replacement.
 create function public.cancel_invalid_push_deliveries() returns integer

@@ -85,6 +85,8 @@ begin
  update public.push_delivery_queue set status='processing',attempt_count=5,processing_started_at=now()-interval '31 minutes' where id=selected.id;
  if public.authorize_push_send_once_v1(selected.id,5) is distinct from false then raise exception 'Expired attempt authorized'; end if;
  update public.push_delivery_queue set status='processing',processing_started_at=null where id=selected.id;
+ if public.quarantine_stale_push_v1()<>1 then raise exception 'Missing start time not quarantined'; end if;
+ update public.push_delivery_queue set status='processing',processing_started_at=now()-interval '31 minutes' where id=selected.id;
  if public.quarantine_stale_push_v1()<>1 then raise exception 'Stale processing not quarantined'; end if;
  if public.finish_push_delivery_v1(selected.id,5,true) then raise exception 'Quarantined completion accepted'; end if;
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Quarantined job reclaimed'; end if;
