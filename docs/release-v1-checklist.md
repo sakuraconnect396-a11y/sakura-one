@@ -6,7 +6,7 @@
 
 - [ ] PR #59 の最新SHAで対象CIと変更ファイルを再確認。#57 の重複適用と #58 の混入を除外する。
 - [ ] 非rootで同一版の PostgreSQL 16 以降のサーバー・クライアントを PATH に入れ、Python 3 と psycopg 3 で `python3 tests/fee_concurrency_v1.py` を実行。専用の一時クラスタと架空データのみを使う。支払方法の競合で全件未払い、先行取消後に2件、先行確定後に0件、復元後の再確認で0件の4項目を確認。ロールはクラスタ内で共通。Auth、Storage、本番全体の復元は別途必要。
-- [ ] 承認済みの読み取り専用カタログで列・制約・トリガー・RLS・関数本体・所有者・実行権限を候補と比較。特に public.confirm_monthly_fees(uuid,uuid[]) は pg_get_functiondef で照合する。既存の tests/run_release_recovery_040.sh は drafts/fee_confirmation_guard_052.sql を読み込まないため、その成功だけでは適用を判定できない。
+- [ ] 承認済みの読み取り専用カタログで列・制約・トリガー・RLS・関数本体・所有者・実行権限を候補と比較。特に public.confirm_monthly_fees(uuid,uuid[]) は pg_get_functiondef で照合する。tests/run_release_recovery_040.sh の catalog モードでは月謝ガードを適用し、別クラスタへの復元後に重複拒否と権限を検査する。本番への適用は別途確認する。
 - [ ] 差分だけを対象に順方向と戻し用SQLをレビューし、隔離コピーで往復する。過去のSQL一括実行は禁止。関数の旧定義・権限、既存行の件数と内容、兄弟の紐付け、入金記録を照合する。
 - [ ] iPhone Safari・Android Chrome とホーム画面起動で、別アカウントの招待再利用拒否、兄弟切替、休会、他チーム遮断、練習から日誌、出欠・振替、月謝、大会・記録・ランキング、チャット・投票・ノート、アルバム同意と閲覧制限を確認。保存中の切断・再送・連打、ログアウト後のオフライン再表示も試す。
 
