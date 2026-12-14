@@ -688,6 +688,11 @@ const inviteCodePattern32=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 const sessionInvites32=[];
 const issuingInvites32=new Set();
 let signupInvite34=null, authRevision=0;
+function invalidateLogin20(){
+  // An old membership request may still be pending when the form reappears.
+  $('login20').querySelector('button[type=submit]').disabled=false;
+  return ++authRevision;
+}
 // A fresh random value orders browser-wide cleanup across tabs. It carries
 // no account data and is never used for authentication or sent to the server.
 const noticeOwnerKey48='sakura-notice-owner:'+new URL('./',location.href).pathname;
@@ -798,7 +803,7 @@ $('login20').onsubmit=async event=>{
     reset();
     $('status20').textContent=error.isKnownAuthError||error.isAccessError?error.message:'接続できませんでした。通信状態を確認し、再度お試しください。';
   }finally{
-    button.disabled=false;
+    if(revision===authRevision)button.disabled=false;
   }
 };
 
@@ -3371,7 +3376,7 @@ async function clearDeviceNotices48(revision){
 }
 $('logout20').onclick=async()=>{
   if(!token)return;
-  const revision=++authRevision;
+  const revision=invalidateLogin20();
   // request captures the current bearer before reset discards the local session.
   const remote=request('/auth/v1/logout?scope=local',{method:'POST'});
   signupInvite34=null;
@@ -4516,6 +4521,6 @@ async function loadMenus23(append=false){
   }
 }
 
-$('demo20').onclick=()=>{if(token)return;authRevision++;signupInvite34=null;$('register23').reset();$('registerStatus23').textContent='';$('email20').value='';$('status20').textContent='';showPassword31(false);$('password20').value='';document.body.classList.add('demo20');};$('back20').onclick=()=>document.body.classList.remove('demo20');
+$('demo20').onclick=()=>{if(token)return;invalidateLogin20();signupInvite34=null;$('register23').reset();$('registerStatus23').textContent='';$('email20').value='';$('status20').textContent='';showPassword31(false);$('password20').value='';document.body.classList.add('demo20');};$('back20').onclick=()=>document.body.classList.remove('demo20');
 })();
 </script></body></html>
