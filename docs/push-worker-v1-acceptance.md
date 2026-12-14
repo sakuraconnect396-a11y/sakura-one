@@ -1,6 +1,6 @@
 # Push worker integration acceptance checklist
 
-Candidate SQL only; no live worker, cron, deployment or credentials are installed.
+Candidate SQL and injectable server-side worker only; no live worker, cron, deployment or credentials are installed.
 
 | Stage | Required result |
 |---|---|
@@ -15,3 +15,12 @@ Candidate SQL only; no live worker, cron, deployment or credentials are installe
 Before rollout, verify actual schema, backup/restore, legacy cron ownership and direct table grants. Run two concurrent workers against synthetic jobs; verify at most one ticket per attempt, revoked access, deleted message, disabled subscription, timeout, process crash, and ambiguous provider response. Confirm authenticated deep-link authorization and generic notification text. No production changes until these gates pass. The SQL ticket does not guarantee atomicity with an external provider.
 
 Rollback requires stopping workers first and restoring a reviewed compatible schema; do not automatically requeue ambiguous sends. No additional paid service is authorized.
+
+## Isolated worker checks
+
+Run `node tests/push-worker-v1.test.mjs` for the offline provider simulation.
+Run `python3 tests/push_concurrency_v1.py` as a non-root user with PostgreSQL 16+ tools and psycopg 3 for independent database connections. These checks use separate fixtures.
+
+`drafts/push-worker-v1.mjs` accepts a server-only client with Supabase-style RPC results and a local `prepare(subscriptionId, signal)` callback. Preparation must bind the exact subscription and perform no delivery. Its returned function accepts a generic notice and abort signal, and must issue one request with redirects and retries disabled, returning a numeric HTTP status. No provider adapter is installed. A successful status means provider acceptance only.
+
+Treat unresolved counts as requiring reconciliation. Never replay a batch on timeout. The next claim runs bounded queue maintenance which cancels attempts abandoned for 30 minutes, including final-attempt preparation failures. A worker without a confirmed ticket must never finalize another worker's attempt.
