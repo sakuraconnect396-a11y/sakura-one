@@ -197,8 +197,18 @@ export async function unwrapFitZip(buffer){
  if(((check^0xffffffff)>>>0)!==crc)broken();
  return result;
 }
+let fitReaderPromise=null,fitReaderAttempt=0;
+function loadFitReader(){
+ if(!fitReaderPromise){
+  const attempt=fitReaderAttempt++;
+  fitReaderPromise=(attempt?import('./fit-raw-reader-051.mjs?retry='+attempt):import('./fit-raw-reader-051.mjs'))
+   .catch(error=>{fitReaderPromise=null;throw error;});
+ }
+ return fitReaderPromise;
+}
 export async function readFitSummary(bytes){
- const {readFitMessages,readFitUnsignedField,fitTimestampToUnixMilliseconds}=await import('./fit-raw-reader-051.mjs');
+ const {readFitMessages,readFitUnsignedField,fitTimestampToUnixMilliseconds}=await loadFitReader().catch(
+  ()=>fail('FITの読み取りを準備できませんでした。通信が戻ったら、同じファイルを選び直してください。'));
  let messages;
  try{({messages}=readFitMessages(bytes,{maxInputBytes:LIMIT,messageNumbers:[0,18,19]}));}
  catch{fail('FITの形式やファイルの破損を確認してください。');}

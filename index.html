@@ -3675,17 +3675,30 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     if(!Array.isArray(rows)||rows.length>1)throw new Error('Unconfirmed candidate lookup');
     return rows.length===1;
   }
-  gps.addEventListener('toggle',async()=>{
-    if(!gps.open){clearGps();return;}
-    if(gpsReady||!current())return;
+  let gpsLoading=false,gpsLoadAttempt=0;
+  async function loadGpsImport(){
+    if(gpsReady||gpsLoading||!current()||!gps.open)return;
+    gpsLoading=true;
+    const attempt=gpsLoadAttempt++;
+    const status=document.createElement('p');status.setAttribute('role','status');status.textContent='取り込み画面を準備中…';
+    gpsBody.replaceChildren(status);
     try{
-      const {mountGpsFileImport}=await import('./gps-file-import-051.mjs');
-      if(gpsReady||!current()||!gps.open)return;
+      // A failed module load can be cached for this document. Retry a new URL.
+      const {mountGpsFileImport}=attempt?await import('./gps-file-import-051.mjs?retry='+attempt):await import('./gps-file-import-051.mjs');
+      if(!current()||!gps.open)return;
+      gpsBody.replaceChildren();
       clearGps=mountGpsFileImport(gpsBody,{date,distance:distance.root.querySelector('input'),minutes:sessionFields.nodes[1].querySelector('input'),
        team,athlete:athlete.id,isDateEdited:()=>diaryDateEdited,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:(id,matches=()=>true,reviewDate=async()=>null)=>{importId=id;matchesImport=matches;reviewImportDate=reviewDate;},isCurrent:()=>current()&&gps.open&&section.open});
       gpsReady=true;
-    }catch{if(current()&&gps.open)gpsBody.textContent='取り込み画面を開けませんでした。通信状態を確認してください。';}
-  });
+    }catch{
+      if(current()&&gps.open){
+        status.textContent='取り込み画面を開けませんでした。通信が戻ったら再試行してください。';
+        const retry=document.createElement('button');retry.type='button';retry.textContent='取り込み画面を再読み込み';retry.onclick=loadGpsImport;
+        gpsBody.replaceChildren(status,retry);
+      }
+    }finally{gpsLoading=false;}
+  }
+  gps.addEventListener('toggle',()=>{if(gps.open)void loadGpsImport();else clearGps();});
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;

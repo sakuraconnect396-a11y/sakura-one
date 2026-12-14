@@ -388,8 +388,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const diary=page.locator('#member22 details').filter({hasText:'架空の選手の練習日誌'}).first();
   await diary.locator(':scope > summary').click();
   const importPanel=diary.locator('details').filter({hasText:'GPSウォッチの記録を取り込む'});
+  await context.route(origin+'/gps-file-import-051.mjs',route=>route.abort(),{times:1});
   await importPanel.locator('summary').click();
+  await importPanel.getByText(/取り込み画面を開けませんでした/).waitFor();
+  await importPanel.getByRole('button',{name:'取り込み画面を再読み込み'}).click();
   const picker=importPanel.getByLabel('GPX・TCX・FITファイル',{exact:true});
+  await picker.waitFor();
+  assert.equal(await importPanel.getByText(/取り込み画面を開けませんでした/).count(),0);
   const file=(data)=>({name:'fictional.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(data)});
   await picker.setInputFiles(file('<!DOCTYPE gpx><gpx/>'));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
@@ -477,6 +482,9 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
   const fitFixture=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
   const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});
+  await context.route(origin+'/fit-raw-reader-051.mjs',route=>route.abort(),{times:1});
+  await picker.setInputFiles(fit('cycling'));
+  await importPanel.getByText(/FITの読み取りを準備できませんでした/).waitFor();
   await picker.setInputFiles(fit('cycling'));
   await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
   await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
