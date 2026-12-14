@@ -297,7 +297,9 @@ export async function readWatchSelection(file,{allowUnknownName=false}={}){
  let kind=file.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
  if((!kind&&!allowUnknownName)||file.size>LIMIT)
   fail('5 MB以下のGPX・TCX・FIT、または対応ファイルが1つだけ入ったZIPを選んでください。');
- let bytes=await file.arrayBuffer();
+ let bytes;
+ try{bytes=await file.arrayBuffer();}
+ catch{fail('端末からファイルを読み出せませんでした。ダウンロードが終わってから、もう一度ファイルを選んでください。');}
  if(!kind)kind=detectWatchKind(bytes);
  if(kind==='zip')({bytes,kind}=await unwrapWatchZip(bytes));
  const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
@@ -401,7 +403,6 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   const g=++generation, picked=file.files?.[0];
   pending=null;summary=null;retry.hidden=true;apply.disabled=true;syncDateChoices();showLaps(null);message.textContent='';
   if(!picked)return;
-  file.value=''; // Do not retain the selected file in the form.
   message.textContent='取り込む内容を確認中…';
   let parsed;
   try{
@@ -410,6 +411,9 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   }catch(e){
    if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';
    return;
+  }finally{
+   // Some file providers need the selection to remain attached while reading.
+   if(g===generation)file.value='';
   }
   // The retry can hold only the aggregate values and scoped ID, not the file.
   void checkSaved(parsed,g);

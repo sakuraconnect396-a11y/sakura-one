@@ -448,7 +448,25 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
    .replace(/^<\?xml[^?]*\?>\s*/,'');
   const sample=await fixtureXml('gpx');
-  await picker.setInputFiles(file(sample.replace('<time>2026-12-12T15:20:00Z</time>','')));
+  // Simulate a phone file provider that fails once, then allows a fresh selection.
+  const partial=file(sample.replace('<time>2026-12-12T15:20:00Z</time>',''));
+  await picker.evaluate(input=>{
+   const read=File.prototype.arrayBuffer;
+   File.prototype.arrayBuffer=async function(){
+    File.prototype.arrayBuffer=read;
+    await new Promise(resolve=>setTimeout(resolve,50));
+    if(input.files[0]!==this)throw new Error('Selection was cleared before the file was read');
+    input.dataset.fileReadWasAttached='true';
+    throw new DOMException('synthetic private path','NotReadableError');
+   };
+  });
+  await picker.setInputFiles(partial);
+  await importPanel.getByText(/端末からファイルを読み出せませんでした.*もう一度ファイルを選んで/).waitFor();
+  assert.equal(await picker.getAttribute('data-file-read-was-attached'),'true');
+  assert.equal(await picker.inputValue(),'');
+  assert.equal(await importPanel.getByText(/synthetic private path/).count(),0);
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  await picker.setInputFiles(partial);
   await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*時間は手入力/).waitFor();
   assert.equal(await importPanel.getByText(/平均ペース/).count(),0);
   await picker.setInputFiles(file(sample.replace('<time>2026-12-12T15:10:00Z</time>','')));
