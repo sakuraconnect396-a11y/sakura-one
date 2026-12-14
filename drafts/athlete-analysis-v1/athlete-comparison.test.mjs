@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {athleteComparison} from './athlete-comparison.mjs';
+const days=Array.from({length:35},(_,i)=>({date:new Date(Date.UTC(2026,10,10+i)).toISOString().slice(0,10),confirmed:true,sessions:[{minutes:60,rpe:5,distanceKm:8}]}));
+const end=days.at(-1).date,a={id:'a',days},b={id:'b',days:days.slice(1)};
+assert.deepEqual(athleteComparison([a,b],end),[]);
+const r=athleteComparison([a,b],end,['a','b']);
+assert.equal(r.length,2);
+assert.equal(r[0].distanceKm,56);
+assert.equal(r[0].changePct,0);
+assert.equal(r[0].level,'通常範囲');
+assert.equal(r[1].changePct,null);
+assert.equal(r[1].level,'分析準備中');
+assert.equal(athleteComparison([a,{id:'hidden',days:null}],end,['a']).length,1);
+assert.throws(()=>athleteComparison([a,a],end,['a']));
+assert.equal(Object.hasOwn(r[0],'days'),false);
