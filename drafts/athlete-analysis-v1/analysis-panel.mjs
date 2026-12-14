@@ -1,0 +1,36 @@
+import {analysisView} from './analysis-view.mjs';
+export function mountAnalysis(root,data){
+ const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const form=el('form'), output=el('section');
+ const field=(label,type,value)=>{const l=el('label',label+' '),i=el('input');i.type=type;i.value=value;i.required=true;l.append(i);form.append(l);return i;};
+ const start=field('開始日','date',data.start),end=field('終了日','date',data.end);
+ const mode=el('select');mode.setAttribute('aria-label','集計期間');
+ for(const [v,t] of [['day','日別'],['week','週別'],['month','月別'],['year','年間'],['fiscalYear','年度']]){const o=el('option',t);o.value=v;mode.append(o);}
+ form.append(mode,el('button','表示更新'));
+ function render(){
+  output.replaceChildren();
+  try{
+   const r=analysisView({...data,start:start.value,end:end.value,mode:mode.value});
+   output.append(el('h2',r.weekly.level),el('p',r.weekly.message),el('p',r.weekly.disclaimer));
+   const table=el('table'),head=el('tr');
+   for(const t of ['期間','負荷','RPE','距離(km)','記録状況'])head.append(el('th',t));
+   const thead=el('thead');thead.append(head);table.append(thead);
+   const body=el('tbody');
+   const fmt=v=>v===null?'—':v.toFixed(1);
+   for(const p of r.periods){const tr=el('tr');for(const t of [p.period,fmt(p.load),fmt(p.rpe),fmt(p.distanceKm),p.complete?'確定':p.confirmedDays+'/'+p.expectedDays+'日（部分）'])tr.append(el('td',t));body.append(tr);}
+   table.append(body);output.append(table);
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','0 0 640 220');svg.setAttribute('role','img');svg.setAttribute('aria-label','日別負荷とRPE。欠測日は空白');
+   const shape=(tag,attrs)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));svg.append(n);return n;};
+   const max=Math.max(1,...r.daily.map(d=>d.load??0)),step=600/r.daily.length;
+   let prev=null;
+   r.daily.forEach((d,i)=>{const x=20+(i+.5)*step;if(d.load!==null)shape('rect',{x:x-step*.3,y:190-160*d.load/max,width:step*.6,height:160*d.load/max,fill:'#db2777'});
+    if(d.rpe!==null){const y=190-16*d.rpe;if(prev)shape('line',{x1:prev.x,y1:prev.y,x2:x,y2:y,stroke:'#2563eb','stroke-width':2});shape('circle',{cx:x,cy:y,r:3,fill:'#2563eb'});prev={x,y};}else prev=null;
+   });
+   output.append(el('p','ピンク：負荷（最大 '+max.toFixed(1)+'）／青：RPE（0〜10）'),svg);
+  }catch{output.append(el('p','期間または記録データを確認してください。'));}
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();render();});
+ root.replaceChildren(form,output);render();
+ return ()=>root.replaceChildren();
+}
