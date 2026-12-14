@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {analysisView} from './analysis-view.mjs';
+const days=[{date:'2026-12-01',confirmed:true,rest:true},{date:'2026-12-03',confirmed:true,sessions:[{minutes:60,rpe:5,distanceKm:8}]}];
+const args={days,start:'2026-12-01',end:'2026-12-03',observations:[{date:'2026-12-03',fatigue:6}],mode:'week'};
+const r=analysisView(args);
+assert.equal(r.daily.length,3);
+assert.equal(r.daily[1].status,'missing');
+assert.equal(r.daily[0].load,0);
+assert.equal(r.daily[2].load,300);
+assert.equal(r.periods[0].complete,false);
+assert.equal(r.periods[0].load,null);
+assert.equal(Object.hasOwn(r.daily[2],'fatigue'),false);
+assert.equal(analysisView({...args,allowedFields:['fatigue']}).daily[2].fatigue,6);
+assert.equal(r.weekly.level,'分析準備中');
+assert.throws(()=>analysisView({...args,end:'2026-11-30'}));
+assert.throws(()=>analysisView({...args,days:[...days,days[0]]}));
+assert.throws(()=>analysisView({...args,start:'2026-02-30'}));

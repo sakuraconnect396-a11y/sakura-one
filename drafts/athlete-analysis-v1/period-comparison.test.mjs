@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {comparePeriods} from './period-comparison.mjs';
+const day=(date,distanceKm,load,confirmed=true)=>({date,distanceKm,load,confirmed});
+const a=[day('2026-12-01',12,300),day('2026-12-02',0,0)];
+const b=[day('2026-11-01',10,200),day('2026-11-02',0,0)];
+assert.equal(comparePeriods(a,b).distanceChangePct,20);
+assert.equal(comparePeriods(a,b).loadChangePct,50);
+assert.equal(comparePeriods(a,b.slice(0,1)).comparable,false);
+assert.equal(comparePeriods([a[0],{...a[1],confirmed:false}],b).distanceChangePct,null);
+assert.equal(comparePeriods(a,[{...b[0],distanceKm:0},b[1]]).distanceChangePct,null);
+assert.equal(comparePeriods(a,[{...b[0],load:null},b[1]]).loadChangePct,null);
+assert.equal(comparePeriods([],[]).comparable,false);
+assert.throws(()=>comparePeriods([a[0],a[0]],b));
+assert.throws(()=>comparePeriods([day('2026-02-30',1,1)],b));
+assert.throws(()=>comparePeriods([day('2026-12-01',-1,1)],b));
+console.log('period comparison candidate: 10 assertions passed');
+
+const noDistance=comparePeriods([{...a[0],distanceKm:null},a[1]],b);
+assert.equal(noDistance.distanceChangePct,null);
+assert.equal(noDistance.loadChangePct,50);
+assert.equal(noDistance.current.distanceDays,1);
+assert.equal(comparePeriods([{...a[0],distanceKm:null,load:null},a[1]],b).loadChangePct,null);

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {conditionChart,conditionChanges} from './condition-chart.mjs';
+const days=[{date:'2026-12-01',confirmed:true,rest:true},{date:'2026-12-02',confirmed:false}];
+const obs=[{date:days[0].date,fatigue:6,sleepHours:8,soreness:4,condition:7}];
+const r=conditionChart(days,obs,['fatigue','sleepHours']);
+assert.equal(r[0].load,0);
+assert.equal(r[0].fatigue,6);
+assert.equal(r[0].sleepHours,8);
+assert.equal(r[1].fatigue,null);
+assert.equal(Object.hasOwn(r[0],'soreness'),false);
+assert.equal(Object.hasOwn(conditionChart(days,obs)[0],'fatigue'),false);
+assert.throws(()=>conditionChart(days,[...obs,...obs],['fatigue']));
+assert.throws(()=>conditionChart(days,[{...obs[0],fatigue:11}],['fatigue']));
+assert.equal(conditionChanges({fatigue:6},{fatigue:4},['fatigue'])[0].delta,2);
+assert.equal(conditionChanges({fatigue:6},{fatigue:4}).length,0);
+assert.equal(conditionChanges({fatigue:null},{fatigue:4},['fatigue']).length,0);
+console.log('condition chart: 11 assertions passed');

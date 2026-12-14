@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {weeklyLoadReport} from './weekly-load-report.mjs';
+const days=Array.from({length:35},(_,i)=>({date:new Date(Date.UTC(2026,10,10+i)).toISOString().slice(0,10),confirmed:true,sessions:[{minutes:i>=28?84:60,rpe:5,distanceKm:8}]}));
+const end=days.at(-1).date;
+const r=weeklyLoadReport(end,days);
+assert.equal(r.current.load,2940);
+assert.equal(r.baseline.load,2100);
+assert.equal(r.ratio,1.4);
+assert.equal(r.level,'やや高い');
+assert.equal(r.current.rpe,5);
+assert.equal(r.baseline.rpe,5);
+assert.equal(r.weeks.length,5);
+assert.equal(weeklyLoadReport(end,days.slice(1)).level,'分析準備中');
+assert.equal(weeklyLoadReport(end,days.slice(0,-1)).ratio,null);
+assert.equal(weeklyLoadReport(end,days.map(d=>({date:d.date,confirmed:true,rest:true}))).ratio,null);
+assert.throws(()=>weeklyLoadReport('2026-02-30',days));
+console.log('weekly load report: 11 assertions passed');

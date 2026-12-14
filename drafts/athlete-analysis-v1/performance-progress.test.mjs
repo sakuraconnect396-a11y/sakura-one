@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {performanceProgress} from './performance-progress.mjs';
+const opts={event:'1500m',category:'outdoor',direction:'lower',goal:240};
+const rows=[250,245,248,240].map((value,i)=>({id:String(i),date:'2026-12-0'+(i+1),event:'1500m',category:'outdoor',eligible:true,value}));
+const r=performanceProgress(rows,opts);
+assert.equal(r.best,240);
+assert.equal(r.improvementPct,4);
+assert.equal(r.achieved,true);
+assert.equal(r.goalGap,0);
+assert.equal(r.trend[2].personalBest,false);
+assert.equal(performanceProgress(rows.slice(0,2),opts).goalGap,5);
+assert.equal(performanceProgress([],opts).best,null);
+assert.equal(performanceProgress(rows.map(x=>({...x,eligible:false})),opts).best,null);
+assert.equal(performanceProgress(rows.map(x=>({...x,category:'indoor'})),opts).best,null);
+assert.equal(performanceProgress(rows,{...opts,direction:'higher',goal:260}).goalGap,10);
+assert.throws(()=>performanceProgress([...rows,rows[0]],opts));
+assert.throws(()=>performanceProgress(rows,{...opts,goal:0}));

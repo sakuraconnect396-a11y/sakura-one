@@ -1,0 +1,20 @@
+name: Athlete analysis candidate checks
+on:
+  pull_request:
+    paths:
+      - 'drafts/athlete-analysis-v1/**'
+      - '.github/workflows/athlete-analysis-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run all analysis tests
+        run: node --test drafts/athlete-analysis-v1/*.test.mjs
