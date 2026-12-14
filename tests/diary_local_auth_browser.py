@@ -2,6 +2,7 @@
 
 Non-diary reads use empty fixture responses. External network is blocked.
 """
+import base64
 import json
 import os
 import re
