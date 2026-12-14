@@ -75,6 +75,7 @@ begin
    and processing_started_at is not null for update;
  if not found then return false; end if;
  if job.processing_started_at>now()-interval '30 minutes'
+    and job.processing_started_at<=now()
     and private.push_eligible_v1(job.notification_id,job.subscription_id) is true then return true; end if;
  update public.push_delivery_queue set status='cancelled',processing_started_at=null
  where id=p_id;
@@ -102,7 +103,7 @@ begin
      processing_started_at=null
  where id=p_id and status='processing' and attempt_count=p_attempt
    and processing_started_at is not null
-   and (not p_sent or processing_started_at>now()-interval '30 minutes')
+   and (not p_sent or (processing_started_at>now()-interval '30 minutes' and processing_started_at<=now()))
    and (not p_sent or exists(select from private.push_send_ticket_v1 t where t.queue_id=p_id and t.attempt=p_attempt));
  return found;
 end $$;
@@ -115,7 +116,7 @@ declare n integer;
 begin
  update public.push_delivery_queue
  set status='cancelled',processing_started_at=null
- where status='processing' and (processing_started_at is null or processing_started_at<=now()-interval '30 minutes');
+ where status='processing' and (processing_started_at is null or processing_started_at>now() or processing_started_at<=now()-interval '30 minutes');
  get diagnostics n=row_count;
  return n;
 end $$;
@@ -151,7 +152,7 @@ language sql stable security definer set search_path='' as $$
  select count(*) filter(where status='pending'),
  count(*) filter(where status='pending' and next_attempt_at<=now()),
  count(*) filter(where status='processing'),
- count(*) filter(where status='processing' and (processing_started_at is null or processing_started_at<=now()-interval '30 minutes')),
+ count(*) filter(where status='processing' and (processing_started_at is null or processing_started_at>now() or processing_started_at<=now()-interval '30 minutes')),
  count(*) filter(where status='sent'),
  count(*) filter(where status='cancelled')
  from public.push_delivery_queue
@@ -173,7 +174,7 @@ begin
  get diagnostics invalid_cancelled=row_count;
  with candidates as (
  select q.id from public.push_delivery_queue q where q.status='processing'
- and (q.processing_started_at is null or q.processing_started_at<=now()-interval '30 minutes')
+ and (q.processing_started_at is null or q.processing_started_at>now() or q.processing_started_at<=now()-interval '30 minutes')
  order by q.processing_started_at nulls first,q.id
  limit least(greatest(coalesce(p_limit,100),1),500) for update skip locked
  )
@@ -210,7 +211,7 @@ declare job public.push_delivery_queue%rowtype;
 begin
  if p_id is null or p_attempt is null or p_attempt<1 or p_attempt>=5 then return false; end if;
  select * into job from public.push_delivery_queue where id=p_id and status='processing'
- and attempt_count=p_attempt and processing_started_at>now()-interval '30 minutes' for update;
+ and attempt_count=p_attempt and processing_started_at>now()-interval '30 minutes' and processing_started_at<=now() for update;
  if not found then return false; end if;
  if exists(select from private.push_send_ticket_v1 where queue_id=p_id and attempt=p_attempt) then return false; end if;
  if private.push_eligible_v1(job.notification_id,job.subscription_id) is distinct from true then return false; end if;
