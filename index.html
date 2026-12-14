@@ -3027,21 +3027,22 @@ function renderInvites32(team,athlete,actions,codes,status){
     const key=team+'/'+athlete.id+'/'+role;
     const issue=inviteButton32(label+'用招待コード',async()=>{
       if(!isCurrent()||issuingInvites32.has(key)||$('join22').querySelector('button').disabled)return;
-      const session=token;
+      const session=token,revision=authRevision;
+      const sameLogin=()=>session===token&&revision===authRevision;
       issuingInvites32.add(key);
       issue.disabled=true;
       try{
         const code=await request('/rest/v1/rpc/create_invite',{
           method:'POST',body:JSON.stringify({p_team_id:team,p_athlete_id:athlete.id,p_role:role})
         });
-        if(session!==token)return;
+        if(!sameLogin())return;
         if(typeof code!=='string'||!inviteCodePattern32.test(code))throw new Error('発行結果を確認できません。');
         sessionInvites32.push({team,athleteId:athlete.id,label,code,revoking:false});
         refreshInviteCard32(team,athlete.id,label+'用招待コードを発行しました。');
       }catch(error){
-        if(session===token)refreshInviteCard32(team,athlete.id,'招待を発行できませんでした。'+error.message);
+        if(sameLogin())refreshInviteCard32(team,athlete.id,'招待を発行できませんでした。'+error.message);
       }finally{
-        if(session===token){
+        if(sameLogin()){
           issuingInvites32.delete(key);
           refreshInviteCard32(team,athlete.id);
         }

@@ -62,5 +62,34 @@ for(const [label,engine] of targets){
     assert.equal(await revoke.count(),0);
     assert.equal(attempts,3);
     console.log('PASS',label,'hide invitation during revoke, network failure and rejected retry');
+    // Reuse the fixture bearer so this tests login lifetime independently of token rotation.
+    const replies=[];
+    const fresh='20000000-0000-0000-0000-000000000002';
+    await page.route('**/rpc/create_invite',async route=>{
+      const response=await new Promise(resolve=>replies.push(resolve));
+      await route.fulfill({json:response});
+    });
+    const startIssue=async slot=>{
+      const sent=page.waitForRequest(req=>req.url().endsWith('/create_invite'));
+      await issue.evaluate((button,key)=>{window[key]=button.onclick()},slot);
+      await sent;
+    };
+    await startIssue('priorIssue');
+    await page.click('#logout20');
+    await page.fill('#email20','coach@example.invalid');
+    await page.fill('#password20','fixture-only');
+    await page.click('#login20 button[type=submit]');
+    await page.click('#manageTab45');
+    await startIssue('currentIssue');
+    replies[0](code);
+    await page.evaluate(()=>window.priorIssue);
+    assert.equal(await field.count(),0,'previous login must not populate this card');
+    assert.equal(await issue.isDisabled(),true,'pending request must still block double issue');
+    replies[1](fresh);
+    await page.evaluate(()=>window.currentIssue);
+    assert.equal(await field.count(),1);
+    assert.equal(await field.inputValue(),fresh);
+    assert.equal(await issue.isEnabled(),true);
+    console.log('PASS',label,'delayed invite from a previous login ignored');
   }finally{await browser.close()}
 }
