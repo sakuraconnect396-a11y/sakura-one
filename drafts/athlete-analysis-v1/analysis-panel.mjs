@@ -8,6 +8,7 @@ export function mountAnalysis(root,data){
  const start=field('開始日','date',data.start),end=field('終了日','date',data.end);
  const mode=el('select');mode.setAttribute('aria-label','集計期間');
  for(const [v,t] of [['day','日別'],['week','週別'],['month','月別'],['year','年間'],['fiscalYear','年度']]){const o=el('option',t);o.value=v;mode.append(o);}
+ if(data.mode)mode.value=data.mode;
  form.append(mode,el('button','表示更新'));
  const coverage=el('p','取得済みの日誌の範囲で分析します。範囲外の記録は未取得として扱います。');
  function render(){
@@ -65,7 +66,7 @@ export function mountAnalysis(root,data){
    }
   }catch{output.append(el('p','期間または記録データを確認してください。'));}
  }
- form.addEventListener('submit',e=>{e.preventDefault();render();});
+ form.addEventListener('submit',e=>{e.preventDefault();if(typeof data.onRangeChange==='function'&&(start.value!==data.start||end.value!==data.end)){try{data.onRangeChange(start.value,end.value,mode.value);}catch{output.replaceChildren(el('p','期間を確認してください。'));}return;}render();});
  const race=el('section');race.append(el('h2','大会前の調整分析'));
  const rf=el('form'),rl=el('label','大会日 '),rd=el('input');rd.type='date';rd.required=true;rl.append(rd);rf.append(rl);
  const windowSelect=el('select');windowSelect.setAttribute('aria-label','比較期間');
