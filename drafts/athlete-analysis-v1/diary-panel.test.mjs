@@ -36,3 +36,13 @@ test('invalid range never starts a request and disposed panel cannot refetch',as
  assert.throws(()=>p.setRange('2027-01-08','2027-01-07'),RangeError);
  p.dispose();await p.setRange('2027-01-01','2027-01-07');assert.equal(calls,0);
 });
+
+test('out of range diary rows and rest dates fail closed',async()=>{
+ for(const payload of [
+  {rows:[{id:'outside',team_id:'t',athlete_id:'a',log_date:'2026-11-09'}]},
+  {rows:[],restDates:['2026-12-15']}
+ ]){
+  const r=root();const p=mountDiaryPanel(r,{scope,...range,loadAuthorized:async()=>({authorized:true,...payload})});
+  await p.refresh();assert.equal(r.children.length,1);assert.match(r.children[0].textContent,/表示できません/);
+ }
+});
