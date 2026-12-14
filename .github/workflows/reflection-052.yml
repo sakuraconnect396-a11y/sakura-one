@@ -7,6 +7,10 @@ on:
       - 'reflection-*-052.mjs'
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
+      - 'drafts/push-worker-v1.mjs'
+      - 'drafts/legacy_push_guard_v1.sql'
+      - 'tests/push-worker-v1.test.mjs'
+      - 'tests/fixtures/legacy_push_v1.sql'
       - 'index.html'
       - 'sw.js'
       - 'scripts/build_beta_052.py'
@@ -33,6 +37,8 @@ jobs:
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
+      - run: node tests/push-worker-v1.test.mjs
+      - run: node tests/reflection-052/push-worker-db.mjs
   reflection-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
