@@ -47,6 +47,19 @@ function parseWorkoutXml(xml,kind,Parser){
   fail(kind+'として読み込めません。ウォッチのアプリから書き出したファイルを選んでください。');
  return doc.documentElement;
 }
+// Some phone file providers do not preserve a usable extension. A
+// manually enabled fallback still requires a known signature or XML root.
+function detectWatchKind(buffer){
+ const bytes=new Uint8Array(buffer);
+ if(bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===3&&bytes[3]===4)return 'zip';
+ if(bytes[8]===0x2e&&bytes[9]===0x46&&bytes[10]===0x49&&bytes[11]===0x54)return 'fit';
+ try{
+  const root=parseWorkoutXml(decodeWorkoutXml(bytes),'GPX・TCX',globalThis.DOMParser);
+  if(root.localName==='gpx'&&GPX_NAMESPACES.has(root.namespaceURI))return 'gpx';
+  if(root.localName==='TrainingCenterDatabase'&&root.namespaceURI===TCX_NAMESPACE)return 'tcx';
+ }catch{}
+ fail('対応するGPS記録ではありません。GPX・TCX・FIT、またはFITが1つ入ったZIPを選んでください。');
+}
 export function readGpxSummary(xml,Parser=globalThis.DOMParser){
  const root=parseWorkoutXml(xml,'GPX',Parser), ns=root.namespaceURI;
  if(root.localName!=='gpx'||!GPX_NAMESPACES.has(ns))
@@ -238,13 +251,17 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
  let generation=0, summary=null, pending=null, application=null;
- file.type='file';file.accept='.gpx,.tcx,.fit,.zip,application/zip,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';file.setAttribute('aria-label','GPX・TCX・FITファイル');
+ const showAll=doc.createElement('input'), showAllLabel=doc.createElement('label');
+ showAll.type='checkbox';showAllLabel.append(showAll,'ファイルが見つからない場合：すべての種類を表示');
+ const formats='.gpx,.tcx,.fit,.zip,application/zip,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';
+ file.type='file';file.accept=formats;file.setAttribute('aria-label','GPX・TCX・FITファイル');
  label.append('ウォッチのGPX・TCX・FIT記録を選ぶ（FITが1つだけ入ったZIPも可）',file);
  help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXとFITはウォッチの記録距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
  undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
  retry.type='button';retry.textContent='保存済み記録の照合を再試行';retry.hidden=true;
- root.append(label,help,message,retry,apply,undo);
+ showAll.onchange=()=>{if(showAll.checked)file.removeAttribute('accept');else file.accept=formats;};
+ root.append(label,showAllLabel,help,message,retry,apply,undo);
  async function checkSaved(preview,g){
    const {result,id,kind}=preview;
    if(!isCurrent()||g!==generation)return;
@@ -284,12 +301,13 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   pending=null;summary=null;retry.hidden=true;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
-  const kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
-  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FIT、またはFITが1つだけ入ったZIPを選んでください。';return;}
+  let kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
+  if((!kind&&!showAll.checked)||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FIT、またはFITが1つだけ入ったZIPを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   let parsed;
   try{
    let bytes=await picked.arrayBuffer();
+   if(!kind)kind=detectWatchKind(bytes);
    if(kind==='zip')bytes=await unwrapFitZip(bytes);
    const result=(kind==='fit'||kind==='zip')?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
    parsed={result,id:await watchDiaryId(bytes,team,athlete),kind};

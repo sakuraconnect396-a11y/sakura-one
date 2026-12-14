@@ -446,7 +446,11 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
-  await picker.setInputFiles({...tcx(''),buffer:utf16Le(tcxBody).swap16()});
+  const showAll=importPanel.getByRole('checkbox',{name:/すべての種類を表示/});
+  assert.match(await picker.getAttribute('accept'),/\.fit/);
+  await showAll.check();
+  assert.equal(await picker.getAttribute('accept'),null);
+  await picker.setInputFiles({name:'workout-xml',mimeType:'application/octet-stream',buffer:utf16Le(tcxBody).swap16()});
   await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
   assert.equal(await distance.inputValue(),'4');
@@ -462,8 +466,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
   await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
   await importPanel.getByText(/FITファイルが1つだけ入った、5 MB以下のZIP/).waitFor();
-  await picker.setInputFiles({name:'watch-original.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipDeflate,'base64')});
+  await picker.setInputFiles({name:'not-a-workout',mimeType:'application/octet-stream',buffer:Buffer.from('other file')});
+  await importPanel.getByText(/対応するGPS記録ではありません/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  await picker.setInputFiles({name:'watch-original',mimeType:'application/octet-stream',buffer:Buffer.from(fitFixture.zipDeflate,'base64')});
   await importPanel.getByText(/2026-12-12.*開始 01:00（日本時間）.*3[.,]125 km.*15分.*平均ペース 約4分48秒\/km/).waitFor();
+  await showAll.uncheck();
+  assert.match(await picker.getAttribute('accept'),/\.zip/);
   await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'3.125');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'15');
