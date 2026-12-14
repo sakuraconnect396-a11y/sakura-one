@@ -16,6 +16,34 @@ routines as (
       'register_event_athletes','revoke_invite','update_attendance_time')
 ),
 items(tbl,category,item) as (
+  select r.tbl,'relation_security',jsonb_build_array(pg_get_userbyid(c.relowner),
+    c.relkind,c.relrowsecurity,c.relforcerowsecurity)
+  from relations r join pg_catalog.pg_class c on c.oid=r.oid
+  union all
+  select r.tbl,'columns',jsonb_build_array(a.attname,format_type(a.atttypid,a.atttypmod),
+    a.attnotnull,a.attgenerated,a.attidentity)
+  from relations r join pg_catalog.pg_attribute a on a.attrelid=r.oid
+  where a.attnum>0 and not a.attisdropped
+  union all
+  select f.fn,'function_owners',jsonb_build_array(pg_get_function_identity_arguments(f.oid),
+    pg_get_userbyid(p.proowner))
+  from routines f join pg_catalog.pg_proc p on p.oid=f.oid
+  union all
+  select fn,'function_grant_options',jsonb_build_array(pg_get_function_identity_arguments(oid),
+    actor,has_function_privilege(actor,oid,'EXECUTE WITH GRANT OPTION'))
+  from routines cross join clients
+  union all
+  select r.tbl,'table_grant_options',jsonb_build_array(actor,priv,
+    has_table_privilege(actor,r.oid,priv||' WITH GRANT OPTION'))
+  from relations r cross join clients
+    cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) priv
+  union all
+  select r.tbl,'column_grant_options',jsonb_build_array(actor,a.attname,priv,
+    has_column_privilege(actor,r.oid,a.attnum,priv||' WITH GRANT OPTION'))
+  from relations r join pg_catalog.pg_attribute a on a.attrelid=r.oid
+    cross join clients cross join unnest(array['SELECT','INSERT','UPDATE','REFERENCES']) priv
+  where a.attnum>0 and not a.attisdropped
+  union all
   select fn,'functions',jsonb_build_array(replace(pg_get_functiondef(oid),E'\r\n',E'\n')) from routines
   union all
   select fn,'function_access',jsonb_build_array(pg_get_function_identity_arguments(oid),

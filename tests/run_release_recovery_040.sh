@@ -84,6 +84,27 @@ archive "$source_db" postgres "$work/legacy.dump"
 restore legacy_restore "$work/legacy.dump"
 if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
+  # Each controlled change must affect its own category, then roll back.
+  check_metadata_change() {
+    local category=$1 statement=$2 before after
+    before=$(grep "^$category|" <<<"$legacy_metadata")
+    after=$(
+      { printf 'begin;\n%s;\n' "$statement"; cat scripts/v1_catalog_fingerprint.sql; printf '\nrollback;\n'; } |
+        sql "$restore_db" legacy_restore -At -f - | grep "^$category|"
+    )
+    if [[ -z "$before" || -z "$after" || "$after" == "$before" ]]; then
+      printf 'Catalog drift missed for %s\n' "$category" >&2
+      return 1
+    fi
+  }
+  check_metadata_change relation_security 'alter table public.teams force row level security'
+  check_metadata_change columns 'alter table public.teams alter column name drop not null'
+  check_metadata_change function_owners 'alter function public.is_team_member(uuid) owner to authenticated'
+  check_metadata_change function_grant_options 'grant execute on function public.is_team_member(uuid) to authenticated with grant option'
+  check_metadata_change table_grant_options 'grant select on public.teams to authenticated with grant option'
+  check_metadata_change column_grant_options 'grant select(name) on public.teams to authenticated with grant option'
+  test "$(sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
+  echo 'Catalog drift detected and rolled back in all six categories.'
 fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster with identical existing data.'
