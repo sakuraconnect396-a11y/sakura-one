@@ -86,4 +86,20 @@ begin
 end $$;
 revoke all on function public.recheck_push_delivery_v1(uuid,integer) from public,anon,authenticated;
 grant execute on function public.recheck_push_delivery_v1(uuid,integer) to service_role;
+-- Candidate worker completion: fence stale attempts and never automatically retry
+-- an ambiguous external send. No endpoint or secret is accepted by this RPC.
+create function public.finish_push_delivery_v1(p_id uuid,p_attempt integer,p_sent boolean)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+ if p_id is null or p_attempt is null or p_attempt<1 or p_sent is null then return false; end if;
+ update public.push_delivery_queue
+ set status=case when p_sent then 'sent' else 'cancelled' end,
+     sent_at=case when p_sent then now() else null end,
+     processing_started_at=null
+ where id=p_id and status='processing' and attempt_count=p_attempt
+   and processing_started_at is not null;
+ return found;
+end $$;
+revoke all on function public.finish_push_delivery_v1(uuid,integer,boolean) from public,anon,authenticated;
+grant execute on function public.finish_push_delivery_v1(uuid,integer,boolean) to service_role;
 commit;
