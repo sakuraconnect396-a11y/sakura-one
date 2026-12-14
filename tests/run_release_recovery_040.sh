@@ -120,18 +120,25 @@ printf '%s\n' 'Post-migration restore preserved health records, grants, consent,
 
 if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(sql "$restore_db" upgraded_restore -At -c "$invite_rows")" = "$invited"
+  rpc_state() {
+    sql "$restore_db" upgraded_restore -At -f - < tests/recovery_v1_rpc_fingerprint.sql
+  }
+  rpc_before=$(rpc_state)
+  test -n "$rpc_before"
   before_org=$(fingerprint "$restore_db" upgraded_restore)
   before_health=$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)
   schema_before=$(sql "$restore_db" upgraded_restore -At -f - < scripts/check_beta_schema_052.sql)
   fixture_marker="set sakura.isolated_beta_fixture='true';"
   python3 tests/build_beta_upgrade_rehearsal_052.py >"$work/beta-rehearsal.sql"
   { printf '%s\n' "$fixture_marker"; cat "$work/beta-rehearsal.sql"; } | sql "$restore_db" upgraded_restore
+  test "$(rpc_state)" = "$rpc_before"
   python3 tests/build_beta_upgrade_rehearsal_052.py --fault >"$work/beta-failure.sql"
   if { printf '%s\n' "$fixture_marker"; cat "$work/beta-failure.sql"; } | sql "$restore_db" upgraded_restore >"$work/beta-error.log" 2>&1; then
     printf '%s\n' 'Expected injected 0.52 rehearsal failure' >&2
     exit 1
   fi
   grep -q 'EXPECTED_BETA_UPGRADE_FAILURE' "$work/beta-error.log" || { cat "$work/beta-error.log" >&2; exit 1; }
+  test "$(rpc_state)" = "$rpc_before"
   test "$(sql "$restore_db" upgraded_restore -At -f - < scripts/check_beta_schema_052.sql)" = "$schema_before"
   test "$(fingerprint "$restore_db" upgraded_restore)" = "$before_org"
   test "$(sql "$restore_db" upgraded_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"

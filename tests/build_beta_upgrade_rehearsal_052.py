@@ -9,7 +9,7 @@ DRAFTS = (
     "organization_finance_041", "club_membership_042", "club_analytics_043",
     "club_inventory_044", "staff_operations_045", "annual_reports_046",
     "school_activity_047", "competitive_team_report_048", "trip_plans_049",
-    "training_venue_ranking_052", "invite_expiry_v1",
+    "training_venue_ranking_052", "invite_expiry_v1", "fee_confirmation_guard_052",
     *(f"reflection_{part}_052" for part in (
         "storage", "read", "sharing", "revision", "validation", "summary_settings",
         "write_internal", "parent_consent", "privacy", "feedback", "read_rpc",
@@ -64,6 +64,7 @@ $rehearse$;"""
     yield check("candidate_markers_present", gate, "schema_gate")
     yield check("candidate_access_expected", access, "access_gate")
     yield (ROOT/"tests/recovery_beta_invite_access.sql").read_text(encoding="utf-8").rstrip()
+    yield (ROOT/"tests/recovery_v1_fee_rehearsal.sql").read_text(encoding="utf-8").rstrip()
     if fault:
         yield "do $$begin raise exception 'EXPECTED_BETA_UPGRADE_FAILURE'; end$$;"
     yield "rollback;"
