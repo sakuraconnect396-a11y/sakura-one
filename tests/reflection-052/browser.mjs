@@ -487,6 +487,19 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
    .replace(/^<\?xml[^?]*\?>\s*/,'');
   const sample=await fixtureXml('gpx');
+  const longTrack=await page.evaluate(async()=>{
+   const {readGpxSummary,readWatchSelection}=await import('/gps-file-import-051.mjs?long-track-test');
+   const pts=Array.from({length:5003},(_,i)=>'<trkpt lat="0" lon="'+(i/100000).toFixed(5)+'"/>').join('');
+   const xml='<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'+pts+'</trkseg></trk></gpx>';
+   const file=new File([xml],'fictional-long.gpx');
+   let checks=0;
+   const canceled=await readWatchSelection(file,{isCurrent:()=>++checks<2});
+   return {canceled,checks,regular:(await readWatchSelection(file)).result,expected:readGpxSummary(xml)};
+  });
+  assert.equal(longTrack.canceled,null,'A long track can be abandoned before its next batch');
+  assert.equal(longTrack.checks,2);
+  assert.equal(longTrack.regular.distanceKm,5.562);
+  assert.deepEqual(longTrack.regular,longTrack.expected);
   const rejectedLookups=[];
   const countRejectedLookups=req=>{
    const url=new URL(req.url());

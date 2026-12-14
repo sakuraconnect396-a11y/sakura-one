@@ -3,6 +3,7 @@ const GPX_NAMESPACES=new Set(['http://www.topografix.com/GPX/1/0','http://www.to
 const TCX_NAMESPACE='http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2';
 const LIMIT=5*1024*1024;
 const POINT_LIMIT=60000;
+const GPX_BATCH=2048;
 const RAD=Math.PI/180;
 const shortDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
 const localClock=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -61,9 +62,10 @@ function detectWatchFormat(buffer){
  return null;
 }
 export function readGpxSummary(xml,Parser=globalThis.DOMParser){
- return readGpxRoot(parseWorkoutXml(xml,'GPX',Parser));
+ const steps=scanGpxRoot(parseWorkoutXml(xml,'GPX',Parser));
+ for(;;){const step=steps.next();if(step.done)return step.value;}
 }
-function readGpxRoot(root){
+function* scanGpxRoot(root){
  const ns=root.namespaceURI;
  if(root.localName!=='gpx'||!GPX_NAMESPACES.has(ns))
   fail('GPXとして読み込めません。ウォッチのアプリから書き出したファイルを選んでください。');
@@ -74,6 +76,7 @@ function readGpxRoot(root){
   let prev=null;
   for(const p of children(seg,'trkpt',ns)){
    if(++count>POINT_LIMIT)fail('記録点が多すぎます。1回の練習に分けてください。');
+   if(count%GPX_BATCH===0)yield;
    const lat=p.getAttribute('lat'),lon=p.getAttribute('lon');
    if(!coordinate(lat,90)||!coordinate(lon,180))fail('記録の座標に不正な値があります。');
    const t=instant(children(p,'time',ns)[0]?.textContent?.trim()??'');
@@ -98,6 +101,16 @@ function readGpxRoot(root){
  // total duration unknown. Never substitute a later point for the start.
  return Object.freeze({...timing(ordered?first:null),
   distanceKm:Math.round(distance)/1000,durationMinutes:hasDuration?Math.round(elapsed/60000):null,previewSeconds:hasDuration?elapsed/1000:null});
+}
+// Let the file picker and diary close events run between large-track batches.
+async function readSelectedGpx(root,isCurrent){
+ const steps=scanGpxRoot(root);
+ for(;;){
+  const step=steps.next();
+  if(step.done)return step.value;
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if(!isCurrent())return null;
+ }
 }
 // Use the watch's lap totals, not the individual GPS points. Some exported
 // indoor workouts have no GPS points at all.
@@ -348,8 +361,11 @@ export async function readWatchSelection(file,{allowUnknownName=false,isCurrent=
   if(!isCurrent())return null;
  }
  const root=detected?.root;
- const result=kind==='fit'?await readFitSummary(bytes):root?(kind==='gpx'?readGpxRoot:readTcxRoot)(root)
-  :(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+ let result;
+ if(kind==='gpx')result=await readSelectedGpx(root??parseWorkoutXml(decodeWorkoutXml(bytes),'GPX',globalThis.DOMParser),isCurrent);
+ else if(kind==='fit')result=await readFitSummary(bytes);
+ else result=root?readTcxRoot(root):readTcxSummary(decodeWorkoutXml(bytes));
+ if(!result||!isCurrent())return null;
  // With neither measurement above zero the diary cannot attach this source.
  if(!(result.distanceKm>0)&&!(result.durationMinutes>0))
   fail('日誌に取り込める距離・時間がありません。ウォッチの記録を確認してください。');
