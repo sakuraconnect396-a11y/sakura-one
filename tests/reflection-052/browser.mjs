@@ -622,7 +622,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await laps.isVisible(),false);
   const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
   const xmlZip=(key)=>({name:'fixture.zip',mimeType:'application/zip',buffer:Buffer.from(xmlArchives[key],'base64')});
-  await picker.setInputFiles(xmlZip('gpx'));
+  await picker.setInputFiles(xmlZip('folder'));
   await importPanel.getByText(/1[.,]112 km.*11分（区間内の経過時間）/).waitFor();
   await picker.setInputFiles(xmlZip('tcx'));
   await importPanel.getByText(/2[.,]5 km.*12分（ウォッチの記録時間）/).waitFor();

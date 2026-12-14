@@ -110,7 +110,13 @@ test('single GPX and TCX ZIP files retain format and exact uncompressed identity
   assert.deepEqual(Buffer.from(bytes),raw);
   assert.equal(await watchDiaryId(bytes,'team','athlete'),await watchDiaryId(raw,'team','athlete'));
  }
- await assert.rejects(unwrapWatchZip(Buffer.from(archives.nested,'base64')),/いずれかが1つ/);
+ const folder=await unwrapWatchZip(Buffer.from(archives.folder,'base64'));
+ const flat=await unwrapWatchZip(Buffer.from(archives.gpx,'base64'));
+ assert.equal(folder.kind,'gpx');
+ assert.deepEqual(folder.bytes,flat.bytes);
+ assert.equal(await watchDiaryId(folder.bytes,'team','athlete'),await watchDiaryId(flat.bytes,'team','athlete'));
+ for(const unsupported of ['nested','invalidFolder'])
+  await assert.rejects(unwrapWatchZip(Buffer.from(archives[unsupported],'base64')),/いずれかが1つ/);
 });
 
 test('a superseded selection stops after bytes arrive, before XML parsing',async()=>{

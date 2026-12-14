@@ -154,9 +154,11 @@ export async function unwrapWatchZip(buffer){
  if((flags&~0x080e)||(mode!==0&&mode!==8)||!size||size>LIMIT||!compressed||compressed>LIMIT)rejected();
  if(!nameSize||46+nameSize+extraSize+commentSize!==centralSize||short(central+34)||long(central+42)!==0)broken();
  const nameBytes=bytes.subarray(central+46,central+46+nameSize);
- // The filename is only checked, never used as a path.
+ // A relative folder name is allowed, but no path is used for extraction.
  const name=new TextDecoder().decode(nameBytes);
- const kind=/^[^/\\\x00-\x1f]+\.(gpx|tcx|fit)$/i.exec(name)?.[1].toLowerCase();
+ const parts=name.split('/');
+ if(parts.length>8||parts.some(part=>!part||part==='.'||part==='..'||/[\\:\x00-\x1f\x7f]/.test(part)))rejected();
+ const kind=/^.+\.(gpx|tcx|fit)$/i.exec(parts.at(-1))?.[1].toLowerCase();
  if(!kind)rejected();
  if(long(0)!==0x04034b50||short(6)!==flags||short(8)!==mode||short(26)!==nameSize)broken();
  const start=30+nameSize+short(28), dataEnd=start+compressed;
