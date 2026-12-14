@@ -166,4 +166,30 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.push_queue_health_v1() from public,anon,authenticated;
 grant execute on function public.push_queue_health_v1() to service_role;
+-- Bounded maintenance entry point for a future scheduler. No network calls.
+create function public.maintain_push_queue_v1(p_limit integer default 100)
+returns table(invalid_cancelled integer,stale_cancelled integer)
+language plpgsql security definer set search_path='' as $$
+begin
+ with candidates as (
+ select q.id from public.push_delivery_queue q
+ where q.status='pending' and (q.attempt_count is null or q.attempt_count<0 or q.attempt_count>=5 or q.next_attempt_at is null or not private.push_eligible_v1(q.notification_id,q.subscription_id))
+ order by q.id limit least(greatest(coalesce(p_limit,100),1),500) for update skip locked
+ )
+ update public.push_delivery_queue q set status='cancelled',processing_started_at=null
+ from candidates c where q.id=c.id;
+ get diagnostics invalid_cancelled=row_count;
+ with candidates as (
+ select q.id from public.push_delivery_queue q where q.status='processing'
+ and (q.processing_started_at is null or q.processing_started_at<=now()-interval '30 minutes')
+ order by q.processing_started_at nulls first,q.id
+ limit least(greatest(coalesce(p_limit,100),1),500) for update skip locked
+ )
+ update public.push_delivery_queue q set status='cancelled',processing_started_at=null
+ from candidates c where q.id=c.id;
+ get diagnostics stale_cancelled=row_count;
+ return next;
+end $$;
+revoke all on function public.maintain_push_queue_v1(integer) from public,anon,authenticated;
+grant execute on function public.maintain_push_queue_v1(integer) to service_role;
 commit;

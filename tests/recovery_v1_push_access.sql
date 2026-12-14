@@ -101,6 +101,13 @@ begin
  if public.quarantine_stale_push_v1()<>0 then raise exception 'Fresh processing quarantined'; end if;
  if not exists(select from public.push_queue_health_v1() where pending=0 and due=0 and processing=1 and stale=0 and cancelled>=4) then raise exception 'Queue health counts incorrect'; end if;
  if not public.finish_push_delivery_v1(selected.id,5,false) then raise exception 'Fixture cleanup failed'; end if;
+ insert into public.push_delivery_queue(notification_id,subscription_id,status,processing_started_at)
+ values(normal,sub,'pending',null),(normal,sub,'pending',null),
+ (normal,sub,'processing',now()-interval '31 minutes'),(normal,sub,'processing',null);
+ if not exists(select from public.maintain_push_queue_v1(1) where invalid_cancelled=1 and stale_cancelled=1) then raise exception 'Maintenance batch limit failed'; end if;
+ if not exists(select from public.maintain_push_queue_v1(1) where invalid_cancelled=1 and stale_cancelled=1) then raise exception 'Maintenance remainder failed'; end if;
+ if not exists(select from public.maintain_push_queue_v1(1) where invalid_cancelled=0 and stale_cancelled=0) then raise exception 'Maintenance not idempotent'; end if;
+
 
 
 end $$;
@@ -131,6 +138,7 @@ begin
     or has_function_privilege(actor,'public.finish_push_delivery_v1(uuid,integer,boolean)','EXECUTE')
     or has_function_privilege(actor,'public.quarantine_stale_push_v1()','EXECUTE')
     or has_function_privilege(actor,'public.push_queue_health_v1()','EXECUTE')
+    or has_function_privilege(actor,'public.maintain_push_queue_v1(integer)','EXECUTE')
     or has_function_privilege(actor,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
   then raise exception 'Queue functions exposed to %',actor; end if;
