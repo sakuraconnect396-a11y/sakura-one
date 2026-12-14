@@ -624,7 +624,7 @@ async function upload18(){
       for(const blob of files)store.put({id:newId(),album,owner,name:blob.name,blob});
     });
   }catch(error){
-    alert('保存できませんでした。端末容量を確認してください。');
+    alert('写真・動画を保存できませんでした。通常のブラウズ画面で開き、端末の空き容量を確認してください。');
     return;
   }finally{albumBusy18=false}
   draw17();

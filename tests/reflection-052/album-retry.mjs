@@ -7,7 +7,9 @@ const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const source = html.slice(html.indexOf('let albumSelected18='), html.indexOf('settings13.insertAdjacentHTML',html.indexOf('let albumSelected18=')));
 const engines = process.env.SAKURA_TEST_CHROMIUM ? [chromium] : [chromium, webkit];
 for (const engine of engines) {
-  const browser = await engine.launch({executablePath: process.env.SAKURA_TEST_CHROMIUM});
+  // WebKit ephemeral contexts reject IndexedDB File writes. Playwright removes
+  // this isolated temporary profile on close. No existing profile is opened.
+  const browser = await engine.launchPersistentContext('',{executablePath: process.env.SAKURA_TEST_CHROMIUM});
   try {
     const page = await browser.newPage();
     await page.route('**/*', route => route.fulfill({contentType:'text/html',body:'<input type=file multiple id=mediaInput18>'}));
@@ -40,10 +42,17 @@ for (const engine of engines) {
       };
       try { await upload18(); } finally { proto.put=put; }
       const failed=await names();
+      proto.put=function(...args){
+        const request=put.apply(this,args);
+        if(args[0].name==='a.png')request.onsuccess=()=>request.transaction.abort();
+        return request;
+      };
+      try { await upload18(); } finally { proto.put=put; }
+      const aborted=await names();
       await Promise.all([upload18(), upload18()]);
-      return {failed, saved:await names(), errors};
+      return {failed, aborted, saved:await names(), errors};
     });
-    assert.deepEqual(result,{failed:[],saved:['a.png','b.png'],errors:1});
+    assert.deepEqual(result,{failed:[],aborted:[],saved:['a.png','b.png'],errors:2});
     const removal = await page.evaluate(async()=>{
       await media18('readwrite',s=>s.put({id:'other',album:'other',name:'keep.png'}));
       const snapshot=async()=>({
@@ -74,7 +83,7 @@ for (const engine of engines) {
     assert.deepEqual(removal.interrupted,removal.before);
     assert.deepEqual(removal.quota,removal.before);
     assert.deepEqual(removal.after,{names:['keep.png'],albums:['other']});
-    assert.equal(removal.errors,3);
+    assert.equal(removal.errors,4);
     console.log('PASS',engine.name(),'album rollback and double submit');
   } finally { await browser.close(); }
 }
