@@ -63,6 +63,7 @@ begin
  if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Old worker accepted after reclaim'; end if;
  if not public.recheck_push_delivery_v1(selected.id,2) then raise exception 'New worker rejected after reclaim'; end if;
  if public.authorize_push_send_once_v1(selected.id,1) is distinct from false then raise exception 'Stale ticket issued'; end if;
+ if public.finish_push_delivery_v1(selected.id,2,true) is distinct from false then raise exception 'Success without ticket accepted'; end if;
  if public.authorize_push_send_once_v1(selected.id,2) is distinct from true then raise exception 'Ticket not issued'; end if;
  if public.authorize_push_send_once_v1(selected.id,2) is distinct from false then raise exception 'Duplicate ticket issued'; end if;
  if public.finish_push_delivery_v1(selected.id,1,true)

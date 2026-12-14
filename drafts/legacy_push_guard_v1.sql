@@ -86,6 +86,14 @@ begin
 end $$;
 revoke all on function public.recheck_push_delivery_v1(uuid,integer) from public,anon,authenticated;
 grant execute on function public.recheck_push_delivery_v1(uuid,integer) to service_role;
+-- One authorization ticket per queue attempt. No external payload is stored.
+create table private.push_send_ticket_v1 (
+ queue_id uuid not null references public.push_delivery_queue(id) on delete cascade,
+ attempt integer not null check (attempt>0),
+ primary key(queue_id,attempt)
+);
+alter table private.push_send_ticket_v1 enable row level security;
+revoke all on private.push_send_ticket_v1 from public,anon,authenticated,service_role;
 -- Candidate worker completion: fence stale attempts and never automatically retry
 -- an ambiguous external send. No endpoint or secret is accepted by this RPC.
 create function public.finish_push_delivery_v1(p_id uuid,p_attempt integer,p_sent boolean)
@@ -97,7 +105,8 @@ begin
      sent_at=case when p_sent then now() else null end,
      processing_started_at=null
  where id=p_id and status='processing' and attempt_count=p_attempt
-   and processing_started_at is not null;
+   and processing_started_at is not null
+   and (not p_sent or exists(select from private.push_send_ticket_v1 t where t.queue_id=p_id and t.attempt=p_attempt));
  return found;
 end $$;
 revoke all on function public.finish_push_delivery_v1(uuid,integer,boolean) from public,anon,authenticated;
@@ -128,14 +137,6 @@ begin
  end loop;
 end
 $legacy$;
--- One authorization ticket per queue attempt. No external payload is stored.
-create table private.push_send_ticket_v1 (
- queue_id uuid not null references public.push_delivery_queue(id) on delete cascade,
- attempt integer not null check (attempt>0),
- primary key(queue_id,attempt)
-);
-alter table private.push_send_ticket_v1 enable row level security;
-revoke all on private.push_send_ticket_v1 from public,anon,authenticated,service_role;
 create function public.authorize_push_send_once_v1(p_id uuid,p_attempt integer)
 returns boolean language plpgsql security definer set search_path='' as $$
 begin
