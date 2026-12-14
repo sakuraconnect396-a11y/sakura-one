@@ -49,19 +49,22 @@ function parseWorkoutXml(xml,kind,Parser){
 }
 // Some phone file providers do not preserve a usable extension. A
 // manually enabled fallback still requires a known signature or XML root.
-function detectWatchKind(buffer){
+function detectWatchFormat(buffer){
  const bytes=new Uint8Array(buffer);
- if(bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===3&&bytes[3]===4)return 'zip';
- if(bytes[8]===0x2e&&bytes[9]===0x46&&bytes[10]===0x49&&bytes[11]===0x54)return 'fit';
+ if(bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===3&&bytes[3]===4)return {kind:'zip'};
+ if(bytes[8]===0x2e&&bytes[9]===0x46&&bytes[10]===0x49&&bytes[11]===0x54)return {kind:'fit'};
  try{
   const root=parseWorkoutXml(decodeWorkoutXml(bytes),'GPX・TCX',globalThis.DOMParser);
-  if(root.localName==='gpx'&&GPX_NAMESPACES.has(root.namespaceURI))return 'gpx';
-  if(root.localName==='TrainingCenterDatabase'&&root.namespaceURI===TCX_NAMESPACE)return 'tcx';
+  if(root.localName==='gpx'&&GPX_NAMESPACES.has(root.namespaceURI))return {kind:'gpx',root};
+  if(root.localName==='TrainingCenterDatabase'&&root.namespaceURI===TCX_NAMESPACE)return {kind:'tcx',root};
  }catch{}
  return null;
 }
 export function readGpxSummary(xml,Parser=globalThis.DOMParser){
- const root=parseWorkoutXml(xml,'GPX',Parser), ns=root.namespaceURI;
+ return readGpxRoot(parseWorkoutXml(xml,'GPX',Parser));
+}
+function readGpxRoot(root){
+ const ns=root.namespaceURI;
  if(root.localName!=='gpx'||!GPX_NAMESPACES.has(ns))
   fail('GPXとして読み込めません。ウォッチのアプリから書き出したファイルを選んでください。');
  const tracks=children(root,'trk',ns);
@@ -99,7 +102,10 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
 // Use the watch's lap totals, not the individual GPS points. Some exported
 // indoor workouts have no GPS points at all.
 export function readTcxSummary(xml,Parser=globalThis.DOMParser){
- const node=parseWorkoutXml(xml,'TCX',Parser), ns=TCX_NAMESPACE;
+ return readTcxRoot(parseWorkoutXml(xml,'TCX',Parser));
+}
+function readTcxRoot(node){
+ const ns=TCX_NAMESPACE;
  if(node.localName!=='TrainingCenterDatabase'||node.namespaceURI!==ns)
   fail('TCX v2として読み込めません。');
  const workouts=children(node,'Activities',ns).flatMap(group=>children(group,'Activity',ns));
@@ -333,13 +339,17 @@ export async function readWatchSelection(file,{allowUnknownName=false,isCurrent=
  catch{fail('端末からファイルを読み出せませんでした。ダウンロードが終わってから、もう一度ファイルを選んでください。');}
  if(!isCurrent())return null;
  // File providers may add the wrong extension. Content detection is opt-in.
- if(allowUnknownName)kind=detectWatchKind(bytes)??kind;
+ // Reuse the detected XML root: parse a valid file only once, even in fallback mode.
+ const detected=allowUnknownName?detectWatchFormat(bytes):null;
+ if(detected)kind=detected.kind;
  if(!kind) fail('対応するGPS記録ではありません。GPX・TCX・FIT、または対応ファイルが1つ入ったZIPを選んでください。');
  if(kind==='zip'){
   ({bytes,kind}=await unwrapWatchZip(bytes));
   if(!isCurrent())return null;
  }
- const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+ const root=detected?.root;
+ const result=kind==='fit'?await readFitSummary(bytes):root?(kind==='gpx'?readGpxRoot:readTcxRoot)(root)
+  :(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
  // With neither measurement above zero the diary cannot attach this source.
  if(!(result.distanceKm>0)&&!(result.durationMinutes>0))
   fail('日誌に取り込める距離・時間がありません。ウォッチの記録を確認してください。');
