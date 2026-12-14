@@ -401,6 +401,13 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
    .replace(/^<\?xml[^?]*\?>\s*/,'');
   const sample=await fixtureXml('gpx');
+  await picker.setInputFiles(file(sample.replace('<time>2026-12-12T15:20:00Z</time>','')));
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*時間は手入力/).waitFor();
+  assert.equal(await importPanel.getByText(/平均ペース/).count(),0);
+  await picker.setInputFiles(file(sample.replace('<time>2026-12-12T15:10:00Z</time>','')));
+  await importPanel.getByText(/練習日は手入力.*1[.,]112 km.*時間は手入力/).waitFor();
+  await picker.setInputFiles(file(sample.replace('2026-12-12T15:20:00Z','2026-12-12T14:00:00Z')));
+  await importPanel.getByText(/練習日は手入力.*1[.,]112 km.*時間は手入力/).waitFor();
   const retryWatch=importPanel.getByRole('button',{name:'保存済み記録の照合を再試行'});
   setWatchCheck('fail');
   await picker.setInputFiles(file(sample));

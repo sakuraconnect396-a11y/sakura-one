@@ -66,7 +66,7 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
   fail('GPXとして読み込めません。ウォッチのアプリから書き出したファイルを選んでください。');
  const tracks=children(root,'trk',ns);
  if(tracks.length!==1)fail('1回の練習が入ったGPXファイルを選んでください。');
- let count=0, distance=0, elapsed=0, first=null, last=null, complete=true, edges=0;
+ let count=0, distance=0, elapsed=0, first=null, last=null, complete=true, ordered=true, edges=0;
  for(const seg of children(tracks[0],'trkseg',ns)){
   let prev=null;
   for(const p of children(seg,'trkpt',ns)){
@@ -74,8 +74,12 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
    const lat=p.getAttribute('lat'),lon=p.getAttribute('lon');
    if(!coordinate(lat,90)||!coordinate(lon,180))fail('記録の座標に不正な値があります。');
    const t=instant(children(p,'time',ns)[0]?.textContent?.trim()??'');
-   if(t===null||(last!==null&&t<last))complete=false;
-   if(t!==null){if(first===null)first=t;last=t;}
+   if(count===1)first=t;
+   if(t===null)complete=false;
+   else{
+    if(last!==null&&t<last)ordered=false;
+    last=t;
+   }
    const point={lat:Number(lat),lon:Number(lon),t};
    if(prev){
     edges++;distance+=meters(prev,point);
@@ -85,9 +89,12 @@ export function readGpxSummary(xml,Parser=globalThis.DOMParser){
   }
  }
  if(!edges||!Number.isFinite(distance)||distance>1000000)fail('距離を計算できる走行記録がありません。');
- if(complete&&elapsed>86400000)fail('24時間を超える記録は取り込めません。');
- return Object.freeze({...timing(complete?first:null),
-  distanceKm:Math.round(distance)/1000,durationMinutes:complete&&elapsed?Math.round(elapsed/60000):null,previewSeconds:complete&&elapsed?elapsed/1000:null});
+ const hasDuration=complete&&ordered&&elapsed>0;
+ if(hasDuration&&elapsed>86400000)fail('24時間を超える記録は取り込めません。');
+ // A gap later in the track does not erase the start, but makes the
+ // total duration unknown. Never substitute a later point for the start.
+ return Object.freeze({...timing(ordered?first:null),
+  distanceKm:Math.round(distance)/1000,durationMinutes:hasDuration?Math.round(elapsed/60000):null,previewSeconds:hasDuration?elapsed/1000:null});
 }
 // Use the watch's lap totals, not the individual GPS points. Some exported
 // indoor workouts have no GPS points at all.
