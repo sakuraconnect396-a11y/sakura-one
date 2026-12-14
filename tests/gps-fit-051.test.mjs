@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip,watchPreviewPace,watchPreviewDuration} from '../gps-file-import-051.mjs';
+import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapWatchZip,watchPreviewPace,watchPreviewDuration} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
 test('synthetic FIT exposes only date, start time, distance and active time',async()=>{
@@ -55,17 +55,18 @@ test('watch XML refuses broken, unsupported or contradictory encodings',()=>{
 
 test('ordinary ZIP with one FIT preserves the FIT values and duplicate identity',async()=>{
  for(const example of ['zipStored','zipDeflate']){
-  const unpacked=await unwrapFitZip(bytes(example));
+  const {bytes:unpacked,kind}=await unwrapWatchZip(bytes(example));
+  assert.equal(kind,'fit');
   assert.deepEqual(Buffer.from(unpacked),bytes('run'));
   assert.deepEqual(await readFitSummary(unpacked),await readFitSummary(bytes('run')));
   assert.equal(await watchDiaryId(unpacked,'team','athlete'),await watchDiaryId(bytes('run'),'team','athlete'));
  }
 });
 test('ambiguous ZIP entries and invalid ZIP data are rejected',async()=>{
- for(const example of ['zipMultiple','zipNonFit'])await assert.rejects(unwrapFitZip(bytes(example)),/FITファイルが1つ/);
+ for(const example of ['zipMultiple','zipNonFit'])await assert.rejects(unwrapWatchZip(bytes(example)),/いずれかが1つ/);
  const damaged=bytes('zipStored');damaged[40]^=1;
  for(const example of [damaged,bytes('zipDeflate').subarray(0,-1)])
-  await assert.rejects(unwrapFitZip(example),/ZIPを読み込めません/);
+  await assert.rejects(unwrapWatchZip(example),/ZIPを読み込めません/);
 });
 
 test('preview pace uses recorded seconds instead of rounded diary minutes',()=>{
@@ -98,4 +99,16 @@ test('FIT pause-inclusive duration is preview-only and invalid elapsed time is i
  const regular=await readFitSummary(bytes('run'));
  assert.deepEqual(await readFitSummary(bytes('withPauses')),{...regular,elapsedSeconds:1200});
  assert.deepEqual(await readFitSummary(bytes('badElapsed')),regular);
+});
+
+test('single GPX and TCX ZIP files retain format and exact uncompressed identity',async()=>{
+ const archives=JSON.parse(readFileSync(new URL('./fixtures/watch_zip_xml_051.json',import.meta.url),'utf8'));
+ for(const kind of ['gpx','tcx']){
+  const {bytes,kind:format}=await unwrapWatchZip(Buffer.from(archives[kind],'base64'));
+  const raw=readFileSync(new URL('./fixtures/watch_demo_051.'+kind,import.meta.url));
+  assert.equal(format,kind);
+  assert.deepEqual(Buffer.from(bytes),raw);
+  assert.equal(await watchDiaryId(bytes,'team','athlete'),await watchDiaryId(raw,'team','athlete'));
+ }
+ await assert.rejects(unwrapWatchZip(Buffer.from(archives.nested,'base64')),/いずれかが1つ/);
 });

@@ -498,6 +498,14 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
   assert.equal(await laps.isVisible(),false);
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
+  const xmlZip=(key)=>({name:'fixture.zip',mimeType:'application/zip',buffer:Buffer.from(xmlArchives[key],'base64')});
+  await picker.setInputFiles(xmlZip('gpx'));
+  await importPanel.getByText(/1[.,]112 km.*11分（区間内の経過時間）/).waitFor();
+  await picker.setInputFiles(xmlZip('tcx'));
+  await importPanel.getByText(/2[.,]5 km.*12分（ウォッチの記録時間）/).waitFor();
+  await picker.setInputFiles(xmlZip('mismatched'));
+  await importPanel.getByText(/GPXとして読み込めません/).waitFor();
   const fitFixture=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
   const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});
   await context.route(origin+'/fit-raw-reader-051.mjs',route=>route.abort(),{times:1});
@@ -506,7 +514,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles(fit('cycling'));
   await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
   await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
-  await importPanel.getByText(/FITファイルが1つだけ入った、5 MB以下のZIP/).waitFor();
+  await importPanel.getByText(/いずれかが1つだけ入った、5 MB以下のZIP/).waitFor();
   await picker.setInputFiles(fit('twoLaps'));
   await laps.locator(':scope > summary').click();
   await laps.getByText(/1[,.]000 m.*5分00秒/).waitFor();

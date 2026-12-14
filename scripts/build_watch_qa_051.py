@@ -16,7 +16,7 @@ README = """SAKURA ONE：GPSウォッチ取り込みの実機確認用
    demo.tcx：2026-12-13 00:10、2.5 km、12分
    demo.fit：2026-12-12 01:00、3.125 km、15分
 4. 「日誌の入力欄に反映」を押し、練習内容に「架空の練習」と入力して保存します。再読み込み後も履歴が各1件であることを確認します。
-5. demo.fit を保存した後、demo-fit-original.zip を解凍せずに選びます。「登録済み」と表示され、増えないことを確認します。同じファイルの再選択でも追加されません。
+5. 保存後、demo-gpx-original.zip、demo-tcx-original.zip、demo-fit-original.zip を内側だけ展開せずに選びます。対応するファイルを保存済みなら「登録済み」と表示され、追加されません。
 6. iPhoneとAndroidは別々に、端末・OS・ブラウザ、各形式の成否を記録します。
 
 注意：このZIPだけでは日誌機能は開きません。生徒用テスト版・本番で検証しないでください。
@@ -27,11 +27,14 @@ def package(output: Path, commit: str) -> None:
     if len(commit) != 40 or any(char not in "0123456789abcdef" for char in commit):
         raise ValueError("Use a full source commit SHA")
     fit_data = json.loads((FIXTURES / "watch_fit_051.json").read_text(encoding="utf-8"))
+    xml_archives = json.loads((FIXTURES / "watch_zip_xml_051.json").read_text(encoding="utf-8"))
     files = {
         "README.txt": ("検証対象コミット: " + commit + "\n\n" + README).encode(),
         "demo.gpx": (FIXTURES / "watch_demo_051.gpx").read_bytes(),
         "demo.tcx": (FIXTURES / "watch_demo_051.tcx").read_bytes(),
         "demo.fit": b64decode(fit_data["run"], validate=True),
+        "demo-gpx-original.zip": b64decode(xml_archives["gpx"], validate=True),
+        "demo-tcx-original.zip": b64decode(xml_archives["tcx"], validate=True),
         "demo-fit-original.zip": b64decode(fit_data["zipDeflate"], validate=True),
     }
     with ZipFile(output, "x") as archive:

@@ -58,7 +58,7 @@ function detectWatchKind(buffer){
   if(root.localName==='gpx'&&GPX_NAMESPACES.has(root.namespaceURI))return 'gpx';
   if(root.localName==='TrainingCenterDatabase'&&root.namespaceURI===TCX_NAMESPACE)return 'tcx';
  }catch{}
- fail('対応するGPS記録ではありません。GPX・TCX・FIT、またはFITが1つ入ったZIPを選んでください。');
+ fail('対応するGPS記録ではありません。GPX・TCX・FIT、または対応ファイルが1つ入ったZIPを選んでください。');
 }
 export function readGpxSummary(xml,Parser=globalThis.DOMParser){
  const root=parseWorkoutXml(xml,'GPX',Parser), ns=root.namespaceURI;
@@ -135,10 +135,10 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
 }
 // Single ordinary ZIP entry only; never extract to storage or process
 // account exports, nested archives, ZIP64, or encrypted files.
-export async function unwrapFitZip(buffer){
+export async function unwrapWatchZip(buffer){
  const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
- const rejected=()=>fail('FITファイルが1つだけ入った、5 MB以下のZIPを選んでください。');
- const broken=()=>fail('ZIPを読み込めません。端末で展開して、中のFITファイルを選んでください。');
+ const rejected=()=>fail('GPX・TCX・FITのいずれかが1つだけ入った、5 MB以下のZIPを選んでください。');
+ const broken=()=>fail('ZIPを読み込めません。端末で展開して、中のGPX・TCX・FITファイルを選んでください。');
  if(bytes.length<22||bytes.length>LIMIT)rejected();
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const short=i=>v.getUint16(i,true), long=i=>v.getUint32(i,true);
@@ -156,7 +156,8 @@ export async function unwrapFitZip(buffer){
  const nameBytes=bytes.subarray(central+46,central+46+nameSize);
  // The filename is only checked, never used as a path.
  const name=new TextDecoder().decode(nameBytes);
- if(!/^[^/\\\x00-\x1f]+\.fit$/i.test(name))rejected();
+ const kind=/^[^/\\\x00-\x1f]+\.(gpx|tcx|fit)$/i.exec(name)?.[1].toLowerCase();
+ if(!kind)rejected();
  if(long(0)!==0x04034b50||short(6)!==flags||short(8)!==mode||short(26)!==nameSize)broken();
  const start=30+nameSize+short(28), dataEnd=start+compressed;
  if(dataEnd>central||!nameBytes.every((value,i)=>value===bytes[30+i]))broken();
@@ -202,7 +203,7 @@ export async function unwrapFitZip(buffer){
   for(let bit=0;bit<8;bit++)check=(check>>>1)^((check&1)?0xedb88320:0);
  }
  if(((check^0xffffffff)>>>0)!==crc)broken();
- return result;
+ return {bytes:result,kind};
 }
 let fitReaderPromise=null,fitReaderAttempt=0;
 function loadFitReader(){
@@ -303,7 +304,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  showAll.type='checkbox';showAllLabel.append(showAll,'ファイルが見つからない場合：すべての種類を表示');
  const formats='.gpx,.tcx,.fit,.zip,application/zip,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';
  file.type='file';file.accept=formats;file.setAttribute('aria-label','GPX・TCX・FITファイル');
- label.append('ウォッチのGPX・TCX・FIT記録を選ぶ（FITが1つだけ入ったZIPも可）',file);
+ label.append('ウォッチのGPX・TCX・FIT記録を選ぶ（1ファイルだけ入ったZIPも可）',file);
  help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXとFITはウォッチの記録距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
  undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
@@ -390,14 +391,14 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
   let kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
-  if((!kind&&!showAll.checked)||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FIT、またはFITが1つだけ入ったZIPを選んでください。';return;}
+  if((!kind&&!showAll.checked)||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FIT、または対応ファイルが1つだけ入ったZIPを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   let parsed;
   try{
    let bytes=await picked.arrayBuffer();
    if(!kind)kind=detectWatchKind(bytes);
-   if(kind==='zip')bytes=await unwrapFitZip(bytes);
-   const result=(kind==='fit'||kind==='zip')?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+   if(kind==='zip')({bytes,kind}=await unwrapWatchZip(bytes));
+   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
    parsed={result,id:await watchDiaryId(bytes,team,athlete),kind};
   }catch(e){
    if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';
