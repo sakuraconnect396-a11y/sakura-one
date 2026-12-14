@@ -14,7 +14,9 @@ for(const [label,engine,device] of targets){
     page.setDefaultTimeout(6000);
     let release,revoked=false;
     const waiting=new Promise(resolve=>{release=resolve});
-    const reads=[],competitionReads=[];
+    const reads=[],competitionReads=[],submissions=[];
+    let submitted=false,complete;
+    const pending=new Promise(resolve=>{complete=resolve});
     let recordsRevoked=false;
     let diaryRevoked=false;
     await page.route('**/*',async route=>{
@@ -35,6 +37,19 @@ for(const [label,engine,device] of targets){
       if(path==='/rest/v1/training_logs'){
         const id=url.searchParams.get('athlete_id');
         return route.fulfill({json:diaryRevoked?[]:[{id:'log',log_date:'2026-12-10',detail:'練習内容 '+id}]});
+      }
+      if(path==='/rest/v1/team_events'&&url.searchParams.has('attendance_required')){
+        return route.fulfill({json:[{id:'event',event_date:'2025-01-01',title:'欠席日'},
+          {id:'target',event_date:'2099-02-01',title:'振替先'}]});
+      }
+      if(path==='/rest/v1/makeup_requests'){
+        return route.fulfill({json:submitted?[{id:'request',source_event_id:'event',target_event_id:'target',status:'pending'}]:[]});
+      }
+      if(path==='/rest/v1/rpc/submit_makeup_request'){
+        submissions.push(route.request().postDataJSON());
+        await pending;
+        submitted=true;
+        return route.fulfill({json:'request'});
       }
       if(path==='/rest/v1/event_attendance'){
         const id=url.searchParams.get('athlete_id');
@@ -117,5 +132,24 @@ for(const [label,engine,device] of targets){
     await panel.getByText('大会記録はありません。').waitFor();
     assert.deepEqual(competitionReads,[['eq.team','eq.B'],['eq.team','eq.A'],['eq.team','eq.A']]);
     console.log('PASS',label,'parent competition results cleared across siblings and rechecked on return');
+    await page.click('#scheduleTab49');
+    const makeup=panel.getByText('A：振替申請',{exact:true});
+    await makeup.click();
+    const source=panel.getByLabel('欠席した予定',{exact:true});
+    await source.selectOption('event');
+    await panel.getByLabel('振替希望日',{exact:true}).selectOption('target');
+    const posting=page.waitForRequest(req=>req.url().endsWith('/submit_makeup_request'));
+    await panel.getByText('振替を申請',{exact:true}).click();
+    await posting;
+    try{
+      await makeup.click();
+      await makeup.click();
+      await panel.getByText('申請結果を確認中…',{exact:true}).waitFor();
+      assert.equal(await source.count(),0);
+    }finally{complete()}
+    await panel.getByText(/欠席日 → 振替先 ／ 承認待ち/).waitFor();
+    assert.equal(await source.locator('option[value="event"]').count(),0);
+    assert.deepEqual(submissions,[{p_team:'team',p_athlete:'A',p_source:'event',p_target:'target'}]);
+    console.log('PASS',label,'makeup submission survives reopening without duplicate selection');
   }finally{await browser.close()}
 }

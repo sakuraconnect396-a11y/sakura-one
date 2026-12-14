@@ -770,7 +770,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -875,10 +875,23 @@ async function appendAttendance44(panel,team,athlete,session){
  }
  section.addEventListener('toggle',load);
 }
+const pendingMakeup50=new Map();
 function appendMakeup50(panel,team,athlete,session){
  const section=document.createElement('details'),head=document.createElement('summary'),root=document.createElement('div');head.textContent=athlete.name+'：振替申請';section.append(head,root);panel.append(section);
- const current=()=>session===token&&section.isConnected;
- section.ontoggle=async()=>{if(!section.open||!current())return;root.textContent='取得中…';try{
+ const key=JSON.stringify([authRevision,team,athlete.id]);
+ let generation=0;
+ section.ontoggle=async()=>{
+ const turn=++generation;
+ const current=()=>turn===generation&&session===token&&section.isConnected&&section.open;
+ root.replaceChildren();
+ if(!current())return;
+ const pending=pendingMakeup50.get(key);
+ if(pending){
+   root.textContent='申請結果を確認中…';
+   await Promise.allSettled([pending]);
+   if(!current())return;
+ }
+ root.textContent='取得中…';try{
  const [absences,events,history]=await Promise.all([
  request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,status:'eq.absent',select:'event_id'})),
  request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,event_type:'in.(practice,makeup)',cancelled:'eq.false',attendance_required:'eq.true',select:'id,title,event_date,location',order:'event_date.desc',limit:'1000'})),
@@ -889,7 +902,27 @@ function appendMakeup50(panel,team,athlete,session){
  const source=document.createElement('select'),target=document.createElement('select'),button=document.createElement('button'),msg=document.createElement('p');source.setAttribute('aria-label','欠席した予定');target.setAttribute('aria-label','振替希望日');source.add(new Option('欠席した予定を選択',''));target.add(new Option('振替希望日を選択',''));
  for(const e of events){if(absences.some(a=>a.event_id===e.id)&&!history.some(h=>h.source_event_id===e.id&&h.status!=='rejected'))source.add(new Option(label(e),e.id));if(e.event_date>=plannerIso26(new Date()))target.add(new Option(label(e),e.id));}
  button.type='button';button.textContent='振替を申請';root.append(source,target,button,msg);
- button.onclick=async()=>{if(!current()||button.disabled)return;if(!source.value||!target.value||source.value===target.value){msg.textContent='異なる予定を選択してください。';return;}button.disabled=true;try{const id=await request('/rest/v1/rpc/submit_makeup_request',{method:'POST',body:JSON.stringify({p_team:team,p_athlete:athlete.id,p_source:source.value,p_target:target.value})});if(current()){msg.textContent=id?'申請しました。コーチの承認をお待ちください。':'申請結果未確認';if(id)return;}}catch(e){if(current())msg.textContent='申請できませんでした。'+e.message;}button.disabled=false;};
+ button.onclick=async()=>{
+   if(!current()||button.disabled||pendingMakeup50.has(key))return;
+   if(!source.value||!target.value||source.value===target.value){
+     msg.textContent='異なる予定を選択してください。';return;
+   }
+   button.disabled=source.disabled=target.disabled=true;
+   const write=request('/rest/v1/rpc/submit_makeup_request',{method:'POST',body:JSON.stringify({
+     p_team:team,p_athlete:athlete.id,p_source:source.value,p_target:target.value
+   })});
+   pendingMakeup50.set(key,write);
+   try{
+     const id=await write;
+     if(!current())return;
+     if(id){msg.textContent='申請しました。コーチの承認をお待ちください。';return;}
+   }catch{
+     if(!current())return;
+   }finally{
+     if(pendingMakeup50.get(key)===write)pendingMakeup50.delete(key);
+   }
+   msg.textContent='申請結果を確認できませんでした。振替申請を開き直し、履歴を確認してください。';
+ };
  }catch(e){if(current())root.textContent='振替機能は準備中、または取得できませんでした。';}};
 }
 let makeupGeneration50=0;
