@@ -767,6 +767,10 @@ $('login20').onsubmit=async event=>{
     uid=account.user.id;
     const session=token;
     await membership22();
+    if(session===token&&revision===authRevision&&location.hash==='#notices'){
+      history.replaceState(null,'',location.pathname+location.search);
+      if(teamNotesMembership052.length&&!signupInvite34)showCloudTab49('contact');
+    }
     if(session===token&&signupInvite34){
       const signedInEmail=(account.user.email||email).trim().toLowerCase();
       if(signupInvite34.email===signedInEmail&&!$('code22').value){

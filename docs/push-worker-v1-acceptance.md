@@ -26,3 +26,9 @@ Run `python3 tests/push_concurrency_v1.py` as a non-root user with PostgreSQL 16
 Treat unresolved counts as requiring reconciliation. Never replay a batch on timeout. The next claim runs bounded queue maintenance which cancels attempts abandoned for 30 minutes, including final-attempt preparation failures. A worker without a confirmed ticket must never finalize another worker's attempt.
 
 After installing the pinned dependencies with `npm ci --prefix tests/reflection-052 --ignore-scripts`, run `node tests/reflection-052/push-worker-db.mjs`. This connects the worker to the candidate SQL under the service role in a transient PGlite database. Only the provider is simulated. It checks the stored queue status and a subsequent claim, including a simulated crash after authorization.
+
+## Notification entry
+
+The root development worker (sw.js) displays fixed text and opens only its sibling index.html#notices. It ignores message text, URLs and user IDs from push data. Login and membership lookup precede navigation, and a pending invitation takes precedence. The notification list is fetched under the current session. The separate beta offline worker does not register these push handlers.
+
+The mobile test suite simulates worker events and checks the landing page with synthetic accounts. Before release, verify actual notification delivery on installed devices, including a device shared by two separate accounts. Test revoked membership, OS permission withdrawal, subscription removal at logout, and lack of connectivity. Subscription enrollment, provider credentials and live delivery are outside this fixture.

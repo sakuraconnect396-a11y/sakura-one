@@ -1,4 +1,4 @@
-const CACHE='sakura-one-052-dev';
+const CACHE='sakura-one-052-dev-notices1';
 const LOGOS=['./sakura-one-logo.png','./sakura-one-logo-transparent.png']
   .map(path=>new URL(path,self.location.href).href);
 self.addEventListener('install',e=>{
@@ -14,4 +14,17 @@ self.addEventListener('fetch',e=>{
   }else if(LOGOS.includes(e.request.url)){
     e.respondWith(caches.open(CACHE).then(c=>c.match(e.request)).then(logo=>logo||fetch(e.request)));
   }
+});
+
+// Never display provider-supplied content or follow a URL from a notification.
+self.addEventListener('push',event=>{
+  event.waitUntil(self.registration.showNotification('SAKURA ONE',{
+    body:'新しいお知らせがあります。',
+    icon:new URL('./icon-192.png',self.location.href).href,
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  const destination=new URL('./index.html#notices',self.location.href);
+  event.waitUntil(self.clients.openWindow(destination.href));
 });

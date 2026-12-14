@@ -1,3 +1,4 @@
+import {checkNoticeEntry} from './notification-entry.mjs';
 import './album-retry.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -345,6 +346,7 @@ for(const [label,engine,descriptor] of targets){
    await wrong.close();
   }
   if(!legacy)await verifyOfflineShell(browser,devices[descriptor],engine===webkit?'http':'transport');
+  await checkNoticeEntry(context,origin);
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE 確認版：全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です。').waitFor();
   await page.locator('#scheduleTab49').click();
