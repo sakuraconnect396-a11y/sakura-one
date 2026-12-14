@@ -91,6 +91,9 @@ begin
  if public.finish_push_delivery_v1(selected.id,1,true)
     or public.finish_push_delivery_v1(selected.id,2,null)
  then raise exception 'Invalid completion accepted'; end if;
+ update public.push_delivery_queue set processing_started_at=now()-interval '30 minutes' where id=selected.id;
+ if public.finish_push_delivery_v1(selected.id,2,true) is distinct from false then raise exception 'Expired success accepted'; end if;
+ update public.push_delivery_queue set processing_started_at=now() where id=selected.id;
  if public.finish_push_delivery_v1(selected.id,2,true) is distinct from true then raise exception 'Completion failed'; end if;
  if public.finish_push_delivery_v1(selected.id,2,true) is distinct from false then raise exception 'Duplicate completion accepted'; end if;
  if not exists(select from public.push_delivery_queue where id=selected.id and status='sent' and sent_at is not null and processing_started_at is null)

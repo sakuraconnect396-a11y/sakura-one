@@ -102,6 +102,7 @@ begin
      processing_started_at=null
  where id=p_id and status='processing' and attempt_count=p_attempt
    and processing_started_at is not null
+   and (not p_sent or processing_started_at>now()-interval '30 minutes')
    and (not p_sent or exists(select from private.push_send_ticket_v1 t where t.queue_id=p_id and t.attempt=p_attempt));
  return found;
 end $$;
