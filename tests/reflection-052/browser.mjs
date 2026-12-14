@@ -520,6 +520,27 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/1[.,]112 km.*時間は手入力/).waitFor();
   await picker.evaluate(async input=>{input.releaseEarlierWatchRead();delete input.releaseEarlierWatchRead;await new Promise(resolve=>setTimeout(resolve,0));});
   assert.equal(await importPanel.getByText(/11分/).count(),0);
+  assert.equal(overlapLookups.length,1);
+  // Closing the outer diary invalidates an unfinished read even if reopened before it returns.
+  await picker.evaluate(input=>{
+   const native=File.prototype.arrayBuffer;
+   File.prototype.arrayBuffer=async function(){
+    File.prototype.arrayBuffer=native;
+    const buffer=await native.call(this);
+    await new Promise(resolve=>{input.releaseBeforeDiaryClose=resolve;});
+    return buffer;
+   };
+  });
+  await picker.setInputFiles(file(sample));
+  await page.waitForFunction(()=>Boolean(document.querySelector('input[aria-label="GPX・TCX・FITファイル"]')?.releaseBeforeDiaryClose));
+  await diary.locator(':scope > summary').click();
+  assert.equal(await diary.evaluate(el=>el.open),false);
+  await page.waitForFunction(()=>document.querySelector('input[aria-label="GPX・TCX・FITファイル"]')?.value==='');
+  await diary.locator(':scope > summary').click();
+  await picker.waitFor({state:'visible'});
+  await picker.evaluate(async input=>{input.releaseBeforeDiaryClose();delete input.releaseBeforeDiaryClose;await new Promise(resolve=>setTimeout(resolve,0));});
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).isEnabled(),false);
+  assert.equal(await importPanel.getByText(/11分|照合中|確認中/).count(),0);
   page.off('request',observeOverlap);
   assert.equal(overlapLookups.length,1);
   await picker.evaluate(input=>{
@@ -656,6 +677,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await importPanel.evaluate(el=>el.open),true);
   await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
   await appliedAfterClose.waitFor();
+  await diary.locator(':scope > summary').click();
+  assert.equal(await diary.evaluate(el=>el.open),false);
+  await diary.locator(':scope > summary').click();
+  await appliedAfterClose.waitFor();
+  assert.equal(await duration.inputValue(),'12');
+  assert.equal(await picker.isEnabled(),false);
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
   assert.equal(await laps.isVisible(),false);
   const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));

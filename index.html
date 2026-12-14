@@ -3699,6 +3699,8 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     }finally{gpsLoading=false;}
   }
   gps.addEventListener('toggle',()=>{if(gps.open)void loadGpsImport();else clearGps();});
+  // Closing the diary also abandons an unfinished file read or lookup.
+  section.addEventListener('toggle',()=>{if(!section.open)clearGps();});
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;
