@@ -270,7 +270,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   dateNote.hidden=useWatchDate.hidden=!conflict;
   dateNote.textContent=conflict?'入力欄の日付 '+date.value+' と、ウォッチの日付 '+summary.result.date+' が異なります。反映する日付を選んでください。':'';
   const prefix=summary?.similar?'別の練習として':'';
-  apply.textContent=conflict?prefix+'入力欄の日付で反映':prefix+buttonText;
+  apply.textContent=conflict?prefix+'入力欄の日付で反映':summary?.similar?'別の練習として入力欄に反映':buttonText;
   useWatchDate.textContent=prefix+'ウォッチの日付で反映';
  }
  date.addEventListener('input',syncDateChoices);
