@@ -148,6 +148,11 @@ do $$begin
  if exists(select from public.claim_push_deliveries(1)) then raise exception 'Unexpected worker claim'; end if;
 end $$;
 reset role;
+do $$begin
+ if not exists(select from pg_catalog.pg_class where oid='private.push_send_ticket_v1'::regclass and relrowsecurity) then raise exception 'Ticket RLS disabled'; end if;
+ if not exists(select from pg_catalog.pg_constraint where conrelid='private.push_send_ticket_v1'::regclass and contype='p') then raise exception 'Ticket uniqueness missing'; end if;
+ if not exists(select from pg_catalog.pg_constraint where conrelid='private.push_send_ticket_v1'::regclass and contype='f' and confdeltype='c') then raise exception 'Ticket cascade missing'; end if;
+end $$;
 -- Resolve private object names as the fixture owner, not the restricted worker.
 do $$begin
  if has_table_privilege('service_role','private.push_send_ticket_v1','INSERT')

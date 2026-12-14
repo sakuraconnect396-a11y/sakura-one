@@ -18,6 +18,15 @@ $guard$;
 create index if not exists push_pending_due_v1_idx on public.push_delivery_queue(next_attempt_at,id) where status='pending';
 create index if not exists push_processing_age_v1_idx on public.push_delivery_queue(processing_started_at) where status='processing';
 
+-- Reject unexpected catalog drift before installing the candidate.
+do $catalog$
+begin
+ if not exists(select from pg_catalog.pg_attribute where attrelid='public.push_delivery_queue'::regclass and attname='sent_at' and atttypid='pg_catalog.timestamptz'::regtype and not attisdropped)
+ then raise exception 'Queue sent_at timestamp contract missing'; end if;
+ if not exists(select from pg_catalog.pg_attribute where attrelid='public.push_delivery_queue'::regclass and attname='processing_started_at' and atttypid='pg_catalog.timestamptz'::regtype and not attisdropped)
+ then raise exception 'Queue processing timestamp contract missing'; end if;
+end
+$catalog$;
 -- The worker has no end-user session. Check the recipient, not auth.uid().
 create function private.push_eligible_v1(notice uuid,subscription uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
