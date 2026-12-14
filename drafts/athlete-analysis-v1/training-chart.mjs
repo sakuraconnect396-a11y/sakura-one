@@ -25,6 +25,7 @@ export function trainingChart(days) {
    if(s.minutes==null||s.rpe==null)hasLoad=false;else load+=s.minutes*s.rpe;
    if(s.distanceKm==null)hasDistance=false;else distance+=s.distanceKm;
   }
+  if (![minutes,load,distance].every(Number.isFinite)) throw new RangeError('Aggregate overflow');
   return {...result,status:'training',minutes:hasTime?minutes:null,load:hasLoad?load:null,rpe:hasLoad&&minutes>0?load/minutes:null,distanceKm:hasDistance?distance:null};
  }).sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -32,6 +33,7 @@ export function explainLoad(current, baseline) {
  const usable=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  if(!current||!baseline||!usable(current.load)||!usable(baseline.load)||baseline.load===0)return {changePct:null,message:'比較に必要なデータが不足しています。'};
  const changePct=(current.load/baseline.load-1)*100;
+ if(!Number.isFinite(changePct))return {changePct:null,message:'比較値が範囲外です。'};
  const reasons=[];
  if(usable(current.minutes)&&usable(baseline.minutes)&&current.minutes!==baseline.minutes)reasons.push(current.minutes>baseline.minutes?'練習時間が増加':'練習時間が減少');
  if(usable(current.rpe)&&usable(baseline.rpe)&&current.rpe!==baseline.rpe)reasons.push(current.rpe>baseline.rpe?'本人の練習強度が上昇':'本人の練習強度が低下');

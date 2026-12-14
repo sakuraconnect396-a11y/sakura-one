@@ -15,4 +15,6 @@ assert.throws(()=>trainingChart([{...d,sessions:[{minutes:30,rpe:11}]}]));
 assert.equal(explainLoad(a,{load:270,minutes:45,rpe:6}).changePct,100);
 assert.deepEqual(explainLoad(a,{load:270,minutes:45,rpe:6}).reasons,['練習時間が増加']);
 assert.equal(explainLoad(a,{load:0}).changePct,null);
-console.log('training chart: 13 assertions passed');
+assert.throws(()=>trainingChart([{...d,sessions:[{minutes:Number.MAX_VALUE,rpe:10}]}]));
+assert.equal(explainLoad({load:Number.MAX_VALUE},{load:Number.MIN_VALUE}).changePct,null);
+console.log('training chart: 15 assertions passed');
