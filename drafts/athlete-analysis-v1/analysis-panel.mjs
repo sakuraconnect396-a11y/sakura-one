@@ -1,3 +1,5 @@
+import {preRaceReview} from './pre-race-review.mjs';
+import {trainingChart} from './training-chart.mjs';
 import {analysisView} from './analysis-view.mjs';
 export function mountAnalysis(root,data){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
@@ -61,6 +63,19 @@ export function mountAnalysis(root,data){
   }catch{output.append(el('p','期間または記録データを確認してください。'));}
  }
  form.addEventListener('submit',e=>{e.preventDefault();render();});
- root.replaceChildren(form,output);render();
+ const race=el('section');race.append(el('h2','大会前の調整分析'));
+ const rf=el('form'),rl=el('label','大会日 '),rd=el('input');rd.type='date';rd.required=true;rl.append(rd);rf.append(rl);
+ const windowSelect=el('select');windowSelect.setAttribute('aria-label','比較期間');
+ for(const n of [7,14,21,28]){const o=el('option',n+'日間');o.value=String(n);windowSelect.append(o);}
+ rf.append(windowSelect,el('button','調整を分析'));const result=el('div');result.setAttribute('aria-live','polite');
+ rf.addEventListener('submit',e=>{e.preventDefault();result.replaceChildren();try{
+ const rows=trainingChart(data.days).map(d=>({date:d.date,confirmed:d.status!=='missing'&&d.distanceKm!==null,distanceKm:d.distanceKm,load:d.load}));
+ const r=preRaceReview(rd.value,rows,Number(windowSelect.value));
+ const pct=v=>v===null?'比較データ不足':(v>0?'+':'')+v.toFixed(1)+'%';
+ result.append(el('p','走行距離：'+pct(r.distanceChangePct)),el('p','練習負荷：'+pct(r.loadChangePct)),el('p','大会当日を除く直前期間と、その前の同じ日数を比較しています。'));
+ if(r.loadChangePct!==null&&r.loadChangePct<0)result.append(el('p','負荷が低下しています。大会前の計画的な調整の可能性があり、不足とは判定しません。'));
+ result.append(el('p','競技結果や故障リスクを予測するものではありません。'));
+ }catch{result.append(el('p','大会日または記録を確認してください。'));}});
+ race.append(rf,result);root.replaceChildren(form,output,race);render();
  return ()=>root.replaceChildren();
 }
