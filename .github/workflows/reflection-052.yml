@@ -13,6 +13,7 @@ on:
       - 'tests/fixtures/legacy_push_v1.sql'
       - 'index.html'
       - 'sw.js'
+      - 'team-notes-052.js'
       - 'scripts/build_beta_052.py'
       - 'scripts/stage_beta_052.py'
       - 'scripts/beta_*_052.*'
@@ -49,4 +50,5 @@ jobs:
           node-version: '22'
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs
