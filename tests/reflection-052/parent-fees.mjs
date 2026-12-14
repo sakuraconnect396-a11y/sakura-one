@@ -15,6 +15,7 @@ for(const [label,engine,device] of targets){
     let release,revoked=false;
     const waiting=new Promise(resolve=>{release=resolve});
     const reads=[];
+    let diaryRevoked=false;
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url()),path=url.pathname;
       if(path==='/')return route.fulfill({contentType:'text/html',body:html});
@@ -22,6 +23,15 @@ for(const [label,engine,device] of targets){
       if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'parent',teams:{id:'team',name:'架空'}}]});
       if(path==='/rest/v1/athletes')return route.fulfill({json:['A','B','C'].map(id=>({id,name:id,status:'active'}))});
       if(path==='/rest/v1/parent_links')return route.fulfill({json:[{athlete_id:'A'},{athlete_id:'B'}]});
+      if(path==='/rest/v1/training_logs'){
+        const id=url.searchParams.get('athlete_id');
+        return route.fulfill({json:diaryRevoked?[]:[{id:'log',log_date:'2026-12-10',detail:'練習内容 '+id}]});
+      }
+      if(path==='/rest/v1/event_attendance'){
+        const id=url.searchParams.get('athlete_id');
+        return route.fulfill({json:[{event_id:'event',status:'absent',reason:'その他：欠席 '+id,
+          team_events:{event_date:'2099-01-01',title:'予定 '+id}}]});
+      }
       if(path==='/rest/v1/monthly_fees'){
         const id=url.searchParams.get('athlete_id');
         reads.push([url.searchParams.get('team_id'),id]);
@@ -61,5 +71,27 @@ for(const [label,engine,device] of targets){
     assert.doesNotMatch(await fees.textContent(),/円/);
     assert.deepEqual(reads,[['eq.team','eq.A'],['eq.team','eq.B'],['eq.team','eq.B']]);
     console.log('PASS',label,'sibling fee isolation and recheck after leaving records');
+    const panel=page.locator('[data-parent-athlete]');
+    await page.click('#scheduleTab49');
+    await panel.getByText('B：練習・大会の出欠').click();
+    await panel.getByText(/予定 eq.B/).waitFor();
+    await selector.selectOption('A');
+    assert.doesNotMatch(await panel.textContent(),/予定 eq.B/);
+    await panel.getByText('A：練習・大会の出欠').click();
+    await panel.getByText(/予定 eq.A/).waitFor();
+    await page.click('#recordsTab49');
+    await panel.getByText('Aの練習日誌').click();
+    await panel.getByText('練習内容 eq.A').waitFor();
+    await selector.selectOption('B');
+    assert.doesNotMatch(await panel.textContent(),/練習内容 eq.A/);
+    await panel.getByText('Bの練習日誌').click();
+    await panel.getByText('練習内容 eq.B').waitFor();
+    await page.click('#scheduleTab49');
+    assert.doesNotMatch(await panel.textContent(),/練習内容 eq.B/);
+    diaryRevoked=true;
+    await page.click('#recordsTab49');
+    await panel.getByText('Bの練習日誌').click();
+    await panel.getByText('日誌はまだありません。').waitFor();
+    console.log('PASS',label,'sibling attendance and diary isolation after revocation');
   }finally{await browser.close()}
 }

@@ -992,13 +992,13 @@ async function loadHome45(){
 
  }catch(e){if(current())root.textContent='取得できませんでした。'+e.message;}
 }
-const clearParentFees035=new WeakMap();
+const clearParentView035=new WeakMap();
 function updateMemberTab035(panel,tab){
  for(const detail of panel.querySelectorAll(':scope > details, :scope > [data-parent-athlete] > details')){
   const schedule=/出欠|振替/.test(detail.firstElementChild.textContent);
   if(tab!=='records'&&detail.hasAttribute('data-reflection052')){detail.open=false;detail.lastElementChild.replaceChildren();}
   detail.hidden=tab!==(schedule?'schedule':'records')||detail.hasAttribute('data-team-fee039')&&teamSettings039.get(detail.dataset.teamFee039)?.show_fees===false;
-  if(detail.hidden)clearParentFees035.get(detail)?.();
+  if(detail.hidden)clearParentView035.get(detail)?.();
  }
 }
 function bindReflection052(detail,root,session,scope){
@@ -1062,7 +1062,7 @@ function appendParentFees035(panel,team,athlete,session){
   section.open=false;
   root.replaceChildren();
  }
- clearParentFees035.set(section,clear);
+ clearParentView035.set(section,clear);
  section.addEventListener('toggle',async()=>{
   if(!current()){clear();return;}
   const requestGeneration=++generation;root.textContent='取得中…';
@@ -1783,7 +1783,7 @@ function appendTeamTraining039(root,team,current){
 function applyTeamFeatures039(){
  for(const item of document.querySelectorAll('[data-team-fee039]')){
   const allowed=teamSettings039.get(item.dataset.teamFee039)?.show_fees!==false;
-  if(!allowed){item.hidden=true;clearParentFees035.get(item)?.();}
+  if(!allowed){item.hidden=true;clearParentView035.get(item)?.();}
   else updateMemberTab035($('member22'),$('manage45').dataset.cloudTab);
  }
 }
@@ -3718,17 +3718,21 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const brand=document.createElement('img');brand.className='diary-brand036';brand.src='./sakura-one-logo-transparent.png';brand.alt='SAKURA ONE';brand.width=1536;brand.height=1024;
   const status=document.createElement('p');status.setAttribute('role','status');
   const history=document.createElement('div');
-  const current=()=>session===token&&section.isConnected;
+  let viewGeneration=0;
+  const current=()=>session===token&&section.isConnected&&
+    (role!=='parent'||(section.open&&!section.hidden));
   async function load(){
-    if(!current())return;
+    const view=viewGeneration;
+    const valid=()=>current()&&view===viewGeneration;
+    if(!valid())return;
     history.replaceChildren();status.textContent='取得中…';
     try{
       const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,distance_km,location_id,weather,environment,session_kind,duration_minutes,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
-      if(!current())return;
+      if(!valid())return;
       const dates=rows.map(r=>r.log_date).sort();
       let healthLoaded=true;
       const health=dates.length?await readHealth040(team,athlete.id,dates[0],dates.at(-1),['diary_condition','diary_fatigue','diary_sleep']).catch(()=>{healthLoaded=false;return [];}):[];
-      if(!current())return;
+      if(!valid())return;
       const fieldsByLog=new Map();
       for(const entry of health){const values=fieldsByLog.get(entry.id)||{};values[entry.field]=entry.numeric_value;fieldsByLog.set(entry.id,values);}
       for(const row of rows){
@@ -3796,7 +3800,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
         history.append(item);
       }
       status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
-    }catch(e){if(current())status.textContent='取得できませんでした。'+e.message;}
+    }catch(e){if(valid())status.textContent='取得できませんでした。'+e.message;}
   }
   const totals=document.createElement('div');
   const period=document.createElement('select');period.setAttribute('aria-label','集計期間');
@@ -3840,19 +3844,31 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   }
   graphMetric.onchange=loadGraph;
   section.addEventListener('toggle',async()=>{
+    const view=viewGeneration;
     if(!section.open||!current())return;
     try{
       const rows=await request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,select:'id,label,unit',order:'sort_order.asc,label.asc'}));
-      if(!current())return;
+      if(view!==viewGeneration||!current())return;
       const previous=graphMetric.value;graphMetric.replaceChildren();
       for(const m of rows)graphMetric.add(new Option(m.label+'（'+m.unit+'）',m.id));
       if(rows.some(m=>m.id===previous))graphMetric.value=previous;
       await loadGraph();
-    }catch(e){if(current())graph.textContent='集計項目取得失敗：'+e.message;}
+    }catch(e){if(view===viewGeneration&&current())graph.textContent='集計項目取得失敗：'+e.message;}
   });
   period.onchange=loadTotals;
   section.addEventListener('toggle',()=>{if(section.open)loadTotals();});
   section.append(summary,brand,status,period,totals,graphMetric,graph,history);panel.append(section);
+  if(role==='parent'){
+    const clear=()=>{
+      viewGeneration++;
+      totalGeneration++;
+      graphGeneration++;
+      section.open=false;
+      for(const node of [history,status,totals,graphMetric,graph])node.replaceChildren();
+    };
+    clearParentView035.set(section,clear);
+    section.addEventListener('toggle',()=>{if(!section.open)clear();});
+  }
   section.addEventListener('toggle',()=>{if(section.open)load();});
   if(role!=='athlete'||athlete.user_id!==uid||athlete.status!=='active')return;
   const form=document.createElement('form');
