@@ -1,5 +1,6 @@
 import {mountAnalysis} from './analysis-panel.mjs';
 import {diaryRowsToDays} from './diary-row-adapter.mjs';
+import {analysisHistoryRange} from './analysis-history.mjs';
 // Candidate UI bridge. The loader must enforce current membership and field consent on the server.
 export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
  if(typeof loadAuthorized!=='function'||!scope?.teamId||!scope?.athleteId)throw new TypeError('Explicit authorized loader required');
@@ -10,7 +11,8 @@ export function mountDiaryPanel(root,{loadAuthorized,scope,start,end}){
   if(disposed)return;
   const token=++generation;clear();status('分析データを読み込み中');
   try{
-   const result=await loadAuthorized({teamId:scope.teamId,athleteId:scope.athleteId,start,end});
+   const range=analysisHistoryRange(start,end);
+   const result=await loadAuthorized({teamId:scope.teamId,athleteId:scope.athleteId,...range});
    if(disposed||token!==generation)return;
    if(result?.authorized!==true)throw new Error('Access denied');
    const days=diaryRowsToDays(result.rows,{...scope,restDates:result.restDates??[]});
