@@ -303,10 +303,40 @@ async function login(page,role){
  await page.locator('#login20 button[type=submit]').click();
  await page.locator('#recordsTab49').click();
 }
+async function verifyOfflineWatchInspector(browser){
+ const inspector=join(dir,'watch-check.html');
+ if(!watchInspectorBuilt){
+  execFileSync('python3',['scripts/build_watch_inspector_051.py',inspector,'--commit','a'.repeat(40)],{cwd:fileURLToPath(repo)});
+  watchInspectorBuilt=true;
+ }
+ const page=await browser.newPage({offline:true});
+ const requests=[],errors=[];
+ page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url());});
+ page.on('pageerror',err=>errors.push(err.message));
+ try{
+  await page.goto(pathToFileURL(inspector).href);
+  const picker=page.getByLabel(/GPX・TCX・FIT/);
+  const result=page.locator('#result');
+  await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
+  for(const [ext,expected] of [['gpx',/GPX.*1\.112 km/],['tcx',/TCX.*2\.5 km/]]){
+   await picker.setInputFiles(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+ext,repo)));
+   await page.getByText(expected).waitFor({timeout:8000});
+  }
+  const fit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
+  await picker.setInputFiles({name:'fictional.zip',mimeType:'application/zip',buffer:Buffer.from(fit.zipDeflate,'base64')});
+  await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
+  await page.getByRole('button',{name:'表示を消す'}).click();
+  assert.equal(await result.textContent(),'ファイルを選ぶと確認できます。');
+  assert.deepEqual(requests,[]);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+}
+let watchInspectorBuilt=false;
 for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],['iPhone WebKit',webkit,'iPhone 13']]){
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
+  await verifyOfflineWatchInspector(browser);
   const {context,revoke,signupCalls,setWatchCheck,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){

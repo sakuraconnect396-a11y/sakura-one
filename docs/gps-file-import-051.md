@@ -14,4 +14,6 @@ FITの読み取りは [fit-file-parser 6.2.12 (MIT)](https://github.com/jimmykan
 ## 実機確認キット
 GPS用ドラフトPRの CI が iPhone・Android 相当の確認に合格すると、同じ架空ファイルと手順を GitHub Actions の `watch-import-qa-051` アーティファクトから取得できる（保持7日）。ZIPを展開し、検証対象コミットを確認してから、別途承認済みの検証環境で使う。アプリ本体やDBは含まない。生徒用・本番には投入しない。
 
+同梱の `watch-check.html` は、PCブラウザでファイルを選ぶだけのオフライン確認ツール。アプリと同じ読み取り処理を使い、ログイン・送信・保存をしない。実機の日誌保存や権限の検証は別途行う。
+
 同じキットは対象コミットのチェックアウトから `python3 scripts/build_watch_qa_051.py watch-import-qa-051.zip --commit "$(git rev-parse HEAD)"` で再作成できる。

@@ -292,6 +292,17 @@ export function watchPreviewPace({distanceKm,previewSeconds}){
  if(!Number.isSafeInteger(seconds)||seconds<1||seconds>=3600)return null;
  return Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒/km';
 }
+// The app and the isolated, offline verifier use the same file parser.
+export async function readWatchSelection(file,{allowUnknownName=false}={}){
+ let kind=file.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
+ if((!kind&&!allowUnknownName)||file.size>LIMIT)
+  fail('5 MB以下のGPX・TCX・FIT、または対応ファイルが1つだけ入ったZIPを選んでください。');
+ let bytes=await file.arrayBuffer();
+ if(!kind)kind=detectWatchKind(bytes);
+ if(kind==='zip')({bytes,kind}=await unwrapWatchZip(bytes));
+ const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+ return {result,kind,bytes};
+}
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,isDateEdited,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
@@ -391,15 +402,10 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   pending=null;summary=null;retry.hidden=true;apply.disabled=true;syncDateChoices();showLaps(null);message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
-  let kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
-  if((!kind&&!showAll.checked)||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FIT、または対応ファイルが1つだけ入ったZIPを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   let parsed;
   try{
-   let bytes=await picked.arrayBuffer();
-   if(!kind)kind=detectWatchKind(bytes);
-   if(kind==='zip')({bytes,kind}=await unwrapWatchZip(bytes));
-   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+   const {result,kind,bytes}=await readWatchSelection(picked,{allowUnknownName:showAll.checked});
    parsed={result,id:await watchDiaryId(bytes,team,athlete),kind};
   }catch(e){
    if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';
