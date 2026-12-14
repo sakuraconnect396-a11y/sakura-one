@@ -10,7 +10,7 @@ import subprocess
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from training_planner_browser import ROOT, TEST_TIME
@@ -312,12 +312,25 @@ def run_browser(browser, base):
     default_diary_date = diary_date.input_value()
     assert default_diary_date != "2026-12-12"
     first_watch_file = {
-        "name": "fictional.gpx", "mimeType": "application/gpx+xml",
-        "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+        "name": "fixture-private-route.gpx", "mimeType": "application/gpx+xml",
+        "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk>'
+                  b'<name>fixture-private-track-title</name><trkseg>'
                   b'<trkpt lat="0" lon="0"><time>2026-12-11T23:30:00Z</time></trkpt>'
                   b'<trkpt lat="0" lon="0.0562076"><time>2026-12-12T00:00:00Z</time></trkpt>'
                   b'</trkseg></trk></gpx>',
     }
+    private_watch_markers = (
+        first_watch_file["name"], "fixture-private-track-title", "0.0562076",
+        "2026-12-11T23:30:00Z", base64.b64encode(first_watch_file["buffer"]).decode(),
+    )
+    gps_requests = []
+
+    def observe_gpx_request(request):
+        # Retain only outcomes and explicit writes for this synthetic fixture.
+        transmitted = unquote(request.url) + "\n" + (request.post_data or "")
+        gps_requests.append(any(marker in transmitted for marker in private_watch_markers))
+
+    page.on("request", observe_gpx_request)
     gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files(first_watch_file)
     expect(gps).to_contain_text("6.25 km")
     gps.get_by_role("button", name="日誌の入力欄に反映").click()
@@ -336,8 +349,30 @@ def run_browser(browser, base):
     diary.get_by_label("湿度（％）").fill("0")
     diary.get_by_label("風速（m/s）").fill("3.2")
     diary.get_by_label("風向き").select_option("NW")
-    diary.get_by_role("button", name="日誌を保存").click()
+    with page.expect_response(
+        lambda response: urlsplit(response.url).path == "/rest/v1/rpc/save_training_session_039"
+    ) as gpx_save:
+        diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
+    assert gpx_save.value.ok
+    payload = gpx_save.value.request.post_data_json
+    assert set(payload) == {
+        "p_edit", "p_session_kind", "p_duration", "p_team_id", "p_athlete_id",
+        "p_log_date", "p_detail", "p_metrics", "p_environment", "p_location_id",
+        "p_scores", "p_request_id",
+    }
+    assert payload["p_log_date"] == "2026-12-12"
+    assert payload["p_duration"] == 30
+    assert payload["p_scores"]["distance_km"] == 6.25
+    assert re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                        payload["p_request_id"])
+    page.remove_listener("request", observe_gpx_request)
+    assert gps_requests and not any(gps_requests), "GPX source data left the browser"
+    assert not page.evaluate(
+        "(markers) => [localStorage, sessionStorage].some(storage => Object.entries(storage)"
+        ".some(([key,value]) => markers.some(marker => (key + value).includes(marker))))",
+        list(private_watch_markers),
+    ), "GPX source data was retained in web storage"
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary_date).to_have_value(default_diary_date)
