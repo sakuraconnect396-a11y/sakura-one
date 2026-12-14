@@ -460,7 +460,9 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});
   await picker.setInputFiles(fit('cycling'));
   await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
-  await picker.setInputFiles(fit('run'));
+  await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
+  await importPanel.getByText(/FITファイルが1つだけ入った、5 MB以下のZIP/).waitFor();
+  await picker.setInputFiles({name:'watch-original.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipDeflate,'base64')});
   await importPanel.getByText(/2026-12-12.*3[.,]125 km.*15分/).waitFor();
   await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'3.125');

@@ -108,6 +108,68 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  return Object.freeze({date:recordedAt===null?null:shortDate.format(recordedAt),
   distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60)});
 }
+// Single ordinary ZIP entry only; never extract to storage or process
+// account exports, nested archives, ZIP64, or encrypted files.
+export async function unwrapFitZip(buffer){
+ const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
+ const rejected=()=>fail('FITファイルが1つだけ入った、5 MB以下のZIPを選んでください。');
+ const broken=()=>fail('ZIPを読み込めません。端末で展開して、中のFITファイルを選んでください。');
+ if(bytes.length<22||bytes.length>LIMIT)rejected();
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const short=i=>v.getUint16(i,true), long=i=>v.getUint32(i,true);
+ let end=bytes.length-22;
+ const min=Math.max(0,end-65535);
+ while(end>=min&&(long(end)!==0x06054b50||end+22+short(end+20)!==bytes.length))end--;
+ if(end<min)broken();
+ if(short(end+4)||short(end+6)||short(end+8)!==1||short(end+10)!==1)rejected();
+ const central=long(end+16), centralSize=long(end+12);
+ if(central<30||centralSize<46||centralSize!==end-central||long(central)!==0x02014b50)broken();
+ const flags=short(central+8), mode=short(central+10), crc=long(central+16), compressed=long(central+20), size=long(central+24);
+ const nameSize=short(central+28), extraSize=short(central+30), commentSize=short(central+32);
+ if((flags&~0x080e)||(mode!==0&&mode!==8)||!size||size>LIMIT||!compressed||compressed>LIMIT)rejected();
+ if(!nameSize||46+nameSize+extraSize+commentSize!==centralSize||short(central+34)||long(central+42)!==0)broken();
+ const nameBytes=bytes.subarray(central+46,central+46+nameSize);
+ // The filename is only checked, never used as a path.
+ const name=new TextDecoder().decode(nameBytes);
+ if(!/^[^/\\\x00-\x1f]+\.fit$/i.test(name))rejected();
+ if(long(0)!==0x04034b50||short(6)!==flags||short(8)!==mode||short(26)!==nameSize)broken();
+ const start=30+nameSize+short(28), dataEnd=start+compressed;
+ if(dataEnd>central||!nameBytes.every((value,i)=>value===bytes[30+i]))broken();
+ if(flags&8){
+  const gap=central-dataEnd, offset=gap===16?dataEnd+4:dataEnd;
+  if((gap!==12&&gap!==16)||(gap===16&&long(dataEnd)!==0x08074b50)||
+     long(offset)!==crc||long(offset+4)!==compressed||long(offset+8)!==size)broken();
+ }else if(dataEnd!==central||long(14)!==crc||long(18)!==compressed||long(22)!==size)broken();
+ const content=bytes.subarray(start,dataEnd);
+ let result;
+ if(mode===0){
+  if(compressed!==size)broken();
+  result=content;
+ }else{
+  let reader;
+  try{
+   reader=new Blob([content]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+   result=new Uint8Array(size);
+   let offset=0;
+   for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    if(value.byteLength>size-offset){await reader.cancel();broken();}
+    result.set(value,offset);
+    offset+=value.byteLength;
+   }
+   if(offset!==size)broken();
+  }catch{broken();}
+  finally{reader?.releaseLock();}
+ }
+ let check=0xffffffff;
+ for(const byte of result){
+  check^=byte;
+  for(let bit=0;bit<8;bit++)check=(check>>>1)^((check&1)?0xedb88320:0);
+ }
+ if(((check^0xffffffff)>>>0)!==crc)broken();
+ return result;
+}
 export async function readFitSummary(bytes){
  const {readFitMessages,readFitUnsignedField,fitTimestampToUnixMilliseconds}=await import('./fit-raw-reader-051.mjs');
  let messages;
@@ -158,8 +220,8 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
  let generation=0, summary=null, pending=null, application=null;
- file.type='file';file.accept='.gpx,.tcx,.fit,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';file.setAttribute('aria-label','GPX・TCX・FITファイル');
- label.append('ウォッチのGPX・TCX・FIT記録を選ぶ',file);
+ file.type='file';file.accept='.gpx,.tcx,.fit,.zip,application/zip,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';file.setAttribute('aria-label','GPX・TCX・FITファイル');
+ label.append('ウォッチのGPX・TCX・FIT記録を選ぶ（FITが1つだけ入ったZIPも可）',file);
  help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXとFITはウォッチの記録距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
  undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
@@ -203,13 +265,14 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   pending=null;summary=null;retry.hidden=true;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
-  const kind=picked.name.match(/\.(gpx|tcx|fit)$/i)?.[1].toLowerCase();
-  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FITを選んでください。';return;}
+  const kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
+  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FIT、またはFITが1つだけ入ったZIPを選んでください。';return;}
   message.textContent='取り込む内容を確認中…';
   let parsed;
   try{
-   const bytes=await picked.arrayBuffer();
-   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+   let bytes=await picked.arrayBuffer();
+   if(kind==='zip')bytes=await unwrapFitZip(bytes);
+   const result=(kind==='fit'||kind==='zip')?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
    parsed={result,id:await watchDiaryId(bytes,team,athlete),kind};
   }catch(e){
    if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';

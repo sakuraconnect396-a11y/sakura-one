@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml} from '../gps-file-import-051.mjs';
+import {readFitSummary,watchDiaryId,watchCandidateRange,decodeWorkoutXml,unwrapFitZip} from '../gps-file-import-051.mjs';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/watch_fit_051.json',import.meta.url),'utf8'));
 const bytes=kind=>Buffer.from(fixture[kind],'base64');
 test('synthetic FIT exposes only date, distance and active minutes',async()=>{
@@ -51,4 +51,19 @@ test('watch XML refuses broken, unsupported or contradictory encodings',()=>{
    '<?xml version="1.0" encoding="Shift_JIS"?><gpx/>',
    '<?xml version="1.0" encoding="us-ascii"?><gpx>架空</gpx>'])
   assert.throws(()=>decodeWorkoutXml(Buffer.from(xml)),/文字コードが一致しません/);
+});
+
+test('ordinary ZIP with one FIT preserves the FIT values and duplicate identity',async()=>{
+ for(const example of ['zipStored','zipDeflate']){
+  const unpacked=await unwrapFitZip(bytes(example));
+  assert.deepEqual(Buffer.from(unpacked),bytes('run'));
+  assert.deepEqual(await readFitSummary(unpacked),await readFitSummary(bytes('run')));
+  assert.equal(await watchDiaryId(unpacked,'team','athlete'),await watchDiaryId(bytes('run'),'team','athlete'));
+ }
+});
+test('ambiguous ZIP entries and invalid ZIP data are rejected',async()=>{
+ for(const example of ['zipMultiple','zipNonFit'])await assert.rejects(unwrapFitZip(bytes(example)),/FITファイルが1つ/);
+ const damaged=bytes('zipStored');damaged[40]^=1;
+ for(const example of [damaged,bytes('zipDeflate').subarray(0,-1)])
+  await assert.rejects(unwrapFitZip(example),/ZIPを読み込めません/);
 });

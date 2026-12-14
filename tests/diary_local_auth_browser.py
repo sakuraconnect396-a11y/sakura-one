@@ -386,8 +386,8 @@ def run_browser(browser, base):
         else:
             fit_fixture = json.loads((ROOT / "tests/fixtures/watch_fit_051.json").read_text())
             gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
-                "name": "fictional.fit", "mimeType": "application/vnd.ant.fit",
-                "buffer": base64.b64decode(fit_fixture["fixtureCentral"]),
+                "name": "fictional-fit.zip", "mimeType": "application/zip",
+                "buffer": base64.b64decode(fit_fixture["zipFixtureCentral"]),
             })
             expect(gps).to_contain_text("3.5 km")
             gps.get_by_role("button", name="日誌の入力欄に反映").click()
@@ -396,6 +396,12 @@ def run_browser(browser, base):
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")
         expect(diary).to_contain_text("練習拠点：" + location)
+        if location.endswith("Central"):
+            gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+                "name": "same-file-alone.fit", "mimeType": "application/vnd.ant.fit",
+                "buffer": base64.b64decode(fit_fixture["fixtureCentral"]),
+            })
+            expect(gps).to_contain_text("このファイルは登録済みです")
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()
     calendar.get_by_label("予定の絞り込み").select_option("affiliation")
