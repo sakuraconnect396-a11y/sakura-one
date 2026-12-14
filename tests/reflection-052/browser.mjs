@@ -6,7 +6,8 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {chromium,webkit,devices} from 'playwright';
+import {devices,webkit} from 'playwright';
+import {targets, launchOptions} from './browser-targets.mjs';
 const repo=new URL('../../',import.meta.url);
 let root=repo,dropNavigation='';
 const mime={html:'text/html',mjs:'text/javascript',js:'text/javascript',png:'image/png'};
@@ -288,9 +289,8 @@ async function login(page,role){
  await page.locator('#login20 button[type=submit]').click();
  await page.locator('#recordsTab49').click();
 }
-for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],['iPhone WebKit',webkit,'iPhone 13']]){
- if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
- const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
+for(const [label,engine,descriptor] of targets){
+ const browser=await engine.launch(launchOptions(engine));
  try{
   const {context,revoke,signupCalls,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));

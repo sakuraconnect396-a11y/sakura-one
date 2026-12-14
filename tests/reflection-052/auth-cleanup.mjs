@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {chromium,webkit} from 'playwright';
+import {targets, launchOptions} from './browser-targets.mjs';
 
 const origin='https://fixture.invalid';
 const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8')
   .replace(/^const base='[^']+';$/m,"const base='"+origin+"';")
   .replace(/^const key='[^']+';$/m,"const key='fixture';");
-const engines=process.env.SAKURA_TEST_CHROMIUM?[chromium]:[chromium,webkit];
-for(const engine of engines){
-  const browser=await engine.launch({executablePath:process.env.SAKURA_TEST_CHROMIUM});
+for(const engine of targets.map(([, engine]) => engine)){
+  const browser=await engine.launch(launchOptions(engine));
   try{
     const page=await browser.newPage({serviceWorkers:'block'});
     page.setDefaultTimeout(4000);
