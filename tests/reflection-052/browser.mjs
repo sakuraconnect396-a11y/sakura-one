@@ -188,9 +188,9 @@ const setup=async(browser,device)=>{
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
    if(url.searchParams.has('and')){
-    assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[23]$/);
+    assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[023]$/);
     assert.equal(url.searchParams.get('limit'),'1');
-    data=url.searchParams.get('and').includes('distance_km.gte.2.450')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
+    data=(url.searchParams.get('and').includes('distance_km.gte.2.450')||url.searchParams.get('log_date')==='eq.2026-12-10')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
    }else{
     assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
     if(watchCheck==='fail')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
@@ -492,6 +492,9 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await diaryDate.fill('2026-12-10');
   await importPanel.getByText(/入力欄の日付 2026-12-10 と、ウォッチの日付 2026-12-12/).waitFor();
   await importPanel.getByRole('button',{name:'入力欄の日付で反映',exact:true}).click();
+  await importPanel.getByText(/入力欄の日付にも距離・時間が似た日誌があります/).waitFor();
+  assert.equal(await distance.inputValue(),'');
+  await importPanel.getByRole('button',{name:'別の練習として入力欄の日付で反映',exact:true}).click();
   assert.equal(await diaryDate.inputValue(),'2026-12-10');
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
   await picker.setInputFiles(fit('run'));

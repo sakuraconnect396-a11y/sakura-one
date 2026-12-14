@@ -303,8 +303,14 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   dateNote.hidden=useWatchDate.hidden=!conflict;
   dateNote.textContent=conflict?'入力欄の日付 '+date.value+' と、ウォッチの日付 '+summary.result.date+' が異なります。反映する日付を選んでください。':'';
   const prefix=summary?.similar?'別の練習として':'';
-  apply.textContent=conflict?prefix+'入力欄の日付で反映':summary?.similar?'別の練習として入力欄に反映':buttonText;
+  const alternate=conflict&&summary.alternate?.date===date.value?summary.alternate:null;
+  if(alternate?.similar)dateNote.textContent+=' 入力欄の日付にも距離・時間が似た日誌があります。同じ練習なら反映しないでください。';
+  if(alternate?.unchecked)dateNote.textContent+=' 入力欄の日付の照合に失敗しました。続ける前に日誌の履歴を確認してください。';
+  apply.textContent=conflict?(alternate?.similar?'別の練習として入力欄の日付で反映'
+   :alternate?.unchecked?'履歴を確認したので入力欄の日付で反映':prefix+'入力欄の日付で反映')
+   :summary?.similar?'別の練習として入力欄に反映':buttonText;
   useWatchDate.textContent=prefix+'ウォッチの日付で反映';
+  useWatchDate.disabled=Boolean(summary?.checking);
  }
  date.addEventListener('input',syncDateChoices);
  date.addEventListener('change',syncDateChoices);
@@ -364,9 +370,24 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   // The retry can hold only the aggregate values and scoped ID, not the file.
   void checkSaved(parsed,g);
  };
- function applyPreview(watchDate){
-  if(!summary||!isCurrent())return;
-  const {result,id}=summary, filled=[];
+ async function applyPreview(watchDate){
+  const preview=summary;
+  if(!preview||!isCurrent()||preview.checking)return;
+  const {result,id}=preview, filled=[];
+  const chosenDate=date.value;
+  const alternateRange=!watchDate&&hasDateConflict()?watchCandidateRange({...result,date:chosenDate}):null;
+  if(alternateRange&&preview.alternate?.date!==chosenDate){
+   preview.checking=true;apply.disabled=useWatchDate.disabled=true;
+   dateNote.textContent='入力欄の日付に似た記録がないか確認中…';
+   let similar=false,unchecked=false;
+   try{similar=await findSimilar(alternateRange);}catch{unchecked=true;}
+   if(summary!==preview||!isCurrent())return;
+   useWatchDate.disabled=false;
+   preview.checking=false;apply.disabled=false;
+   preview.alternate={date:chosenDate,similar,unchecked};
+   syncDateChoices();
+   if(date.value!==chosenDate||similar||unchecked)return;
+  }
   // The date alone cannot identify a workout. Don't reserve this source
   // for a diary when neither of its measurements would be used.
   const canUse=(field,value)=>value!==null&&(!field.value||Number(field.value)===value);
