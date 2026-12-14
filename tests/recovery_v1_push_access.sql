@@ -1,0 +1,61 @@
+-- Run only in the isolated room fixture. No push endpoint exists here.
+begin;
+do $$
+declare
+ t constant uuid:='00000000-0000-0000-0000-000000000001';
+ u constant uuid:='10000000-0000-0000-0000-000000000002';
+ a constant uuid:='20000000-0000-0000-0000-000000000001';
+ room uuid:=gen_random_uuid(); msg uuid:=gen_random_uuid();
+ sub uuid:=gen_random_uuid(); other_sub uuid:=gen_random_uuid();
+ chat uuid:=gen_random_uuid(); normal uuid:=gen_random_uuid(); already_read uuid:=gen_random_uuid();
+ muted uuid:=gen_random_uuid(); selected public.push_delivery_queue;
+begin
+ insert into public.chat_rooms(team_id,id,room_type) values(t,room,'group');
+ insert into public.chat_room_members values(t,room,u);
+ insert into public.chat_messages values(msg,t,room,null);
+ insert into public.notifications(id,team_id,user_id,notification_type,title,body,reference_id)
+ values(chat,t,u,'chat','Fixture','Fixture',msg),(normal,t,u,'system','Fixture','Fixture',null),
+       (already_read,t,u,'system','Fixture','Fixture',null),(muted,t,u,'event','Fixture','Fixture',null);
+ if not exists(select from public.notifications where id=chat) then raise exception 'Missing chat fixture'; end if;
+ insert into public.push_subscriptions values(sub,u,true),(other_sub,gen_random_uuid(),true);
+ insert into public.push_delivery_queue(notification_id,subscription_id)
+ values(chat,sub),(normal,sub),(already_read,sub),(muted,sub),(normal,other_sub);
+ update public.notifications set read_at=now() where id=already_read;
+ insert into public.notification_settings values(t,u,'event',false);
+ delete from public.chat_room_members where room_id=room;
+ select * into strict selected from public.claim_push_deliveries(50);
+ if selected.notification_id<>normal or selected.subscription_id<>sub or selected.status<>'processing'
+    or selected.attempt_count<>1 or selected.processing_started_at is null
+    or (select count(*) from public.push_delivery_queue where status='cancelled' and attempt_count=0)<>4
+ then raise exception 'Claim did not isolate eligible recipient'; end if;
+ if exists(select from public.claim_push_deliveries(50)) then raise exception 'Duplicate claim'; end if;
+
+ insert into public.chat_room_members values(t,room,u);
+ insert into public.push_delivery_queue(notification_id,subscription_id) values(chat,sub);
+ update public.chat_messages set deleted_at=now() where id=msg;
+ if public.cancel_invalid_push_deliveries()<>1 then raise exception 'Deleted message pending'; end if;
+ insert into public.push_delivery_queue(notification_id,subscription_id) values(normal,sub);
+ update public.push_subscriptions set enabled=false where id=sub;
+ if public.cancel_invalid_push_deliveries()<>1 then raise exception 'Disabled subscription pending'; end if;
+ update public.push_subscriptions set enabled=true where id=sub;
+ insert into public.push_delivery_queue(notification_id,subscription_id) values(normal,sub);
+ update public.athletes set status='paused' where id=a;
+ if public.cancel_invalid_push_deliveries()<>1 then raise exception 'Paused athlete pending'; end if;
+ if (select status from public.push_delivery_queue where id=selected.id)<>'processing'
+ then raise exception 'Changed an already claimed job'; end if;
+end $$;
+set local role service_role;
+do $$begin
+ if exists(select from public.claim_push_deliveries(1)) then raise exception 'Unexpected worker claim'; end if;
+end $$;
+reset role;
+do $$declare actor text;
+begin
+ foreach actor in array array['anon','authenticated'] loop
+  if has_function_privilege(actor,'public.claim_push_deliveries(integer)','EXECUTE')
+    or has_function_privilege(actor,'public.cancel_invalid_push_deliveries()','EXECUTE')
+    or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
+  then raise exception 'Queue functions exposed to %',actor; end if;
+ end loop;
+end $$;
+rollback;
