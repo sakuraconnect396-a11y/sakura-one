@@ -62,6 +62,9 @@ begin
  where id=selected.id;
  if public.recheck_push_delivery_v1(selected.id,1) then raise exception 'Old worker accepted after reclaim'; end if;
  if not public.recheck_push_delivery_v1(selected.id,2) then raise exception 'New worker rejected after reclaim'; end if;
+ if public.authorize_push_send_once_v1(selected.id,1) is distinct from false then raise exception 'Stale ticket issued'; end if;
+ if public.authorize_push_send_once_v1(selected.id,2) is distinct from true then raise exception 'Ticket not issued'; end if;
+ if public.authorize_push_send_once_v1(selected.id,2) is distinct from false then raise exception 'Duplicate ticket issued'; end if;
  if public.finish_push_delivery_v1(selected.id,1,true)
     or public.finish_push_delivery_v1(selected.id,2,null)
  then raise exception 'Invalid completion accepted'; end if;
@@ -102,6 +105,7 @@ begin
     or has_function_privilege(actor,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'public.finish_push_delivery_v1(uuid,integer,boolean)','EXECUTE')
     or has_function_privilege(actor,'public.quarantine_stale_push_v1()','EXECUTE')
+    or has_function_privilege(actor,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
   then raise exception 'Queue functions exposed to %',actor; end if;
  end loop;

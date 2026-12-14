@@ -128,4 +128,22 @@ begin
  end loop;
 end
 $legacy$;
+-- One authorization ticket per queue attempt. No external payload is stored.
+create table private.push_send_ticket_v1 (
+ queue_id uuid not null references public.push_delivery_queue(id) on delete cascade,
+ attempt integer not null check (attempt>0),
+ primary key(queue_id,attempt)
+);
+alter table private.push_send_ticket_v1 enable row level security;
+revoke all on private.push_send_ticket_v1 from public,anon,authenticated,service_role;
+create function public.authorize_push_send_once_v1(p_id uuid,p_attempt integer)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+ if public.recheck_push_delivery_v1(p_id,p_attempt) is distinct from true then return false; end if;
+ insert into private.push_send_ticket_v1(queue_id,attempt) values(p_id,p_attempt)
+ on conflict do nothing;
+ return found;
+end $$;
+revoke all on function public.authorize_push_send_once_v1(uuid,integer) from public,anon,authenticated;
+grant execute on function public.authorize_push_send_once_v1(uuid,integer) to service_role;
 commit;
