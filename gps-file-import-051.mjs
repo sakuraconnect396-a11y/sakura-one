@@ -338,7 +338,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   if(alternate?.unchecked)dateNote.textContent+=' 入力欄の日付の照合に失敗しました。続ける前に日誌の履歴を確認してください。';
   apply.textContent=conflict?(alternate?.similar?'別の練習として入力欄の日付で反映'
    :alternate?.unchecked?'履歴を確認したので入力欄の日付で反映':prefix+'入力欄の日付で反映')
-   :prefix+buttonText;
+   :summary?.similar?'別の練習として入力欄に反映':prefix+buttonText;
   useWatchDate.textContent=prefix+'ウォッチの日付で反映';
   useWatchDate.disabled=Boolean(summary?.checking);
  }
