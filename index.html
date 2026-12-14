@@ -3315,6 +3315,26 @@ async function load21(){
 }
 $('team21').onchange=()=>{clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
 $('form21').onsubmit=async ev=>{ev.preventDefault();if(!token||$('join22').querySelector('button').disabled)return;const t=$('team21').value,id=editing,b=$('save21');const data={name:$('name21').value.trim(),grade:$('grade21').value.trim()||null,competition_category:$('competitionCategory70').value||null,event:$('event21').value.trim()||null,status:$('state21').value};if(!data.name)return;const e=epoch;b.disabled=true;$('team21').disabled=true;$('refresh21').disabled=true;$('cancel21').disabled=true;$('join22').querySelector('button').disabled=true;try{const path='/rest/v1/athletes'+(id?'?id=eq.'+encodeURIComponent(id)+'&team_id=eq.'+encodeURIComponent(t):'');const rows=await request(path,{method:id?'PATCH':'POST',body:JSON.stringify(id?data:{...data,team_id:t}),prefer:'return=representation'});if(!Array.isArray(rows)||rows.length!==1)throw Error('保存結果を確認できません');if(e===epoch){clear21();await load21();}}catch(err){$('message21').textContent='保存失敗（'+err.message+'）。一覧を更新して確認してください。';}finally{b.disabled=false;$('team21').disabled=false;$('refresh21').disabled=false;$('cancel21').disabled=false;$('join22').querySelector('button').disabled=false;}};
+async function clearDeviceNotices48(revision){
+  const current=()=>revision===authRevision&&!token;
+  try{
+    const registration=await navigator.serviceWorker?.getRegistration();
+    if(!current()||!registration)return;
+    // A parent site may control this page. Never change its subscription.
+    if(registration.scope!==new URL('./',location.href).href||
+       registration.active?.scriptURL!==new URL('./sw.js',location.href).href)return;
+    await Promise.allSettled([
+      (async()=>{
+        const notices=await registration.getNotifications();
+        if(current())for(const notice of notices)notice.close();
+      })(),
+      (async()=>{
+        const subscription=await registration.pushManager?.getSubscription();
+        if(current()&&subscription)await subscription.unsubscribe();
+      })()
+    ]);
+  }catch{/* Browser storage restrictions must not interrupt local logout. */}
+}
 $('logout20').onclick=async()=>{
   if(!token)return;
   const revision=++authRevision;
@@ -3322,6 +3342,7 @@ $('logout20').onclick=async()=>{
   const remote=request('/auth/v1/logout?scope=local',{method:'POST'});
   signupInvite34=null;
   reset();
+  void clearDeviceNotices48(revision);
   $('email20').value='';
   $('register23').reset();
   $('registerStatus23').textContent='';

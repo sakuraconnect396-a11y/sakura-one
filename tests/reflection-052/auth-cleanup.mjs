@@ -31,6 +31,18 @@ for(const engine of targets.map(([, engine]) => engine)){
       if(path.startsWith('/rest/'))return route.fulfill({json:[]});
       return route.abort();
     });
+    await page.addInitScript(()=>{
+      window.cleanup=[];
+      const registration={
+        scope:location.origin+'/',active:{scriptURL:location.origin+'/sw.js'},
+        getNotifications:async()=>[{close:()=>cleanup.push('closed')}],
+        pushManager:{getSubscription:async()=>({unsubscribe:async()=>cleanup.push('unsubscribed')})}
+      };
+      Object.defineProperty(navigator,'serviceWorker',{value:{
+        register:async()=>registration,getRegistration:async()=>registration
+      }});
+      window.fixtureRegistration=registration;
+    });
     await page.goto(origin);
     const login=async email=>{
       await page.fill('#email20',email+'@example.invalid');
@@ -54,6 +66,8 @@ for(const engine of targets.map(([, engine]) => engine)){
       for(const id of ['email20','password20','code22','teams20']){
         assert.equal(await page.locator('#'+id).evaluate(el=>el.value??el.textContent),'',id);
       }
+      await page.waitForFunction(()=>cleanup.length===2);
+      assert.deepEqual(await page.evaluate(()=>cleanup.sort()),['closed','unsubscribed']);
       await login('second');
       assert.equal(await page.isEnabled('#join22 button'),true);
       await page.fill('#code22','10000000-0000-0000-0000-000000000002');
@@ -64,8 +78,25 @@ for(const engine of targets.map(([, engine]) => engine)){
     assert.equal(await page.textContent('#joinStatus22'),'');
     assert.equal(await page.isVisible('#account20'),true);
     assert.match(await page.textContent('#status20'),/ログイン・所属情報取得成功/);
+    await page.evaluate(()=>{
+      fixtureRegistration.pushManager.getSubscription=()=>new Promise(resolve=>{
+        window.releaseSubscription=()=>resolve({unsubscribe:()=>cleanup.push('wrong account')});
+      });
+      fixtureRegistration.getNotifications=async()=>{throw Error('unavailable')};
+    });
     await page.click('#logout20');
     await page.getByText(/サーバー側ログアウトは未確認です/).waitFor();
+    await login('third');
+    await page.evaluate(async()=>{
+      releaseSubscription();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      fixtureRegistration.scope=location.origin+'/other/';
+      fixtureRegistration.getNotifications=async()=>[{close:()=>cleanup.push('foreign scope')}];
+      fixtureRegistration.pushManager.getSubscription=async()=>({unsubscribe:()=>cleanup.push('foreign subscription')});
+    });
+    await page.click('#logout20');
+    await page.getByText(/サーバー側ログアウトは未確認です/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>cleanup),['closed','unsubscribed']);
     await page.click('#signup23 summary');
     await page.fill('#registerEmail23','signup@example.invalid');
     await page.fill('#registerPassword23','fixture-only');
