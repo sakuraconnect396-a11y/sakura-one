@@ -308,6 +308,9 @@ def run_browser(browser, base):
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
     gps = creator.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
     gps.locator("summary").click()
+    diary_date = creator.get_by_label("練習日", exact=True)
+    default_diary_date = diary_date.input_value()
+    assert default_diary_date != "2026-12-12"
     first_watch_file = {
         "name": "fictional.gpx", "mimeType": "application/gpx+xml",
         "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
@@ -337,6 +340,19 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary_date).to_have_value(default_diary_date)
+    next_watch_file = {
+        **first_watch_file, "name": "next-day.gpx",
+        "buffer": first_watch_file["buffer"].replace(b"2026-12-11", b"2026-12-12").replace(
+            b"2026-12-12T00:00", b"2026-12-13T00:00"
+        ),
+    }
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files(next_watch_file)
+    expect(gps).to_contain_text("練習日 2026-12-13")
+    gps.get_by_role("button", name="日誌の入力欄に反映").click()
+    expect(diary_date).to_have_value("2026-12-13")
+    gps.get_by_role("button", name="取り込みを取り消す").click()
+    expect(diary_date).to_have_value(default_diary_date)
     gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
         **first_watch_file, "name": "same-file-with-a-different-name.gpx"
     })
@@ -395,6 +411,7 @@ def run_browser(browser, base):
         diary.get_by_label("実際の練習拠点").select_option(label=location)
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")
+        expect(diary_date).to_have_value("2026-12-12")
         expect(diary).to_contain_text("練習拠点：" + location)
         if location.endswith("Central"):
             gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({

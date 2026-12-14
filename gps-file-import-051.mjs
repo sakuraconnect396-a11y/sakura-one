@@ -320,7 +320,13 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  };
  function reset(saved=false){
   generation++;pending=null;summary=null;retry.hidden=true;file.value='';apply.disabled=true;
-  if(saved){application=null;onSource(null);file.disabled=false;undo.hidden=true;}
+  if(saved){
+   // A date put in by this import belongs to the previous workout only.
+   // Preserve the athlete's own date when they edited it after applying.
+   const importedDate=application?.find(({field})=>field===date);
+   if(importedDate&&date.value===importedDate.applied)date.value=importedDate.before||initialDate;
+   application=null;onSource(null);file.disabled=false;undo.hidden=true;
+  }
   message.textContent=application?'取り込み済みです。日誌から保存してください。':'';
  }
  undo.onclick=()=>{
