@@ -12,7 +12,9 @@ for(const engine of engines){
   try{
     const page=await browser.newPage({serviceWorkers:'block'});
     page.setDefaultTimeout(4000);
-    let release;
+    let release,finishInvite;
+    let joinCount=0;
+    const invitePending=new Promise(resolve=>{finishInvite=resolve});
     const pending=new Promise(resolve=>{release=resolve});
     await page.route('**/*',async route=>{
       const path=new URL(route.request().url()).pathname;
@@ -21,6 +23,11 @@ for(const engine of engines){
       if(path==='/auth/v1/logout'){
         await pending;
         return route.fulfill({status:503,json:{}});
+      }
+      if(path==='/rest/v1/rpc/accept_invite'){
+        joinCount++;
+        await invitePending;
+        return route.fulfill({json:'10000000-0000-0000-0000-000000000001'});
       }
       if(path.startsWith('/rest/'))return route.fulfill({json:[]});
       return route.abort();
@@ -33,7 +40,12 @@ for(const engine of engines){
       await page.waitForSelector('#logout20');
     };
     await login('first');
-    await page.evaluate(()=>document.querySelector('#code22').value='fixture-invite');
+    const joining=page.waitForRequest(r=>r.url().endsWith('/rpc/accept_invite'));
+    await page.fill('#code22','10000000-0000-0000-0000-000000000001');
+    await page.click('#join22 button');
+    await joining;
+    assert.equal(await page.isDisabled('#join22 button'),true);
+    assert.equal(await page.isEnabled('#logout20'),true);
     const outgoing=page.waitForRequest(r=>r.url().includes('/auth/v1/logout'));
     await page.click('#logout20');
     const authHeader=(await outgoing).headers().authorization;
@@ -44,8 +56,13 @@ for(const engine of engines){
         assert.equal(await page.locator('#'+id).evaluate(el=>el.value??el.textContent),'',id);
       }
       await login('second');
-    }finally{release()}
+      assert.equal(await page.isEnabled('#join22 button'),true);
+      await page.fill('#code22','10000000-0000-0000-0000-000000000002');
+    }finally{release();finishInvite()}
     await page.waitForLoadState('networkidle');
+    assert.equal(joinCount,1);
+    assert.equal(await page.inputValue('#code22'),'10000000-0000-0000-0000-000000000002');
+    assert.equal(await page.textContent('#joinStatus22'),'');
     assert.equal(await page.isVisible('#account20'),true);
     assert.match(await page.textContent('#status20'),/ログイン・所属情報取得成功/);
     await page.click('#logout20');
