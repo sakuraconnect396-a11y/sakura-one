@@ -199,6 +199,13 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  apply.onclick=()=>{
   if(!summary||!isCurrent())return;
   const {result,id}=summary, filled=[];
+  // The date alone cannot identify a workout. Don't reserve this source
+  // for a diary when neither of its measurements would be used.
+  const canUse=(field,value)=>value!==null&&(!field.value||Number(field.value)===value);
+  if(!canUse(distance,result.distanceKm)&&!canUse(minutes,result.durationMinutes)){
+   message.textContent='ウォッチの距離・時間は取り込んでいません。取り込みたい項目の入力欄を空にして、もう一度押してください。';
+   return;
+  }
   let retained=false;
   for(const [field,value,replace] of [[date,result.date,date.value===initialDate],[distance,result.distanceKm,false],[minutes,result.durationMinutes,false]]){
    if(value===null)continue;

@@ -402,6 +402,17 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const distance=diaryCreator.getByLabel('実走距離（km）',{exact:true});
   assert.equal(await distance.inputValue(),'');
   await distance.fill('4');
+  const duration=diaryCreator.getByLabel('練習時間（分）');
+  const dateBeforeImport=await diaryCreator.getByLabel('練習日',{exact:true}).inputValue();
+  await duration.fill('25');
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  await importPanel.getByText(/ウォッチの距離・時間は取り込んでいません/).waitFor();
+  assert.equal(await distance.inputValue(),'4');
+  assert.equal(await duration.inputValue(),'25');
+  assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),dateBeforeImport);
+  assert.equal(await picker.isEnabled(),true);
+  assert.equal(await importPanel.getByRole('button',{name:'取り込みを取り消す'}).isVisible(),false);
+  await duration.fill('');
   await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'4');
   assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),'2026-12-13');
