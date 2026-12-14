@@ -427,6 +427,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText(/ウォッチの距離・時間は取り込んでいません/).waitFor();
   assert.equal(await distance.inputValue(),'4');
   assert.equal(await duration.inputValue(),'25');
+  assert.equal(await importPanel.locator('details').filter({hasText:/ラップの内訳/}).count(),0);
   assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),dateBeforeImport);
   assert.equal(await picker.isEnabled(),true);
   assert.equal(await importPanel.getByRole('button',{name:'取り込みを取り消す'}).isVisible(),false);
@@ -452,6 +453,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await picker.getAttribute('accept'),null);
   await picker.setInputFiles({name:'workout-xml',mimeType:'application/octet-stream',buffer:utf16Le(tcxBody).swap16()});
   await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
+  const laps=importPanel.locator('details').filter({hasText:'ラップの内訳（2区間）'});
+  assert.equal(await laps.evaluate(el=>el.open),false);
+  await laps.locator(':scope > summary').click();
+  await laps.getByText(/1[,.]800[.,]5 m.*8分00秒/).waitFor();
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await laps.getByText('ラップの内訳は日誌には保存しません。').waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
   assert.equal(await distance.inputValue(),'4');
   await distance.fill('');
@@ -459,6 +466,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByRole('button',{name:'別の練習として入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'2.5');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
+  assert.equal(await laps.isVisible(),false);
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
   const fitFixture=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
   const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});

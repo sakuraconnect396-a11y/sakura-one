@@ -109,9 +109,12 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
    fail('TCXの距離または時間が確認できません。');
   return value;
  };
+ const previewLaps=[];
  let distance=0, seconds=0, first=null, allStarts=true;
  for(const lap of laps){
-  distance+=amount(lap,'DistanceMeters');seconds+=amount(lap,'TotalTimeSeconds');
+  const meters=amount(lap,'DistanceMeters'),elapsed=amount(lap,'TotalTimeSeconds');
+  distance+=meters;seconds+=elapsed;
+  if(previewLaps.length<50)previewLaps.push(Object.freeze({meters,seconds:elapsed}));
   const time=instant(lap.getAttribute('StartTime')??'');
   if(time===null)allStarts=false;
   else if(first===null||time<first)first=time;
@@ -121,7 +124,7 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  const start=ids.length===1?instant(ids[0].textContent?.trim()??''):null;
  const recordedAt=start??(allStarts?first:null);
  return Object.freeze({...timing(recordedAt),
-  distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60),previewSeconds:seconds});
+  distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60),previewSeconds:seconds,lapCount:laps.length,previewLaps:Object.freeze(previewLaps)});
 }
 // Single ordinary ZIP entry only; never extract to storage or process
 // account exports, nested archives, ZIP64, or encrypted files.
@@ -263,7 +266,22 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  showAll.onchange=()=>{if(showAll.checked)file.removeAttribute('accept');else file.accept=formats;};
  useWatchDate.type='button';useWatchDate.hidden=true;
  dateNote.hidden=true;dateNote.setAttribute('role','status');
- root.append(label,showAllLabel,help,message,retry,dateNote,apply,useWatchDate,undo);
+ const lapDetails=doc.createElement('details'), lapTitle=doc.createElement('summary'), lapList=doc.createElement('ol'), lapNotice=doc.createElement('p');
+ lapDetails.hidden=true;lapDetails.append(lapTitle,lapList,lapNotice);
+ root.append(label,showAllLabel,help,message,lapDetails,retry,dateNote,apply,useWatchDate,undo);
+ function showLaps(result){
+  lapDetails.open=false;lapDetails.hidden=!result||result.lapCount<2;lapList.replaceChildren();lapNotice.textContent='';
+  if(lapDetails.hidden)return;
+  lapTitle.textContent='ラップの内訳（'+result.lapCount+'区間）';
+  for(const {meters,seconds} of result.previewLaps){
+   const duration=Math.round(seconds);
+   const row=doc.createElement('li');
+   row.textContent=format.format(Math.round(meters*10)/10)+' m ／ '+Math.floor(duration/60)+'分'+String(duration%60).padStart(2,'0')+'秒';
+   lapList.append(row);
+  }
+  const remainder=result.lapCount-result.previewLaps.length;
+  lapNotice.textContent=(remainder?'最初の'+result.previewLaps.length+'区間のみ表示。':'')+'ラップの内訳は日誌には保存しません。';
+ }
  const hasDateConflict=()=>Boolean(summary?.result.date&&date.value&&date.value!==initialDate&&date.value!==summary.result.date);
  function syncDateChoices(){
   const conflict=hasDateConflict();
@@ -297,7 +315,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
     if(!isCurrent()||g!==generation)return;
    }
    summary={result,id,similar};
-   syncDateChoices();
+   syncDateChoices();showLaps(result.lapCount?result:null);
    const pace=watchPreviewPace(result);
    const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
     result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
@@ -311,7 +329,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  };
  file.onchange=async()=>{
   const g=++generation, picked=file.files?.[0];
-  pending=null;summary=null;retry.hidden=true;apply.disabled=true;syncDateChoices();message.textContent='';
+  pending=null;summary=null;retry.hidden=true;apply.disabled=true;syncDateChoices();showLaps(null);message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
   let kind=picked.name.match(/\.(gpx|tcx|fit|zip)$/i)?.[1].toLowerCase();
@@ -349,12 +367,12 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   }
   application=filled;onSource(id);file.disabled=true;undo.hidden=false;
   message.textContent=retained?'反映しました。入力済みの値は変更していません。内容を確認して保存してください。':'反映しました。内容を確認して保存してください。';
-  summary=null;apply.disabled=true;syncDateChoices();
+  summary=null;apply.disabled=true;syncDateChoices();showLaps(null);
  }
  apply.onclick=()=>applyPreview(false);
  useWatchDate.onclick=()=>{if(hasDateConflict())applyPreview(true);};
  function reset(saved=false){
-  generation++;pending=null;summary=null;retry.hidden=true;file.value='';apply.disabled=true;syncDateChoices();
+  generation++;pending=null;summary=null;retry.hidden=true;file.value='';apply.disabled=true;syncDateChoices();showLaps(null);
   if(saved){
    // A date put in by this import belongs to the previous workout only.
    // Preserve the athlete's own date when they edited it after applying.
