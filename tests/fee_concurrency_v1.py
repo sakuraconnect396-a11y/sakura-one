@@ -47,9 +47,13 @@ def confirm(db, actor, ids):
 
 
 def blocked_confirmation(first, second, rollback):
+    return wait_for_lock(first, second, rollback, lambda: confirm(second, backup, fees[::-1]))
+
+
+def wait_for_lock(first, second, rollback, action):
     pid = second.info.backend_pid
     with ThreadPoolExecutor(1) as pool:
-        pending = pool.submit(confirm, second, backup, fees[::-1])
+        pending = pool.submit(action)
         try:
             deadline = monotonic() + 5
             while not first.execute("select pg_backend_pid() = any(pg_blocking_pids(%s))",
@@ -121,7 +125,7 @@ def rehearse(directory):
     print('PASS restored receipts and retry')
 
 
-if __name__ == '__main__':
+def isolated_cluster(run_tests):
     with TemporaryDirectory(prefix='fees-', dir='/tmp') as tmp:
         data = tmp + '/data'
         run(['initdb', '-D', data, '-U', 'postgres', '-A', 'trust', '-E', 'UTF8',
@@ -129,6 +133,10 @@ if __name__ == '__main__':
         ctl = ['pg_ctl', '-D', data, '-w']
         run([*ctl, '-o', f"-h '' -k {tmp} -p 5432", 'start'], check=True)
         try:
-            rehearse(tmp)
+            run_tests(tmp)
         finally:
             run([*ctl, '-m', 'fast', 'stop'], check=True)
+
+
+if __name__ == '__main__':
+    isolated_cluster(rehearse)
