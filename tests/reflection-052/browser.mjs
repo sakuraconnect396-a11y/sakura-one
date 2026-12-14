@@ -187,8 +187,11 @@ const setup=async(browser,device)=>{
    assert.equal(auth,'athlete');
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
-   assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
-   data=[];
+   if(url.searchParams.has('and')){
+    assert.equal(url.searchParams.get('log_date'),'eq.2026-12-13');
+    assert.equal(url.searchParams.get('limit'),'1');
+    data=url.searchParams.get('and').includes('distance_km.gte.2.450')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
+   }else{assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);data=[];}
   }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
@@ -416,11 +419,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
   await picker.setInputFiles(tcx(tcxBody));
-  await importPanel.getByText(/2026-12-13.*2[.,]5 km.*12分/).waitFor();
+  await importPanel.getByText(/2026-12-13.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
   assert.equal(await distance.inputValue(),'4');
   await distance.fill('');
   await diaryCreator.getByLabel('練習時間（分）').fill('');
-  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  await importPanel.getByRole('button',{name:'別の練習として入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'2.5');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
 

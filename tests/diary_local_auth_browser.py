@@ -342,6 +342,17 @@ def run_browser(browser, base):
     expect(gps).to_contain_text("このファイルは登録済みです。")
     expect(gps.get_by_role("button", name="日誌の入力欄に反映")).to_be_disabled()
     expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+    gps.get_by_label("GPX・TCXファイル", exact=True).set_input_files({
+        "name": "same-workout-different-format.tcx", "mimeType": "application/xml",
+        "buffer": b'<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
+                  b'<Activity Sport="Running"><Id>2026-12-11T23:30:00Z</Id>'
+                  b'<Lap StartTime="2026-12-11T23:30:00Z"><TotalTimeSeconds>1800</TotalTimeSeconds>'
+                  b'<DistanceMeters>6240</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>',
+    })
+    expect(gps).to_contain_text("同じ日の似た記録があります。")
+    expect(gps.get_by_role("button", name="別の練習として入力欄に反映")).to_be_enabled()
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+
 
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")

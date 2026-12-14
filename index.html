@@ -3663,6 +3663,14 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     if(!Array.isArray(rows)||rows.length>1||(rows.length&&rows[0]?.id!==id))throw new Error('Unconfirmed import lookup');
     return rows.length===1;
   }
+  async function findSimilarWatchDiary({date,minDistance,maxDistance,minMinutes,maxMinutes}){
+    if(!current())throw new Error('Inactive diary');
+    const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,
+      log_date:'eq.'+date,select:'id',limit:'1',and:'(distance_km.gte.'+minDistance+',distance_km.lte.'+maxDistance+
+       ',duration_minutes.gte.'+minMinutes+',duration_minutes.lte.'+maxMinutes+')'}));
+    if(!Array.isArray(rows)||rows.length>1)throw new Error('Unconfirmed candidate lookup');
+    return rows.length===1;
+  }
   gps.addEventListener('toggle',async()=>{
     if(!gps.open){clearGps();return;}
     if(gpsReady||!current())return;
@@ -3670,7 +3678,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       const {mountGpsFileImport}=await import('./gps-file-import-051.mjs');
       if(gpsReady||!current()||!gps.open)return;
       clearGps=mountGpsFileImport(gpsBody,{date,distance:distance.root.querySelector('input'),minutes:sessionFields.nodes[1].querySelector('input'),
-       team,athlete:athlete.id,wasSaved:importedDiaryExists,onSource:id=>{importId=id;},isCurrent:()=>current()&&gps.open&&section.open});
+       team,athlete:athlete.id,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:id=>{importId=id;},isCurrent:()=>current()&&gps.open&&section.open});
       gpsReady=true;
     }catch{if(current()&&gps.open)gpsBody.textContent='取り込み画面を開けませんでした。通信状態を確認してください。';}
   });

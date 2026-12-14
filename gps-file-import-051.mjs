@@ -100,7 +100,16 @@ export async function watchDiaryId(bytes,team,athlete){
  uuid[6]=(uuid[6]&15)|128;uuid[8]=(uuid[8]&63)|128;
  return [uuid.slice(0,4),uuid.slice(4,6),uuid.slice(6,8),uuid.slice(8,10),uuid.slice(10)].map(piece=>Array.from(piece,hex).join('')).join('-');
 }
-export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,onSource}){
+// A hint only: on the same training date, accept rounding and slight
+// differences between exports. Repeated similar workouts are still valid.
+export function watchCandidateRange({date,distanceKm,durationMinutes}){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date??'')||!Number.isFinite(distanceKm)||distanceKm<=0
+   ||!Number.isInteger(durationMinutes)||durationMinutes<=0)return null;
+ const spread=Math.min(0.3,Math.max(0.05,distanceKm*0.02));
+ return {date,minDistance:Math.max(0.001,distanceKm-spread).toFixed(3),maxDistance:(distanceKm+spread).toFixed(3),
+  minMinutes:Math.max(1,durationMinutes-1),maxMinutes:durationMinutes+1};
+}
+export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
  const buttonText='日誌の入力欄に反映';
@@ -115,7 +124,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  root.append(label,help,message,apply,undo);
  file.onchange=async()=>{
   const g=++generation, picked=file.files?.[0];
-  summary=null;apply.disabled=true;message.textContent='';
+  summary=null;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
   if(!picked)return;
   file.value=''; // Do not retain the selected file in the form.
   const kind=picked.name.match(/\.(gpx|tcx)$/i)?.[1].toLowerCase();
@@ -131,9 +140,18 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    catch{fail('保存済みの記録を確認できませんでした。通信状態を確認して、ファイルを選び直してください。');}
    if(!isCurrent()||g!==generation)return;
    if(found){message.textContent='このファイルは登録済みです。日誌の履歴を確認してください。';return;}
+   let similar=false, unchecked=false;
+   const range=watchCandidateRange(result);
+   if(range){
+    try{similar=await findSimilar(range);}catch{unchecked=true;}
+    if(!isCurrent()||g!==generation)return;
+   }
    summary={result,id};
-   message.textContent=[result.date?'練習日 '+result.date:'練習日は手入力',format.format(result.distanceKm)+' km',
+   apply.textContent=similar?'別の練習として入力欄に反映':buttonText;
+   const values=[result.date?'練習日 '+result.date:'練習日は手入力',format.format(result.distanceKm)+' km',
     result.durationMinutes===null?'時間は手入力':result.durationMinutes+'分'+(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）')].join(' ／ ');
+   message.textContent=values+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
+    :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');
    apply.disabled=false;
   }catch(e){if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';}
  };
