@@ -133,7 +133,7 @@ export function readTcxSummary(xml,Parser=globalThis.DOMParser){
  return Object.freeze({...timing(recordedAt),
   distanceKm:Math.round(distance)/1000,durationMinutes:Math.round(seconds/60),previewSeconds:seconds,lapCount:laps.length,previewLaps:Object.freeze(previewLaps)});
 }
-// Single ordinary ZIP entry only; never extract to storage or process
+// A single workout and optional empty parent folders; never extract to storage or process
 // account exports, nested archives, ZIP64, or encrypted files.
 export async function unwrapWatchZip(buffer){
  const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
@@ -146,29 +146,53 @@ export async function unwrapWatchZip(buffer){
  const min=Math.max(0,end-65535);
  while(end>=min&&(long(end)!==0x06054b50||end+22+short(end+20)!==bytes.length))end--;
  if(end<min)broken();
- if(short(end+4)||short(end+6)||short(end+8)!==1||short(end+10)!==1)rejected();
+ const count=short(end+10);
+ if(short(end+4)||short(end+6)||short(end+8)!==count||count<1||count>8)rejected();
  const central=long(end+16), centralSize=long(end+12);
- if(central<30||centralSize<46||centralSize!==end-central||long(central)!==0x02014b50)broken();
- const flags=short(central+8), mode=short(central+10), crc=long(central+16), compressed=long(central+20), size=long(central+24);
- const nameSize=short(central+28), extraSize=short(central+30), commentSize=short(central+32);
- if((flags&~0x080e)||(mode!==0&&mode!==8)||!size||size>LIMIT||!compressed||compressed>LIMIT)rejected();
- if(!nameSize||46+nameSize+extraSize+commentSize!==centralSize||short(central+34)||long(central+42)!==0)broken();
- const nameBytes=bytes.subarray(central+46,central+46+nameSize);
- // A relative folder name is allowed, but no path is used for extraction.
- const name=new TextDecoder().decode(nameBytes);
- const parts=name.split('/');
- if(parts.length>8||parts.some(part=>!part||part==='.'||part==='..'||/[\\:\x00-\x1f\x7f]/.test(part)))rejected();
- const kind=/^.+\.(gpx|tcx|fit)$/i.exec(parts.at(-1))?.[1].toLowerCase();
- if(!kind)rejected();
- if(long(0)!==0x04034b50||short(6)!==flags||short(8)!==mode||short(26)!==nameSize)broken();
- const start=30+nameSize+short(28), dataEnd=start+compressed;
- if(dataEnd>central||!nameBytes.every((value,i)=>value===bytes[30+i]))broken();
- if(flags&8){
-  const gap=central-dataEnd, offset=gap===16?dataEnd+4:dataEnd;
-  if((gap!==12&&gap!==16)||(gap===16&&long(dataEnd)!==0x08074b50)||
-     long(offset)!==crc||long(offset+4)!==compressed||long(offset+8)!==size)broken();
- }else if(dataEnd!==central||long(14)!==crc||long(18)!==compressed||long(22)!==size)broken();
- const content=bytes.subarray(start,dataEnd);
+ if(central<30||centralSize<46||centralSize!==end-central)broken();
+ const entries=[],names=new Set(),decoder=new TextDecoder();
+ let workout=null, pointer=central;
+ for(let i=0;i<count;i++){
+  if(pointer+46>end||long(pointer)!==0x02014b50)broken();
+  const flags=short(pointer+8), mode=short(pointer+10), crc=long(pointer+16), compressed=long(pointer+20), size=long(pointer+24);
+  const nameSize=short(pointer+28), next=pointer+46+nameSize+short(pointer+30)+short(pointer+32);
+  const local=long(pointer+42);
+  if(!nameSize||next>end||short(pointer+34)||local+30>central)broken();
+  if((flags&~0x080e)||(mode!==0&&mode!==8)||size>LIMIT||compressed>LIMIT)rejected();
+  const nameBytes=bytes.subarray(pointer+46,pointer+46+nameSize);
+  const name=decoder.decode(nameBytes), directory=name.endsWith('/');
+  const parts=(directory?name.slice(0,-1):name).split('/');
+  if(parts.length>8||names.has(name)||parts.some(part=>!part||part==='.'||part==='..'||/[\\:\x00-\x1f\x7f]/.test(part)))rejected();
+  const entry={name,nameBytes,local,flags,mode,crc,compressed,size,directory,start:0,finish:0};
+  names.add(name);entries.push(entry);
+  if(directory){
+   // Ignore only conventional empty, stored directory markers.
+   if(mode!==0||compressed||size||crc||(flags&8))rejected();
+  }else{
+   const kind=/^.+\.(gpx|tcx|fit)$/i.exec(parts.at(-1))?.[1].toLowerCase();
+   if(!kind||workout||!compressed||!size)rejected();
+   workout={entry,kind};
+  }
+  pointer=next;
+ }
+ if(pointer!==end)broken();
+ if(!workout||entries.some(e=>e.directory&&!workout.entry.name.startsWith(e.name)))rejected();
+ entries.sort((a,b)=>a.local-b.local);
+ if(entries[0].local!==0)broken();
+ for(const [index,entry] of entries.entries()){
+  const {local,flags,mode,crc,compressed,size,nameBytes}=entry;
+  if(long(local)!==0x04034b50||short(local+6)!==flags||short(local+8)!==mode||short(local+26)!==nameBytes.length)broken();
+  const start=local+30+nameBytes.length+short(local+28), finish=start+compressed, bound=entries[index+1]?.local??central;
+  if(finish>bound||!nameBytes.every((value,i)=>value===bytes[local+30+i]))broken();
+  if(flags&8){
+   const gap=bound-finish, offset=gap===16?finish+4:finish;
+   if((gap!==12&&gap!==16)||(gap===16&&long(finish)!==0x08074b50)||
+      long(offset)!==crc||long(offset+4)!==compressed||long(offset+8)!==size)broken();
+  }else if(finish!==bound||long(local+14)!==crc||long(local+18)!==compressed||long(local+22)!==size)broken();
+  Object.assign(entry,{start,finish});
+ }
+ const {kind,entry:{mode,crc,compressed,size,start,finish}}=workout;
+ const content=bytes.subarray(start,finish);
  let result;
  if(mode===0){
   if(compressed!==size)broken();

@@ -115,7 +115,9 @@ test('single GPX and TCX ZIP files retain format and exact uncompressed identity
  assert.equal(folder.kind,'gpx');
  assert.deepEqual(folder.bytes,flat.bytes);
  assert.equal(await watchDiaryId(folder.bytes,'team','athlete'),await watchDiaryId(flat.bytes,'team','athlete'));
- for(const unsupported of ['nested','invalidFolder'])
+ const markers=await unwrapWatchZip(Buffer.from(archives.folderMarkers,'base64'));
+ assert.deepEqual(markers,flat);
+ for(const unsupported of ['nested','invalidFolder','unrelatedFolder'])
   await assert.rejects(unwrapWatchZip(Buffer.from(archives[unsupported],'base64')),/いずれかが1つ/);
 });
 
