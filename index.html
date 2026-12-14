@@ -3061,13 +3061,14 @@ function renderInvites32(team,athlete,actions,codes,status){
     field.autocomplete='off';
     field.value=invite.code;
     label.append(field);
+    const canCopy=()=>isCurrent()&&group.isConnected&&!invite.cancelRequested;
     const copy=inviteButton32('コピー',async()=>{
-      if(!isCurrent()||$('join22').querySelector('button').disabled)return;
+      if(!canCopy()||$('join22').querySelector('button').disabled)return;
       try{
         await navigator.clipboard.writeText(invite.code);
-        if(isCurrent())status.textContent='招待コードをコピーしました。';
+        if(canCopy())status.textContent='招待コードをコピーしました。';
       }catch{
-        if(isCurrent()){
+        if(canCopy()){
           field.select();
           status.textContent='招待コードを選択しました。端末のコピー操作でコピーできます。';
         }
@@ -3076,27 +3077,34 @@ function renderInvites32(team,athlete,actions,codes,status){
     const revoke=inviteButton32('招待を取消',async()=>{
       if(!isCurrent()||invite.revoking||$('join22').querySelector('button').disabled)return;
       const session=token;
+      const revision=authRevision;
+      const current=()=>session===token&&revision===authRevision&&sessionInvites32.includes(invite);
+      invite.cancelRequested=true;
       invite.revoking=true;
-      revoke.disabled=true;
+      refreshInviteCard32(team,athlete.id,'招待の取消を確認中です。');
       try{
         const result=await request('/rest/v1/rpc/revoke_invite',{
           method:'POST',body:JSON.stringify({p_code:invite.code})
         });
-        if(session!==token)return;
+        if(!current())return;
         if(result!==true)throw new Error('すでに利用済み、期限切れ、または権限が変わった可能性があります。');
         sessionInvites32.splice(sessionInvites32.indexOf(invite),1);
         refreshInviteCard32(team,athlete.id,'招待コードを取り消しました。');
       }catch(error){
-        if(session===token)refreshInviteCard32(team,athlete.id,'招待を取り消せませんでした。'+error.message);
+        if(current())refreshInviteCard32(team,athlete.id,'招待を取り消せませんでした。'+error.message);
       }finally{
-        if(session===token){
+        if(current()){
           invite.revoking=false;
           refreshInviteCard32(team,athlete.id);
         }
       }
     });
     revoke.disabled=invite.revoking;
-    group.append(label,copy,revoke);
+    if(invite.cancelRequested){
+      group.append(invite.label+'用招待コード（'+(invite.revoking?'取消中':'取消未確認')+'）',revoke);
+    }else{
+      group.append(label,copy,revoke);
+    }
     codes.append(group);
   }
 }

@@ -51,6 +51,7 @@ jobs:
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: node tests/reflection-052/invite-identity.mjs
+      - run: node tests/reflection-052/invite-revoke.mjs
       - run: node tests/reflection-052/membership-race.mjs
       - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs
