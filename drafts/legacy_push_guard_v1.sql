@@ -152,4 +152,18 @@ begin
 end $$;
 revoke all on function public.authorize_push_send_once_v1(uuid,integer) from public,anon,authenticated;
 grant execute on function public.authorize_push_send_once_v1(uuid,integer) to service_role;
+-- Worker-only aggregate diagnostics; never return recipient IDs or payloads.
+create function public.push_queue_health_v1()
+returns table(pending bigint,due bigint,processing bigint,stale bigint,sent bigint,cancelled bigint)
+language sql stable security definer set search_path='' as $$
+ select count(*) filter(where status='pending'),
+ count(*) filter(where status='pending' and next_attempt_at<=now()),
+ count(*) filter(where status='processing'),
+ count(*) filter(where status='processing' and (processing_started_at is null or processing_started_at<=now()-interval '30 minutes')),
+ count(*) filter(where status='sent'),
+ count(*) filter(where status='cancelled')
+ from public.push_delivery_queue
+$$;
+revoke all on function public.push_queue_health_v1() from public,anon,authenticated;
+grant execute on function public.push_queue_health_v1() to service_role;
 commit;

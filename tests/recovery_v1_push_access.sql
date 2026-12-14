@@ -99,12 +99,14 @@ begin
  if exists(select from public.claim_push_deliveries(50)) then raise exception 'Quarantined job reclaimed'; end if;
  update public.push_delivery_queue set status='processing',processing_started_at=now() where id=selected.id;
  if public.quarantine_stale_push_v1()<>0 then raise exception 'Fresh processing quarantined'; end if;
+ if not exists(select from public.push_queue_health_v1() where pending=0 and due=0 and processing=1 and stale=0 and cancelled>=4) then raise exception 'Queue health counts incorrect'; end if;
  if not public.finish_push_delivery_v1(selected.id,5,false) then raise exception 'Fixture cleanup failed'; end if;
 
 
 end $$;
 set local role service_role;
 do $$begin
+ if not has_function_privilege(current_user,'public.push_queue_health_v1()','EXECUTE') or not exists(select from public.push_queue_health_v1()) then raise exception 'Worker health unavailable'; end if;
  if has_function_privilege(current_user,'public.finish_push_delivery(uuid,boolean)','EXECUTE')
     or has_function_privilege(current_user,'public.recover_push_deliveries()','EXECUTE') then raise exception 'Legacy worker RPC still executable'; end if;
  if not has_function_privilege(current_user,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE') or public.authorize_push_send_once_v1(null,1) is distinct from false then raise exception 'Unexpected worker ticket access'; end if;
@@ -128,6 +130,7 @@ begin
     or has_function_privilege(actor,'public.recheck_push_delivery_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'public.finish_push_delivery_v1(uuid,integer,boolean)','EXECUTE')
     or has_function_privilege(actor,'public.quarantine_stale_push_v1()','EXECUTE')
+    or has_function_privilege(actor,'public.push_queue_health_v1()','EXECUTE')
     or has_function_privilege(actor,'public.authorize_push_send_once_v1(uuid,integer)','EXECUTE')
     or has_function_privilege(actor,'private.push_eligible_v1(uuid,uuid)','EXECUTE')
   then raise exception 'Queue functions exposed to %',actor; end if;
