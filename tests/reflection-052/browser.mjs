@@ -604,6 +604,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
 
   const tcxBody=await fixtureXml('tcx');
   const tcx=(body)=>({name:'fictional.tcx',mimeType:'application/xml',buffer:Buffer.from(body)});
+  await picker.setInputFiles(tcx(tcxBody.replace('>240<','>274<').replace('699.5','799.5')));
+  await importPanel.getByText(/12分34秒（日誌は13分）（ウォッチの記録時間）/).waitFor();
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  assert.equal(await duration.inputValue(),'13');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  assert.equal(await duration.inputValue(),'');
   await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);

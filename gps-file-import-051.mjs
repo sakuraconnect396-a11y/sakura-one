@@ -310,6 +310,10 @@ export function watchPreviewDuration({durationMinutes,previewSeconds}){
  if(durationMinutes===null)return '時間は手入力';
  if(previewSeconds>0&&previewSeconds<60)
   return (previewSeconds<1?'1秒未満':'約'+Math.round(previewSeconds)+'秒')+'（日誌は分単位）';
+ if(previewSeconds>=60&&Number.isFinite(previewSeconds)){
+  const total=Math.round(previewSeconds), minutes=Math.floor(total/60), seconds=total%60;
+  if(seconds)return (total===previewSeconds?'':'約')+minutes+'分'+String(seconds).padStart(2,'0')+'秒（日誌は'+durationMinutes+'分）';
+ }
  return durationMinutes+'分';
 }
 export function watchPreviewPace({distanceKm,previewSeconds}){

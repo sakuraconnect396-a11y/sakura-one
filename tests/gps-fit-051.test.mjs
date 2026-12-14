@@ -95,6 +95,13 @@ test('short sprint previews keep seconds and compare against rounded diaries',()
  assert.equal(watchCandidateRange({...sprint,durationMinutes:1,previewSeconds:31}).minMinutes,0);
 });
 
+test('watch preview shows seconds on longer workouts without changing diary minutes',()=>{
+ assert.equal(watchPreviewDuration({durationMinutes:13,previewSeconds:754}),'12分34秒（日誌は13分）');
+ assert.equal(watchPreviewDuration({durationMinutes:12,previewSeconds:724.4}),'約12分04秒（日誌は12分）');
+ assert.equal(watchPreviewDuration({durationMinutes:12,previewSeconds:720}),'12分');
+ assert.equal(watchPreviewDuration({durationMinutes:null,previewSeconds:null}),'時間は手入力');
+});
+
 test('FIT pause-inclusive duration is preview-only and invalid elapsed time is ignored',async()=>{
  const regular=await readFitSummary(bytes('run'));
  assert.deepEqual(await readFitSummary(bytes('withPauses')),{...regular,elapsedSeconds:1200});
