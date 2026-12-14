@@ -82,6 +82,13 @@ python3 tests/build_release_035_sql.py >"$work/035.sql"
 sql "$restore_db" legacy_restore <"$work/035.sql"
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 if [[ "${1:-synthetic}" == catalog ]]; then
+  # The original catalog must agree with the fixture.
+  # The upgraded database must no longer be mistaken for that starting point.
+  python3 scripts/check_v1_legacy.py >"$work/legacy-check.sql"
+  sql "$source_db" postgres -At -f - <"$work/legacy-check.sql" |
+    python3 -c 'import json,sys; n,d=sys.stdin.read().strip().split("|"); assert n=="137" and json.loads(d)==[]'
+  sql "$restore_db" legacy_restore -At -f - <"$work/legacy-check.sql" |
+    python3 -c 'import json,sys; n,d=sys.stdin.read().strip().split("|"); assert ["athletes.competition_category","extra"] in json.loads(d)'
   sql "$restore_db" legacy_restore < tests/release_035_legacy_access.sql
 fi
 for migration in training_diary_environment season_schedule_037 athlete_development_038 training_management_039; do
