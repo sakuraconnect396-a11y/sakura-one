@@ -666,6 +666,20 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await diaryDate.inputValue(),dateBeforeImport);
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
 
+  const inputDay=diaryCreator.getByLabel('練習日',{exact:true});
+  await inputDay.fill('2026-12-13');
+  const undatedSprint=tcx(sprintBody.replace(/<Id>[^<]*<\/Id>/,'').replace(' StartTime="2026-12-12T15:10:00Z"',''));
+  await picker.setInputFiles(undatedSprint);
+  await importPanel.getByText(/練習日は手入力.*約15秒/).waitFor();
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).click();
+  await importPanel.getByText(/入力欄の日付にも距離・時間が似た日誌/).waitFor();
+  assert.equal(await inputDay.inputValue(),'2026-12-13');
+  assert.equal(await distance.inputValue(),'');
+  assert.equal(await duration.inputValue(),'');
+  await importPanel.getByRole('button',{name:'別の練習として入力欄の日付で反映',exact:true}).click();
+  assert.equal(await duration.inputValue(),'0');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  await inputDay.fill(dateBeforeImport);
   await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does

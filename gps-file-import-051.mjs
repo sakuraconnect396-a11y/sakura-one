@@ -343,15 +343,17 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
  }
  const hasDateConflict=()=>Boolean(summary?.result.date&&date.value&&isDateEdited()&&date.value!==summary.result.date);
  function syncDateChoices(){
-  const conflict=hasDateConflict();
-  dateNote.hidden=useWatchDate.hidden=!conflict;
-  dateNote.textContent=conflict?'入力欄の日付 '+date.value+' と、ウォッチの日付 '+summary.result.date+' が異なります。反映する日付を選んでください。':'';
+  const conflict=hasDateConflict(), missingWatchDate=Boolean(summary&&!summary.result.date);
+  useWatchDate.hidden=!conflict;
+  dateNote.hidden=!conflict&&!missingWatchDate;
+  dateNote.textContent=conflict?'入力欄の日付 '+date.value+' と、ウォッチの日付 '+summary.result.date+' が異なります。反映する日付を選んでください。'
+   :missingWatchDate?'ウォッチの日付が不明です。日誌の練習日を確認してください。':'';
   const prefix=summary?.similar?'別の練習として':summary?.unchecked?'履歴を確認したので':'';
-  const alternate=conflict&&summary.alternate?.date===date.value?summary.alternate:null;
+  const alternate=(conflict||missingWatchDate)&&summary.alternate?.date===date.value?summary.alternate:null;
   if(alternate?.similar)dateNote.textContent+=' 入力欄の日付にも距離・時間が似た日誌があります。同じ練習なら反映しないでください。';
   if(alternate?.unchecked)dateNote.textContent+=' 入力欄の日付の照合に失敗しました。続ける前に日誌の履歴を確認してください。';
-  apply.textContent=conflict?(alternate?.similar?'別の練習として入力欄の日付で反映'
-   :alternate?.unchecked?'履歴を確認したので入力欄の日付で反映':prefix+'入力欄の日付で反映')
+  apply.textContent=(conflict||missingWatchDate)?(alternate?.similar?'別の練習として入力欄の日付で反映'
+   :alternate?.unchecked?'履歴を確認したので入力欄の日付で反映':conflict?prefix+'入力欄の日付で反映':buttonText)
    :summary?.similar?'別の練習として入力欄に反映':prefix+buttonText;
   useWatchDate.textContent=prefix+'ウォッチの日付で反映';
   useWatchDate.disabled=Boolean(summary?.checking);
@@ -423,7 +425,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   if(!preview||!isCurrent()||preview.checking)return;
   const {result,id}=preview, filled=[];
   const chosenDate=date.value;
-  const alternateRange=!watchDate&&hasDateConflict()?watchCandidateRange({...result,date:chosenDate}):null;
+  const alternateRange=!watchDate&&(hasDateConflict()||!result.date)?watchCandidateRange({...result,date:chosenDate}):null;
   if(alternateRange&&preview.alternate?.date!==chosenDate){
    preview.checking=true;apply.disabled=useWatchDate.disabled=true;
    dateNote.textContent='入力欄の日付に似た記録がないか確認中…';
