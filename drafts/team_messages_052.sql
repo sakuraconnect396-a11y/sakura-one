@@ -40,12 +40,22 @@ begin
  if mid is null or action is null or action not in ('send','edit','archive')
      or (action<>'send' and (expected is null or expected<=0))
      or (action<>'archive' and (text_body is null or char_length(btrim(text_body))>2000 or text_body !~ '[^[:space:]　]'))
-     or (action='send' and (expected is not null or label is null or char_length(btrim(label))>40 or label ~ '[[:cntrl:]]'))
+     or (action='send' and (expected is not null or label is null or label !~ '[^[:space:]　]' or char_length(btrim(label))>40 or label ~ '[[:cntrl:]]'))
  then raise exception 'Invalid chat change' using errcode='22023';
  end if;
  if action='send' then
-   select m.role into author from public.team_members m where m.team_id=t and m.user_id=u
+   select m.role into author from public.team_members m where m.team_id=t and m.user_id=u and (
+     m.role='coach' or (m.role='athlete' and exists (
+       select 1 from public.athletes a where a.team_id=t and a.user_id=u and a.status='active'
+     )) or (m.role='parent' and exists (
+       select 1 from public.parent_links l join public.athletes a on (a.team_id,a.id)=(l.team_id,l.athlete_id)
+       where l.team_id=t and l.parent_user_id=u and a.status='active'
+     ))
+   )
    order by case m.role when 'coach' then 0 when 'athlete' then 1 else 2 end limit 1;
+   if author is null then
+     raise exception 'Membership required' using errcode='42501';
+   end if;
    insert into private.team_messages_052(id,team_id,author_id,author_role,author_label,body)
    values(mid,t,u,author,btrim(label),btrim(text_body)) on conflict(id) do nothing;
    return found or exists (
