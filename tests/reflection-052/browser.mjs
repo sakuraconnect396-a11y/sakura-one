@@ -496,8 +496,15 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByRole('button',{name:'別の練習として入力欄に反映'}).click();
   assert.equal(await distance.inputValue(),'2.5');
   assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
-  assert.equal(await laps.isVisible(),false);
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await importPanel.getByText(/反映しました.*ウォッチ記録：.*2[.,]5 km/).waitFor();
+  await importPanel.locator(':scope > summary').click();
+  await laps.waitFor({state:'hidden'});
+  await importPanel.locator(':scope > summary').click();
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await importPanel.getByText(/取り込み済み.*ウォッチ記録：.*2[.,]5 km/).waitFor();
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  assert.equal(await laps.isVisible(),false);
   const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
   const xmlZip=(key)=>({name:'fixture.zip',mimeType:'application/zip',buffer:Buffer.from(xmlArchives[key],'base64')});
   await picker.setInputFiles(xmlZip('gpx'));
@@ -569,6 +576,8 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(saveCalls.length,0,'Do not save until the changed date warning is confirmed');
   await saveDiary.click();
   await diaryCreator.getByText('保存しました。',{exact:true}).waitFor();
+  assert.equal(await laps.isVisible(),false);
+  assert.equal(await importPanel.getByText(/ウォッチ記録：/).count(),0);
   page.off('request',observeDiarySave);
   assert.equal(saveCalls.length,1);
   const [{p_request_id,...sent}]=saveCalls;
