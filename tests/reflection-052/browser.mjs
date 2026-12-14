@@ -53,7 +53,7 @@ const setup=async(browser,device)=>{
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
  const practiceId='51000000-0000-0000-0000-000000000005';
- let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok';
+ let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok', watchCheck='clear';
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -191,7 +191,11 @@ const setup=async(browser,device)=>{
     assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[23]$/);
     assert.equal(url.searchParams.get('limit'),'1');
     data=url.searchParams.get('and').includes('distance_km.gte.2.450')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
-   }else{assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);data=[];}
+   }else{
+    assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
+    if(watchCheck==='fail')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    data=watchCheck==='saved'?[{id:url.searchParams.get('id').slice(3)}]:[];
+   }
   }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
@@ -252,7 +256,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,setWatchCheck:value=>{watchCheck=value;},setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -301,7 +305,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,setWatchCheck,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -391,7 +395,21 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
    .replace(/^<\?xml[^?]*\?>\s*/,'');
   const sample=await fixtureXml('gpx');
+  const retryWatch=importPanel.getByRole('button',{name:'保存済み記録の照合を再試行'});
+  setWatchCheck('fail');
   await picker.setInputFiles(file(sample));
+  await retryWatch.waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  setWatchCheck('saved');
+  await retryWatch.click();
+  await importPanel.getByText(/このファイルは登録済みです/).waitFor();
+  assert.equal(await retryWatch.isVisible(),false);
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  setWatchCheck('fail');
+  await picker.setInputFiles(file(sample));
+  await retryWatch.waitFor();
+  setWatchCheck('clear');
+  await retryWatch.click();
   await importPanel.getByText(/2026-12-13.*1[.,]112 km.*11分/).waitFor();
   const utf16Le=(xml)=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('<?xml version="1.0" encoding="UTF-16"?>'+xml,'utf16le')]);
   await picker.setInputFiles(file(utf16Le('<!DOCTYPE gpx><gpx/>')));

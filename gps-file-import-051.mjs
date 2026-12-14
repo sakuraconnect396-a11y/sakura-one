@@ -153,33 +153,32 @@ export function watchCandidateRange({date,distanceKm,durationMinutes}){
 export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,athlete,wasSaved,findSimilar,onSource}){
  const doc=root.ownerDocument, file=doc.createElement('input'), label=doc.createElement('label');
  const message=doc.createElement('p'), apply=doc.createElement('button'), undo=doc.createElement('button'), help=doc.createElement('p');
+ const retry=doc.createElement('button');
  const buttonText='日誌の入力欄に反映';
  const initialDate=date.value;
  const format=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3});
- let generation=0, summary=null, application=null;
+ let generation=0, summary=null, pending=null, application=null;
  file.type='file';file.accept='.gpx,.tcx,.fit,application/gpx+xml,application/vnd.garmin.tcx+xml,application/vnd.ant.fit';file.setAttribute('aria-label','GPX・TCX・FITファイル');
  label.append('ウォッチのGPX・TCX・FIT記録を選ぶ',file);
  help.textContent='経路や元のファイルは送信しません。反映後に内容を確認し、「日誌を保存」を押してください。GPXの距離は経路からの概算、TCXとFITはウォッチの記録距離です。すでに保存した記録は重ねて登録しないでください。';
  message.setAttribute('role','status');apply.type='button';apply.textContent=buttonText;apply.disabled=true;
  undo.type='button';undo.textContent='取り込みを取り消す';undo.hidden=true;
- root.append(label,help,message,apply,undo);
- file.onchange=async()=>{
-  const g=++generation, picked=file.files?.[0];
-  summary=null;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
-  if(!picked)return;
-  file.value=''; // Do not retain the selected file in the form.
-  const kind=picked.name.match(/\.(gpx|tcx|fit)$/i)?.[1].toLowerCase();
-  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FITを選んでください。';return;}
-  message.textContent='取り込む内容を確認中…';
-  try{
-   const bytes=await picked.arrayBuffer();
-   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
-   const id=await watchDiaryId(bytes,team,athlete);
+ retry.type='button';retry.textContent='保存済み記録の照合を再試行';retry.hidden=true;
+ root.append(label,help,message,retry,apply,undo);
+ async function checkSaved(preview,g){
+   const {result,id,kind}=preview;
    if(!isCurrent()||g!==generation)return;
+   retry.hidden=true;message.textContent='保存済みの記録を照合中…';
    let found;
    try{found=await wasSaved(id);}
-   catch{fail('保存済みの記録を確認できませんでした。通信状態を確認して、ファイルを選び直してください。');}
+   catch{
+    if(!isCurrent()||g!==generation)return;
+    pending=preview;retry.hidden=false;
+    message.textContent='保存済みの記録を照合できませんでした。通信が戻ったら再試行できます。';
+    return;
+   }
    if(!isCurrent()||g!==generation)return;
+   pending=null;
    if(found){message.textContent='このファイルは登録済みです。日誌の履歴を確認してください。';return;}
    let similar=false, unchecked=false;
    const range=watchCandidateRange(result);
@@ -194,7 +193,30 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    message.textContent=values+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
     :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');
    apply.disabled=false;
-  }catch(e){if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';}
+ }
+ retry.onclick=()=>{
+  if(!pending||!isCurrent()||retry.hidden)return;
+  void checkSaved(pending,generation);
+ };
+ file.onchange=async()=>{
+  const g=++generation, picked=file.files?.[0];
+  pending=null;summary=null;retry.hidden=true;apply.disabled=true;apply.textContent=buttonText;message.textContent='';
+  if(!picked)return;
+  file.value=''; // Do not retain the selected file in the form.
+  const kind=picked.name.match(/\.(gpx|tcx|fit)$/i)?.[1].toLowerCase();
+  if(!kind||picked.size>LIMIT){message.textContent='5 MB以下のGPX・TCX・FITを選んでください。';return;}
+  message.textContent='取り込む内容を確認中…';
+  let parsed;
+  try{
+   const bytes=await picked.arrayBuffer();
+   const result=kind==='fit'?await readFitSummary(bytes):(kind==='gpx'?readGpxSummary:readTcxSummary)(decodeWorkoutXml(bytes));
+   parsed={result,id:await watchDiaryId(bytes,team,athlete),kind};
+  }catch(e){
+   if(isCurrent()&&g===generation)message.textContent=e instanceof WatchImportError?e.message:'ファイルを読み込めませんでした。';
+   return;
+  }
+  // The retry can hold only the aggregate values and scoped ID, not the file.
+  void checkSaved(parsed,g);
  };
  apply.onclick=()=>{
   if(!summary||!isCurrent())return;
@@ -217,7 +239,7 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
   summary=null;apply.disabled=true;
  };
  function reset(saved=false){
-  generation++;summary=null;file.value='';apply.disabled=true;
+  generation++;pending=null;summary=null;retry.hidden=true;file.value='';apply.disabled=true;
   if(saved){application=null;onSource(null);file.disabled=false;undo.hidden=true;}
   message.textContent=application?'取り込み済みです。日誌から保存してください。':'';
  }
