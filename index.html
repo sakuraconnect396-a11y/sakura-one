@@ -770,7 +770,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -925,6 +925,7 @@ function appendMakeup50(panel,team,athlete,session){
  };
  }catch(e){if(current())root.textContent='振替機能は準備中、または取得できませんでした。';}};
 }
+const decidingMakeup50=new Set();
 let makeupGeneration50=0;
 async function loadMakeup50(){
  const team=$('team21').value,session=token,generation=++makeupGeneration50,root=$('makeupList50');root.replaceChildren();if(!team||!session)return;
@@ -933,7 +934,38 @@ async function loadMakeup50(){
  const [athletes,events]=await Promise.all([request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name',limit:'1000'})),request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,select:'id,title,event_date',limit:'1000'}))]);if(!current())return;
  if(!rows.length)root.textContent='承認待ちの申請はありません。';
  for(const r of rows){const card=document.createElement('div'),p=document.createElement('p'),msg=document.createElement('p');const label=id=>{const e=events.find(x=>x.id===id);return e?e.event_date+' '+e.title:'予定取得不可';};p.textContent=(athletes.find(x=>x.id===r.athlete_id)?.name||'選手')+' ／ '+label(r.source_event_id)+' → '+label(r.target_event_id);card.append(p);root.append(card);
- for(const approve of [true,false]){const b=document.createElement('button');b.type='button';b.textContent=approve?'承認':'否認';card.append(b);b.onclick=async()=>{if(!current()||b.disabled||!confirm(b.textContent+'しますか？'))return;const buttons=card.querySelectorAll('button');buttons.forEach(x=>x.disabled=true);try{const result=await request('/rest/v1/rpc/decide_makeup_request',{method:'POST',body:JSON.stringify({p_team:team,p_request:r.id,p_approve:approve})});if(!current())return;if(result!==(approve?'approved':'rejected'))throw Error('結果未確認');await loadMakeup50();loadEvents46();}catch(e){if(current())msg.textContent='処理結果を確認できません。';}finally{buttons.forEach(x=>x.disabled=false);}};}card.append(msg);}
+ const revision=authRevision,key=JSON.stringify([revision,team,r.id]);
+ const sameTeam=()=>revision===authRevision&&session===token&&team===$('team21').value;
+ for(const approve of [true,false]){
+   const b=document.createElement('button');
+   b.type='button';
+   b.textContent=approve?'承認':'否認';
+   b.disabled=decidingMakeup50.has(key);
+   if(b.disabled)msg.textContent='処理中…';
+   card.append(b);
+   b.onclick=async()=>{
+     if(!current()||b.disabled||decidingMakeup50.has(key)||!confirm(b.textContent+'しますか？'))return;
+     decidingMakeup50.add(key);
+     card.querySelectorAll('button').forEach(x=>x.disabled=true);
+     msg.textContent='処理中…';
+     let confirmed=false;
+     try{
+       const result=await request('/rest/v1/rpc/decide_makeup_request',{
+         method:'POST',body:JSON.stringify({p_team:team,p_request:r.id,p_approve:approve})
+       });
+       confirmed=result===(approve?'approved':'rejected');
+     }catch{/* Do not repeat a decision whose outcome is unknown. */}
+     finally{decidingMakeup50.delete(key);}
+     if(!sameTeam())return;
+     if(!confirmed&&current()){
+       msg.textContent='処理結果を確認できません。一覧を更新してください。';
+       return;
+     }
+     if(confirmed)loadEvents46(true);
+     if($('makeupCoach50').open)await loadMakeup50();
+   };
+ }
+ card.append(msg);}
  }catch(e){if(current())root.textContent='振替機能は準備中、または取得できませんでした。';}
 }
 $('makeupRefresh50').onclick=loadMakeup50;
@@ -3160,8 +3192,12 @@ function refreshInviteCard32(team,athleteId,message){
 }
 
 let eventsGeneration46=0;
-async function loadEvents46(){
- makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;
+async function loadEvents46(keepMakeup=false){
+ if(keepMakeup!==true){
+   makeupGeneration50++;
+   $('makeupList50').replaceChildren();
+   $('makeupCoach50').open=false;
+ }
  const team=$('team21').value,session=token,generation=++eventsGeneration46,root=$('eventsList46');
  root.replaceChildren();if(!session||!team)return;
  const current=()=>session===token&&team===$('team21').value&&generation===eventsGeneration46;

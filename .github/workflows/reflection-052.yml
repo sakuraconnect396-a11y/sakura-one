@@ -53,6 +53,7 @@ jobs:
       - run: node tests/reflection-052/invite-identity.mjs
       - run: node tests/reflection-052/invite-revoke.mjs
       - run: node tests/reflection-052/membership-race.mjs
+      - run: node tests/reflection-052/makeup-coach.mjs
       - run: node tests/reflection-052/parent-fees.mjs
       - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs
