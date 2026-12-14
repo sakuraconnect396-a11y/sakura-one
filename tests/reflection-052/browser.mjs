@@ -304,9 +304,27 @@ async function login(page,role){
  await page.locator('#recordsTab49').click();
 }
 async function verifyOfflineWatchInspector(browser,{simulateOffline}){
- const inspector=join(dir,'watch-check.html');
+ const kitDir=join(dir,'watch-qa');
+ const inspector=join(kitDir,'watch-check.html');
+ const commit='a'.repeat(40);
  if(!watchInspectorBuilt){
-  execFileSync('python3',['scripts/build_watch_inspector_051.py',inspector,'--commit','a'.repeat(40)],{cwd:fileURLToPath(repo)});
+  const kit=join(dir,'watch-qa.zip'), second=join(dir,'watch-qa-repeat.zip');
+  for(const path of [kit,second])execFileSync('python3',['scripts/build_watch_qa_051.py',path,'--commit',commit],{cwd:fileURLToPath(repo)});
+  assert.ok((await readFile(kit)).equals(await readFile(second)),'Synthetic test kit is not reproducible');
+  execFileSync('python3',['-c',`
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+names = {"README.txt", "watch-check.html", "FIT-LICENSE.txt", "demo.gpx", "demo.tcx", "demo.fit",
+         "demo-gpx-original.zip", "demo-tcx-original.zip", "demo-fit-original.zip"}
+out = Path(sys.argv[2])
+out.mkdir()
+with ZipFile(sys.argv[1]) as archive:
+    assert set(archive.namelist()) == names and len(archive.namelist()) == len(names)
+    for name in names:
+        (out / name).write_bytes(archive.read(name))
+`,kit,kitDir]);
+  assert.ok((await readFile(join(kitDir,'README.txt'),'utf8')).startsWith('検証対象コミット: '+commit+'\n'));
   watchInspectorBuilt=true;
  }
  const page=await browser.newPage();
@@ -318,21 +336,26 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
  page.on('console',msg=>{if(msg.text().startsWith('watch-inspector: '))diagnostics.push(msg.text());});
  try{
   await page.goto(pathToFileURL(inspector).href);
+  assert.equal(await page.locator('small').textContent(),'検証対象: '+commit);
   const picker=page.getByLabel(/GPX・TCX・FIT/);
   const result=page.locator('#result'),diary=page.locator('#diary'),comparison=page.locator('#comparison');
   await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
   // WebKit's offline emulator also interferes with local file IO. Both engines block and count HTTP(S) from startup.
   if(simulateOffline)await page.context().setOffline(true);
   for(const [ext,expected] of [['gpx',/GPX.*1\.112 km/],['tcx',/TCX.*2\.5 km/]]){
-   const buffer=await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+ext,repo)));
+   const buffer=await readFile(join(kitDir,'demo.'+ext));
    await picker.setInputFiles({name:'fictional.'+ext,mimeType:'application/xml',buffer});
    await page.getByText(expected).waitFor({timeout:8000}).catch(async err=>{
     throw new Error('Offline inspector '+ext+': '+(await result.textContent())+' '+diagnostics.join(', '),{cause:err});
    });
   }
   await comparison.filter({hasText:'異なる元データ'}).waitFor();
-  const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
-  await picker.setInputFiles({name:'renamed.zip',mimeType:'application/zip',buffer:Buffer.from(xmlArchives.tcx,'base64')});
+  await picker.setInputFiles({name:'renamed.zip',mimeType:'application/zip',buffer:await readFile(join(kitDir,'demo-tcx-original.zip'))});
+  await comparison.filter({hasText:'同じ元データです'}).waitFor();
+  await picker.setInputFiles(join(kitDir,'demo-gpx-original.zip'));
+  await page.getByText(/GPX.*1\.112 km/).waitFor();
+  await comparison.filter({hasText:'異なる元データ'}).waitFor();
+  await picker.setInputFiles(join(kitDir,'demo.gpx'));
   await comparison.filter({hasText:'同じ元データです'}).waitFor();
   const short=Buffer.from('<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-12-12T15:00:00Z</time></trkpt><trkpt lat="0" lon="0.0003"><time>2026-12-12T15:00:25Z</time></trkpt></trkseg></trk></gpx>');
   await picker.setInputFiles({name:'no-extension',mimeType:'application/octet-stream',buffer:short});
@@ -344,16 +367,17 @@ async function verifyOfflineWatchInspector(browser,{simulateOffline}){
   await picker.setInputFiles({name:'invalid.gpx',mimeType:'application/xml',buffer:Buffer.from('not XML')});
   await diary.waitFor({state:'hidden',timeout:8000});
   assert.equal(await diary.textContent(),'');
-  const fit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
-  await picker.setInputFiles({name:'fictional.zip',mimeType:'application/zip',buffer:Buffer.from(fit.zipDeflate,'base64')});
+  await picker.setInputFiles(join(kitDir,'demo-fit-original.zip'));
   await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
   await page.getByRole('button',{name:'表示を消す'}).click();
   assert.equal(await result.textContent(),'ファイルを選ぶと確認できます。');
   assert.equal(await diary.textContent(),'');
   assert.equal(await comparison.textContent(),'');
-  await picker.setInputFiles({name:'fictional.fit',mimeType:'application/octet-stream',buffer:Buffer.from(fit.run,'base64')});
+  await picker.setInputFiles(join(kitDir,'demo.fit'));
   await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
   assert.equal(await comparison.isVisible(),false);
+  await picker.setInputFiles(join(kitDir,'demo-fit-original.zip'));
+  await comparison.filter({hasText:'同じ元データです'}).waitFor();
   assert.deepEqual(requests,[]);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
