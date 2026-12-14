@@ -43,7 +43,20 @@ export function mountAnalysis(root,data){
     const ct=el('table'),header=el('tr'),ch=el('thead'),cb=el('tbody');
     for(const label of ['日付',...metrics.map(k=>labels[k])])header.append(el('th',label));ch.append(header);ct.append(ch);
     for(const d of r.daily){const tr=el('tr');for(const v of [d.date,...metrics.map(k=>fmt(d[k]))])tr.append(el('td',v));cb.append(tr);}
-    ct.append(cb);output.append(el('h3','コンディション推移'),ct);
+    ct.append(cb);output.append(el('h3','コンディション推移'));
+    const metric=el('select');metric.setAttribute('aria-label','コンディション表示項目');
+    for(const k of metrics){const o=el('option',labels[k]);o.value=k;metric.append(o);}
+    const graph=document.createElementNS(svg.namespaceURI,'svg');graph.setAttribute('viewBox','0 0 640 220');graph.setAttribute('role','img');
+    function drawCondition(){
+     graph.replaceChildren();const k=metric.value,limit=k==='sleepHours'?24:10;
+     graph.setAttribute('aria-label',labels[k]+'の推移。欠測日は線をつなぎません。');
+     const add=(tag,attrs,txt)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [a,v] of Object.entries(attrs))n.setAttribute(a,String(v));if(txt!==undefined)n.textContent=txt;graph.append(n);};
+     for(let i=0;i<=4;i++){const y=190-i*40;add('line',{x1:35,x2:620,y1:y,y2:y,stroke:'#aaa','stroke-opacity':.35});add('text',{x:30,y:y+4,'text-anchor':'end','font-size':11,fill:'currentColor'},String(limit*i/4));}
+     let prev=null;
+     r.daily.forEach((d,i)=>{const v=d[k],x=35+(i+.5)*585/r.daily.length;if(v==null){prev=null;return;}const y=190-v/limit*160;if(prev)add('line',{x1:prev.x,y1:prev.y,x2:x,y2:y,stroke:'#0d9488','stroke-width':2});add('circle',{cx:x,cy:y,r:3,fill:'#0d9488'});prev={x,y};});
+     add('text',{x:35,y:212,'font-size':11,fill:'currentColor'},r.start);add('text',{x:620,y:212,'text-anchor':'end','font-size':11,fill:'currentColor'},r.end);
+    }
+    metric.addEventListener('change',drawCondition);output.append(metric,graph,ct);drawCondition();
    }
   }catch{output.append(el('p','期間または記録データを確認してください。'));}
  }
