@@ -192,4 +192,22 @@ begin
  set status='processing',attempt_count=q.attempt_count+1,processing_started_at=now()
  from selected s where q.id=s.id returning q.*;
 end $$;
+-- Explicitly retire only a processing attempt that has never received a send ticket.
+-- This allows a safe retry after a local preparation failure, not a network failure.
+create function public.defer_unsent_push_v1(p_id uuid,p_attempt integer)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare job public.push_delivery_queue%rowtype;
+begin
+ if p_id is null or p_attempt is null or p_attempt<1 or p_attempt>=5 then return false; end if;
+ select * into job from public.push_delivery_queue where id=p_id and status='processing'
+ and attempt_count=p_attempt and processing_started_at>now()-interval '30 minutes' for update;
+ if not found then return false; end if;
+ if exists(select from private.push_send_ticket_v1 where queue_id=p_id and attempt=p_attempt) then return false; end if;
+ if private.push_eligible_v1(job.notification_id,job.subscription_id) is distinct from true then return false; end if;
+ update public.push_delivery_queue set status='pending',processing_started_at=null,
+ next_attempt_at=now()+make_interval(secs=>60*p_attempt) where id=p_id;
+ return found;
+end $$;
+revoke all on function public.defer_unsent_push_v1(uuid,integer) from public,anon,authenticated;
+grant execute on function public.defer_unsent_push_v1(uuid,integer) to service_role;
 commit;
