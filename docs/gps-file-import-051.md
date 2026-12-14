@@ -10,3 +10,8 @@
 FITの読み取りは [fit-file-parser 6.2.12 (MIT)](https://github.com/jimmykane/fit-parser) の依存なしの raw-message-reader（npm配布物）を改変せず同梱し、fit-raw-reader-051.LICENSE.txt を添付する。読み取り結果として必要なのはファイル種別とセッションの要約のみ。座標等の個別記録は読み取り結果に保持しない。Garmin SDKの再配布やCDN接続はしない。
 
 隔離テストは合成FITを使い、同じファイルの名前変更、別形式の候補警告、同時2回送信、再試行、内容の上書き拒否、別チームからのアクセス拒否を確認する。実機確認は使い捨てのテストアカウントと架空のファイルで、テスト環境の範囲が承認されてから行う。
+
+## 実機確認キット
+GPS用ドラフトPRの CI が iPhone・Android 相当の確認に合格すると、同じ架空ファイルと手順を GitHub Actions の `watch-import-qa-051` アーティファクトから取得できる（保持7日）。ZIPを展開し、検証対象コミットを確認してから、別途承認済みの検証環境で使う。アプリ本体やDBは含まない。生徒用・本番には投入しない。
+
+同じキットは対象コミットのチェックアウトから `python3 scripts/build_watch_qa_051.py watch-import-qa-051.zip --commit "$(git rev-parse HEAD)"` で再作成できる。

@@ -8,6 +8,8 @@ on:
       - 'gps-file-import-051.mjs'
       - 'fit-raw-reader-051.*'
       - 'tests/fixtures/watch_fit_051.json'
+      - 'tests/fixtures/watch_demo_051.*'
+      - 'scripts/build_watch_qa_051.py'
       - 'tests/gps-fit-051.test.mjs'
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
@@ -48,3 +50,13 @@ jobs:
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: node tests/reflection-052/browser.mjs
+      - name: Build synthetic phone test kit
+        if: github.event_name == 'pull_request' && github.head_ref == 'chatgpt/gps-file-import-051'
+        run: python3 scripts/build_watch_qa_051.py watch-import-qa-051.zip --commit "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.head_ref == 'chatgpt/gps-file-import-051'
+        with:
+          name: watch-import-qa-051
+          path: watch-import-qa-051.zip
+          if-no-files-found: error
+          retention-days: 7

@@ -388,11 +388,11 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   const file=(data)=>({name:'fictional.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(data)});
   await picker.setInputFiles(file('<!DOCTYPE gpx><gpx/>'));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
-  const sample='<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
-   +'<trkpt lat="0" lon="0"><time>2026-12-12T15:10:00Z</time></trkpt>'
-   +'<trkpt lat="0" lon="0.01"><time>2026-12-12T15:20:00Z</time></trkpt>'
-   +'</trkseg><trkseg><trkpt lat="10" lon="10"><time>2026-12-12T16:00:00Z</time></trkpt>'
-   +'<trkpt lat="10" lon="10"><time>2026-12-12T16:01:00Z</time></trkpt></trkseg></trk></gpx>';
+  const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
+   .replace(/^<\?xml[^?]*\?>\s*/,'');
+  const sample=await fixtureXml('gpx');
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/2026-12-13.*1[.,]112 km.*11分/).waitFor();
   const utf16Le=(xml)=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('<?xml version="1.0" encoding="UTF-16"?>'+xml,'utf16le')]);
   await picker.setInputFiles(file(utf16Le('<!DOCTYPE gpx><gpx/>')));
   await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
@@ -412,11 +412,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await distance.inputValue(),'4');
   assert.equal(await picker.isEnabled(),true);
 
-  const tcxBody='<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
-   +'<Activity Sport="Running"><Id>2026-12-12T15:10:00Z</Id>'
-   +'<Lap StartTime="2026-12-12T15:10:00Z"><TotalTimeSeconds>480</TotalTimeSeconds><DistanceMeters>1800.5</DistanceMeters></Lap>'
-   +'<Lap StartTime="2026-12-12T15:20:00Z"><TotalTimeSeconds>240</TotalTimeSeconds><DistanceMeters>699.5</DistanceMeters></Lap>'
-   +'</Activity></Activities></TrainingCenterDatabase>';
+  const tcxBody=await fixtureXml('tcx');
   const tcx=(body)=>({name:'fictional.tcx',mimeType:'application/xml',buffer:Buffer.from(body)});
   await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
   await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
