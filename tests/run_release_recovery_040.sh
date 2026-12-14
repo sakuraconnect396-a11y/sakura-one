@@ -179,6 +179,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$source_db" organization_restore < tests/recovery_040_access.sql
   printf '%s\n' '0.41–0.49 records, prior data, and health and organization permissions survive an independent cluster restore.'
 
+  sql "$source_db" organization_restore < drafts/invite_expiry_v1.sql
   sql "$source_db" organization_restore < drafts/training_venue_ranking_052.sql
   for part in storage read sharing revision validation summary_settings write_internal parent_consent privacy feedback read_rpc application live_summary deadlines assignments; do
     sql "$source_db" organization_restore <"drafts/reflection_${part}_052.sql"
@@ -201,6 +202,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < tests/recovery_052_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_052_contact_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_050_access.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_invite_expiry.sql
   sql "$restore_db" reflection_restore < tests/recovery_040_access.sql
   printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes, private poll ballots and chat.'
 

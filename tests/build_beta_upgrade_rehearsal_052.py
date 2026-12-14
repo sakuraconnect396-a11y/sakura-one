@@ -9,7 +9,7 @@ DRAFTS = (
     "organization_finance_041", "club_membership_042", "club_analytics_043",
     "club_inventory_044", "staff_operations_045", "annual_reports_046",
     "school_activity_047", "competitive_team_report_048", "trip_plans_049",
-    "training_venue_ranking_052",
+    "training_venue_ranking_052", "invite_expiry_v1",
     *(f"reflection_{part}_052" for part in (
         "storage", "read", "sharing", "revision", "validation", "summary_settings",
         "write_internal", "parent_consent", "privacy", "feedback", "read_rpc",
