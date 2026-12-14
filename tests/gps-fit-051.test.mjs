@@ -93,3 +93,9 @@ test('short sprint previews keep seconds and compare against rounded diaries',()
  assert.equal(watchCandidateRange({...sprint,previewSeconds:0}),null);
  assert.equal(watchCandidateRange({...sprint,durationMinutes:1,previewSeconds:31}).minMinutes,0);
 });
+
+test('FIT pause-inclusive duration is preview-only and invalid elapsed time is ignored',async()=>{
+ const regular=await readFitSummary(bytes('run'));
+ assert.deepEqual(await readFitSummary(bytes('withPauses')),{...regular,elapsedSeconds:1200});
+ assert.deepEqual(await readFitSummary(bytes('badElapsed')),regular);
+});

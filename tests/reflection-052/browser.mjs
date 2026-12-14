@@ -504,7 +504,8 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await importPanel.getByRole('button',{name:'別の練習として入力欄の日付で反映',exact:true}).click();
   assert.equal(await diaryDate.inputValue(),'2026-12-10');
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
-  await picker.setInputFiles(fit('run'));
+  await picker.setInputFiles(fit('withPauses'));
+  await importPanel.getByText(/15分.*平均ペース 約4分48秒\/km.*休憩込み 20分00秒/).waitFor();
   await importPanel.getByRole('button',{name:'ウォッチの日付で反映',exact:true}).click();
   assert.equal(await diaryDate.inputValue(),'2026-12-12');
   assert.equal(await distance.inputValue(),'3.125');

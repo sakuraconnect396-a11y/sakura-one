@@ -218,6 +218,13 @@ export async function readFitSummary(bytes){
  const start=value(session,2,6,4),millis=value(session,8,6,4),centimeters=value(session,9,6,4);
  if(start===undefined||start<0x10000000||millis===undefined||millis>86400000||centimeters===undefined||centimeters>100000000)
   fail('FITの日付・距離・時間を確認できません。');
+ // FIT session field 7 includes pauses; field 8 excludes them.
+ // An optional second value is only for the preview, not a substitute.
+ let elapsedSeconds;
+ try{
+  const elapsed=value(session,7,6,4);
+  if(elapsed>millis&&elapsed<=86400000)elapsedSeconds=elapsed/1000;
+ }catch{}
  // Lap messages (19) use the same timer and distance units as sessions.
  // Incomplete or excessive lap summaries do not invalidate the workout.
  const laps=messages.filter(row=>row.globalMessageNumber===19);
@@ -234,7 +241,7 @@ export async function readFitSummary(bytes){
   }catch{}
  }
  return Object.freeze({...timing(fitTimestampToUnixMilliseconds(start)),
-  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000,...lapPreview});
+  distanceKm:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000,...(elapsedSeconds!==undefined?{elapsedSeconds}:{}),...lapPreview});
 }
 export async function watchDiaryId(bytes,team,athlete){
  // Stable only within this athlete's team, and unrelated to their other files.
@@ -346,7 +353,9 @@ export function mountGpsFileImport(root,{date,distance,minutes,isCurrent,team,at
    const pace=watchPreviewPace(result);
    const values=[result.date?'練習日 '+result.date:'練習日は手入力',...(result.startTime?['開始 '+result.startTime+'（日本時間）']:[]),format.format(result.distanceKm)+' km',
     watchPreviewDuration(result)+(result.previewSeconds>=60?(kind==='gpx'?'（区間内の経過時間）':'（ウォッチの記録時間）'):'')].join(' ／ ');
-   message.textContent=values+(pace?' ／ 平均ペース 約'+pace:'')+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
+   const elapsed=Math.round(result.elapsedSeconds??0);
+   const elapsedLabel=elapsed>Math.round(result.previewSeconds??0)?' ／ 休憩込み '+Math.floor(elapsed/60)+'分'+String(elapsed%60).padStart(2,'0')+'秒':'';
+   message.textContent=values+(pace?' ／ 平均ペース 約'+pace:'')+elapsedLabel+(similar?'。同じ日の似た記録があります。同じ練習なら登録せず、日誌の履歴を確認してください。'
     :unchecked?'。似た記録との照合ができませんでした。保存前に日誌の履歴を確認してください。':'');
    apply.disabled=false;
  }
