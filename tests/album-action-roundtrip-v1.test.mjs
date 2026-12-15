@@ -22,3 +22,16 @@ test('server authorization failure propagates to client without storage access',
 test('storage failure propagates to client without quota release',async()=>{
  const {client,calls}=fixture({storage:false});await assert.rejects(client.remove({team,album,id}),/unconfirmed/);assert.deepEqual(calls,['authorize','storage']);
 });
+
+test('client finalize reaches authenticated server and verifies immutable media',async()=>{
+ const calls=[];
+ const bytes=new Uint8Array([255,216,255,224,0,0,255,217]);
+ const handler=createAlbumActions({authenticate:async req=>req.headers.get('authorization')==='Bearer fixture-token'?actor:null,finalizeDeps:{
+ getAuthorizedPending:async(a,i)=>{assert.equal(a,actor);assert.equal(i,id);calls.push('authorize');return {id,uploadedBy:actor,state:'pending',team,album,path:[team,album,id].join('/'),size:bytes.length,mime:'image/jpeg'}},
+ readImmutableObject:async()=>{calls.push('read');return {bytes,version:'fixture-version'}},
+ decodeAndValidate:async()=>{calls.push('decode');return true},
+ finalizeIfUnchanged:async args=>{assert.equal(args.version,'fixture-version');calls.push('finalize');return true}
+ }});
+ const client=createAlbumActionsClient({endpoint:'/api/album',origin:'https://example.invalid',getToken:async()=>'fixture-token',active:()=>true,fetcher:(url,options)=>handler(new Request(url,options))});
+ assert.equal(await client.finalize(id),true);assert.deepEqual(calls,['authorize','read','decode','finalize']);
+});
