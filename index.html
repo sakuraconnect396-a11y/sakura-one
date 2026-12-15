@@ -829,11 +829,20 @@ async function appendAttendance44(panel,team,athlete,session){
   try{
    if(saving.size)await Promise.allSettled([...saving]);
    if(!current())return;
-   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,location,cancelled,attendance_required)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
+   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,location,cancelled,attendance_required,calendar_location_id)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
    if(!current())return;
    root.replaceChildren();
    rows.sort((a,b)=>a.team_events.event_date.localeCompare(b.team_events.event_date));
-   if(!rows.length)root.textContent='今後の出欠対象予定はありません。';
+   if(!rows.length){root.textContent='今後の出欠対象予定はありません。';return;}
+   const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'}).catch(()=>[]);
+   if(!current())return;
+   const names=new Map(locations.map(l=>[l.id,l.name]));
+   const scope=document.createElement('select');scope.setAttribute('aria-label','出欠の拠点');scope.add(new Option('全拠点',''));
+   for(const id of new Set(rows.map(r=>r.team_events.calendar_location_id).filter(Boolean)))scope.add(new Option(names.get(id)||rows.find(r=>r.team_events.calendar_location_id===id)?.team_events.location||'登録済み拠点',id));
+   if(rows.some(r=>!r.team_events.calendar_location_id))scope.add(new Option('拠点指定なし','unassigned'));
+   root.append(scope);
+   const forms=[];
+   scope.onchange=()=>{for(const [form,id] of forms)form.hidden=!!scope.value&&scope.value!==id;};
    for(const row of rows){
     const form=document.createElement('form'),title=document.createElement('p'),reason=document.createElement('input'),status=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
     status.setAttribute('aria-label','出欠');msg.setAttribute('role','status');
@@ -848,7 +857,7 @@ async function appendAttendance44(panel,team,athlete,session){
     reason.placeholder='補足コメント（任意）';reason.setAttribute('aria-label','欠席理由の補足');
     save.textContent='出欠を保存';save.type='submit';
     const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=()=>{msg.textContent='';sync();};category.onchange=reason.oninput=()=>{msg.textContent='';};sync();
-    form.append(title,status,category,reason,save,msg);root.append(form);
+    form.append(title,status,category,reason,save,msg);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned']);
     if(athlete.status!=='active'){status.disabled=true;category.disabled=true;reason.disabled=true;save.disabled=true;}
     form.onsubmit=async e=>{
      e.preventDefault();if(!current()||save.disabled)return;
