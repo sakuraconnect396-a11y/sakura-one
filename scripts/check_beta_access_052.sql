@@ -9,8 +9,11 @@ with protected_tables(name,mode) as (values
   ('private.reflection_reminder_history_052','private'),
   ('public.reflection_records_052','read'),
   ('public.reflection_feedback_052','read'),
+  ('public.monthly_fees','fees'),
   ('public.team_notes_052','notes')
 ), protected_functions(name,client_callable) as (values
+  ('public.confirm_monthly_fees(uuid,uuid[])',true),
+  ('public.cancel_fee_confirmation(uuid,uuid)',true),
   ('public.reflection_load_052(uuid,uuid,text,text)',true),
   ('public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint)',true),
   ('public.reflection_history_052(uuid,uuid)',true),
@@ -38,9 +41,19 @@ with protected_tables(name,mode) as (values
       or has_table_privilege('anon',c.oid,'DELETE,TRUNCATE,TRIGGER') then 'anonymous_table_grant'
     when has_table_privilege('authenticated',c.oid,'DELETE,TRUNCATE,TRIGGER')
       or has_any_column_privilege('authenticated',c.oid,'REFERENCES')
-      or t.mode in ('private','read') and has_any_column_privilege('authenticated',c.oid,'INSERT,UPDATE')
+      or t.mode in ('private','read','fees') and has_any_column_privilege('authenticated',c.oid,'INSERT,UPDATE')
       or t.mode='private' and has_any_column_privilege('authenticated',c.oid,'SELECT')
       then 'unexpected_client_table_grant'
+    -- The family view uses column grants, including its team and athlete filters.
+    when t.mode='fees' and exists (
+      select 1 from unnest(array['team_id','athlete_id','billing_month','amount',
+        'payment_method','due_date','payment_status']) as required(col)
+      where not exists (
+        select 1 from pg_catalog.pg_attribute a
+        where a.attrelid=c.oid and a.attname=required.col and not a.attisdropped
+          and has_column_privilege('authenticated',c.oid,a.attnum,'SELECT')
+      )
+    ) then 'missing_client_read_grant'
     when t.mode in ('read','notes') and not has_table_privilege('authenticated',c.oid,'SELECT')
       then 'missing_client_read_grant'
   end as issue
@@ -50,6 +63,8 @@ with protected_tables(name,mode) as (values
   select f.name,case
     when p.oid is null then 'missing_function'
     when has_function_privilege('anon',p.oid,'EXECUTE') then 'anonymous_function_grant'
+    when has_function_privilege('authenticated',p.oid,'EXECUTE WITH GRANT OPTION')
+      then 'unexpected_client_grant_option'
     when has_function_privilege('authenticated',p.oid,'EXECUTE') is distinct from f.client_callable
       then 'unexpected_client_function_grant'
   end as issue

@@ -462,6 +462,13 @@ try{
     const expected={state:'candidate_access_expected',issues:[]};
     assert.deepEqual(await reads(db),expected);
     for(const [sql,name,issue] of [
+      ['grant execute on function public.cancel_fee_confirmation(uuid,uuid) to anon','public.cancel_fee_confirmation(uuid,uuid)','anonymous_function_grant'],
+      ['revoke execute on function public.confirm_monthly_fees(uuid,uuid[]) from authenticated','public.confirm_monthly_fees(uuid,uuid[])','unexpected_client_function_grant'],
+      ['grant execute on function public.confirm_monthly_fees(uuid,uuid[]) to authenticated with grant option','public.confirm_monthly_fees(uuid,uuid[])','unexpected_client_grant_option'],
+      ['grant update(payment_status) on public.monthly_fees to authenticated','public.monthly_fees','unexpected_client_table_grant'],
+      ['grant select(amount) on public.monthly_fees to anon','public.monthly_fees','anonymous_table_grant'],
+      ['revoke select(amount) on public.monthly_fees from authenticated','public.monthly_fees','missing_client_read_grant'],
+      ['alter table public.monthly_fees disable row level security','public.monthly_fees','row_security_disabled'],
       ['alter table public.team_notes_052 disable trigger recheck_team_note_coach_052','recheck_team_note_coach_052','missing_or_inactive_note_trigger'],
       ['drop trigger bump_team_note_revision_052 on public.team_notes_052','bump_team_note_revision_052','missing_or_inactive_note_trigger'],
       ['grant execute on function private.team_message_role_052(uuid,uuid) to authenticated','private.team_message_role_052(uuid,uuid)','unexpected_client_function_grant'],
