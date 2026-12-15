@@ -19,7 +19,7 @@ export function mountChatRoomView(root,request,active,team){
  },valid);
  select.onchange=()=>{if(valid()&&rooms.some(r=>r.id===select.value))controller.select(select.value);else{controller.clear();controller.open(team)}};
  form.onsubmit=async e=>{e.preventDefault();if(!valid()||busy||!room||!body.value.trim())return;const selected=room,revision=selectionRevision;busy=true;sync();const ok=await controller.send(body.value);if(!valid()||room!==selected||revision!==selectionRevision)return;if(ok)body.value='';busy=false;sync()};
- refresh.onclick=()=>{if(valid()&&!busy){if(room)controller.select(room);else controller.open(team)}};
+ refresh.onclick=()=>{if(valid()&&!busy){if(room)controller.refresh();else controller.open(team)}};
  form.append(body,send);root.replaceChildren(select,refresh,status,list,form);sync();controller.open(team);
  return ()=>{alive=false;controller.clear();root.replaceChildren()};
 }
