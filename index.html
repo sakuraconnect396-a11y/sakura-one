@@ -3252,7 +3252,7 @@ async function loadEvents46(keepMakeup=false){
     }catch(e){if(current())editMsg.textContent='変更結果を確認できません。予定一覧を更新してください。';}
     finally{editSave.disabled=cancel.disabled=false;}
    }
-   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}if(Object.entries(patch).every(([k,v])=>(k==='start_time'?(event[k]||'').slice(0,5)||null:event[k]??null)===v)){editMsg.textContent='変更はありません。';return;}change(patch);};
+   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}if((patch.calendar_location_id||null)!==(event.calendar_location_id||null)&&!confirm('拠点を変更します。登録済みの参加対象・出欠履歴は維持されます。変更後に参加対象を確認してください。'))return;if(Object.entries(patch).every(([k,v])=>(k==='start_time'?(event[k]||'').slice(0,5)||null:event[k]??null)===v)){editMsg.textContent='変更はありません。';return;}change(patch);};
    cancel.onclick=()=>{if(confirm('この予定を中止しますか？出欠履歴は残ります。'))change({cancelled:true});};
    let revision=0;
    async function refresh(){
