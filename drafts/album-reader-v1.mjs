@@ -14,7 +14,9 @@ export function createAlbumReader(client, isCurrent = () => true) {
         .order('created_at',{ascending:false}).limit(100);
       guard(); if(error) throw error;
       if(data!==null&&!Array.isArray(data))throw new Error('Invalid album response');
-      return data ?? [];
+      const rows=data ?? [];
+      if(rows.length>100||rows.some(row=>!row||row.team_id!==team||row.album_id!==album||typeof row.id!=='string'||!uuid.test(row.id)))throw new Error('Invalid album scope response');
+      return rows;
     },
     async download(team, album, id) {
       guard(); checkId(team); checkId(album); checkId(id);

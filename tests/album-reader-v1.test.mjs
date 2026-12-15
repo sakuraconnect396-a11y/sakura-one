@@ -5,7 +5,7 @@ const team='11111111-1111-4111-8111-111111111111', album='22222222-2222-4222-822
 const path=[team,album,id].join('/');
 function fixture({row={storage_path:path,file_size:3},error=null,blob=new Blob(['abc']),storageError=null,active=()=>true}={}){
  const calls=[];
- const q={select(v){calls.push(['select',v]);return this},eq(k,v){calls.push([k,v]);return this},order(){return this},limit(){return Promise.resolve({data:row?[row]:[],error})},single(){return Promise.resolve({data:row,error})}};
+ const q={select(v){calls.push(['select',v]);return this},eq(k,v){calls.push([k,v]);return this},order(){return this},limit(){return Promise.resolve({data:row?[{id,team_id:team,album_id:album,...row}]:[],error})},single(){return Promise.resolve({data:row,error})}};
  const client={from(t){calls.push(['table',t]);return q},storage:{from(b){calls.push(['bucket',b]);return {async download(p){calls.push(['download',p]);return {data:blob,error:storageError}}}}}};
  return {reader:createAlbumReader(client,active),calls};
 }
@@ -46,4 +46,14 @@ test('album reader discards results after scope changes',async()=>{
  await assert.rejects(pending,/Inactive album scope/);
  assert.ok(!calls.some(c=>c[0]==='bucket'));
  }
+});
+
+test('album list rejects foreign team and album rows',async()=>{
+ for(const row of [{team_id:id},{album_id:id},{id:'bad'}]){
+  await assert.rejects(fixture({row}).reader.list(team,album),/Invalid album scope response/);
+ }
+});
+test('album list returns scoped metadata',async()=>{
+ const rows=await fixture().reader.list(team,album);
+ assert.equal(rows[0].team_id,team);assert.equal(rows[0].album_id,album);
 });
