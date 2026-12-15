@@ -10,18 +10,18 @@ end $$;
 set sakura.isolated_beta_fixture = 'true';
 create schema private;
 create schema auth;
-create function auth.uid() returns uuid language sql stable as $ select null::uuid $;
+create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
 create table public.team_members(team_id uuid,user_id uuid,role text);
 create table public.staff_permissions_040(team_id uuid,user_id uuid);
 create table public.wellness_staff(team_id uuid,athlete_id uuid,user_id uuid);
 create function private.wellness_staff_allowed_039(t uuid,u uuid)
 returns boolean language sql stable as $$ select true $$;
-create function private.wellness_shared_039(t uuid,a uuid,f text) returns boolean language sql stable security definer as $ select private.wellness_staff_allowed_039(t,auth.uid()) $;
+create function private.wellness_shared_039(t uuid,a uuid,f text) returns boolean language sql stable security definer as $$ select private.wellness_staff_allowed_039(t,auth.uid()) $$;
 \ir ../drafts/health_staff_revocation_v1.sql
-do $ begin
+do $$ begin
  if private.wellness_staff_allowed_039(null,null) is distinct from true then raise exception 'Registration helper changed'; end if;
  if position('wellness_staff_current_v1' in pg_get_functiondef('private.wellness_shared_039(uuid,uuid,text)'::regprocedure))=0 then raise exception 'Sharing predicate not updated'; end if;
-end $;
+end $$;
 begin;
 do $test$
 declare
