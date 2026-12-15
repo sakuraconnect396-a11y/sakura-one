@@ -17,3 +17,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run disposable PostgreSQL rehearsal
         run: bash tests/run_beta_chat_album_isolated.sh
+
+      - name: Verify offline catalog comparison
+        run: bash tests/test_v1_catalog_compare.sh
