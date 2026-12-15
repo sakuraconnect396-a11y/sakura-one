@@ -204,7 +204,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <p id="athleteCount30" role="status"></p>
 </div>
 <div id="list21"></div>
-<section id="events46"><h2>大会・練習の出欠管理</h2><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option></select></label><label>名称<input name="title" required maxlength="100"></label><label>開催日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div><details id="makeupCoach50"><summary>振替申請の確認（開発中）</summary><button type="button" id="makeupRefresh50">申請を更新</button><div id="makeupList50" role="status"></div></details></section>
+<section id="events46"><h2>大会・練習の出欠管理</h2><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option></select></label><label>名称<input name="title" required maxlength="100"></label><label>開催日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label>登録済み拠点（任意）<select name="calendar_location_id" id="eventLocation47"><option value="">指定なし</option></select></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div><details id="makeupCoach50"><summary>振替申請の確認（開発中）</summary><button type="button" id="makeupRefresh50">申請を更新</button><div id="makeupList50" role="status"></div></details></section>
 <section id="planner26" aria-labelledby="plannerTitle26">
 <h2 id="plannerTitle26">クラウド練習メニュー</h2>
 <div class="planner-nav">
@@ -3206,6 +3206,8 @@ async function loadEvents46(keepMakeup=false){
  try{
   const events=await request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,select:'id,title,event_date,end_date,event_type,location,start_time,notes,cancelled,calendar_location_id',attendance_required:'eq.true',event_date:'gte.'+plannerIso26(new Date()),order:'event_date.asc,id.asc',limit:'100'}));
   if(!current())return;root.replaceChildren();
+  const locationSelect=$('eventLocation47');locationSelect.replaceChildren(new Option('指定なし',''));locationSelect.disabled=true;
+  try{const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name,id'});if(!current())return;for(const loc of locations)locationSelect.add(new Option(loc.name,loc.id));locationSelect.disabled=false;}catch{if(!current())return;locationSelect.replaceChildren(new Option('拠点取得失敗・一覧を更新',''));}
   if(!events.length){root.textContent='今後の出欠対象予定はありません。';return;}
   if(events.length===100)root.append('先頭100件を表示しています。');
   for(const event of events){
@@ -3277,7 +3279,7 @@ $('eventForm47').onsubmit=async e=>{
  const current=()=>session===token&&team===$('team21').value;
  button.disabled=true;msg.textContent='登録中…';
  try{
- const result=await request('/rest/v1/team_events?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify({team_id:team,title,event_type:kind,event_date:date,end_date:end||null,start_time:data.get('time')||null,location:String(data.get('location')).trim()||null,notes:String(data.get('notes')).trim()||null,attendance_required:true,cancelled:false})});
+ const result=await request('/rest/v1/team_events?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify({team_id:team,title,event_type:kind,event_date:date,end_date:end||null,start_time:data.get('time')||null,location:String(data.get('location')).trim()||null,calendar_location_id:data.get('calendar_location_id')||null,notes:String(data.get('notes')).trim()||null,attendance_required:true,cancelled:false})});
  if(!current())return;
  if(!Array.isArray(result)||result.length!==1||!result[0].id)throw Error('登録未確認');
  form.reset();msg.textContent='登録しました。予定一覧から参加対象選手を設定してください。';await loadEvents46();
