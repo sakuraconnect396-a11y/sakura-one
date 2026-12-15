@@ -4,7 +4,7 @@
 
 ## 2026-12-15 ローカル再検証（隔離・架空データのみ）
 
-候補SHA `cc4f4479522bcdba04397df927810138f58fcee6`（codex/v1-combined-check の先端）。`bash tests/verify_v1_local.sh --recovery` で21区分すべて合格、不合格0件。Docker・Supabase本番・有料サービスは未使用。環境は PostgreSQL 16.16（使い捨てクラスタ）、Python 3.12＋psycopg 3.1、Node 22、Chromium 141 と WebKit 26。CIは PostgreSQL 17 のため版差が残る。
+候補SHA `cc4f4479522bcdba04397df927810138f58fcee6`（codex/v1-combined-check の先端）。`bash tests/verify_v1_local.sh --recovery` で22区分すべて合格、不合格0件。Docker・Supabase本番・有料サービスは未使用。環境は PostgreSQL 16.16（使い捨てクラスタ）、Python 3.12＋psycopg 3.1、Node 22、Chromium 141 と WebKit 26。CIは PostgreSQL 17 のため版差が残る。
 
 合格した範囲:
 
@@ -12,6 +12,7 @@
 - 旧版カタログの複製に 0.35→0.52 を通し、別クラスタへの復元、関数・権限・RLS・8区分の定義差分検知とロールバック、旧ルーム・アルバム・通知の判定、0.41〜0.49 の各機能検査。
 - 0.40 の故障注入による切り戻し、復元後の健康情報・同意・権限の維持。
 - Node/Python 単体テスト、PGlite 隔離DB 20シナリオ、通知配信キュー、アルバム復元照合、ベータ配信ステージ。
+- Ver.1.1のGPS・Garmin連携が配信物・候補SQLに混入していないこと（機械的な検査）。
 - Chromium（Android想定）と WebKit（iPhone想定）での招待の一回限り受諾・取消・所属競合、兄弟切替、月謝・日誌・出欠の分離、チャット・投票・ノートの権限失効、アルバム二重送信、ログアウトとキャッシュ削除、オフライン再表示。
 
 未確認のまま残る範囲（この検証では代替できないため、公開判断の前に個別確認が必要）:
