@@ -32,6 +32,13 @@ begin
  delete from storage.objects where bucket_id='sakura-albums' and name=p;
  if not private.release_album_quota_v1(i) then raise exception 'Quota release failed'; end if;
  if not private.release_album_quota_v1(i) then raise exception 'Delete retry failed'; end if;
+ -- Verify each iPhone format independently using synthetic metadata.
+ for p in select unnest(array['image/heic','image/heif']) loop
+ v:=public.reserve_album_upload_v1(current_setting('test.team')::uuid,current_setting('test.album')::uuid,'photo','iphone-photo',1024);
+ i:=(v->>'id')::uuid;
+ insert into storage.objects(bucket_id,name,metadata) values('sakura-albums',v->>'path',jsonb_build_object('size',1024,'mimetype',p));
+ if not private.finalize_album_upload_v1(i,u) then raise exception 'iPhone format rejected: %',p; end if;
+ end loop;
 end $$;
 rollback;
 \echo PASS: simulated album lifecycle
