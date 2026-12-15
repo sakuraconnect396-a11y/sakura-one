@@ -19,7 +19,7 @@ begin
  select metadata into obj from storage.objects where bucket_id='sakura-albums' and name=m.storage_path;
  if not found or obj is null or coalesce(obj->>'size','') !~ '^[0-9]{1,15}$' then return false; end if;
  if (obj->>'size')::bigint <> m.file_size then return false; end if;
- if not coalesce(case m.media_type when 'photo' then obj->>'mimetype' in ('image/jpeg','image/png','image/webp') when 'video' then obj->>'mimetype' in ('video/mp4','video/quicktime') else false end,false) then return false; end if;
+ if not coalesce(case m.media_type when 'photo' then obj->>'mimetype' in ('image/jpeg','image/png','image/webp','image/heic','image/heif') when 'video' then obj->>'mimetype' in ('video/mp4','video/quicktime') else false end,false) then return false; end if;
  update public.album_media set upload_state='ready' where id=p_id and upload_state='pending';
  return found;
 end $$;
