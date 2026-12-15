@@ -1,0 +1,15 @@
+import {cp,mkdir,readFile,writeFile,realpath} from 'node:fs/promises';
+import {resolve,dirname,relative} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const source=await realpath(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
+const arg=process.argv[2];if(!arg)throw Error('Specify a new external beta output directory');
+const output=resolve(arg),rel=relative(source,output);
+if(!rel||(!rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))&&rel!=='..'))throw Error('Output must be outside repository');
+await mkdir(output,{recursive:false});
+for(const file of ['index.html','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png','sakura-one-logo.png','sakura-one-logo-transparent.png','team-notes-052.js'])await cp(resolve(source,file),resolve(output,file));
+await mkdir(resolve(output,'drafts'));
+for(const file of ['chat-contact-integration-v1.mjs','chat-beta-mount-v1.mjs','chat-room-view-v1.mjs','chat-room-controller-v1.mjs','chat-rest-v1.mjs'])await cp(resolve(source,'drafts',file),resolve(output,'drafts',file));
+const path=resolve(output,'index.html'),html=await readFile(path,'utf8');
+if(!/<html\b/i.test(html)||html.includes('data-beta-chat-v1="enabled"'))throw Error('Unexpected source shell');
+await writeFile(path,html.replace(/<html\b/i,'<html data-beta-chat-v1="enabled"'));
+console.log('Isolated beta shell built. Do not serve until beta-only backend configuration is verified.');
