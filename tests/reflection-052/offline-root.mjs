@@ -10,7 +10,6 @@ let offline=false;
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(offline==='outage')return res.writeHead(503,{'Content-Type':'text/plain'}).end('Unavailable');
-  if(offline){req.socket.destroy();return}
   if(path==='/club/start')return res.end('fixture');
   if(path.startsWith('/auth/')||path.startsWith('/rest/')){
     const result=path==='/auth/v1/token'?{access_token:'local-test-bearer',user:{id:'fixture-user'}}:[];
@@ -30,10 +29,10 @@ const server=createServer(async(req,res)=>{
     res.end(data);
   }catch{res.writeHead(404).end()}
 });
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const origin='http://127.0.0.1:'+server.address().port;
 try{
   for(const [label,engine,device] of targets){
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const origin='http://127.0.0.1:'+server.address().port;
     const browser=await engine.launch(launchOptions(engine));
     try{
       const page=await browser.newPage(devices[device]);
@@ -64,7 +63,12 @@ try{
       await page.waitForFunction(()=>typeof createTeamNotes052==='function' && !!document.getElementById('teamNotes052'));
       assert.equal(await page.evaluate(async()=> (await fetch('/rest/v1/notifications')).status),503);
       assert.equal(await page.locator('script[src="./team-notes-052.js"]').count(),0);
-      offline=true;
+      // Disconnect before navigating, without racing WebKit's provisional request.
+      await new Promise(resolve=>{
+        server.close(resolve);
+        server.closeAllConnections();
+      });
+      assert.equal(server.listening,false);
       await page.goto(origin+prefix+'?reopen=1');
       await page.waitForSelector('#email20');
       assert.equal(await page.inputValue('#email20'),'');
@@ -85,4 +89,4 @@ try{
       console.log('PASS',label,'scoped cache cleanup and offline logout');
     }finally{offline=false;await browser.close()}
   }
-}finally{server.close()}
+}finally{if(server.listening)server.close()}
