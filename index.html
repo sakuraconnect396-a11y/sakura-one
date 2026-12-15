@@ -771,7 +771,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){closeBetaChatV1();teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -981,10 +981,25 @@ async function loadMakeup50(){
 $('makeupRefresh50').onclick=loadMakeup50;
 $('makeupCoach50').ontoggle=()=>{if($('makeupCoach50').open)loadMakeup50();};
 let teamNotesMembership052=[];
+let betaChatDisposeV1=null,betaChatRevisionV1=0;
+function closeBetaChatV1(){betaChatRevisionV1++;betaChatDisposeV1?.();betaChatDisposeV1=null;document.getElementById('betaChatV1')?.remove();}
+async function openBetaChatV1(){
+ closeBetaChatV1();
+ // Explicit build-time opt-in only; default distribution remains unchanged.
+ if(document.documentElement.dataset.betaChatV1!=='enabled'||!token)return;
+ const revision=betaChatRevisionV1,session=token;
+ const panel=document.createElement('section');panel.id='betaChatV1';$('tabContent49').append(panel);
+ try{const {mountBetaContactPanel}=await import('./drafts/chat-contact-integration-v1.mjs');
+ if(revision!==betaChatRevisionV1||session!==token)return;
+ betaChatDisposeV1=mountBetaContactPanel(panel,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,betaEnabled:true});
+ }catch{if(revision===betaChatRevisionV1)panel.textContent='βチャットを読み込めませんでした。';}
+}
+
 const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request):null;
 let homeGeneration45=0;
 function showHome45(manage){showCloudTab49(manage?'manage':'home');}
 function showCloudTab49(tab){
+ closeBetaChatV1();
  const home=$('home45'),manage=$('manage45'),extra=$('tabContent49'),coach=$('team21').options.length>0;
  if(tab==='admin'&&!coach)tab='manage';$('adminTab51').hidden=!coach;home.hidden=tab!=='home';manage.hidden=tab==='home'||tab==='contact';extra.hidden=tab!=='contact';
  const ids={home:'homeTab45',schedule:'scheduleTab49',records:'recordsTab49',contact:'contactTab49',admin:'adminTab51',manage:'manageTab45'};
@@ -1003,6 +1018,7 @@ function showCloudTab49(tab){
  $('planner26').dataset.cloudTab=tab;
  updateMemberTab035($('member22'),tab);
  const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token);}else{home.prepend(notices);teamNotes052?.clear();}
+ if(tab==='contact')openBetaChatV1();
  if(admin)loadFinanceTab041();else closeFinance041();
  if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();if(tab==='home')loadHome45();if(admin){loadDashboard51();loadLocations58();}
 }
