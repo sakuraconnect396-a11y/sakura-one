@@ -71,3 +71,32 @@ test('malformed room response rejected before rendering',async()=>{
   const {api}=mock(value);await assert.rejects(api.rooms(team),/Invalid response/);
  }
 });
+
+const message='33333333-3333-4333-8333-333333333333';
+test('chat actions use scoped RPCs and server identity',async()=>{
+ const {api,calls}=mock(true);
+ await api.edit(team,room,message,' revised ');
+ await api.remove(team,room,message);
+ await api.markRead(team,room,message);
+ for(const [i,name] of ['edit_chat_message_v1','delete_chat_message_v1','mark_chat_read_v1'].entries()){
+  assert.equal(calls[i][0],'/rest/v1/rpc/'+name);
+  assert.equal(calls[i][1].method,'POST');
+  assert.deepEqual(JSON.parse(calls[i][1].body),{p_team_id:team,p_room_id:room,p_message_id:message,...(i===0?{p_body:'revised'}:{})});
+ }
+});
+test('chat actions reject false and malformed RPC results',async()=>{
+ for(const value of [false,null,{},[]]){
+  const {api}=mock(value);
+  await assert.rejects(api.remove(team,room,message),/Chat action rejected/);
+ }
+});
+test('chat actions reject invalid scope and discard stale responses',async()=>{
+ const {api,calls}=mock(true);
+ await assert.rejects(api.edit(team,room,message,' '),TypeError);
+ await assert.rejects(api.markRead(team,room,'bad'),TypeError);
+ assert.equal(calls.length,0);
+ let active=true,resolve;
+ const stale=createChatRest(()=>new Promise(r=>{resolve=r}),()=>active);
+ const pending=stale.remove(team,room,message);active=false;resolve(true);
+ await assert.rejects(pending,/Inactive chat scope/);
+});
