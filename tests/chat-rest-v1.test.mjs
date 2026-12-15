@@ -65,3 +65,9 @@ test('requires authenticated request and scope guard',()=>{
  assert.throws(()=>createChatRest(null,()=>true),TypeError);
  assert.throws(()=>createChatRest(async()=>[],null),TypeError);
 });
+
+test('malformed room response rejected before rendering',async()=>{
+ for(const value of [null,{},'invalid']){
+  const {api}=mock(value);await assert.rejects(api.rooms(team),/Invalid response/);
+ }
+});
