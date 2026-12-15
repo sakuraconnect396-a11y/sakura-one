@@ -3217,13 +3217,14 @@ async function loadEvents46(keepMakeup=false){
    $('makeupCoach50').open=false;
  }
  const team=$('team21').value,session=token,generation=++eventsGeneration46,root=$('eventsList46');
+ const locationControl=$('eventLocation47');locationControl.replaceChildren(new Option('指定なし',''));locationControl.disabled=true;
  root.replaceChildren();if(!session||!team)return;
  const current=()=>session===token&&team===$('team21').value&&generation===eventsGeneration46;
  root.textContent='取得中…';
  try{
   const events=await request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,select:'id,title,event_date,end_date,event_type,location,start_time,notes,cancelled,calendar_location_id',attendance_required:'eq.true',event_date:'gte.'+plannerIso26(new Date()),order:'event_date.asc,id.asc',limit:'100'}));
   if(!current())return;root.replaceChildren();
-  const locationSelect=$('eventLocation47');locationSelect.replaceChildren(new Option('指定なし',''));locationSelect.disabled=true;
+  const locationSelect=locationControl;
   try{const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name,id'});if(!current())return;for(const loc of locations)locationSelect.add(new Option(loc.name,loc.id));locationSelect.disabled=false;}catch{if(!current())return;locationSelect.replaceChildren(new Option('拠点取得失敗・一覧を更新',''));}
   if(!events.length){root.textContent='今後の出欠対象予定はありません。';return;}
   if(events.length===100)root.append('先頭100件を表示しています。');
