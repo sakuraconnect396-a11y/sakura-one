@@ -1,6 +1,6 @@
 const ROOT=new URL('./',self.location.href);
 const PREFIX='sakura-one-'+encodeURIComponent(ROOT.pathname)+':';
-const CACHE=PREFIX+'052-dev-offline2';
+const CACHE=PREFIX+'052-dev-offline3';
 const SHELL=new URL('index.html',ROOT).href;
 const STATIC=['manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png',
   'sakura-one-logo.png','sakura-one-logo-transparent.png','team-notes-052.js']
@@ -18,22 +18,22 @@ self.addEventListener('activate',event=>{
     await self.clients.claim();
   })());
 });
+// Only the public shell and its allowlisted assets can fall back on 5xx.
+async function loadPublicFile(request,key){
+  const response=await fetch(request).catch(()=>null);
+  if(response && response.status<500)return response;
+  const cached=await (await caches.open(CACHE)).match(key);
+  return cached||response||Response.error();
+}
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;
   const url=new URL(request.url);
   if(url.origin!==ROOT.origin)return;
   if(request.mode==='navigate'&&(url.pathname===ROOT.pathname||url.pathname===ROOT.pathname+'index.html')){
-    event.respondWith(fetch(request).catch(async()=>{
-      const page=await (await caches.open(CACHE)).match(SHELL);
-      return page||Response.error();
-    }));
+    event.respondWith(loadPublicFile(request,SHELL));
   }else if(STATIC.includes(url.href)){
-    // Prefer the current script online even if a deployment retains this worker.
-    event.respondWith(fetch(request).catch(async()=>{
-      const asset=await (await caches.open(CACHE)).match(request);
-      return asset||Response.error();
-    }));
+    event.respondWith(loadPublicFile(request,url.href));
   }
 });
 

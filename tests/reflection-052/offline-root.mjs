@@ -1,4 +1,3 @@
-// Root development worker only. Serve the actual shell with a local auth fixture.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -10,6 +9,7 @@ const prefix='/club/';
 let offline=false;
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
+  if(offline==='outage')return res.writeHead(503,{'Content-Type':'text/plain'}).end('Unavailable');
   if(offline){req.socket.destroy();return}
   if(path==='/club/start')return res.end('fixture');
   if(path.startsWith('/auth/')||path.startsWith('/rest/')){
@@ -25,6 +25,8 @@ const server=createServer(async(req,res)=>{
       .replace(/^const key='[^']+';$/m,"const key='fixture';");
     const mime={html:'text/html',png:'image/png',js:'text/javascript',mjs:'text/javascript',webmanifest:'application/manifest+json'};
     res.setHeader('Content-Type',mime[file.split('.').at(-1)]||'application/octet-stream');
+    // Keep all traffic local without routing WebKit service-worker subrequests through Playwright.
+    if(file==='index.html')res.setHeader('Content-Security-Policy',"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'");
     res.end(data);
   }catch{res.writeHead(404).end()}
 });
@@ -36,7 +38,7 @@ try{
     try{
       const page=await browser.newPage(devices[device]);
       page.setDefaultTimeout(10000);
-      await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+
       await page.goto(origin+prefix+'start');
       await page.evaluate(async()=>{
         await caches.open('sakura-one-other-team');
@@ -55,14 +57,20 @@ try{
       await page.waitForSelector('#logout20');
       await page.click('#logout20');
       await page.getByText('ログアウトしました',{exact:true}).waitFor();
+      offline='outage';
+      await page.goto(origin+prefix+'?outage=1');
+      await page.waitForSelector('#email20');
+      await page.waitForFunction(()=>typeof createTeamNotes052==='function' && !!document.getElementById('teamNotes052'));
+      assert.equal(await page.evaluate(async()=> (await fetch('/rest/v1/notifications')).status),503);
       offline=true;
       await page.goto(origin+prefix+'?reopen=1');
       await page.waitForSelector('#email20');
       assert.equal(await page.inputValue('#email20'),'');
       assert.equal(await page.isVisible('#account20'),false);
-      assert.equal(await page.evaluate(()=>typeof createTeamNotes052),'function');
+      await page.waitForFunction(()=>typeof createTeamNotes052==='function' && !!document.getElementById('teamNotes052'));
       await page.goto(origin+prefix+'index.html#notices');
       await page.waitForSelector('#email20');
+      await page.waitForFunction(()=>typeof createTeamNotes052==='function' && !!document.getElementById('teamNotes052'));
       assert.equal(await page.isVisible('#account20'),false);
       assert.equal(await page.inputValue('#password20'),'');
       assert.equal(await page.evaluate(async()=>{
