@@ -9,8 +9,9 @@ export function createBetaChatMount(root,{request,getScope,betaEnabled=false}){
   if(betaEnabled!==true)return false;
   const scope=getScope();
   if(!scope?.session||!scope?.team||!scope?.membership)return false;
-  const current=()=>{const now=getScope();return now?.session===scope.session&&now?.team===scope.team&&now?.membership===scope.membership;};
-  dispose=mountChatRoomView(root,request,current,scope.team);
+  const userId=scope.userId??scope.session?.user?.id??null;
+  const current=()=>{const now=getScope();return now?.session===scope.session&&now?.team===scope.team&&now?.membership===scope.membership&&(now?.userId??now?.session?.user?.id??null)===userId;};
+  dispose=mountChatRoomView(root,request,current,scope.team,userId);
   return true;
  }
  return {open,close};
