@@ -12,7 +12,7 @@ begin
  then raise exception 'Access denied' using errcode='42501'; end if;
  if p_type is null or p_type not in ('photo','video') or p_name is null
  or length(btrim(p_name)) not between 1 and 255 or p_size is null or p_size <= 0
- or p_size > 52428800 then raise exception 'Invalid media metadata' using errcode='22023'; end if;
+ or p_size > 20971520 then raise exception 'Invalid media metadata' using errcode='22023'; end if;
  v_path := p_team::text||'/'||p_album::text||'/'||v_id::text;
  insert into public.album_media(id,team_id,album_id,media_type,storage_path,file_name,file_size,uploaded_by)
  values(v_id,p_team,p_album,p_type,v_path,p_name,p_size,auth.uid());
