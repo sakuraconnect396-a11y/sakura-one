@@ -169,6 +169,13 @@ else
     exit $rc'
 fi
 
+# --- 練習メニューの実ブラウザ検証（Python Playwright がある場合） ---
+if python3 -c 'import playwright' >/dev/null 2>&1; then
+  run '練習メニュー: 招待・下書き・競合・権限・オフライン' python3 tests/training_planner_browser.py
+else
+  skip_stage '練習メニューの実ブラウザ検証' 'python3 -m pip install playwright 未実行'
+fi
+
 # --- 復元・移行の完全再現 ---
 if [[ $with_recovery == 1 ]]; then
   export SAKURA_RECOVERY_BACKEND=${SAKURA_RECOVERY_BACKEND:-local}
