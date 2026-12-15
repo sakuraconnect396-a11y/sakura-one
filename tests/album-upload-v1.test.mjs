@@ -30,3 +30,27 @@ test('unverified upload requests cleanup',async()=>{
 test('cleanup failure preserves original error',async()=>{
  const {transport}=fixture({async transfer(){throw new Error('original')},async abort(){throw new Error('cleanup')}});await assert.rejects(uploadAlbumFile(transport,team,album,file),/original/);
 });
+
+test('inactive upload does not reserve',async()=>{
+ const {calls,transport}=fixture();
+ await assert.rejects(uploadAlbumFile(transport,team,album,file,()=>false),/Inactive album scope/);
+ assert.deepEqual(calls,[]);
+});
+test('scope changes during reservation prevent transfer and cleanup under new identity',async()=>{
+ let active=true;
+ const {calls,transport}=fixture({async reserve(){active=false;return {id,path:[team,album,id].join('/')}}});
+ await assert.rejects(uploadAlbumFile(transport,team,album,file,()=>active),/Inactive album scope/);
+ assert.deepEqual(calls,[]);
+});
+test('scope changes during transfer prevent finalization and cleanup under new identity',async()=>{
+ let active=true;
+ const {calls,transport}=fixture({async transfer(){active=false}});
+ await assert.rejects(uploadAlbumFile(transport,team,album,file,()=>active),/Inactive album scope/);
+ assert.deepEqual(calls,['reserve']);
+});
+test('scope changes during finalization discard success',async()=>{
+ let active=true;
+ const {calls,transport}=fixture({async finalize(){active=false;return true}});
+ await assert.rejects(uploadAlbumFile(transport,team,album,file,()=>active),/Inactive album scope/);
+ assert.deepEqual(calls,['reserve','transfer']);
+});
