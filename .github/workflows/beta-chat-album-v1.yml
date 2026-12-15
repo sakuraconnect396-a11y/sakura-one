@@ -10,6 +10,7 @@ on:
       - 'drafts/album-server-signature-v1.mjs'
       - 'drafts/album-server-finalize-v1.mjs'
       - 'drafts/beta-promotion-manifest-v1.mjs'
+      - 'drafts/chat-transport-v1.mjs'
       - 'tests/**'
       - '.github/workflows/beta-chat-album-v1.yml'
 permissions:
@@ -31,3 +32,6 @@ jobs:
 
       - name: Verify beta promotion continuity manifest
         run: node --test tests/beta-promotion-manifest-v1.test.mjs
+
+      - name: Verify authenticated chat transport
+        run: node --test tests/chat-transport-v1.test.mjs
