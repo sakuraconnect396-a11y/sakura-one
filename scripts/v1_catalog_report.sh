@@ -31,15 +31,25 @@ find_pg() {
 
 # 第1引数は出力先、残りは psql の接続先（接続文字列1つ、または -h/-p/-U/-d の組）。
 # 接続先は引用符を保ったまま渡す（URLに & などが入っても壊さない）。
+catalog_psql() {
+  if [[ ${1:-} == "${SAKURA_CATALOG_DSN:-}" && -n ${SAKURA_CATALOG_DSN:-} && ${CATALOG_PRODUCTION:-} == 1 ]]; then
+    psql -X -At -q -v ON_ERROR_STOP=1 --single-transaction "$1" \
+      -c 'SET TRANSACTION READ ONLY' \
+      -c "DO \$guard\$ BEGIN IF current_setting('transaction_read_only') <> 'on' OR current_setting('default_transaction_read_only') <> 'on' THEN RAISE EXCEPTION 'Read-only session required'; END IF; END \$guard\$;" "${@:2}"
+  else
+    psql -X -At -q -v ON_ERROR_STOP=1 "$@"
+  fi
+}
+
 fingerprints() {
   local out=$1
   shift
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/v1_catalog_fingerprint.sql >"$out/fingerprint.txt" || return 1
+  catalog_psql "$@" -f scripts/v1_catalog_fingerprint.sql >"$out/fingerprint.txt" || return 1
   python3 scripts/check_v1_legacy.py >"$out/legacy-check.sql" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f "$out/legacy-check.sql" >"$out/legacy-columns.txt" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/check_beta_schema_052.sql >"$out/beta-schema.txt" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/check_beta_access_052.sql >"$out/beta-access.json" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -c 'show server_version' >"$out/server-version.txt" || return 1
+  catalog_psql "$@" -f "$out/legacy-check.sql" >"$out/legacy-columns.txt" || return 1
+  catalog_psql "$@" -f scripts/check_beta_schema_052.sql >"$out/beta-schema.txt" || return 1
+  catalog_psql "$@" -f scripts/check_beta_access_052.sql >"$out/beta-access.json" || return 1
+  catalog_psql "$@" -c 'show server_version' >"$out/server-version.txt" || return 1
   test -s "$out/fingerprint.txt" && test -s "$out/legacy-columns.txt"
 }
 
@@ -100,6 +110,7 @@ case "${1:-}" in
     [[ $version_num =~ ^[0-9]+$ ]] && (( version_num >= 160000 )) || { echo '中止: PostgreSQL 16以上が必要です' >&2; exit 2; }
     # 書き込み系の文は読み取り専用トランザクションが拒否する。
     echo '読み取り専用セッションを確認しました。定義情報のみ採取します。'
+    export CATALOG_PRODUCTION=1
     if ! fingerprints "$out" "$SAKURA_CATALOG_DSN"; then
       echo '採取に失敗しました。本番は変更していません。' >&2
       exit 1
