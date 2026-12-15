@@ -63,3 +63,19 @@ test('owner and original consent are required even when the candidate ID is know
   }
   assert.equal(await queue.confirm(actor,link,'unrecognized'),'unavailable');
 });
+
+test('a similar diary pauses writing until the owner sees and explicitly accepts the warning',async()=>{
+  const permits=[];
+  const queue=createReviewQueue({writeDiary:({allowSimilar})=>{
+    permits.push(allowSimilar);
+    return allowSimilar?'saved':'similar';
+  }});
+  queue.receive(actor,link,activity,now);
+  const [{candidateId}]=queue.list(actor,link);
+  assert.equal(await queue.confirm(actor,link,candidateId,{asSeparate:true}),'similar');
+  assert.equal(queue.list(actor,link)[0].state,'similar');
+  assert.equal(await queue.confirm(actor,link,candidateId),'similar');
+  assert.equal(await queue.confirm(actor,{...link,status:'revoked'},candidateId,{asSeparate:true}),'unavailable');
+  assert.equal(await queue.confirm(actor,link,candidateId,{asSeparate:true}),'saved');
+  assert.deepEqual(permits,[false,false,true]);
+});

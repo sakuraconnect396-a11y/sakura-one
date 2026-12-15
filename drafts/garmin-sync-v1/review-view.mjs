@@ -19,12 +19,18 @@ function rowFor(candidate){
   metrics.textContent=distance+' ／ '+duration;
   const save=document.createElement('button');
   save.type='button';
-  save.textContent=candidate.state==='retry'?'保存を再試行':candidate.state==='saving'?'保存中…':'日誌に保存';
+  save.textContent=candidate.state==='similar'?'別の練習として保存':candidate.state==='retry'?'保存を再試行':candidate.state==='saving'?'保存中…':'日誌に保存';
   save.dataset.saving=String(candidate.state==='saving');
   save.dataset.candidateId=candidate.candidateId;
   save.disabled=candidate.state==='saving';
   save.addEventListener('click',()=>void confirm(candidate,save));
-  row.append(title,metrics,save);
+  row.append(title,metrics);
+  if(candidate.state==='similar'){
+    const warning=document.createElement('p');
+    warning.textContent='同じ日に距離・時間が近い日誌があります。同じ練習なら保存しないでください。';
+    row.append(warning);
+  }
+  row.append(save);
   return row;
 }
 
@@ -55,18 +61,19 @@ async function confirm(candidate,previousButton){
   setBusy(true);
   status.textContent='保存を確認中…';
   try{
-    const reply=await fetch('/confirm/'+candidate.candidateId,{method:'POST',cache:'no-store'});
+    const reply=await fetch('/confirm/'+candidate.candidateId+(candidate.state==='similar'?'/separate':''),{method:'POST',cache:'no-store'});
     if(!reply.ok)throw new Error('Unavailable');
     const {outcome}=await reply.json();
     const message=outcome==='saved'?'日誌に保存しました。'
       :outcome==='already-saved'?'日誌に保存済みです。'
+      :outcome==='similar'?'似た日誌が見つかりました。まだ保存していません。'
       :outcome==='retry'?'保存を確認できません。「保存を再試行」を押してください。'
       :outcome==='saving'?'保存中です。時間をおいて候補を更新してください。'
       :'この候補は利用できなくなりました。';
     await load(message);
     setBusy(false);
     const retry=[...list.querySelectorAll('button')].find(button=>button.dataset.candidateId===candidate.candidateId);
-    (outcome==='retry'&&retry?retry:refresh).focus();
+    ((outcome==='retry'||outcome==='similar')&&retry?retry:refresh).focus();
   }catch{
     // If the save reply was lost, checking again uses the same candidate ID.
     if(previousButton.isConnected)previousButton.textContent='保存を再試行';

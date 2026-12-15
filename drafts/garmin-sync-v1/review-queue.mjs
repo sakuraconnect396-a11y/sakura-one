@@ -2,7 +2,8 @@ import {activeGarminScope, makeDiaryCandidate} from './candidate.mjs';
 
 // Process-local prototype. Each call needs current trusted server-side actor
 // and link records, never copies supplied by a browser. The real writer must
-// atomically recheck authorization and enforce a unique idempotency key.
+// atomically recheck authorization, check similar diary rows, and enforce
+// a unique idempotency key.
 export function createReviewQueue({writeDiary}){
   if(typeof writeDiary!=='function')throw new TypeError('Diary writer is required');
   const items=new Map();
@@ -19,22 +20,27 @@ export function createReviewQueue({writeDiary}){
       .map(item=>Object.freeze({...item.candidate,state:item.state}))
       .sort((a,b)=>b.date.localeCompare(a.date)||a.candidateId.localeCompare(b.candidateId));
   }
-  async function confirm(actor,link,candidateId){
+  async function confirm(actor,link,candidateId,{asSeparate=false}={}){
     const scope=activeGarminScope(actor,link);
     const item=items.get(candidateId);
     if(!scope||!item||item.scope!==scope)return 'unavailable';
     if(item.state==='saved')return 'already-saved';
     if(item.state==='saving')return 'saving';
+    const allowSimilar=asSeparate===true&&item.state==='similar';
     item.state='saving';
     const {date,distanceKm,durationMinutes}=item.candidate;
     try{
       const result=await writeDiary(Object.freeze({
-        teamId:actor.teamId,athleteId:actor.athleteId,linkScope:scope,idempotencyKey:candidateId,
+        teamId:actor.teamId,athleteId:actor.athleteId,linkScope:scope,idempotencyKey:candidateId,allowSimilar,
         fields:Object.freeze({date,distanceKm,durationMinutes}),
       }));
       if(result==='saved'||result==='already-saved'){
         item.state='saved';
         return result;
+      }
+      if(result==='similar'){
+        item.state='similar';
+        return 'similar';
       }
     }catch{
       // A lost reply may follow a successful write. Reuse the same key on retry.
