@@ -62,6 +62,14 @@ function createTeamNotes052(root, request) {
     chat.addEventListener('toggle',() => {
       if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites});
     });
+    let invalidated = false;
+    const notesValid = () => !invalidated && valid();
+    function invalidateNotes(message) {
+      // Ignore outstanding page loads until the user refreshes the notes.
+      invalidated = true;
+      results.replaceChildren();
+      status.textContent = message;
+    }
     const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
     const text = (tag, caption, max, val) => {
       const label = el('label', caption), field = el(tag);
@@ -86,7 +94,7 @@ function createTeamNotes052(root, request) {
       if (archive) form.append(archive);
       form.append(feedback);
       const write = async (data) => {
-        if (!valid() || save.disabled || (!row && pendingNotes.has(team))) return;
+        if (!notesValid() || save.disabled || (!row && pendingNotes.has(team))) return;
         save.disabled = true;
         if (archive) archive.disabled = true;
         feedback.textContent = '保存中…';
@@ -100,14 +108,19 @@ function createTeamNotes052(root, request) {
           let result;
           try { result = await operation; }
           finally { if (!row) pendingNotes.delete(team); }
-          if (!valid()) return;
+          if (!notesValid()) return;
           if (!Array.isArray(result) || result.length !== 1) {
-            feedback.textContent = '別の端末で変更されたか、権限が変わりました。入力を控えてから一覧を更新してください。';
+            invalidateNotes('別の端末で変更されたか、権限が変わりました。「ノートを更新」で再確認してください。');
             return;
           }
           rerender();
-        } catch {
-          if (valid()) feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
+        } catch (error) {
+          if (!notesValid()) return;
+          if (error?.isAccessError || error?.code === '42501') {
+            invalidateNotes('ノートの権限を確認できません。「ノートを更新」で再確認してください。');
+            return;
+          }
+          feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
         } finally {
           // A POST may have committed even when its response was lost.
           if (row) save.disabled = false;
@@ -124,7 +137,7 @@ function createTeamNotes052(root, request) {
         write({title:title.value.trim(), body:body.value.trim(), pinned:pin.checked});
       };
       if (archive) archive.onclick = () => {
-        if (valid() && confirm('このノートを選手・保護者の一覧から取り下げますか？')) write({archived:true});
+        if (notesValid() && confirm('このノートを選手・保護者の一覧から取り下げますか？')) write({archived:true});
       };
       return form;
     };
@@ -141,11 +154,11 @@ function createTeamNotes052(root, request) {
       if (pending) {
         status.textContent = 'ノートを掲載中…';
         try { await pending; } catch { /* Reconcile by reading the current list. */ }
-        if (!valid()) return;
+        if (!notesValid()) return;
       }
       status.textContent = '取得中…';
       const rows = await request(endpoint + paramsForPage);
-      if (!valid()) return;
+      if (!notesValid()) return;
       if (!Array.isArray(rows)) throw Error('Unexpected notes response');
       // The previous response included a lookahead row. An empty continuation
       // can mean that row-level access changed. Recheck from the first page.
@@ -176,11 +189,11 @@ function createTeamNotes052(root, request) {
       if (rows.length > 50) {
         const more = button('続きのノートを表示');
         more.onclick = async () => {
-          if (!valid() || more.disabled) return;
+          if (!notesValid() || more.disabled) return;
           more.disabled = true;
           try { await load(rows[49]); more.remove(); }
           catch {
-            if (!valid()) return;
+            if (!notesValid()) return;
             results.replaceChildren();
             status.textContent = '続きのノートを取得できません。「ノートを更新」で再確認してください。';
           }
@@ -190,7 +203,7 @@ function createTeamNotes052(root, request) {
       }
     };
     load().catch(() => {
-      if (!valid()) return;
+      if (!notesValid()) return;
       results.replaceChildren();
       status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
     });
