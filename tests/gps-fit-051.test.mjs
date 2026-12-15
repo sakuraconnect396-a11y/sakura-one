@@ -111,6 +111,19 @@ test('FIT shows complete lap timer and distance totals without changing the sess
  assert.deepEqual(await readFitSummary(bytes('incompleteLaps')),session);
 });
 
+test('FIT ignores lap totals that exceed the workout but preserves rounding differences',async()=>{
+ const session=await readFitSummary(bytes('run'));
+ // Each lap is smaller than the session; only an aggregate check catches these.
+ for(const kind of ['lapsTimeOverlap','lapsDistanceOverlap']){
+  const {result}=await readWatchSelection(new File([bytes(kind)],'overlap.fit'));
+  assert.deepEqual(result,session,kind);
+ }
+ const {lapCount,previewLaps,...summary}=await readFitSummary(bytes('lapsRounding'));
+ assert.equal(lapCount,2);
+ assert.deepEqual(previewLaps,[{meters:1000,seconds:300},{meters:2125.01,seconds:600.001}]);
+ assert.deepEqual(summary,session);
+});
+
 test('short sprint previews keep seconds and compare against rounded diaries',()=>{
  const sprint={date:'2026-12-12',distanceKm:0.1,durationMinutes:0,previewSeconds:14.6};
  assert.equal(watchPreviewDuration(sprint),'約15秒（日誌は分単位）');

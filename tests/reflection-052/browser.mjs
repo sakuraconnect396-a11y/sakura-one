@@ -763,9 +763,12 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   assert.equal(await distance.inputValue(),'');
   assert.equal(await duration.inputValue(),'15');
   await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
-  await picker.setInputFiles(fit('incompleteLaps'));
-  await importPanel.getByText(/3[.,]125 km.*15分/).waitFor();
-  assert.equal(await laps.isVisible(),false);
+  for(const kind of ['incompleteLaps','lapsTimeOverlap','lapsDistanceOverlap']){
+   await picker.setInputFiles(fit(kind));
+   await importPanel.getByText(/3[.,]125 km.*15分/).waitFor();
+   assert.equal(await laps.isVisible(),false,kind);
+   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).isEnabled(),true,kind);
+  }
   await picker.setInputFiles({name:'not-a-workout',mimeType:'application/octet-stream',buffer:Buffer.from('other file')});
   await importPanel.getByText(/対応するGPS記録ではありません/).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);

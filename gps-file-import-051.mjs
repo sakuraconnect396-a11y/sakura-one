@@ -314,12 +314,17 @@ export async function readFitSummary(bytes){
  if(centimeters!==undefined&&laps.length>=2&&laps.length<=2000){
   try{
    const previewLaps=[];
+   let lapMillis=0,lapCentimeters=0;
    for(const lap of laps){
     const time=value(lap,8,6,4),distance=value(lap,9,6,4);
     if(time===undefined||time>millis||distance===undefined||distance>centimeters)throw new Error('Invalid lap');
+    lapMillis+=time;lapCentimeters+=distance;
     if(previewLaps.length<50)previewLaps.push(Object.freeze({meters:distance/100,seconds:time/1000}));
    }
-   lapPreview={lapCount:laps.length,previewLaps:Object.freeze(previewLaps)};
+   // Individually valid laps can still overlap. Allow one encoded unit
+   // per lap for rounding before suppressing the unreliable breakdown.
+   if(lapMillis<=millis+laps.length&&lapCentimeters<=centimeters+laps.length)
+    lapPreview={lapCount:laps.length,previewLaps:Object.freeze(previewLaps)};
   }catch{}
  }
  return Object.freeze({...timing(fitTimestampToUnixMilliseconds(start)),
