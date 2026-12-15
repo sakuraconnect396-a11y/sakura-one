@@ -10,6 +10,11 @@ begin
  v:=public.reserve_album_upload_v1(current_setting('test.team')::uuid,current_setting('test.album')::uuid,'photo','test.jpg',1024);
  i:=(v->>'id')::uuid; p:=v->>'path';
  if not exists(select 1 from public.album_media where id=i and upload_state='pending') then raise exception 'Reservation not pending'; end if;
+ begin
+ perform private.finalize_album_upload_v1(i,gen_random_uuid());
+ raise exception 'Wrong identity accepted';
+ exception when insufficient_privilege then null;
+ end;
  if private.finalize_album_upload_v1(i,u) then raise exception 'Missing object accepted'; end if;
  insert into storage.objects(bucket_id,name,metadata) values('sakura-albums',p,jsonb_build_object('size',1023,'mimetype','image/jpeg'));
  if private.finalize_album_upload_v1(i,u) then raise exception 'Wrong size accepted'; end if;
@@ -18,6 +23,7 @@ begin
  update storage.objects set metadata=jsonb_build_object('size',1024,'mimetype','image/jpeg') where bucket_id='sakura-albums' and name=p;
  if not private.finalize_album_upload_v1(i,u) then raise exception 'Valid metadata rejected'; end if;
  if not private.finalize_album_upload_v1(i,u) then raise exception 'Finalize retry failed'; end if;
+ if private.release_album_quota_v1(i) then raise exception 'Ready object quota released'; end if;
  if private.request_album_delete_v1(i) is distinct from p then raise exception 'Wrong delete path'; end if;
  if private.release_album_quota_v1(i) then raise exception 'Quota released before object deletion'; end if;
  delete from storage.objects where bucket_id='sakura-albums' and name=p;
