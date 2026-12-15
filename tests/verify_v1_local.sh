@@ -76,6 +76,21 @@ need() {
   command -v "$1" >/dev/null 2>&1
 }
 
+# GPS・Garmin連携（PR #58 / #67）はVer.1.1以降。Ver.1.0の配信物と
+# マイグレーション候補に実装が混ざっていないことだけを機械的に確認する。
+check_v11_scope() {
+  local hits
+  hits=$(grep -ril --exclude-dir=node_modules --exclude-dir=__pycache__ \
+    -e garmin -e '\.gpx' -e '\.tcx' -e 'fit file' \
+    index.html sw.js team-notes-052.js reflection-*.mjs preview drafts supabase scripts 2>/dev/null \
+    | grep -v 'athlete-analysis-v1/weekly-load-report.md' || true)
+  if [[ -n $hits ]]; then
+    printf 'Ver.1.1のGPS/Garmin関連が混入しています:\n%s\n' "$hits"
+    return 1
+  fi
+  echo 'GPS・Garmin関連の実装は配信物・候補SQLに含まれていません'
+}
+
 # --- 事前条件 ---
 missing=''
 for tool in initdb pg_ctl psql pg_dump pg_restore pg_dumpall createdb python3 node; do
@@ -99,6 +114,7 @@ run 'ベータ履歴' python3 -B tests/test_beta_history_052.py
 run 'アルバム復元照合（架空ファイル）' python3 -B tests/test_album_restore_v1.py
 run '練習メニュー静的検査' python3 tests/check_training_static.py
 run '練習負荷・ACWR 計算' node -e "require('./tests/training_load.cjs')"
+run 'Ver.1.1のGPS・Garmin機能が混入していないこと' check_v11_scope
 
 # --- 隔離PostgreSQL（PGlite）でのシナリオ ---
 run 'PGlite 隔離DBシナリオ 20件' npm test --prefix tests/reflection-052
