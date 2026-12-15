@@ -3,7 +3,20 @@ export function createChatRoomController(api, publish, active) {
  let revision=0, team=null, room=null;
  const pending=new Set();
  const current=(g)=>active()&&g===revision;
+ async function mutate(method,message,...args){
+  if(!active()||!team||!room)return false;
+  const g=revision,t=team,r=room,key=JSON.stringify([t,r]);
+  if(pending.has(key))return false;pending.add(key);
+  try{await api[method](t,r,message,...args);if(!current(g))return false;
+   if(method!=='markRead'){const messages=await api.messages(t,r);if(current(g))publish({messages});}
+   return current(g);
+  }catch(e){if(current(g))publish({error:'action-unconfirmed'});return false;}
+  finally{pending.delete(key);}
+ }
  return {
+  edit(message,body){return mutate('edit',message,body)},
+  remove(message){return mutate('remove',message)},
+  markRead(message){return mutate('markRead',message)},
   clear(){revision++;team=null;room=null;publish({rooms:[],messages:[],room:null});},
   async open(nextTeam){
    const g=++revision;team=nextTeam;room=null;
