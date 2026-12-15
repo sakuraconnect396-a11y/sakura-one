@@ -16,3 +16,14 @@ jobs:
         with:
           node-version: '22'
       - run: node --test drafts/garmin-sync-v1/*.test.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix tests/reflection-052 --ignore-scripts
+      - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: node drafts/garmin-sync-v1/review-browser.mjs
