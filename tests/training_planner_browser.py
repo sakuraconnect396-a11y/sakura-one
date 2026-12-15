@@ -47,7 +47,8 @@ class TrainingApi:
         request = route.request
         url = urlsplit(request.url)
         if url.path == "/auth/v1/token":
-            route.fulfill(json={"access_token": "fixture-token", "user": {"id": "fixture-user"}})
+            route.fulfill(json={"access_token": "fixture-token",
+                              "user": {"id": "fixture-user", "email": "new@example.invalid"}})
             return
         if url.path == "/auth/v1/signup":
             assert request.post_data_json == {
@@ -319,7 +320,10 @@ def check_invites(page, api):
     expect(invite).to_have_value(INVITE_CODE)
     page.get_by_role("button", name="招待を取消").click()
     expect(page.get_by_text("招待を取り消せませんでした。", exact=False)).to_be_visible()
-    expect(invite).to_have_value(INVITE_CODE)
+    # 取消の結果が未確認の間は、再読み込みしてもコードを再表示しない（取り違えを防ぐ安全側の挙動）。
+    expect(invite).to_have_count(0)
+    page.locator("#refresh21").click()
+    expect(invite).to_have_count(0)
     api.revoke_denied = False
     page.get_by_role("button", name="招待を取消").click()
     expect(page.get_by_text("招待コードを取り消しました。", exact=True)).to_be_visible()
@@ -488,8 +492,12 @@ def main():
             expect(page.locator("#menuList23")).to_be_empty()
             page.evaluate("navigator.serviceWorker.ready")
             page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
-            cache = "sakura-one-" + version.rsplit(" ", 1)[-1].replace(".", "")
-            assert cache in page.evaluate("caches.keys()")
+            # キャッシュ名は「sakura-one-<スコープ>:<版>」の形。スコープは配置先で変わる。
+            tag = version.rsplit(" ", 1)[-1].replace(".", "")
+            assert any(
+                key.startswith("sakura-one-") and tag in key
+                for key in page.evaluate("caches.keys()")
+            ), (tag, page.evaluate("caches.keys()"))
             page.context.set_offline(True)
             page.reload()
             expect(page.locator("footer")).to_have_text(version)
