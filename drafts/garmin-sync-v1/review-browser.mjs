@@ -45,6 +45,17 @@ for(const [label,engine,device] of targets){
       await page.getByText('日誌に保存しました。',{exact:true}).waitFor();
       assert.equal(similar.savedCount(),1);
     }finally{await similar.close();}
+    const duplicate=await startReviewDemo({withSimilar:true});
+    try{
+      await page.goto(duplicate.url);
+      await page.getByRole('button',{name:'日誌に保存',exact:true}).click();
+      await page.getByRole('button',{name:'同じ練習なので候補から外す',exact:true}).click();
+      await page.getByText('候補から外しました。既存の日誌は変更していません。',{exact:true}).waitFor();
+      assert.equal(duplicate.savedCount(),0);
+      assert.equal(duplicate.redeliver(),false);
+      await page.reload();
+      await page.getByText('新しい記録候補はありません。',{exact:true}).waitFor();
+    }finally{await duplicate.close();}
     console.log('PASS',label,'candidate review, explicit save, lost reply, retry and revoked consent');
   }finally{
     await browser.close();

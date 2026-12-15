@@ -28,7 +28,11 @@ function rowFor(candidate){
   if(candidate.state==='similar'){
     const warning=document.createElement('p');
     warning.textContent='同じ日に距離・時間が近い日誌があります。同じ練習なら保存しないでください。';
-    row.append(warning);
+    const dismiss=document.createElement('button');
+    dismiss.type='button';
+    dismiss.textContent='同じ練習なので候補から外す';
+    dismiss.addEventListener('click',()=>void dismissSimilar(candidate));
+    row.append(warning,dismiss);
   }
   row.append(save);
   return row;
@@ -79,6 +83,22 @@ async function confirm(candidate,previousButton){
     if(previousButton.isConnected)previousButton.textContent='保存を再試行';
     status.textContent='保存結果を確認できません。再試行するか、候補を更新してください。';
   }finally{setBusy(false);}
+}
+async function dismissSimilar(candidate){
+  if(busy)return;
+  setBusy(true);
+  status.textContent='候補を確認中…';
+  try{
+    const reply=await fetch('/dismiss/'+candidate.candidateId,{method:'POST',cache:'no-store'});
+    if(!reply.ok)throw new Error('Unavailable');
+    const {outcome}=await reply.json();
+    await load(outcome==='dismissed'?'候補から外しました。既存の日誌は変更していません。':'この候補は利用できなくなりました。');
+  }catch{
+    status.textContent='確認できません。再試行するか、候補を更新してください。';
+  }finally{
+    setBusy(false);
+    refresh.focus();
+  }
 }
 refresh.addEventListener('click',()=>void update());
 await update();

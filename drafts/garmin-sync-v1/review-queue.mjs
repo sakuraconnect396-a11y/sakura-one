@@ -16,7 +16,7 @@ export function createReviewQueue({writeDiary}){
   function list(actor,link){
     const scope=activeGarminScope(actor,link);
     if(!scope)return [];
-    return [...items.values()].filter(item=>item.scope===scope&&item.state!=='saved')
+    return [...items.values()].filter(item=>item.scope===scope&&item.state!=='saved'&&item.state!=='dismissed')
       .map(item=>Object.freeze({...item.candidate,state:item.state}))
       .sort((a,b)=>b.date.localeCompare(a.date)||a.candidateId.localeCompare(b.candidateId));
   }
@@ -25,6 +25,7 @@ export function createReviewQueue({writeDiary}){
     const item=items.get(candidateId);
     if(!scope||!item||item.scope!==scope)return 'unavailable';
     if(item.state==='saved')return 'already-saved';
+    if(item.state==='dismissed')return 'unavailable';
     if(item.state==='saving')return 'saving';
     const allowSimilar=asSeparate===true&&item.state==='similar';
     item.state='saving';
@@ -48,5 +49,14 @@ export function createReviewQueue({writeDiary}){
     item.state='retry';
     return 'retry';
   }
-  return Object.freeze({receive,list,confirm});
+  function dismissSimilar(actor,link,candidateId){
+    const scope=activeGarminScope(actor,link);
+    const item=items.get(candidateId);
+    if(!scope||!item||item.scope!==scope)return 'unavailable';
+    if(item.state==='dismissed')return 'dismissed';
+    if(item.state!=='similar')return 'unavailable';
+    item.state='dismissed';
+    return 'dismissed';
+  }
+  return Object.freeze({receive,list,confirm,dismissSimilar});
 }

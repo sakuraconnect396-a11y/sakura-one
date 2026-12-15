@@ -36,6 +36,10 @@ export async function startReviewDemo({loseFirstReply=false,withSimilar=false,po
     if(req.method==='GET'&&req.url==='/candidates')return send(JSON.stringify({
       linked:link.status==='linked',items:queue.list(actor,link),
     }),'application/json');
+    const dismiss=/^\/dismiss\/([0-9a-f]{64})$/.exec(req.url);
+    if(req.method==='POST'&&dismiss)return send(JSON.stringify({
+      outcome:queue.dismissSimilar(actor,link,dismiss[1]),
+    }),'application/json');
     if(req.method==='POST'&&match)return send(JSON.stringify({
       outcome:await queue.confirm(actor,link,match[1],{asSeparate:!!match[2]}),
     }),'application/json');
@@ -43,6 +47,7 @@ export async function startReviewDemo({loseFirstReply=false,withSimilar=false,po
   });
   await new Promise((ready,reject)=>server.once('error',reject).listen(port,'127.0.0.1',ready));
   return {url:'http://127.0.0.1:'+server.address().port, savedCount:()=>saved.size,
+    redeliver:()=>queue.receive(actor,link,run,startedAtMs+1000),
     disconnect:()=>{link.status='revoked';},close:()=>new Promise(ready=>server.close(ready))};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){

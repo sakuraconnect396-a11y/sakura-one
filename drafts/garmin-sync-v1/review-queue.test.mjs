@@ -79,3 +79,24 @@ test('a similar diary pauses writing until the owner sees and explicitly accepts
   assert.equal(await queue.confirm(actor,link,candidateId,{asSeparate:true}),'saved');
   assert.deepEqual(permits,[false,false,true]);
 });
+
+test('owner can dismiss a duplicate after the warning without writing or resurfacing it',async()=>{
+  let checks=0;
+  const queue=createReviewQueue({writeDiary:({allowSimilar})=>{
+    assert.equal(allowSimilar,false);
+    checks++;
+    return 'similar';
+  }});
+  queue.receive(actor,link,activity,now);
+  const [{candidateId}]=queue.list(actor,link);
+  assert.equal(queue.dismissSimilar(actor,link,candidateId),'unavailable');
+  assert.equal(await queue.confirm(actor,link,candidateId),'similar');
+  assert.equal(queue.dismissSimilar({...actor,athleteId:'other'},link,candidateId),'unavailable');
+  assert.equal(queue.dismissSimilar(actor,{...link,status:'revoked'},candidateId),'unavailable');
+  assert.equal(queue.dismissSimilar(actor,link,candidateId),'dismissed');
+  assert.equal(queue.dismissSimilar(actor,link,candidateId),'dismissed');
+  assert.equal(await queue.confirm(actor,link,candidateId,{asSeparate:true}),'unavailable');
+  assert.equal(queue.receive(actor,link,activity,now),false);
+  assert.equal(checks,1);
+  assert.deepEqual(queue.list(actor,link),[]);
+});
