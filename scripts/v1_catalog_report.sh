@@ -87,7 +87,7 @@ case "${1:-}" in
     while (($#)); do
       case $1 in
         --confirm-read-only) confirm=1 ;;
-        --out) out=$2; shift ;;
+        --out) [[ $# -ge 2 && -n $2 ]] || usage; out=$2; shift ;;
         *) echo "不明な引数: $1" >&2; exit 2 ;;
       esac
       shift
@@ -95,9 +95,12 @@ case "${1:-}" in
     [[ -n $confirm ]] || { echo '中止: --confirm-read-only がありません。本番への実行は明示確認が必須です' >&2; exit 2; }
     [[ -n ${SAKURA_CATALOG_DSN:-} ]] || { echo '中止: SAKURA_CATALOG_DSN が未設定です' >&2; exit 2; }
     command -v psql >/dev/null 2>&1 || { echo 'psql が見つかりません' >&2; exit 2; }
-    out=${out:-$(mktemp -d /tmp/v1-catalog-production-XXXXXX)}
     umask 077
-    mkdir -p "$out" || exit 1
+    if [[ -z $out ]]; then
+      out=$(mktemp -d /tmp/v1-catalog-production-XXXXXX) || exit 1
+    else
+      mkdir -m 700 -- "$out" || { echo "中止: 出力先は未作成の専用ディレクトリを指定してください" >&2; exit 2; }
+    fi
     export PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=300000 -c lock_timeout=15000"
     # 二重の安全弁: 接続後に読み取り専用であることを確認してから採取する。
     readonly_check=$(psql -X -At -q -v ON_ERROR_STOP=1 "$SAKURA_CATALOG_DSN" --single-transaction \
