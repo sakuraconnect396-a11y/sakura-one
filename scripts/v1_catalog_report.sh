@@ -29,15 +29,17 @@ find_pg() {
   command -v initdb >/dev/null 2>&1 || { echo 'PostgreSQL 16以上のツールが見つかりません' >&2; exit 2; }
 }
 
+# 第1引数は出力先、残りは psql の接続先（接続文字列1つ、または -h/-p/-U/-d の組）。
+# 接続先は引用符を保ったまま渡す（URLに & などが入っても壊さない）。
 fingerprints() {
-  # $1 = psql 接続先引数（配列は使わない）, $2 = 出力先ディレクトリ
-  local conn=$1 out=$2
-  psql -X -At -q -v ON_ERROR_STOP=1 $conn -f scripts/v1_catalog_fingerprint.sql >"$out/fingerprint.txt" || return 1
+  local out=$1
+  shift
+  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/v1_catalog_fingerprint.sql >"$out/fingerprint.txt" || return 1
   python3 scripts/check_v1_legacy.py >"$out/legacy-check.sql" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 $conn -f "$out/legacy-check.sql" >"$out/legacy-columns.txt" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 $conn -f scripts/check_beta_schema_052.sql >"$out/beta-schema.txt" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 $conn -f scripts/check_beta_access_052.sql >"$out/beta-access.json" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 $conn -c 'show server_version' >"$out/server-version.txt" || return 1
+  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f "$out/legacy-check.sql" >"$out/legacy-columns.txt" || return 1
+  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/check_beta_schema_052.sql >"$out/beta-schema.txt" || return 1
+  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/check_beta_access_052.sql >"$out/beta-access.json" || return 1
+  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -c 'show server_version' >"$out/server-version.txt" || return 1
   test -s "$out/fingerprint.txt" && test -s "$out/legacy-columns.txt"
 }
 
@@ -57,7 +59,7 @@ case "${1:-}" in
       psql -X -q -h "$dir" -p 5432 -U postgres -d reference -v ON_ERROR_STOP=1 -f "$file" >/dev/null || { echo "失敗: $file" >&2; ok=0; break; }
     done
     if [[ $ok == 1 ]]; then
-      fingerprints "-h $dir -p 5432 -U postgres -d reference" "$out" || ok=0
+      fingerprints "$out" -h "$dir" -p 5432 -U postgres -d reference || ok=0
     fi
     pg_ctl -D "$dir/data" -m immediate -w stop >/dev/null 2>&1
     rm -rf "$dir"
@@ -82,19 +84,21 @@ case "${1:-}" in
     done
     [[ -n $confirm ]] || { echo '中止: --confirm-read-only がありません。本番への実行は明示確認が必須です' >&2; exit 2; }
     [[ -n ${SAKURA_CATALOG_DSN:-} ]] || { echo '中止: SAKURA_CATALOG_DSN が未設定です' >&2; exit 2; }
+    find_pg
     command -v psql >/dev/null 2>&1 || { echo 'psql が見つかりません' >&2; exit 2; }
     out=${out:-$(mktemp -d /tmp/v1-catalog-production-XXXXXX)}
     mkdir -p "$out"
     export PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=300000 -c lock_timeout=15000"
     # 二重の安全弁: 接続後に読み取り専用であることを確認してから採取する。
-    readonly_check=$(psql -X -At -q "$SAKURA_CATALOG_DSN" --single-transaction \
+    readonly_check=$(psql -X -At -q -v ON_ERROR_STOP=1 "$SAKURA_CATALOG_DSN" --single-transaction \
       -c 'show default_transaction_read_only' -c 'show transaction_read_only' | tr '\n' ' ')
-    if [[ $readonly_check != *on* ]]; then
+    if [[ $readonly_check != "on on " ]]; then
       echo '中止: 読み取り専用セッションを確認できませんでした' >&2
       exit 1
     fi
+    # 書き込み系の文は読み取り専用トランザクションが拒否する。念のため権限も確認する。
     echo '読み取り専用セッションを確認しました。定義情報のみ採取します。'
-    if ! fingerprints "$SAKURA_CATALOG_DSN" "$out"; then
+    if ! fingerprints "$out" "$SAKURA_CATALOG_DSN"; then
       echo '採取に失敗しました。本番は変更していません。' >&2
       exit 1
     fi
