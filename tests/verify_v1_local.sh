@@ -115,6 +115,7 @@ run 'アルバム復元照合（架空ファイル）' python3 -B tests/test_alb
 run '練習メニュー静的検査' python3 tests/check_training_static.py
 run '練習負荷・ACWR 計算' node -e "require('./tests/training_load.cjs')"
 run 'Ver.1.1のGPS・Garmin機能が混入していないこと' check_v11_scope
+run '配信物・アイコン・Service Worker の整合性' python3 tests/check_pwa_assets.py
 
 # --- 隔離PostgreSQL（PGlite）でのシナリオ ---
 run 'PGlite 隔離DBシナリオ 20件' npm test --prefix tests/reflection-052
