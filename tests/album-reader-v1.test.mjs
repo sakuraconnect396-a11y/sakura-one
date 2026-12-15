@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAlbumReader} from '../drafts/album-reader-v1.mjs';
+const team='11111111-1111-4111-8111-111111111111', album='22222222-2222-4222-8222-222222222222', id='33333333-3333-4333-8333-333333333333';
+const path=[team,album,id].join('/');
+function fixture({row={storage_path:path,file_size:3},error=null,blob=new Blob(['abc']),storageError=null}={}){
+ const calls=[];
+ const q={select(v){calls.push(['select',v]);return this},eq(k,v){calls.push([k,v]);return this},order(){return this},limit(){return Promise.resolve({data:row?[row]:[],error})},single(){return Promise.resolve({data:row,error})}};
+ const client={from(t){calls.push(['table',t]);return q},storage:{from(b){calls.push(['bucket',b]);return {async download(p){calls.push(['download',p]);return {data:blob,error:storageError}}}}}};
+ return {reader:createAlbumReader(client),calls};
+}
+test('list is scoped to team, album and ready state',async()=>{
+ const {reader,calls}=fixture();await reader.list(team,album);
+ for(const pair of [['team_id',team],['album_id',album],['upload_state','ready']]) assert.ok(calls.some(c=>JSON.stringify(c)===JSON.stringify(pair)));
+});
+test('authorized download returns exact bytes',async()=>{
+ const {reader,calls}=fixture();assert.equal(await (await reader.download(team,album,id)).text(),'abc');
+ assert.deepEqual(calls.at(-1),['download',path]);
+});
+test('invalid identifiers fail before network access',async()=>{
+ const {reader,calls}=fixture();await assert.rejects(reader.download(team,album,'../secret'));assert.equal(calls.length,0);
+});
+test('denied metadata never triggers storage access',async()=>{
+ const {reader,calls}=fixture({error:new Error('denied')});await assert.rejects(reader.download(team,album,id),/denied/);assert.ok(!calls.some(c=>c[0]==='bucket'));
+});
+test('foreign path and invalid sizes are rejected before download',async()=>{
+ for(const row of [{storage_path:'other/'+path,file_size:3},{storage_path:path,file_size:0},{storage_path:path,file_size:20971521}]){
+ const {reader,calls}=fixture({row});await assert.rejects(reader.download(team,album,id),/Invalid media metadata/);assert.ok(!calls.some(c=>c[0]==='bucket'));
+ }
+});
+test('storage denial and truncated bytes fail closed',async()=>{
+ await assert.rejects(fixture({storageError:new Error('storage denied')}).reader.download(team,album,id),/storage denied/);
+ await assert.rejects(fixture({blob:new Blob(['a'])}).reader.download(team,album,id),/size mismatch/);
+});
