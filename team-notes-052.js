@@ -3,6 +3,7 @@ function createTeamNotes052(root, request) {
   let generation = 0;
   let selected = '';
   let publishing = new Map();
+  let noteWrites = new Map();
   const el = (tag, value) => {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -13,7 +14,11 @@ function createTeamNotes052(root, request) {
   function clear(resetTeam = false) {
     generation++;
     root.replaceChildren();
-    if (resetTeam) { selected = ''; publishing = new Map(); }
+    if (resetTeam) {
+      selected = '';
+      publishing = new Map();
+      noteWrites = new Map();
+    }
   }
   function open(memberships, isSession) {
     clear();
@@ -40,6 +45,8 @@ function createTeamNotes052(root, request) {
     label.append(select);
     root.append(label, refresh, status, results);
     const team = selected;
+    // An old session's completion must never unlock a newer session's form.
+    const pendingNotes = noteWrites;
     const coach = memberships.find(m => m.teams.id === team)?.role === 'coach';
     const pollArea = el('section');
     pollArea.id = 'teamPolls052';
@@ -77,16 +84,20 @@ function createTeamNotes052(root, request) {
       if (archive) form.append(archive);
       form.append(feedback);
       const write = async (data) => {
-        if (!valid() || save.disabled) return;
+        if (!valid() || save.disabled || (!row && pendingNotes.has(team))) return;
         save.disabled = true;
         if (archive) archive.disabled = true;
         feedback.textContent = '保存中…';
         try {
           const filter = row ? {team_id:'eq.' + team,id:'eq.'+row.id,revision:'eq.'+row.revision} : {};
-          const result = await request(endpoint + new URLSearchParams({...filter,select:'id,revision'}), {
+          const operation = request(endpoint + new URLSearchParams({...filter,select:'id,revision'}), {
             method: row ? 'PATCH' : 'POST', prefer:'return=representation',
             body:JSON.stringify(row ? data : {...data,team_id:team})
           });
+          if (!row) pendingNotes.set(team,operation);
+          let result;
+          try { result = await operation; }
+          finally { if (!row) pendingNotes.delete(team); }
           if (!valid()) return;
           if (!Array.isArray(result) || result.length !== 1) {
             feedback.textContent = '別の端末で変更されたか、権限が変わりました。入力を控えてから一覧を更新してください。';
@@ -96,7 +107,8 @@ function createTeamNotes052(root, request) {
         } catch {
           if (valid()) feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
         } finally {
-          save.disabled = false;
+          // A POST may have committed even when its response was lost.
+          if (row) save.disabled = false;
           if (archive) archive.disabled = false;
         }
       };
@@ -122,6 +134,12 @@ function createTeamNotes052(root, request) {
         paramsForPage.set('or', '(' + older +
           'and(pinned.eq.'+pinned+',updated_at.lt.'+updated_at+'),' +
           'and(pinned.eq.'+pinned+',updated_at.eq.'+updated_at+',id.lt.'+id+'))');
+      }
+      const pending = pendingNotes.get(team);
+      if (pending) {
+        status.textContent = 'ノートを掲載中…';
+        try { await pending; } catch { /* Reconcile by reading the current list. */ }
+        if (!valid()) return;
       }
       status.textContent = '取得中…';
       const rows = await request(endpoint + paramsForPage);
