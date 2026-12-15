@@ -1316,7 +1316,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  }
  function filtered(){
   const athlete=person.select.value,mode=filter.select.value;
-  const sites=new Set(affiliations.filter(a=>!athlete||a.athlete_id===athlete).map(a=>a.location_id));
+  const sites=new Set(affiliations.filter(a=>people.has(a.athlete_id)&&(!athlete||a.athlete_id===athlete)).map(a=>a.location_id));
   return rows.filter(r=>r.common
    ? mode!=='personal'&&(mode!=='affiliation'||!r.calendar_location_id||sites.has(r.calendar_location_id))
    : (mode==='all'||mode==='personal')&&(!athlete||r.athlete_id===athlete));
