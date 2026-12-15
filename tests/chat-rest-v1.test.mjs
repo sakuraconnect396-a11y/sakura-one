@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createChatRest} from '../drafts/chat-rest-v1.mjs';
+const team='11111111-1111-4111-8111-111111111111';
+const room='22222222-2222-4222-8222-222222222222';
+function mock(data=[]){
+ const calls=[];
+ const api=createChatRest(async (...args)=>{calls.push(args);return data},()=>true);
+ return {api,calls};
+}
+test('rooms use active team scope and stable order',async()=>{
+ const {api,calls}=mock();await api.rooms(team);
+ const url=new URL(calls[0][0],'https://example.invalid');
+ assert.equal(url.pathname,'/rest/v1/chat_rooms');
+ assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+ assert.equal(url.searchParams.get('archived'),'eq.false');
+ assert.equal(url.searchParams.get('order'),'name.asc,id.asc');
+});
+test('messages use both scopes and return chronological copy',async()=>{
+ const rows=[{id:2},{id:1}],{api,calls}=mock(rows);
+ assert.deepEqual(await api.messages(team,room),[{id:1},{id:2}]);
+ assert.deepEqual(rows,[{id:2},{id:1}]);
+ const q=new URL(calls[0][0],'https://example.invalid').searchParams;
+ for(const [k,v] of Object.entries({team_id:'eq.'+team,room_id:'eq.'+room,deleted_at:'is.null',limit:'100',order:'created_at.desc,id.desc'}))assert.equal(q.get(k),v);
+});
+test('send trims body and never supplies sender identity',async()=>{
+ const {api,calls}=mock();await api.send(team,room,' hello ');
+ assert.equal(calls[0][0],'/rest/v1/chat_messages');
+ const opts=calls[0][1];assert.equal(opts.method,'POST');
+ assert.equal(opts.prefer,'return=minimal');
+ assert.deepEqual(JSON.parse(opts.body),{team_id:team,room_id:room,body:'hello'});
+});
+test('invalid scope and message rejected before network',async()=>{
+ const {api,calls}=mock();
+ await assert.rejects(api.rooms('bad'),TypeError);
+ await assert.rejects(api.messages(team,'bad'),TypeError);
+ for(const body of ['', ' ',null,'🌸'.repeat(10001)])await assert.rejects(api.send(team,room,body),TypeError);
+ assert.equal(calls.length,0);
+});
+test('inactive scope never calls network',async()=>{
+ let calls=0;const api=createChatRest(async()=>{calls++},()=>false);
+ await assert.rejects(api.rooms(team),/Inactive chat scope/);
+ await assert.rejects(api.messages(team,room),/Inactive chat scope/);
+ await assert.rejects(api.send(team,room,'hello'),/Inactive chat scope/);
+ assert.equal(calls,0);
+});
+test('discard in-flight responses after scope changes',async()=>{
+ for(const invoke of [a=>a.rooms(team),a=>a.messages(team,room),a=>a.send(team,room,'hello')]){
+  let active=true,resolve;
+  const api=createChatRest(()=>new Promise(r=>{resolve=r}),()=>active);
+  const pending=invoke(api);active=false;resolve([]);
+  await assert.rejects(pending,/Inactive chat scope/);
+ }
+});
+test('network and authorization failures propagate without retry or fallback',async()=>{
+ let calls=0;const error=new Error('denied');
+ const api=createChatRest(async()=>{calls++;throw error},()=>true);
+ for(const invoke of [a=>a.rooms(team),a=>a.messages(team,room),a=>a.send(team,room,'hello')])await assert.rejects(invoke(api),e=>e===error);
+ assert.equal(calls,3);
+});
+test('malformed message response rejected',async()=>{
+ const {api}=mock(null);await assert.rejects(api.messages(team,room),/Invalid response/);
+});
+test('requires authenticated request and scope guard',()=>{
+ assert.throws(()=>createChatRest(null,()=>true),TypeError);
+ assert.throws(()=>createChatRest(async()=>[],null),TypeError);
+});
