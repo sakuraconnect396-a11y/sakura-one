@@ -26,11 +26,20 @@ for(const [label,engine,device] of targets){
             closed:true,myChoices:[],id:'fixture'});
           return 'fixture';
         }
-        if(path.includes('team_poll_list_052'))return [...rows];
+        if(path.includes('team_poll_list_052')){
+          if(window.delayList)return new Promise(resolve=>window.finishList=()=>resolve([...rows]));
+          return [...rows];
+        }
+        if(path.includes('team_poll_vote_052')||path.includes('team_poll_close_052'))
+          return new Promise((resolve,reject)=>window.deny=()=>reject({code:'42501'}));
         return [];
       };
       const app=createTeamNotes052(document.querySelector('main'),request);
       window.openTeam=id=>app.open([{role:'coach',teams:{id,name:id}}],()=>true);
+      window.seed=()=>{
+        rows.splice(0,rows.length,{id:'sample',title:'架空の限定投票',options:['朝','夜'],
+          deadline:'2099-01-01T00:00:00Z',closed:false,myChoices:[1]});
+      };
       window.resetSession=()=>app.clear(true);
       openTeam('A');
     });
@@ -68,6 +77,24 @@ for(const [label,engine,device] of targets){
     await create.waitFor();
     await page.evaluate(()=>finish());
     assert.equal(await page.locator('#teamPolls052 article').count(),1);
+    await page.evaluate(()=>seed());
+    const refresh=page.getByRole('button',{name:'投票を更新'});
+    for(const action of ['回答を保存','回答を取り消す','投票を締め切る']){
+      await page.evaluate(()=>{window.deny=null;window.finishList=null;window.delayList=false});
+      await refresh.click();
+      await page.getByRole('button',{name:action}).click();
+      await page.waitForFunction(()=>!!window.deny);
+      await page.evaluate(()=>window.delayList=true);
+      await refresh.click();
+      await page.waitForFunction(()=>!!window.finishList);
+      await page.evaluate(()=>deny());
+      await page.getByText('投票の権限を確認できません。',{exact:false}).waitFor();
+      assert.equal(await page.locator('#teamPolls052 article').count(),0);
+      await page.evaluate(async()=>{finishList();await new Promise(r=>requestAnimationFrame(()=>r()))});
+      assert.equal(await page.locator('#teamPolls052 article').count(),0);
+      assert.equal(await create.count(),0);
+    }
+    console.log('PASS',label,'denied vote, withdrawal and closing discard delayed results');
     console.log('PASS',label,'pending poll publication survives refresh and stays scoped to team and session');
   }finally{await browser.close()}
 }

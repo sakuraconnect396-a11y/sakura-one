@@ -239,7 +239,14 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
       if (result!==true) throw Error('Unexpected result');
       await load();
     } catch (error) {
-      if (valid()) message.textContent = error?.code==='22023' && action==='vote'
+      if (!valid()) return;
+      if (error?.isAccessError || error?.code==='42501') {
+        ++loadVersion;
+        results.replaceChildren();
+        status.textContent='投票の権限を確認できません。「投票を更新」で再確認してください。';
+        return;
+      }
+      message.textContent = error?.code==='22023' && action==='vote'
         ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
         : '操作結果を確認できません。投票一覧を更新してご確認ください。';
     } finally {

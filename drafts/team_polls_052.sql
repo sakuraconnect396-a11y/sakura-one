@@ -60,6 +60,10 @@ begin
   end if;
   insert into private.team_polls_052(team_id,title,options,multi,deadline)
     values(t,btrim(ttl),cleaned,multi,due) returning id into result;
+  -- Lock waits can outlive the membership checked at entry.
+  if auth.uid() is null or not coalesce(public.is_team_coach(t),false) then
+    raise exception 'Coach access required' using errcode='42501';
+  end if;
   return result;
 end;
 $$;
@@ -85,6 +89,7 @@ begin
     insert into private.team_ballots_052(poll_id,voter,choices) values(p,u,picks)
     on conflict(poll_id,voter) do update set choices=excluded.choices;
   end if;
+  if not private.team_poll_access_052(t,u) then raise exception 'Membership required' using errcode='42501'; end if;
   return true;
 end;
 $$;
@@ -96,6 +101,9 @@ begin
     raise exception 'Coach access required' using errcode='42501';
   end if;
   update private.team_polls_052 set closed=true where id=p and team_id=t;
+  if auth.uid() is null or not coalesce(public.is_team_coach(t),false) then
+    raise exception 'Coach access required' using errcode='42501';
+  end if;
   return found;
 end;
 $$;
