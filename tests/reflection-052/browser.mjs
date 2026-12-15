@@ -1,3 +1,5 @@
+import {checkNoticeEntry} from './notification-entry.mjs';
+import './album-retry.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -5,7 +7,8 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {chromium,webkit,devices} from 'playwright';
+import {devices,webkit} from 'playwright';
+import {targets, launchOptions} from './browser-targets.mjs';
 const repo=new URL('../../',import.meta.url);
 let root=repo,dropNavigation='';
 const mime={html:'text/html',mjs:'text/javascript',js:'text/javascript',png:'image/png'};
@@ -287,9 +290,8 @@ async function login(page,role){
  await page.locator('#login20 button[type=submit]').click();
  await page.locator('#recordsTab49').click();
 }
-for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],['iPhone WebKit',webkit,'iPhone 13']]){
- if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
- const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
+for(const [label,engine,descriptor] of targets){
+ const browser=await engine.launch(launchOptions(engine));
  try{
   const {context,revoke,signupCalls,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
@@ -344,6 +346,7 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
    await wrong.close();
   }
   if(!legacy)await verifyOfflineShell(browser,devices[descriptor],engine===webkit?'http':'transport');
+  await checkNoticeEntry(context,origin);
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE 確認版：全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です。').waitFor();
   await page.locator('#scheduleTab49').click();
@@ -571,6 +574,34 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await switchRole('parent');
   await notes.getByText('帽子と水筒を持ってきてください。').waitFor();
   assert.equal(await notes.getByText('ノートを編集').count(),0);
+  // Show a full first page, then revoke access before the next request.
+  const notesApi='**/rest/v1/team_notes_052?*';
+  const notePage=Array.from({length:51},(_,i)=>({
+   id:'note-'+i,title:'架空の限定ノート'+i,body:'非公開の連絡'+i,
+   pinned:false,revision:1,updated_at:'2026-12-13T00:00:00Z'
+  }));
+  await page.route(notesApi,route=>route.fulfill({json:notePage}),{times:1});
+  const refreshNotes=notes.getByRole('button',{name:'ノートを更新'});
+  await refreshNotes.click();
+  const moreNotes=notes.getByRole('button',{name:'続きのノートを表示'});
+  await moreNotes.waitFor();
+  assert.equal(await notes.locator('article').count(),50);
+  await page.route(notesApi,route=>route.fulfill({status:403,json:{code:'42501'}}),{times:1});
+  await moreNotes.click();
+  await notes.getByText('続きのノートを取得できません',{exact:false}).waitFor();
+  assert.equal(await notes.locator('article').count(),0);
+  assert.equal(await moreNotes.count(),0);
+  await refreshNotes.click();
+  await notes.getByText('帽子と水筒を持ってきてください。').waitFor();
+  assert.equal(await notes.locator('article').count(),1);
+  await page.route(notesApi,route=>route.fulfill({json:notePage}),{times:1});
+  await refreshNotes.click();
+  await moreNotes.waitFor();
+  await page.route(notesApi,route=>route.fulfill({json:[]}),{times:2});
+  await moreNotes.click();
+  await notes.getByText('チームノートはまだありません。',{exact:true}).waitFor();
+  assert.equal(await notes.locator('article').count(),0);
+  console.log('PASS',label,'notes pagination denial clears prior pages and retry reloads authorized notes');
   await switchRole('coach');
   await notes.getByText('ノートを編集',{exact:true}).click();
   page.once('dialog',dialog=>dialog.accept());
@@ -613,6 +644,34 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await polls.getByText('日曜：2票',{exact:true}).waitFor();
   await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
   assert.equal(await polls.getByRole('button',{name:'回答を保存'}).count(),0);
+  async function checkEmptyContinuation(area,api,refresh,more,empty,record){
+   const rows=Array.from({length:31},(_,i)=>({...record,id:'fixture-'+i}));
+   await page.route(api,route=>route.fulfill({json:rows}),{times:1});
+   await area.getByRole('button',{name:refresh}).click();
+   const next=area.getByRole('button',{name:more});
+   await next.waitFor();
+   assert.equal(await area.locator('article').count(),30);
+   await page.route(api,route=>route.fulfill({json:[]}),{times:2});
+   await next.click();
+   await area.getByText(empty,{exact:true}).waitFor();
+   assert.equal(await area.locator('article').count(),0);
+   assert.equal(await next.count(),0);
+   console.log('PASS',label,api,'empty continuation rechecks access');
+  }
+  // Losing team access must remove the cached ballot and totals on refresh.
+  await page.route('**/rpc/team_poll_list_052',route=>route.fulfill({
+   status:403,contentType:'application/json',body:JSON.stringify({code:'42501'})
+  }),{times:1});
+  await polls.getByRole('button',{name:'投票を更新'}).click();
+  await polls.getByText('投票を取得できません。',{exact:false}).waitFor();
+  for(const privateText of ['架空の練習日アンケート','日曜：2票','自分の回答：土曜、日曜'])
+   assert.equal(await polls.getByText(privateText,{exact:true}).count(),0);
+  await polls.getByRole('button',{name:'投票を更新'}).click();
+  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
+  await checkEmptyContinuation(polls,'**/rpc/team_poll_list_052','投票を更新','続きの投票を表示',
+   'チーム投票はまだありません。',{title:'架空の投票',closed:true,myChoices:[1],options:['朝','昼'],
+   deadline:'2026-12-13T00:00:00Z',createdAt:'2026-12-11T00:00:00Z'});
+  console.log('PASS',label,'poll refresh denial clears results and retry restores authorized ballot');
   await switchRole('athlete');
   const chat=page.locator('#teamChat052');
   const expandChat=()=>chat.locator('summary').first().click();
@@ -628,6 +687,8 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await switchRole('parent');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   assert.equal(await chat.getByText('メッセージを編集',{exact:true}).count(),0);
+  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを更新','前のメッセージを表示',
+   'メッセージはまだありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
   await switchRole('coach');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
@@ -642,3 +703,4 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
 }
 }finally{server.close();await rm(dir,{recursive:true,force:true});}
 function athleteId(){return '20000000-0000-0000-0000-000000000010';}
+await import('./auth-cleanup.mjs');

@@ -55,4 +55,19 @@ $$;
 revoke all on function public.bump_team_note_revision_052() from public, anon, authenticated;
 create trigger bump_team_note_revision_052 before update on public.team_notes_052
   for each row execute function public.bump_team_note_revision_052();
+
+-- RLS can use a snapshot taken before a row or foreign-key lock wait.
+-- Recheck in a fresh statement after the immediate foreign-key triggers.
+create function public.recheck_team_note_coach_052() returns trigger
+  language plpgsql volatile security invoker set search_path='' as $$
+begin
+  if not coalesce(public.is_team_coach(new.team_id),false) then
+    raise exception 'Coach access required' using errcode='42501';
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.recheck_team_note_coach_052() from public, anon, authenticated;
+create trigger recheck_team_note_coach_052 after insert or update on public.team_notes_052
+  for each row execute function public.recheck_team_note_coach_052();
 commit;

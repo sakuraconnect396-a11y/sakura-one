@@ -6,13 +6,15 @@ on:
       - 'supabase/migrations/**'
       - 'tests/**'
       - 'scripts/verify_album_restore_v1.py'
+      - 'scripts/check_v1_legacy.py'
+      - 'scripts/v1_catalog_fingerprint.sql'
       - '.github/workflows/release-recovery-040.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   restore:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       matrix:
@@ -22,4 +24,16 @@ jobs:
       - name: Check offline album recovery with synthetic files
         if: matrix.schema == 'catalog'
         run: python3 tests/test_album_restore_v1.py
+      - name: Run concurrent fee, invite, makeup, poll, chat, note and notification checks in disposable clusters
+        if: matrix.schema == 'catalog'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/recovery-venv"
+          "$RUNNER_TEMP/recovery-venv/bin/python" -m pip install --only-binary=:all: 'psycopg[binary]==3.3.10'
+          export PATH="$RUNNER_TEMP/recovery-venv/bin:/usr/lib/postgresql/16/bin:$PATH"
+          test -x /usr/lib/postgresql/16/bin/initdb
+          python3 -B tests/fee_concurrency_v1.py
+          python3 -B tests/invite_concurrency_v1.py
+          python3 -B tests/makeup_concurrency_v1.py
+          python3 -B tests/poll_concurrency_v1.py
+          python3 -B tests/push_concurrency_v1.py
       - run: bash tests/run_release_recovery_040.sh "${{ matrix.schema }}"

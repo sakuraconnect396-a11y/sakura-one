@@ -30,6 +30,11 @@ begin
  select distinct p_team,m.user_id,'attendance',case when p_approve then '振替申請が承認されました' else '振替申請が否認されました' end,'振替申請の結果をご確認ください。',r.id
  from public.team_members m join public.athletes a on a.team_id=m.team_id and a.id=r.athlete_id
  where m.team_id=p_team and (m.user_id=a.user_id or exists(select 1 from public.parent_links l where l.team_id=p_team and l.athlete_id=r.athlete_id and l.parent_user_id=m.user_id));
+ -- Earlier checks can predate a lock wait. Reject the whole transaction,
+ -- including attendance and notification writes, if access was withdrawn.
+ if not coalesce(public.is_team_coach(p_team),false) then
+  raise exception 'Access denied';
+ end if;
  return result_status;
 end $$;
 revoke all on function sakura_private.decide_makeup(uuid,uuid,boolean) from public,anon,authenticated;

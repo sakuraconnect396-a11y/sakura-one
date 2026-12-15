@@ -9,8 +9,11 @@ with protected_tables(name,mode) as (values
   ('private.reflection_reminder_history_052','private'),
   ('public.reflection_records_052','read'),
   ('public.reflection_feedback_052','read'),
+  ('public.monthly_fees','fees'),
   ('public.team_notes_052','notes')
 ), protected_functions(name,client_callable) as (values
+  ('public.confirm_monthly_fees(uuid,uuid[])',true),
+  ('public.cancel_fee_confirmation(uuid,uuid)',true),
   ('public.reflection_load_052(uuid,uuid,text,text)',true),
   ('public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint)',true),
   ('public.reflection_history_052(uuid,uuid)',true),
@@ -26,6 +29,9 @@ with protected_tables(name,mode) as (values
   ('public.team_messages_write_052(uuid,uuid,text,text,text,integer)',true),
   ('private.generate_reflection_reminders_052(date)',false),
   ('private.reflection_assignment_manager_052(uuid)',false),
+  ('private.team_message_role_052(uuid,uuid)',false),
+  ('public.bump_team_note_revision_052()',false),
+  ('public.recheck_team_note_coach_052()',false),
   ('private.team_poll_access_052(uuid,uuid)',false)
 ), table_evidence as (
   select t.name,case
@@ -35,9 +41,19 @@ with protected_tables(name,mode) as (values
       or has_table_privilege('anon',c.oid,'DELETE,TRUNCATE,TRIGGER') then 'anonymous_table_grant'
     when has_table_privilege('authenticated',c.oid,'DELETE,TRUNCATE,TRIGGER')
       or has_any_column_privilege('authenticated',c.oid,'REFERENCES')
-      or t.mode in ('private','read') and has_any_column_privilege('authenticated',c.oid,'INSERT,UPDATE')
+      or t.mode in ('private','read','fees') and has_any_column_privilege('authenticated',c.oid,'INSERT,UPDATE')
       or t.mode='private' and has_any_column_privilege('authenticated',c.oid,'SELECT')
       then 'unexpected_client_table_grant'
+    -- The family view uses column grants, including its team and athlete filters.
+    when t.mode='fees' and exists (
+      select 1 from unnest(array['team_id','athlete_id','billing_month','amount',
+        'payment_method','due_date','payment_status']) as required(col)
+      where not exists (
+        select 1 from pg_catalog.pg_attribute a
+        where a.attrelid=c.oid and a.attname=required.col and not a.attisdropped
+          and has_column_privilege('authenticated',c.oid,a.attnum,'SELECT')
+      )
+    ) then 'missing_client_read_grant'
     when t.mode in ('read','notes') and not has_table_privilege('authenticated',c.oid,'SELECT')
       then 'missing_client_read_grant'
   end as issue
@@ -47,11 +63,26 @@ with protected_tables(name,mode) as (values
   select f.name,case
     when p.oid is null then 'missing_function'
     when has_function_privilege('anon',p.oid,'EXECUTE') then 'anonymous_function_grant'
+    when has_function_privilege('authenticated',p.oid,'EXECUTE WITH GRANT OPTION')
+      then 'unexpected_client_grant_option'
     when has_function_privilege('authenticated',p.oid,'EXECUTE') is distinct from f.client_callable
       then 'unexpected_client_function_grant'
   end as issue
   from protected_functions f left join pg_proc p on p.oid=to_regprocedure(f.name)
+), note_triggers(name,kind) as (values
+  -- pg_trigger.tgtype: row=1, before=2, insert=4, update=16.
+  ('bump_team_note_revision_052',1+2+16),
+  ('recheck_team_note_coach_052',1+4+16)
 ), failures as (
+  select n.name,'missing_or_inactive_note_trigger' as issue
+  from note_triggers n where not exists (
+    select 1 from pg_catalog.pg_trigger t
+    where t.tgrelid=to_regclass('public.team_notes_052') and t.tgname=n.name
+      and t.tgfoid=to_regprocedure('public.'||n.name||'()')
+      and t.tgenabled in ('O','A') and t.tgtype=n.kind
+      and t.tgqual is null and t.tgattr::text='' and not t.tgdeferrable
+  )
+  union all
   select name,issue from table_evidence where issue is not null
   union all
   select name,issue from function_evidence where issue is not null

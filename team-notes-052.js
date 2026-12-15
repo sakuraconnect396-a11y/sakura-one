@@ -2,6 +2,9 @@
 function createTeamNotes052(root, request) {
   let generation = 0;
   let selected = '';
+  let publishing = new Map();
+  let noteWrites = new Map();
+  let chatWrites = new Map();
   const el = (tag, value) => {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -12,7 +15,12 @@ function createTeamNotes052(root, request) {
   function clear(resetTeam = false) {
     generation++;
     root.replaceChildren();
-    if (resetTeam) selected = '';
+    if (resetTeam) {
+      selected = '';
+      publishing = new Map();
+      noteWrites = new Map();
+      chatWrites = new Map();
+    }
   }
   function open(memberships, isSession) {
     clear();
@@ -39,19 +47,29 @@ function createTeamNotes052(root, request) {
     label.append(select);
     root.append(label, refresh, status, results);
     const team = selected;
+    // An old session's completion must never unlock a newer session's form.
+    const pendingNotes = noteWrites;
     const coach = memberships.find(m => m.teams.id === team)?.role === 'coach';
     const pollArea = el('section');
     pollArea.id = 'teamPolls052';
     root.append(pollArea);
-    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button});
+    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button, publishing});
     const chat = el('details');
     chat.id = 'teamChat052';
     const chatArea = el('section');
     chat.append(el('summary','全体チャット'),chatArea);
     root.append(chat);
     chat.addEventListener('toggle',() => {
-      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button});
+      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites});
     });
+    let invalidated = false;
+    const notesValid = () => !invalidated && valid();
+    function invalidateNotes(message) {
+      // Ignore outstanding page loads until the user refreshes the notes.
+      invalidated = true;
+      results.replaceChildren();
+      status.textContent = message;
+    }
     const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
     const text = (tag, caption, max, val) => {
       const label = el('label', caption), field = el(tag);
@@ -76,26 +94,36 @@ function createTeamNotes052(root, request) {
       if (archive) form.append(archive);
       form.append(feedback);
       const write = async (data) => {
-        if (!valid() || save.disabled) return;
+        if (!notesValid() || save.disabled || (!row && pendingNotes.has(team))) return;
         save.disabled = true;
         if (archive) archive.disabled = true;
         feedback.textContent = '保存中…';
         try {
           const filter = row ? {team_id:'eq.' + team,id:'eq.'+row.id,revision:'eq.'+row.revision} : {};
-          const result = await request(endpoint + new URLSearchParams({...filter,select:'id,revision'}), {
+          const operation = request(endpoint + new URLSearchParams({...filter,select:'id,revision'}), {
             method: row ? 'PATCH' : 'POST', prefer:'return=representation',
             body:JSON.stringify(row ? data : {...data,team_id:team})
           });
-          if (!valid()) return;
+          if (!row) pendingNotes.set(team,operation);
+          let result;
+          try { result = await operation; }
+          finally { if (!row) pendingNotes.delete(team); }
+          if (!notesValid()) return;
           if (!Array.isArray(result) || result.length !== 1) {
-            feedback.textContent = '別の端末で変更されたか、権限が変わりました。入力を控えてから一覧を更新してください。';
+            invalidateNotes('別の端末で変更されたか、権限が変わりました。「ノートを更新」で再確認してください。');
             return;
           }
           rerender();
-        } catch {
-          if (valid()) feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
+        } catch (error) {
+          if (!notesValid()) return;
+          if (error?.isAccessError || error?.code === '42501') {
+            invalidateNotes('ノートの権限を確認できません。「ノートを更新」で再確認してください。');
+            return;
+          }
+          feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
         } finally {
-          save.disabled = false;
+          // A POST may have committed even when its response was lost.
+          if (row) save.disabled = false;
           if (archive) archive.disabled = false;
         }
       };
@@ -109,7 +137,7 @@ function createTeamNotes052(root, request) {
         write({title:title.value.trim(), body:body.value.trim(), pinned:pin.checked});
       };
       if (archive) archive.onclick = () => {
-        if (valid() && confirm('このノートを選手・保護者の一覧から取り下げますか？')) write({archived:true});
+        if (notesValid() && confirm('このノートを選手・保護者の一覧から取り下げますか？')) write({archived:true});
       };
       return form;
     };
@@ -122,10 +150,22 @@ function createTeamNotes052(root, request) {
           'and(pinned.eq.'+pinned+',updated_at.lt.'+updated_at+'),' +
           'and(pinned.eq.'+pinned+',updated_at.eq.'+updated_at+',id.lt.'+id+'))');
       }
+      const pending = pendingNotes.get(team);
+      if (pending) {
+        status.textContent = 'ノートを掲載中…';
+        try { await pending; } catch { /* Reconcile by reading the current list. */ }
+        if (!notesValid()) return;
+      }
       status.textContent = '取得中…';
       const rows = await request(endpoint + paramsForPage);
-      if (!valid()) return;
+      if (!notesValid()) return;
       if (!Array.isArray(rows)) throw Error('Unexpected notes response');
+      // The previous response included a lookahead row. An empty continuation
+      // can mean that row-level access changed. Recheck from the first page.
+      if (after && !rows.length) {
+        results.replaceChildren();
+        return load();
+      }
       status.textContent = rows.length || after ? '' : 'チームノートはまだありません。';
       if (coach && !after) {
         const create = el('details');
@@ -149,24 +189,30 @@ function createTeamNotes052(root, request) {
       if (rows.length > 50) {
         const more = button('続きのノートを表示');
         more.onclick = async () => {
-          if (!valid() || more.disabled) return;
+          if (!notesValid() || more.disabled) return;
           more.disabled = true;
           try { await load(rows[49]); more.remove(); }
-          catch { if (valid()) status.textContent = '続きのノートを取得できませんでした。'; }
+          catch {
+            if (!notesValid()) return;
+            results.replaceChildren();
+            status.textContent = '続きのノートを取得できません。「ノートを更新」で再確認してください。';
+          }
           finally { more.disabled = false; }
         };
         results.append(more);
       }
     };
     load().catch(() => {
-      if (valid()) status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
+      if (!notesValid()) return;
+      results.replaceChildren();
+      status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
     });
   }
   return {clear, open};
 }
 
 /* Anonymous results are enforced and redacted by the server, not by this renderer. */
-function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
+function renderTeamPolls052(root, {request, team, coach, valid, el, button, publishing}) {
   const rpc = (action, fields = {}) => request('/rest/v1/rpc/team_poll_' + action + '_052', {
     method:'POST', body:JSON.stringify({p_team:team,...fields})
   });
@@ -190,10 +236,17 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
     try {
       const result = await rpc(action,payload);
       if (!valid()) return;
-      if (action==='create' ? typeof result!=='string' || !result : result!==true) throw Error('Unexpected result');
+      if (result!==true) throw Error('Unexpected result');
       await load();
     } catch (error) {
-      if (valid()) message.textContent = error?.code==='22023' && action==='vote'
+      if (!valid()) return;
+      if (error?.isAccessError || error?.code==='42501') {
+        ++loadVersion;
+        results.replaceChildren();
+        status.textContent='投票の権限を確認できません。「投票を更新」で再確認してください。';
+        return;
+      }
+      message.textContent = error?.code==='22023' && action==='vote'
         ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
         : '操作結果を確認できません。投票一覧を更新してご確認ください。';
     } finally {
@@ -222,8 +275,13 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
         msg.textContent='今日以降の締切日を選んでください。';return;
       }
       if (valid() && confirm('選手・保護者が回答できる匿名投票を掲載しますか？')) {
-        write('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
-          p_deadline:new Date(deadline.getTime()+86400000).toISOString()},[submit],msg);
+        if (publishing.has(team)) return;
+        const publication=rpc('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
+          p_deadline:new Date(deadline.getTime()+86400000).toISOString()})
+          .then(id=>{if (typeof id!=='string'||!id) throw Error('Unexpected poll ID');})
+          .finally(()=>publishing.delete(team));
+        publishing.set(team,publication);
+        load();
       }
     };
     return box;
@@ -272,11 +330,26 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
   }
   async function load(after=null, previous=null) {
     const step=++loadVersion;
+    const pending=publishing.get(team);
+    if (pending) {
+      results.replaceChildren();
+      status.textContent='投票を掲載中…';
+      try { await pending; } catch {
+        if (valid() && step===loadVersion)
+          status.textContent='掲載結果を確認できません。「投票を更新」で確認してください。';
+        return;
+      }
+      if (!valid() || step!==loadVersion) return;
+    }
     status.textContent='投票を取得中…';
     try {
       const rows=await rpc('list',after?{p_before:after.createdAt,p_cursor:after.id}:{});
       if (!valid()||step!==loadVersion) return;
       if (!Array.isArray(rows)) throw Error('Unexpected result');
+      if (after && !rows.length) {
+        results.replaceChildren();
+        return load();
+      }
       if (!after) {
         results.replaceChildren();
         if (coach) results.append(createForm());
@@ -290,13 +363,17 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
       }
       status.textContent=rows.length||after?'':'チーム投票はまだありません。';
     } catch {
-      if(valid()&&step===loadVersion)status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+      if(valid()&&step===loadVersion){
+        // A failed refresh may reflect revoked membership, even on later pages.
+        results.replaceChildren();
+        status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+      }
     }
   }
   load();
 }
 
-function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
+function renderTeamChat052(root, {request, team, coach, valid, el, button, chatWrites}) {
   const rpc = (method,payload={}) => request('/rest/v1/rpc/team_messages_'+method+'_052',{
     method:'POST',body:JSON.stringify({p_team:team,...payload})
   });
@@ -313,30 +390,70 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
   form.append(el('p','在籍中の選手と紐付け済みの保護者を含む、チーム全体に表示されます。連絡先などの個人情報は書かないでください。'),
     nameLabel,bodyLabel,send,feedback);
   root.append(form,refresh,status,list);
-  let generation=0, pending=null;
+  let generation=0;
   refresh.onclick=()=>{if(valid())load();};
-  async function write(args,buttons,msg) {
-    if(!valid()||buttons[0].disabled)return false;
-    buttons.forEach(b=>b.disabled=true);msg.textContent='保存中…';
+  const changing=new Map();
+  async function write(args,controls) {
+    const id=args.p_id;
+    if(!valid()||changing.has(id))return;
+    changing.set(id,controls);
+    controls.buttons.forEach(b=>b.disabled=true);
+    controls.msg.textContent='保存中…';
     try{
       const result=await rpc('write',args);
-      if(!valid())return false;
-      if(result!==true){msg.textContent='変更されていないか、別の端末で更新済みです。チャットを更新してください。';return false;}
-      await load();return valid();
-    }catch{
-      if(valid())msg.textContent='保存結果を確認できません。更新してご確認ください。';
-      return false;
-    }finally{buttons.forEach(b=>b.disabled=false);}
+      if(!valid())return;
+      changing.delete(id);
+      if(result!==true){
+        list.replaceChildren();
+        feedback.textContent='投稿が変更または取り下げられたため、操作を反映できませんでした。';
+      }
+      await load();
+    }catch(error){
+      if(!valid())return;
+      const current=changing.get(id);
+      changing.delete(id);
+      if(error?.isAccessError||error?.code==='42501'){
+        ++generation;
+        list.replaceChildren();
+        status.textContent='チャットの閲覧権限を確認できません。「チャットを更新」で再確認してください。';
+        return;
+      }
+      current.buttons.forEach(b=>b.disabled=false);
+      current.msg.textContent='保存結果を確認できません。更新してご確認ください。';
+    }
   }
-  form.onsubmit=async e=>{
+  async function followSend(entry){
+    send.disabled=true;
+    feedback.textContent='送信中…';
+    const sent=await entry.operation;
+    if(!valid())return;
+    send.disabled=false;
+    if(sent){
+      if(body.value.trim()===entry.message)body.value='';
+      feedback.textContent='送信しました。';
+    }else{
+      feedback.textContent='送信結果を確認できません。チャットを更新してご確認ください。';
+    }
+    await load();
+  }
+  form.onsubmit=e=>{
     e.preventDefault();
     const message=body.value.trim(),label=name.value.trim();
     if(!message){feedback.textContent='メッセージを入力してください。';return;}
-    if(!valid()||send.disabled)return;
-    if(!pending||pending.message!==message||pending.label!==label)
-      pending={message,label,id:crypto.randomUUID()};
-    const sent=await write({p_id:pending.id,p_action:'send',p_body:message,p_label:label},[send],feedback);
-    if(sent){pending=null;if(body.value.trim()===message)body.value='';feedback.textContent='送信しました。';}
+    const previous=chatWrites.get(team);
+    if(!valid()||send.disabled||previous?.operation)return;
+    // Reuse the server's idempotency key after a lost response, even on re-entry.
+    const entry=previous&&previous.message===message&&previous.label===label
+      ? previous : {message,label,id:crypto.randomUUID()};
+    chatWrites.set(team,entry);
+    entry.operation=rpc('write',{p_id:entry.id,p_action:'send',p_body:message,p_label:label})
+      .then(result=>result===true,()=>false)
+      .then(sent=>{
+        entry.operation=null;
+        if(sent)chatWrites.delete(team);
+        return sent;
+      });
+    followSend(entry);
   };
   function card(row){
     const box=el('article'), head=el('p'), message=el('p',row.body), msg=el('p');
@@ -347,14 +464,16 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
     if(row.mine)head.append('（自分）');
     head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
     box.append(head,message);
+    const controls={buttons:[],msg};
     if(row.mine){
       const editor=el('details'),editForm=el('form');
       const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:row.body});
       const save=button('編集を保存');save.type='submit';
+      controls.buttons.push(save);
       editForm.append(editLabel,save);editor.append(el('summary','メッセージを編集'),editForm);box.append(editor);
       editForm.onsubmit=e=>{
         e.preventDefault();
-        if(edit.value.trim())write({p_id:row.id,p_action:'edit',p_body:edit.value.trim(),p_revision:row.revision},[save],msg);
+        if(edit.value.trim())write({p_id:row.id,p_action:'edit',p_body:edit.value.trim(),p_revision:row.revision},controls);
         else msg.textContent='メッセージを入力してください。';
       };
     }
@@ -362,9 +481,15 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
       const withdraw=button('メッセージを取り下げ');
       withdraw.onclick=()=>{
         if(valid()&&confirm('チーム全体のチャットから取り下げますか？'))
-          write({p_id:row.id,p_action:'archive',p_revision:row.revision},[withdraw],msg);
+          write({p_id:row.id,p_action:'archive',p_revision:row.revision},controls);
       };
+      controls.buttons.push(withdraw);
       box.append(withdraw);
+    }
+    if(changing.has(row.id)){
+      changing.set(row.id,controls);
+      controls.buttons.forEach(b=>b.disabled=true);
+      msg.textContent='保存中…';
     }
     box.append(msg);return box;
   }
@@ -375,6 +500,10 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
       const rows=await rpc('list',cursor?{p_before:cursor.sentAt,p_cursor:cursor.id}:{});
       if(!valid()||step!==generation)return;
       if(!Array.isArray(rows))throw Error('Unexpected messages');
+      if(cursor&&!rows.length){
+        list.replaceChildren();
+        return load();
+      }
       if(!cursor)list.replaceChildren();
       previous?.remove();
       rows.slice(0,30).forEach(row=>list.append(card(row)));
@@ -392,5 +521,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
       }
     }
   }
-  load();
+  const pending=chatWrites.get(team);
+  if(pending?.operation)followSend(pending);
+  else load();
 }

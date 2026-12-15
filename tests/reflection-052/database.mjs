@@ -138,7 +138,7 @@ try{
     const list=(actor)=>runAs(db,actor,tx=>value(tx,'select public.team_messages_list_052($1)',[team]));
     await assert.rejects(post(other,'send','cross-team','fake'),e=>e.code==='42501');
     await assert.rejects(post(self,'send','　 ','fake'),e=>e.code==='22023');
-    for(const label of ['', '　 ', '\t', 'x'.repeat(41)])await assert.rejects(post(self,'send','Valid body',label),e=>e.code==='22023');
+    for(const label of [null, '　 ', '\t', 'x'.repeat(41)])await assert.rejects(post(self,'send','Valid body',label),e=>e.code==='22023');
     await assert.rejects(post(self,'send','x'.repeat(2001),'Fixture athlete'),e=>e.code==='22023');
     await assert.rejects(post(self,'send','Valid body','Fixture athlete',1),e=>e.code==='22023');
     assert.deepEqual(await list(self),[]);
@@ -170,6 +170,15 @@ try{
     assert.equal(await post(coach,'archive',null,null,2),true);
     assert.deepEqual(await list(self),[]);
     assert.equal(await value(db,'select archived from private.team_messages_052 where id=$1',[id]),true);
+    const unnamed=toId('8',2);
+    for(let i=0;i<2;i++)assert.equal(await runAs(db,self,tx=>value(tx,
+      "select public.team_messages_write_052($1,$2,'send','No name','',null)",[team,unnamed])),true);
+    const visible=await list(parent);
+    assert.equal(visible.length,1);
+    assert.equal(visible[0].label,'');
+    assert.equal(visible[0].role,'athlete');
+    await runAs(db,self,tx=>value(tx,
+      "select public.team_messages_write_052($1,$2,'archive',null,null,1)",[team,unnamed]));
   });
   await check('chat denies paused athlete and unlinked parent; active role remains accurate',async()=>{
     const mid=toId('8',99);
@@ -453,6 +462,16 @@ try{
     const expected={state:'candidate_access_expected',issues:[]};
     assert.deepEqual(await reads(db),expected);
     for(const [sql,name,issue] of [
+      ['grant execute on function public.cancel_fee_confirmation(uuid,uuid) to anon','public.cancel_fee_confirmation(uuid,uuid)','anonymous_function_grant'],
+      ['revoke execute on function public.confirm_monthly_fees(uuid,uuid[]) from authenticated','public.confirm_monthly_fees(uuid,uuid[])','unexpected_client_function_grant'],
+      ['grant execute on function public.confirm_monthly_fees(uuid,uuid[]) to authenticated with grant option','public.confirm_monthly_fees(uuid,uuid[])','unexpected_client_grant_option'],
+      ['grant update(payment_status) on public.monthly_fees to authenticated','public.monthly_fees','unexpected_client_table_grant'],
+      ['grant select(amount) on public.monthly_fees to anon','public.monthly_fees','anonymous_table_grant'],
+      ['revoke select(amount) on public.monthly_fees from authenticated','public.monthly_fees','missing_client_read_grant'],
+      ['alter table public.monthly_fees disable row level security','public.monthly_fees','row_security_disabled'],
+      ['alter table public.team_notes_052 disable trigger recheck_team_note_coach_052','recheck_team_note_coach_052','missing_or_inactive_note_trigger'],
+      ['drop trigger bump_team_note_revision_052 on public.team_notes_052','bump_team_note_revision_052','missing_or_inactive_note_trigger'],
+      ['grant execute on function private.team_message_role_052(uuid,uuid) to authenticated','private.team_message_role_052(uuid,uuid)','unexpected_client_function_grant'],
       ['grant select (voter) on private.team_ballots_052 to authenticated','private.team_ballots_052','unexpected_client_table_grant'],
       ['alter table public.reflection_records_052 disable row level security','public.reflection_records_052','row_security_disabled'],
       ['grant execute on function public.team_poll_list_052(uuid,timestamptz,uuid) to public','public.team_poll_list_052(uuid,timestamptz,uuid)','anonymous_function_grant'],

@@ -7,8 +7,13 @@ on:
       - 'reflection-*-052.mjs'
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
+      - 'drafts/push-worker-v1.mjs'
+      - 'drafts/legacy_push_guard_v1.sql'
+      - 'tests/push-worker-v1.test.mjs'
+      - 'tests/fixtures/legacy_push_v1.sql'
       - 'index.html'
       - 'sw.js'
+      - 'team-notes-052.js'
       - 'scripts/build_beta_052.py'
       - 'scripts/stage_beta_052.py'
       - 'scripts/beta_*_052.*'
@@ -33,6 +38,8 @@ jobs:
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
+      - run: node tests/push-worker-v1.test.mjs
+      - run: node tests/reflection-052/push-worker-db.mjs
   reflection-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -43,4 +50,13 @@ jobs:
           node-version: '22'
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: node tests/reflection-052/invite-identity.mjs
+      - run: node tests/reflection-052/invite-revoke.mjs
+      - run: node tests/reflection-052/membership-race.mjs
+      - run: node tests/reflection-052/makeup-coach.mjs
+      - run: node tests/reflection-052/poll-pending.mjs
+      - run: node tests/reflection-052/note-pending.mjs
+      - run: node tests/reflection-052/chat-pending.mjs
+      - run: node tests/reflection-052/parent-fees.mjs
+      - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs

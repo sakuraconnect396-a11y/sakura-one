@@ -30,21 +30,9 @@ returns jsonb language sql stable security definer set search_path='' as $$
  ) m
 $$;
 
-create function private.team_messages_write_052(t uuid,mid uuid,action text,text_body text,label text,expected integer)
-returns boolean language plpgsql security definer set search_path='' as $$
-declare u uuid:=auth.uid(); author text;
-begin
- if not private.team_poll_access_052(t,u) then
-   raise exception 'Membership required' using errcode='42501';
- end if;
- if mid is null or action is null or action not in ('send','edit','archive')
-     or (action<>'send' and (expected is null or expected<=0))
-     or (action<>'archive' and (text_body is null or char_length(btrim(text_body))>2000 or text_body !~ '[^[:space:]　]'))
-     or (action='send' and (expected is not null or label is null or label !~ '[^[:space:]　]' or char_length(btrim(label))>40 or label ~ '[[:cntrl:]]'))
- then raise exception 'Invalid chat change' using errcode='22023';
- end if;
- if action='send' then
-   select m.role into author from public.team_members m where m.team_id=t and m.user_id=u and (
+create function private.team_message_role_052(t uuid,u uuid) returns text
+language sql stable security invoker set search_path='' as $$
+   select m.role::text from public.team_members m where m.team_id=t and m.user_id=u and (
      m.role='coach' or (m.role='athlete' and exists (
        select 1 from public.athletes a where a.team_id=t and a.user_id=u and a.status='active'
      )) or (m.role='parent' and exists (
@@ -53,12 +41,35 @@ begin
      ))
    )
    order by case m.role when 'coach' then 0 when 'athlete' then 1 else 2 end limit 1;
+$$;
+revoke all on function private.team_message_role_052(uuid,uuid) from public,anon,authenticated;
+
+create function private.team_messages_write_052(t uuid,mid uuid,action text,text_body text,label text,expected integer)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare u uuid:=auth.uid(); author text; owner_id uuid; inserted boolean;
+begin
+ if not private.team_poll_access_052(t,u) then
+   raise exception 'Membership required' using errcode='42501';
+ end if;
+ if mid is null or action is null or action not in ('send','edit','archive')
+     or (action<>'send' and (expected is null or expected<=0))
+     or (action<>'archive' and (text_body is null or char_length(btrim(text_body))>2000 or text_body !~ '[^[:space:]　]'))
+     or (action='send' and (expected is not null or label is null or (label<>'' and label !~ '[^[:space:]　]') or char_length(btrim(label))>40 or label ~ '[[:cntrl:]]'))
+ then raise exception 'Invalid chat change' using errcode='22023';
+ end if;
+ if action='send' then
+   author:=private.team_message_role_052(t,u);
    if author is null then
      raise exception 'Membership required' using errcode='42501';
    end if;
    insert into private.team_messages_052(id,team_id,author_id,author_role,author_label,body)
    values(mid,t,u,author,btrim(label),btrim(text_body)) on conflict(id) do nothing;
-   return found or exists (
+   inserted:=found;
+   -- The user may still belong to the team under a different role after a lock wait.
+   if private.team_message_role_052(t,u) is distinct from author then
+     raise exception 'Membership changed' using errcode='42501';
+   end if;
+   return inserted or exists (
      select 1 from private.team_messages_052 m where m.id=mid and m.team_id=t and m.author_id=u
        and not m.archived and m.revision=1 and m.body=btrim(text_body) and m.author_label=btrim(label)
    );
@@ -69,9 +80,14 @@ begin
  else
    update private.team_messages_052 set archived=true,revision=revision+1
      where id=mid and team_id=t and (author_id=u or public.is_team_coach(t))
-       and not archived and revision=expected;
+       and not archived and revision=expected returning author_id into owner_id;
  end if;
- return found;
+ if not found then return false; end if;
+ if not private.team_poll_access_052(t,u)
+    or (action='archive' and owner_id<>u and not coalesce(public.is_team_coach(t),false)) then
+   raise exception 'Membership changed' using errcode='42501';
+ end if;
+ return true;
 end;
 $$;
 
