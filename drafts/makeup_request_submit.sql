@@ -23,6 +23,11 @@ begin
  insert into public.notifications(team_id,user_id,notification_type,title,body,reference_id)
  select p_team,m.user_id,'attendance','振替希望の連絡','振替申請をご確認ください。',rid
  from public.team_members m where m.team_id=p_team and m.role='coach';
+ -- Earlier checks can predate a lock wait. Reject the whole transaction,
+ -- including attendance and notification writes, if access was withdrawn.
+ if not coalesce(public.can_manage_attendance(p_team,p_athlete),false) then
+  raise exception 'Access denied';
+ end if;
  return rid;
 end $$;
 revoke all on function sakura_private.submit_makeup(uuid,uuid,uuid,uuid) from public,anon,authenticated;
