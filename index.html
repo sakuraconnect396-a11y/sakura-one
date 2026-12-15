@@ -3233,6 +3233,7 @@ async function loadEvents46(keepMakeup=false){
    head.textContent=[event.cancelled?'【中止】':'',event.event_date,event.start_time?.slice(0,5),event.title,event.location].filter(Boolean).join(' ／ ');card.append(head,body);root.append(card);
    const edit=document.createElement('form'),editMsg=document.createElement('p'),editSave=document.createElement('button'),cancel=document.createElement('button');
    const fields={};
+   const venueLabel=document.createElement('label'),venueSelect=document.createElement('select');venueLabel.textContent='登録済み拠点';venueSelect.add(new Option('指定なし',''));for(const opt of locationControl.options){if(opt.value)venueSelect.add(new Option(opt.textContent,opt.value));}if(event.calendar_location_id&&![...venueSelect.options].some(o=>o.value===event.calendar_location_id))venueSelect.add(new Option('登録済み拠点（停止中または取得不可）',event.calendar_location_id));venueSelect.value=event.calendar_location_id||'';venueLabel.append(venueSelect);edit.append(venueLabel);fields.calendar_location_id=venueSelect;
    for(const [key,label,type] of [['title','名称','text'],['event_date','開催日','date'],['end_date','終了日','date'],['start_time','開始時刻','time'],['location','会場','text'],['notes','備考','text']]){
     const l=document.createElement('label'),input=document.createElement('input');input.type=type;input.value=type==='time'?(event[key]||'').slice(0,5):event[key]||'';input.required=['title','event_date'].includes(key);l.append(document.createTextNode(label),input);edit.append(l);fields[key]=input;
    }
@@ -3243,7 +3244,7 @@ async function loadEvents46(keepMakeup=false){
     editSave.disabled=cancel.disabled=true;
     try{
      const q=new URLSearchParams({team_id:'eq.'+team,id:'eq.'+event.id,cancelled:'eq.false',select:'id'});
-     for(const key of ['title','event_date','end_date','start_time','location','notes'])q.set(key,event[key]==null?'is.null':'eq.'+event[key]);
+     for(const key of ['title','event_date','end_date','start_time','location','notes','calendar_location_id'])q.set(key,event[key]==null?'is.null':'eq.'+event[key]);
      const result=await request('/rest/v1/team_events?'+q,{method:'PATCH',prefer:'return=representation',body:JSON.stringify(patch)});
      if(!current())return;
      if(!Array.isArray(result)||result.length!==1)throw Error('変更未確認');
