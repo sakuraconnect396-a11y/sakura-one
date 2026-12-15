@@ -20,3 +20,11 @@ psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/beta_chat_album_platform_v1.sql
 psql -X -v ON_ERROR_STOP=1 -f tests/run_beta_chat_album_v1.sql
 psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/beta_chat_album_seed_v1.sql
 echo 'PASS: isolated chat album rehearsal'
+
+# Reuse only the disposable cluster, not the populated album database.
+export PGDATABASE=postgres
+ dropdb upgraded_restore
+ createdb upgraded_restore
+export PGDATABASE=upgraded_restore
+psql -X -v ON_ERROR_STOP=1 -f tests/health_staff_revocation_v1.sql
+echo 'PASS: health staff revocation regression'
