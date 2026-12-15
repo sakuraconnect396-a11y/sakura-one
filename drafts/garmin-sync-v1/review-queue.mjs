@@ -31,6 +31,7 @@ export function createReviewQueue({writeDiary,dismissalStore}){
     if(item.state==='dismissed'||dismissalStore?.has(scope,candidateId))return 'unavailable';
     if(item.state==='saving')return 'saving';
     const allowSimilar=asSeparate===true&&item.state==='similar';
+    const previousState=item.state;
     item.state='saving';
     const {date,distanceKm,durationMinutes}=item.candidate;
     try{
@@ -41,6 +42,10 @@ export function createReviewQueue({writeDiary,dismissalStore}){
       if(result==='saved'||result==='already-saved'){
         item.state='saved';
         return result;
+      }
+      if(result==='unavailable'){
+        item.state=previousState;
+        return 'unavailable';
       }
       if(result==='similar'){
         item.state='similar';
