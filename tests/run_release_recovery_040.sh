@@ -4,41 +4,99 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 source_db=''
 restore_db=''
+local_dirs=()
+
+# Two disposable PostgreSQL clusters, either as containers or as local
+# servers. SAKURA_RECOVERY_BACKEND=local runs without Docker on PATH-provided
+# PostgreSQL 16+ tools; the default prefers Docker and falls back to local.
+if [[ ${SAKURA_RECOVERY_BACKEND:-auto} == docker ]] ||
+   { [[ ${SAKURA_RECOVERY_BACKEND:-auto} == auto ]] && command -v docker >/dev/null 2>&1; }; then
+  backend=docker
+else
+  backend=local
+  for tool in initdb pg_ctl pg_isready psql pg_dump pg_restore pg_dumpall createdb; do
+    command -v "$tool" >/dev/null 2>&1 || {
+      printf 'Missing PostgreSQL tool for the local backend: %s\n' "$tool" >&2
+      exit 2
+    }
+  done
+fi
+
+stop_db() {
+  local instance=$1
+  if [[ $backend == docker ]]; then
+    docker stop "$instance" >/dev/null 2>&1 || true
+  elif [[ -n "$instance" ]]; then
+    pg_ctl -D "$instance/data" -m immediate -w stop >/dev/null 2>&1 || true
+    rm -rf "$instance"
+  fi
+}
 cleanup() {
-  for container in "$restore_db" "$source_db"; do
-    if [[ -n "$container" ]]; then docker stop "$container" >/dev/null 2>&1 || true; fi
+  for instance in "$restore_db" "$source_db"; do
+    if [[ -n "$instance" ]]; then stop_db "$instance"; fi
   done
   rm -rf "$work"
 }
 trap cleanup EXIT
 
 start_db() {
-  local instance
-  instance=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
-  for ((i=0; i<30; i++)); do
-    if docker exec "$instance" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
-      printf '%s\n' "$instance"
-      return
-    fi
-    sleep 1
-  done
-  docker stop "$instance" >/dev/null
-  return 1
+  if [[ $backend == docker ]]; then
+    local instance
+    instance=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+    for ((i=0; i<30; i++)); do
+      if docker exec "$instance" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+        printf '%s\n' "$instance"
+        return
+      fi
+      sleep 1
+    done
+    docker stop "$instance" >/dev/null
+    return 1
+  fi
+  local dir
+  dir=$(mktemp -d)
+  initdb -D "$dir/data" -U postgres -A trust -E UTF8 --no-locale >/dev/null || { rm -rf "$dir"; return 1; }
+  pg_ctl -D "$dir/data" -w -o "-h '' -k $dir -p 5432" -l "$dir/server.log" start >/dev/null || { rm -rf "$dir"; return 1; }
+  local_dirs+=("$dir")
+  printf '%s\n' "$dir"
 }
 sql() {
-  local container=$1 db=$2
+  local instance=$1 db=$2
   shift 2
-  docker exec -i "$container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$db" "$@"
+  if [[ $backend == docker ]]; then
+    docker exec -i "$instance" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$db" "$@"
+  else
+    psql -X -q -v ON_ERROR_STOP=1 -U postgres -h "$instance" -p 5432 -d "$db" "$@"
+  fi
 }
 archive() {
-  docker exec "$1" pg_dump -U postgres --format=custom "$2" >"$3"
-  docker exec -i "$1" pg_restore --list <"$3" >"$3.list"
-  test -s "$3.list"
+  local instance=$1 db=$2 file=$3
+  if [[ $backend == docker ]]; then
+    docker exec "$instance" pg_dump -U postgres --format=custom "$db" >"$file"
+    docker exec -i "$instance" pg_restore --list <"$file" >"$file.list"
+  else
+    pg_dump -U postgres -h "$instance" -p 5432 --format=custom "$db" >"$file"
+    pg_restore --list <"$file" >"$file.list"
+  fi
+  test -s "$file.list"
 }
 restore() {
   local target=${3:-$restore_db}
-  docker exec "$target" createdb -U postgres -T template0 "$1"
-  docker exec -i "$target" pg_restore -U postgres --exit-on-error --single-transaction -d "$1" <"$2"
+  if [[ $backend == docker ]]; then
+    docker exec "$target" createdb -U postgres -T template0 "$1"
+    docker exec -i "$target" pg_restore -U postgres --exit-on-error --single-transaction -d "$1" <"$2"
+  else
+    createdb -U postgres -h "$target" -p 5432 -T template0 "$1"
+    pg_restore -U postgres -h "$target" -p 5432 --exit-on-error --single-transaction -d "$1" <"$2"
+  fi
+}
+dump_roles() {
+  local instance=$1 file=$2
+  if [[ $backend == docker ]]; then
+    docker exec "$instance" pg_dumpall -U postgres --roles-only --no-role-passwords >"$file"
+  else
+    pg_dumpall -U postgres -h "$instance" -p 5432 --roles-only --no-role-passwords >"$file"
+  fi
 }
 fingerprint() {
   sql "$@" -At -c "select md5(jsonb_build_array(
@@ -80,7 +138,7 @@ sql "$source_db" postgres < tests/recovery_existing_rows.sql
 expected=$(fingerprint "$source_db" postgres)
 
 # Cluster roles are outside pg_dump's database archive.
-docker exec "$source_db" pg_dumpall -U postgres --roles-only --no-role-passwords >"$work/roles.sql"
+dump_roles "$source_db" "$work/roles.sql"
 sed '/^CREATE ROLE postgres;$/d' "$work/roles.sql" | sql "$restore_db" postgres
 archive "$source_db" postgres "$work/legacy.dump"
 restore legacy_restore "$work/legacy.dump"

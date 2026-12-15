@@ -1,0 +1,66 @@
+name: Ver.1.0 local verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Shipped assets, icons and service worker cache version
+        run: python3 tests/check_pwa_assets.py
+      - name: Ver.1.1 GPS and Garmin integration stays out of Ver.1.0
+        run: |
+          hits=$(grep -ril --exclude-dir=node_modules --exclude-dir=__pycache__ \
+            -e garmin -e '\.gpx' -e '\.tcx' -e 'fit file' \
+            index.html sw.js team-notes-052.js reflection-*.mjs preview drafts supabase scripts \
+            | grep -v 'athlete-analysis-v1/weekly-load-report.md' || true)
+          if [ -n "$hits" ]; then
+            echo "Ver.1.1 GPS/Garmin code found:" >&2
+            echo "$hits" >&2
+            exit 1
+          fi
+  consent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: album_consent
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parent consent withdrawal hides album media and storage rows
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/fixtures/album_consent_v1.sql -f tests/recovery_v1_album_consent.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture
+          PGDATABASE: album_consent
+  planner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+      - name: Practice menu, invites, roles and offline start
+        run: python tests/training_planner_browser.py
