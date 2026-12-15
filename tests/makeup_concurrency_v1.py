@@ -55,6 +55,12 @@ def rehearse(directory):
         print('PASS parent unlinked during submission')
         first.execute("insert into public.parent_links values(%s,%s,'00000000-0000-0000-0000-000000000003')",
                       (team, athlete))
+        race(first, second, lock+f"update public.team_events set cancelled=true where id='{source}'",
+             lambda: submit(second), 'Absence required')
+        check.assertEqual(first.execute('select count(*) from public.makeup_requests').fetchone(), (0,))
+        check.assertEqual(first.execute('select count(*) from public.notifications').fetchone(), (0,))
+        print('PASS source practice cancelled during submission')
+        first.execute('update public.team_events set cancelled=false where id=%s', (source,))
         request = submit(first)
         with check.assertRaises(psycopg.errors.UniqueViolation):
             wait_for_lock(first, second, False, lambda: submit(second))

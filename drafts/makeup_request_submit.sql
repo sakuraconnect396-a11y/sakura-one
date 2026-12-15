@@ -11,11 +11,14 @@ begin
   raise exception 'Access denied';
  end if;
  if p_source is null or p_target is null or p_source=p_target then raise exception 'Invalid event'; end if;
- perform 1 from public.event_attendance a join public.team_events e on e.team_id=a.team_id and e.id=a.event_id
+ perform 1 from public.event_attendance a
  where a.team_id=p_team and a.athlete_id=p_athlete and a.event_id=p_source and a.status='absent'
- and e.event_type='practice' and not e.cancelled and e.attendance_required
  for update of a;
- if not found then raise exception 'Absence required'; end if;
+ -- Read the event in a fresh snapshot after waiting for the attendance row.
+ if not found or not exists(
+  select 1 from public.team_events e where e.team_id=p_team and e.id=p_source
+  and e.event_type='practice' and not e.cancelled and e.attendance_required
+ ) then raise exception 'Absence required'; end if;
  if not exists(select 1 from public.team_events e where e.team_id=p_team and e.id=p_target and e.event_type in ('practice','makeup') and not e.cancelled and e.attendance_required and e.event_date >= (now() at time zone 'Asia/Tokyo')::date) then raise exception 'Invalid target'; end if;
  if exists(select 1 from public.event_attendance a where a.team_id=p_team and a.event_id=p_target and a.athlete_id=p_athlete) then raise exception 'Already assigned to target'; end if;
  insert into public.makeup_requests(team_id,athlete_id,source_event_id,target_event_id,requested_by)
