@@ -100,3 +100,27 @@ test('chat actions reject invalid scope and discard stale responses',async()=>{
  const pending=stale.remove(team,room,message);active=false;resolve(true);
  await assert.rejects(pending,/Inactive chat scope/);
 });
+
+const reader='44444444-4444-4444-8444-444444444444';
+test('read receipts use team room reader and visible message scopes',async()=>{
+ const {api,calls}=mock([{message_id:message},{message_id:message},{message_id:reader}]);
+ assert.deepEqual(await api.readIds(team,room,reader,[message]),[message]);
+ const url=new URL(calls[0][0],'https://example.invalid');
+ assert.equal(url.pathname,'/rest/v1/chat_message_reads');
+ for(const [key,value] of Object.entries({team_id:'eq.'+team,room_id:'eq.'+room,user_id:'eq.'+reader,message_id:'in.('+message+')',select:'message_id',limit:'100'}))assert.equal(url.searchParams.get(key),value);
+});
+test('read receipts reject invalid scope and skip empty lists',async()=>{
+ const {api,calls}=mock();
+ assert.deepEqual(await api.readIds(team,room,reader,[]),[]);
+ await assert.rejects(api.readIds(team,room,'bad',[message]),TypeError);
+ await assert.rejects(api.readIds(team,room,reader,['bad']),TypeError);
+ await assert.rejects(api.readIds(team,room,reader,Array(101).fill(message)),TypeError);
+ assert.equal(calls.length,0);
+});
+test('read receipts reject malformed data and stale responses',async()=>{
+ for(const value of [null,{},[{message_id:'bad'}]])await assert.rejects(mock(value).api.readIds(team,room,reader,[message]));
+ let active=true,resolve;
+ const api=createChatRest(()=>new Promise(r=>{resolve=r}),()=>active);
+ const pending=api.readIds(team,room,reader,[message]);active=false;resolve([{message_id:message}]);
+ await assert.rejects(pending,/Inactive chat scope/);
+});
