@@ -1,3 +1,16 @@
+# Ver.1.0 の一括ローカル再検証
+
+Docker・Supabase本番・有料サービスを使わずに、Ver.1.0の安全性・統合・復元の検査をまとめて実行します。
+
+```sh
+bash tests/verify_v1_local.sh            # 単体・競合・ブラウザ（数分）
+bash tests/verify_v1_local.sh --recovery # 0.35→0.52の移行・復元まで（10分以上）
+```
+
+前提は PostgreSQL 16 以上の `initdb`/`pg_ctl`/`psql`/`pg_dump`/`pg_restore`（PATH上、または `/usr/lib/postgresql/<版>/bin`）、Python 3.10以上と psycopg 3、Node.js 22以上です。ブラウザ検査には `npm ci --prefix tests/reflection-052 --ignore-scripts` と `tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit` が必要です。クラスタは実行ごとに使い捨てで、本番や実データには接続しません。実機・本番環境の確認は別途必要です。
+
+`tests/run_release_recovery_040.sh` は Docker がなければローカルPostgreSQLで動きます。明示する場合は `SAKURA_RECOVERY_BACKEND=local bash tests/run_release_recovery_040.sh catalog` を実行します（`synthetic` は架空スキーマ、`catalog` は旧版カタログの複製と8区分の定義照合）。
+
 # 練習メニューのブラウザテスト
 
 Python 3.9以上とPlaywright for Pythonを使用します。
