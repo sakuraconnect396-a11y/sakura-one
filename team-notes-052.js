@@ -290,7 +290,11 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
       }
       status.textContent=rows.length||after?'':'チーム投票はまだありません。';
     } catch {
-      if(valid()&&step===loadVersion)status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+      if(valid()&&step===loadVersion){
+        // A failed refresh may reflect revoked membership, even on later pages.
+        results.replaceChildren();
+        status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+      }
     }
   }
   load();

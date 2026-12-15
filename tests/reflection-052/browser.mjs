@@ -616,6 +616,17 @@ for(const [label,engine,descriptor] of targets){
   await polls.getByText('日曜：2票',{exact:true}).waitFor();
   await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
   assert.equal(await polls.getByRole('button',{name:'回答を保存'}).count(),0);
+  // Losing team access must remove the cached ballot and totals on refresh.
+  await page.route('**/rpc/team_poll_list_052',route=>route.fulfill({
+   status:403,contentType:'application/json',body:JSON.stringify({code:'42501'})
+  }),{times:1});
+  await polls.getByRole('button',{name:'投票を更新'}).click();
+  await polls.getByText('投票を取得できません。',{exact:false}).waitFor();
+  for(const privateText of ['架空の練習日アンケート','日曜：2票','自分の回答：土曜、日曜'])
+   assert.equal(await polls.getByText(privateText,{exact:true}).count(),0);
+  await polls.getByRole('button',{name:'投票を更新'}).click();
+  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
+  console.log('PASS',label,'poll refresh denial clears results and retry restores authorized ballot');
   await switchRole('athlete');
   const chat=page.locator('#teamChat052');
   const expandChat=()=>chat.locator('summary').first().click();
