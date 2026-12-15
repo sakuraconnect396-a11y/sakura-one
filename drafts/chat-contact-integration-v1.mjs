@@ -10,7 +10,7 @@ export function mountBetaContactPanel(root,{request,getSession,getMemberships,be
  const getScope=()=>{
   if(!session||getSession()!==session)return null;
   const m=getMemberships().find(m=>m.teams?.id===select.value);
-  return m?{session,team:m.teams.id,membership:m}:null;
+  return m?{session,team:m.teams.id,membership:JSON.stringify([m.teams.id,m.role,m.id??null])}:null;
  };
  const mount=createBetaChatMount(panel,{request,getScope,betaEnabled});
  root.append(select,panel);
