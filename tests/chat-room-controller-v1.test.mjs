@@ -32,3 +32,11 @@ test('failed send does not retry automatically',async()=>{
  await c.open('team');await c.select('room');assert.equal(await c.send('hello'),false);
  assert.equal(calls,1);assert.deepEqual(updates.at(-1),{error:'send-unconfirmed'});
 });
+
+test('returning to a room cannot duplicate a pending submission',async()=>{
+ const pending=deferred();let calls=0;
+ const c=createChatRoomController({rooms:async()=>[],messages:async()=>[],send:()=>{calls++;return pending.promise}},()=>{},()=>true);
+ await c.open('team');await c.select('room');const p=c.send('hello');
+ await c.select('other');await c.select('room');assert.equal(await c.send('hello'),false);
+ pending.resolve();assert.equal(await p,false);assert.equal(calls,1);
+});
