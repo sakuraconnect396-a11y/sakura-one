@@ -95,4 +95,18 @@ update public.athletes set status='paused' where id='20000000-0000-0000-0000-000
 set local role authenticated;
 select pg_temp.expect('10000000-0000-0000-0000-000000000003',0,0,false,1,'paused subject');
 reset role;
+-- Restore consent independently, then verify suspension alone denies access.
+insert into public.media_consents(team_id,athlete_id) values
+ ('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003');
+set local role authenticated;
+select pg_temp.expect('10000000-0000-0000-0000-000000000003',0,0,false,1,'paused with valid consent');
+reset role;
+update public.athletes set status='active' where id='20000000-0000-0000-0000-000000000003';
+set local role authenticated;
+select pg_temp.expect('10000000-0000-0000-0000-000000000003',2,1,false,2,'reactivated sibling');
+reset role;
+delete from public.parent_links where athlete_id='20000000-0000-0000-0000-000000000003';
+set local role authenticated;
+select pg_temp.expect('10000000-0000-0000-0000-000000000003',0,0,false,1,'unlinked sibling');
+reset role;
 commit;
