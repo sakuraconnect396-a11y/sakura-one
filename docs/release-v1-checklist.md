@@ -4,7 +4,7 @@
 
 ## 2026-12-15 ローカル再検証（隔離・架空データのみ）
 
-候補SHA `cc4f4479522bcdba04397df927810138f58fcee6`（codex/v1-combined-check の先端）。`bash tests/verify_v1_local.sh --recovery` で22区分すべて合格、不合格0件。Docker・Supabase本番・有料サービスは未使用。環境は PostgreSQL 16.16（使い捨てクラスタ）、Python 3.12＋psycopg 3.1、Node 22、Chromium 141 と WebKit 26。CIは PostgreSQL 17 のため版差が残る。
+候補SHA `cc4f4479522bcdba04397df927810138f58fcee6`（codex/v1-combined-check の先端）。`bash tests/verify_v1_local.sh --recovery` で24区分すべて合格、不合格0件。同じブランチのPR #69では GitHub Actions 10件がすべて成功（実Authのブラウザ検証と復元2モードを含む）。Docker・Supabase本番・有料サービスは未使用。環境は PostgreSQL 16.16（使い捨てクラスタ）、Python 3.12＋psycopg 3.1、Node 22、Chromium 141 と WebKit 26。CIは PostgreSQL 17 のため版差が残る。
 
 合格した範囲:
 
@@ -13,14 +13,15 @@
 - 0.40 の故障注入による切り戻し、復元後の健康情報・同意・権限の維持。
 - Node/Python 単体テスト、PGlite 隔離DB 20シナリオ、通知配信キュー、アルバム復元照合、ベータ配信ステージ。
 - Ver.1.1のGPS・Garmin連携が配信物・候補SQLに混入していないこと（機械的な検査）。
+- 配信物の整合性（index.htmlの参照先、manifestアイコンと実PNGの一致、Service Workerのキャッシュ対象、アプリ更新後のキャッシュ識別子の更新漏れ）。
+- 保護者同意の撤回・未同意・兄弟・休会の各状態で、アルバムのメディアと `storage.objects` の行が保護者と選手本人に返らないこと（[検証用モデル](v1-storage-auth-recovery.md)）。
 - Chromium（Android想定）と WebKit（iPhone想定）での招待の一回限り受諾・取消・所属競合、兄弟切替、月謝・日誌・出欠の分離、チャット・投票・ノートの権限失効、アルバム二重送信、ログアウトとキャッシュ削除、オフライン再表示。
 
 未確認のまま残る範囲（この検証では代替できないため、公開判断の前に個別確認が必要）:
 
 - 本番Supabaseの読み取り専用カタログ照合（手順と道具は [本番カタログ照合パック](v1-production-catalog-check.md)。本番へは未実行）と、本番バックアップの実復元。今回の catalog モードは複製フィクスチャに対する再現であり、本番の定義一致を保証しない。
 - 実機（実iPhone Safari・実Android Chrome）とホーム画面起動、通知の実配送、Service Worker の実機キャッシュ挙動（[実機チェックリスト](v1-device-checklist.md) で60分）。
-- Storage の署名付きURLの失効、保護者同意の撤回後のファイル閲覧、配信ワーカーの外部接続。配信再開は保留のまま。
-- GitHub Actions の実際の実行結果（この環境からは実行できない）。
+- Storage の署名付きURLの失効（既発行のURLは期限まで有効）と実バケットの挙動、配信ワーカーの外部接続。同意撤回後のDB上の扱いは検証用モデルで確認済み。配信再開は保留のまま。
 
 ### 優先度Sの確認状況（2026-12-15）
 
