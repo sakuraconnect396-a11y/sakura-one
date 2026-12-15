@@ -1,10 +1,13 @@
 import {createAlbumViewController} from './album-view-controller-v1.mjs';
 // Isolated beta UI; trusted caller owns authentication and closes on scope changes.
-export function mountAlbumView(root,{reader,remove,active,team,album,canDelete=()=>false}){
+export function mountAlbumView(root,{reader,remove,upload,active,team,album,canDelete=()=>false}){
  const doc=root.ownerDocument,win=doc.defaultView;
  let alive=true,url=null,items=[],busy=false;
  const el=(tag,label)=>{const n=doc.createElement(tag);if(label!==undefined)n.textContent=label;return n};
  const list=el('div'),preview=el('div'),status=el('p'),refresh=el('button','更新');
+ const picker=el('input');picker.type='file';picker.accept='image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime';
+ picker.setAttribute('aria-label','写真・動画を追加');
+ picker.onchange=()=>{const file=picker.files?.[0];picker.value='';if(file&&guard()&&!busy)controller.uploadItem(file)};
  status.setAttribute('role','status');refresh.type='button';
  function clearPreview(){preview.replaceChildren();if(url){win.URL.revokeObjectURL(url);url=null}}
  function valid(){return alive&&active()}
@@ -16,8 +19,8 @@ export function mountAlbumView(root,{reader,remove,active,team,album,canDelete=(
   if(canDelete(item)){const del=el('button','削除');del.type='button';del.disabled=busy;
    del.onclick=()=>{if(guard()&&list.contains(del)&&!busy&&canDelete(item)&&win.confirm('削除しますか？'))controller.deleteItem(item.id,true)};row.append(del)}
   list.append(row)
- }refresh.disabled=busy}
- const controller=createAlbumViewController({reader,remove,active:valid,publish(p){
+ }refresh.disabled=busy;picker.disabled=busy}
+ const controller=createAlbumViewController({reader,remove,upload,active:valid,publish(p){
   if(!guard())return;
   if('busy' in p)busy=p.busy;
   if('items' in p)items=p.items;
@@ -33,6 +36,6 @@ export function mountAlbumView(root,{reader,remove,active,team,album,canDelete=(
   render();
  }});
  refresh.onclick=()=>{if(guard()&&!busy){status.textContent='';controller.open(team,album)}};
- root.replaceChildren(refresh,status,list,preview);controller.open(team,album);
+ root.replaceChildren(refresh,status,list,preview);if(typeof upload==='function')root.insertBefore(picker,list);controller.open(team,album);
  return ()=>{if(!alive)return;alive=false;clearPreview();controller.clear();root.replaceChildren()};
 }
