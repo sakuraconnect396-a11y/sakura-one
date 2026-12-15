@@ -12,7 +12,7 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(741852,1);
  select coalesce(sum(file_size),0),coalesce(sum(file_size) filter(where team_id=new.team_id),0)
  into total_bytes,team_bytes from public.album_media;
- if new.file_size is null or new.file_size<=0 or new.file_size>52428800 then
+ if new.file_size is null or new.file_size<=0 or new.file_size>20971520 then
  raise exception 'Invalid file size' using errcode='22023'; end if;
  if total_bytes+new.file_size>524288000 or team_bytes+new.file_size>104857600 then
  raise exception 'Album storage quota exceeded' using errcode='23514'; end if;
