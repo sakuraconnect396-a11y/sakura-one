@@ -161,3 +161,26 @@ test('controller reports unconfirmed mutation and releases lock',async()=>{
  assert.deepEqual(patches.at(-1),{error:'action-unconfirmed'});
  assert.equal(await controller.edit(message,'new'),true);
 });
+
+import {mountChatRoomView} from '../drafts/chat-room-view-v1.mjs';
+function fakeChatDom(){
+ const doc={defaultView:{prompt:()=>null,confirm:()=>false}};
+ function node(tag){return {tag,ownerDocument:doc,children:[],value:'',textContent:'',setAttribute(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},contains(item){return this===item||this.children.some(c=>c.contains(item))},querySelectorAll(tag){return this.children.flatMap(c=>[...(c.tag===tag?[c]:[]),...c.querySelectorAll(tag)])}}}
+ doc.createElement=node;return node('root');
+}
+test('chat view exposes own actions only and ignores detached controls',async()=>{
+ const root=fakeChatDom(),calls=[];
+ const request=async(url,opts)=>{calls.push([url,opts]);if(url.includes('chat_rooms'))return [{id:room,name:'Team'}];if(url.includes('chat_message_reads'))return [];return [{id:message,sender_id:reader,body:'mine'},{id:team,sender_id:room,body:'other'}]};
+ const dispose=mountChatRoomView(root,request,()=>true,team,reader);
+ const settle=()=>new Promise(r=>setImmediate(r));
+ await settle();const select=root.children[0];select.value=room;select.onchange();await settle();
+ const buttons=root.querySelectorAll('button');
+ assert.equal(buttons.filter(b=>b.textContent==='編集').length,1);
+ assert.equal(buttons.filter(b=>b.textContent==='削除').length,1);
+ assert.equal(buttons.filter(b=>b.textContent==='既読にする').length,1);
+ const old=buttons.find(b=>b.textContent==='既読にする');
+ select.value='';select.onchange();await settle();const count=calls.length;
+ await old.onclick();assert.equal(calls.length,count);
+ dispose();assert.equal(root.children.length,0);
+ root.append(root.ownerDocument.createElement('new'));dispose();assert.equal(root.children.length,1);
+});
