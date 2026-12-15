@@ -66,6 +66,7 @@ case "${1:-synthetic}" in
     sql "$source_db" postgres < tests/fixtures/legacy_catalog_schema.sql
     sql "$source_db" postgres < tests/fixtures/legacy_table_grants_v1.sql
     legacy_metadata=$(sql "$source_db" postgres -At -f - < scripts/v1_catalog_fingerprint.sql)
+    grep -q '^client_role_security|2|' <<<"$legacy_metadata"
     grep -q '^table_access|37|' <<<"$legacy_metadata"
     grep -q '^functions|17|' <<<"$legacy_metadata"
     grep -q '^function_access|34|' <<<"$legacy_metadata"
@@ -97,6 +98,8 @@ if [[ "${1:-synthetic}" == catalog ]]; then
       return 1
     fi
   }
+  check_metadata_change client_role_security 'alter role authenticated bypassrls'
+  check_metadata_change client_role_security 'alter role anon login'
   check_metadata_change relation_security 'alter table public.teams force row level security'
   check_metadata_change columns 'alter table public.teams alter column name drop not null'
   check_metadata_change function_owners 'alter function public.is_team_member(uuid) owner to authenticated'
@@ -104,7 +107,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   check_metadata_change table_grant_options 'grant select on public.teams to authenticated with grant option'
   check_metadata_change column_grant_options 'grant select(name) on public.teams to authenticated with grant option'
   test "$(sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
-  echo 'Catalog drift detected and rolled back in all six categories.'
+  echo 'Catalog drift detected and rolled back in all seven categories.'
 fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster with identical existing data.'

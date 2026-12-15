@@ -16,6 +16,11 @@ routines as (
       'register_event_athletes','revoke_invite','update_attendance_time')
 ),
 items(tbl,category,item) as (
+  select actor::text,'client_role_security',jsonb_build_array(
+    r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,
+    r.rolcanlogin,r.rolinherit,r.rolreplication)
+  from clients join pg_catalog.pg_roles r on r.rolname=actor
+  union all
   select r.tbl,'relation_security',jsonb_build_array(pg_get_userbyid(c.relowner),
     c.relkind,c.relrowsecurity,c.relforcerowsecurity)
   from relations r join pg_catalog.pg_class c on c.oid=r.oid
