@@ -51,6 +51,7 @@ try{
       assert.ok(keys.includes('sakura-one-other-team'));
       assert.ok(keys.includes('sakura-one-%2Fother%2F:old'));
       assert.ok(!keys.includes('sakura-one-%2Fclub%2F:old'));
+      assert.equal(await page.locator('script[src="./team-notes-052.js"]').count(),1);
       await page.fill('#email20','offline-account@example.invalid');
       await page.fill('#password20','fixture-only');
       await page.click('#login20 button[type=submit]');
@@ -62,6 +63,7 @@ try{
       await page.waitForSelector('#email20');
       await page.waitForFunction(()=>typeof createTeamNotes052==='function' && !!document.getElementById('teamNotes052'));
       assert.equal(await page.evaluate(async()=> (await fetch('/rest/v1/notifications')).status),503);
+      assert.equal(await page.locator('script[src="./team-notes-052.js"]').count(),0);
       offline=true;
       await page.goto(origin+prefix+'?reopen=1');
       await page.waitForSelector('#email20');

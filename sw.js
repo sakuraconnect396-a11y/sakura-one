@@ -1,13 +1,30 @@
 const ROOT=new URL('./',self.location.href);
 const PREFIX='sakura-one-'+encodeURIComponent(ROOT.pathname)+':';
-const CACHE=PREFIX+'052-dev-offline3';
+const CACHE=PREFIX+'052-dev-offline4';
 const SHELL=new URL('index.html',ROOT).href;
 const STATIC=['manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png',
   'sakura-one-logo.png','sakura-one-logo-transparent.png','team-notes-052.js']
   .map(path=>new URL(path,ROOT).href);
+// WebKit can lose a script subrequest when the network drops during navigation.
+// Bundle only the same-origin static notes script into the offline copy.
+async function cacheShell(cache){
+  await cache.addAll([SHELL,...STATIC]);
+  const [page,script]=await Promise.all([
+    cache.match(SHELL),cache.match(new URL('team-notes-052.js',ROOT).href)
+  ]);
+  if(script.redirected || !/^(text|application)\/javascript\b/i.test(script.headers.get('content-type')))
+    throw new Error('Unexpected notes script response');
+  const tag='<script src="./team-notes-052.js"></script>';
+  const [html,js]=await Promise.all([page.text(),script.text()]);
+  if(!html.includes(tag)||/<\/script/i.test(js))throw new Error('Invalid offline shell');
+  const headers=new Headers(page.headers);
+  for(const name of ['content-length','content-encoding','etag','last-modified'])headers.delete(name);
+  const body=html.replace(tag,()=>'<script>'+js+'</script>');
+  await cache.put(SHELL,new Response(body,{headers}));
+}
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE)
-    .then(cache=>cache.addAll([SHELL,...STATIC]))
+    .then(cacheShell)
     .then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
