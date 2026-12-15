@@ -22,7 +22,7 @@ class BetaStage(unittest.TestCase):
             root.mkdir()
             # Build a standalone reviewed fake checkout from the app's tracked input files.
             for name in run(ROOT, "ls-files").splitlines():
-                if name in {"index.html","manifest.webmanifest","tests/build_beta_upgrade_rehearsal_052.py"} or name.startswith(("reflection-","team-notes-","scripts/","drafts/","icon-","sakura-one-logo")):
+                if name in {"index.html","manifest.webmanifest","tests/build_beta_upgrade_rehearsal_052.py"} or name.startswith(("reflection-","gps-file-import-","fit-raw-reader-","team-notes-","scripts/","drafts/","icon-","sakura-one-logo")):
                     p = root / name
                     p.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT/name, p)

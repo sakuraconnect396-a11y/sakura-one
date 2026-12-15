@@ -2,6 +2,7 @@
 
 Non-diary reads use empty fixture responses. External network is blocked.
 """
+import base64
 import json
 import os
 import re
@@ -9,7 +10,7 @@ import subprocess
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from training_planner_browser import ROOT, TEST_TIME
@@ -302,13 +303,41 @@ def run_browser(browser, base):
     login(2)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
-    diary.get_by_label("実走距離（km）").fill("6.25")
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
-    creator.get_by_label("練習日", exact=True).fill("2026-12-12")
+    gps = creator.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
+    gps.locator("summary").click()
+    diary_date = creator.get_by_label("練習日", exact=True)
+    default_diary_date = diary_date.input_value()
+    assert default_diary_date != "2026-12-12"
+    first_watch_file = {
+        "name": "fixture-private-route.gpx", "mimeType": "application/gpx+xml",
+        "buffer": b'<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk>'
+                  b'<name>fixture-private-track-title</name><trkseg>'
+                  b'<trkpt lat="0" lon="0"><time>2026-12-11T23:30:00Z</time></trkpt>'
+                  b'<trkpt lat="0" lon="0.0562076"><time>2026-12-12T00:00:00Z</time></trkpt>'
+                  b'</trkseg></trk></gpx>',
+    }
+    private_watch_markers = (
+        first_watch_file["name"], "fixture-private-track-title", "0.0562076",
+        "2026-12-11T23:30:00Z", base64.b64encode(first_watch_file["buffer"]).decode(),
+    )
+    gps_requests = []
+
+    def observe_gpx_request(request):
+        # Retain only outcomes and explicit writes for this synthetic fixture.
+        transmitted = unquote(request.url) + "\n" + (request.post_data or "")
+        gps_requests.append(any(marker in transmitted for marker in private_watch_markers))
+
+    page.on("request", observe_gpx_request)
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files(first_watch_file)
+    expect(gps).to_contain_text("6.25 km")
+    gps.get_by_role("button", name="日誌の入力欄に反映").click()
+    expect(creator.get_by_label("練習日", exact=True)).to_have_value("2026-12-12")
+    expect(creator.get_by_label("練習時間（分）")).to_have_value("30")
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("6.25")
     creator.get_by_label("練習の時間帯").select_option("early")
-    creator.get_by_label("練習時間（分）").fill("30")
     creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
     diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
     expect(diary.get_by_role("img", name="SAKURA ONE")).to_be_visible()
@@ -320,10 +349,63 @@ def run_browser(browser, base):
     diary.get_by_label("湿度（％）").fill("0")
     diary.get_by_label("風速（m/s）").fill("3.2")
     diary.get_by_label("風向き").select_option("NW")
-    diary.get_by_role("button", name="日誌を保存").click()
+    with page.expect_response(
+        lambda response: urlsplit(response.url).path == "/rest/v1/rpc/save_training_session_039"
+    ) as gpx_save:
+        diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
+    assert gpx_save.value.ok
+    payload = gpx_save.value.request.post_data_json
+    assert set(payload) == {
+        "p_edit", "p_session_kind", "p_duration", "p_team_id", "p_athlete_id",
+        "p_log_date", "p_detail", "p_metrics", "p_environment", "p_location_id",
+        "p_scores", "p_request_id",
+    }
+    assert payload["p_log_date"] == "2026-12-12"
+    assert payload["p_duration"] == 30
+    assert payload["p_scores"]["distance_km"] == 6.25
+    assert re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                        payload["p_request_id"])
+    page.remove_listener("request", observe_gpx_request)
+    assert gps_requests and not any(gps_requests), "GPX source data left the browser"
+    assert not page.evaluate(
+        "(markers) => [localStorage, sessionStorage].some(storage => Object.entries(storage)"
+        ".some(([key,value]) => markers.some(marker => (key + value).includes(marker))))",
+        list(private_watch_markers),
+    ), "GPX source data was retained in web storage"
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary_date).to_have_value(default_diary_date)
+    next_watch_file = {
+        **first_watch_file, "name": "next-day.gpx",
+        "buffer": first_watch_file["buffer"].replace(b"2026-12-11", b"2026-12-12").replace(
+            b"2026-12-12T00:00", b"2026-12-13T00:00"
+        ),
+    }
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files(next_watch_file)
+    expect(gps).to_contain_text("練習日 2026-12-13")
+    gps.get_by_role("button", name="日誌の入力欄に反映").click()
+    expect(diary_date).to_have_value("2026-12-13")
+    gps.get_by_role("button", name="取り込みを取り消す").click()
+    expect(diary_date).to_have_value(default_diary_date)
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+        **first_watch_file, "name": "same-file-with-a-different-name.gpx"
+    })
+    expect(gps).to_contain_text("このファイルは登録済みです。")
+    expect(gps.get_by_role("button", name="日誌の入力欄に反映")).to_be_disabled()
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+    gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+        "name": "same-workout-different-format.tcx", "mimeType": "application/xml",
+        "buffer": b'<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
+                  b'<Activity Sport="Running"><Id>2026-12-11T23:30:00Z</Id>'
+                  b'<Lap StartTime="2026-12-11T23:30:00Z"><TotalTimeSeconds>1800</TotalTimeSeconds>'
+                  b'<DistanceMeters>6240</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>',
+    })
+    expect(gps).to_contain_text("同じ日の似た記録があります。")
+    expect(gps.get_by_role("button", name="別の練習として入力欄に反映")).to_be_enabled()
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+
+
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
     saved_entry = diary.get_by_text("ブラウザから保存した架空日誌", exact=True).locator("..")
@@ -341,11 +423,37 @@ def run_browser(browser, base):
         creator.get_by_label("練習時間（分）").fill("20")
         creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
         diary.get_by_label("練習内容").fill(location + " diary")
-        diary.get_by_label("実走距離（km）").fill(distance)
+        if location.endswith("West"):
+            gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+                "name": "fictional.tcx", "mimeType": "application/xml",
+                "buffer": b'<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities>'
+                          b'<Activity Sport="Running"><Id>2026-12-12T05:00:00Z</Id>'
+                          b'<Lap StartTime="2026-12-12T05:00:00Z"><TotalTimeSeconds>1200</TotalTimeSeconds>'
+                          b'<DistanceMeters>4750</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>',
+            })
+            expect(gps).to_contain_text("4.75 km")
+            gps.get_by_role("button", name="日誌の入力欄に反映").click()
+            expect(creator.get_by_label("実走距離（km）")).to_have_value("4.75")
+        else:
+            fit_fixture = json.loads((ROOT / "tests/fixtures/watch_fit_051.json").read_text())
+            gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+                "name": "fictional-fit.zip", "mimeType": "application/zip",
+                "buffer": base64.b64decode(fit_fixture["zipFixtureCentral"]),
+            })
+            expect(gps).to_contain_text("3.5 km")
+            gps.get_by_role("button", name="日誌の入力欄に反映").click()
+            expect(creator.get_by_label("実走距離（km）")).to_have_value("3.5")
         diary.get_by_label("実際の練習拠点").select_option(label=location)
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")
+        expect(diary_date).to_have_value("2026-12-12")
         expect(diary).to_contain_text("練習拠点：" + location)
+        if location.endswith("Central"):
+            gps.get_by_label("GPX・TCX・FITファイル", exact=True).set_input_files({
+                "name": "same-file-alone.fit", "mimeType": "application/vnd.ant.fit",
+                "buffer": base64.b64decode(fit_fixture["fixtureCentral"]),
+            })
+            expect(gps).to_contain_text("このファイルは登録済みです")
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()
     calendar.get_by_label("予定の絞り込み").select_option("affiliation")
@@ -449,7 +557,7 @@ def run_browser(browser, base):
     expect(page.locator("#joinStatus22")).to_contain_text("参加を確認できませんでした")
     assert ("/rest/v1/rpc/accept_invite", 400) in events
     page.locator("#recordsTab49").click()
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
     expect(diary).to_contain_text("実走距離：6.25 km")
     expect(diary).to_contain_text("練習拠点：Fixture East")
@@ -520,6 +628,48 @@ def run_browser(browser, base):
     card.get_by_role("button", name="削除").tap()
     expect(calendar.get_by_role("button", name="2026-12-14 0件")).to_be_visible()
     expect(card).to_have_count(0)
+    logout()
+
+    # Distance-free FIT goes through the real session RPC, then a new Auth
+    # session reads it back. No synthetic REST responses in this path.
+    login(2)
+    page.locator("#recordsTab49").click()
+    diary.locator(":scope > summary").click()
+    timer_gps = diary.locator("details").filter(has_text="GPSウォッチの記録を取り込む")
+    timer_gps.locator(":scope > summary").click()
+    timer_picker = timer_gps.get_by_label("GPX・TCX・FITファイル", exact=True)
+    timer_fixture = json.loads((ROOT / "tests/fixtures/watch_fit_051.json").read_text())
+    timer_file = {
+        "name": "fictional-timer.fit",
+        "mimeType": "application/vnd.ant.fit",
+        "buffer": base64.b64decode(timer_fixture["noDistance"]),
+    }
+    timer_picker.set_input_files(timer_file)
+    expect(timer_gps).to_contain_text("距離は手入力")
+    timer_gps.get_by_role("button", name="日誌の入力欄に反映", exact=True).click()
+    expect(creator.get_by_label("練習時間（分）")).to_have_value("15")
+    expect(creator.get_by_label("実走距離（km）")).to_have_value("")
+    diary.get_by_label("練習内容").fill("架空FITの時間のみ")
+    with page.expect_response(
+        lambda response: urlsplit(response.url).path == "/rest/v1/rpc/save_training_session_039"
+    ) as timer_save:
+        diary.get_by_role("button", name="日誌を保存", exact=True).click()
+    assert timer_save.value.ok, timer_save.value.status
+    expect(diary.get_by_text("架空FITの時間のみ", exact=True)).to_be_visible()
+    logout()
+
+    login(2)
+    page.locator("#recordsTab49").click()
+    diary.locator(":scope > summary").click()
+    timer_entry = diary.get_by_text("架空FITの時間のみ", exact=True)
+    expect(timer_entry).to_have_count(1)
+    expect(timer_entry.locator("..")).to_contain_text("練習時間 15分")
+    expect(timer_entry.locator("..")).not_to_contain_text("実走距離")
+    timer_gps.locator(":scope > summary").click()
+    timer_picker.set_input_files({**timer_file, "name": "renamed-timer.fit"})
+    expect(timer_gps).to_contain_text("このファイルは登録済みです")
+    expect(timer_gps.get_by_role("button", name="日誌の入力欄に反映", exact=True)).to_be_disabled()
+    expect(timer_entry).to_have_count(1)
     logout()
 
     login(5)

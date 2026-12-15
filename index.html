@@ -3453,9 +3453,9 @@ $('addMenuKind37').onclick=()=>{
 };
 
 const diaryRetryIds42=new Map();
-async function saveDiaryOnce42(payload){
+async function saveDiaryOnce42(payload,importId=null){
  const key=JSON.stringify([uid,payload]);
- let id=diaryRetryIds42.get(key);
+ let id=importId||diaryRetryIds42.get(key);
  if(!id){id=crypto.randomUUID();diaryRetryIds42.set(key,id);}
  const result=await request('/rest/v1/rpc/'+(Object.prototype.hasOwnProperty.call(payload,'p_edit')?'save_training_session_039':Object.prototype.hasOwnProperty.call(payload,'p_environment')?'create_training_diary_with_environment':Object.prototype.hasOwnProperty.call(payload,'p_location_id')?'create_training_diary_with_venue':Object.prototype.hasOwnProperty.call(payload,'p_scores')?'create_training_diary_once_with_scores':'create_training_diary_once'),{method:'POST',body:JSON.stringify({...payload,p_request_id:id})});
  if(result!==id)throw new Error('保存した日誌のIDが一致しません。');
@@ -3654,6 +3654,53 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='日誌を保存';save.disabled=true;
   const feedback=document.createElement('p');feedback.setAttribute('role','status');
   const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);const environment=diaryEnvironment036(venue);const sessionFields=sessionFields039();form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,save,feedback);section.insertBefore(form,history);
+  const gps=document.createElement('details'),gpsTitle=document.createElement('summary'),gpsBody=document.createElement('div');
+  gpsTitle.textContent='GPSウォッチの記録を取り込む';gps.append(gpsTitle,gpsBody);form.insertBefore(gps,detail);
+  let clearGps=()=>{},gpsReady=false,importId=null,matchesImport=()=>true,reviewImportDate=async()=>null;
+  let diaryDateEdited=false;
+  const noteDiaryDateEdit=()=>{diaryDateEdited=true;};
+  date.addEventListener('input',noteDiaryDateEdit);
+  date.addEventListener('change',noteDiaryDateEdit);
+  async function importedDiaryExists(id){
+    if(!current())throw new Error('Inactive diary');
+    const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,id:'eq.'+id,select:'id'}));
+    if(!Array.isArray(rows)||rows.length>1||(rows.length&&rows[0]?.id!==id))throw new Error('Unconfirmed import lookup');
+    return rows.length===1;
+  }
+  async function findSimilarWatchDiary({date,minDistance,maxDistance,minMinutes,maxMinutes}){
+    if(!current())throw new Error('Inactive diary');
+    const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,
+      log_date:'eq.'+date,select:'id',limit:'1',and:'(distance_km.gte.'+minDistance+',distance_km.lte.'+maxDistance+
+       ',duration_minutes.gte.'+minMinutes+',duration_minutes.lte.'+maxMinutes+')'}));
+    if(!Array.isArray(rows)||rows.length>1)throw new Error('Unconfirmed candidate lookup');
+    return rows.length===1;
+  }
+  let gpsLoading=false,gpsLoadAttempt=0;
+  async function loadGpsImport(){
+    if(gpsReady||gpsLoading||!current()||!gps.open)return;
+    gpsLoading=true;
+    const attempt=gpsLoadAttempt++;
+    const status=document.createElement('p');status.setAttribute('role','status');status.textContent='取り込み画面を準備中…';
+    gpsBody.replaceChildren(status);
+    try{
+      // A failed module load can be cached for this document. Retry a new URL.
+      const {mountGpsFileImport}=attempt?await import('./gps-file-import-051.mjs?retry='+attempt):await import('./gps-file-import-051.mjs');
+      if(!current()||!gps.open)return;
+      gpsBody.replaceChildren();
+      clearGps=mountGpsFileImport(gpsBody,{date,distance:distance.root.querySelector('input'),minutes:sessionFields.nodes[1].querySelector('input'),
+       team,athlete:athlete.id,isDateEdited:()=>diaryDateEdited,wasSaved:importedDiaryExists,findSimilar:findSimilarWatchDiary,onSource:(id,matches=()=>true,reviewDate=async()=>null)=>{importId=id;matchesImport=matches;reviewImportDate=reviewDate;},isCurrent:()=>current()&&gps.open&&section.open});
+      gpsReady=true;
+    }catch{
+      if(current()&&gps.open){
+        status.textContent='取り込み画面を開けませんでした。通信が戻ったら再試行してください。';
+        const retry=document.createElement('button');retry.type='button';retry.textContent='取り込み画面を再読み込み';retry.onclick=loadGpsImport;
+        gpsBody.replaceChildren(status,retry);
+      }
+    }finally{gpsLoading=false;}
+  }
+  gps.addEventListener('toggle',()=>{if(gps.open)void loadGpsImport();else clearGps();});
+  // Closing the diary also abandons an unfinished file read or lookup.
+  section.addEventListener('toggle',()=>{if(!section.open)clearGps();});
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;
@@ -3671,6 +3718,10 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   });
   form.onsubmit=async ev=>{
     ev.preventDefault();if(!current()||save.disabled||!loaded||!detail.value.trim())return;
+    if(importId&&!matchesImport()){
+      feedback.textContent='ウォッチ由来の距離または時間（0より大きい値）が必要です。その値を戻すか、「取り込みを取り消す」を押して手入力として保存してください。';
+      return;
+    }
     const metrics={};
     for(const input of fields.querySelectorAll('input')){
       if(input.value==='')continue;
@@ -3680,8 +3731,21 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     save.disabled=true;
     try{
       form.inert=true;
-      await saveDiaryOnce42({p_edit:false,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
-      if(current()){scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
+      if(importId&&await importedDiaryExists(importId)){
+        if(current()){feedback.textContent='このファイルは登録済みです。日誌の履歴を確認してください。';await load();}
+        return;
+      }
+      if(!current())return;
+      if(importId){
+        const warning=await reviewImportDate(date.value);
+        if(!current())return;
+        if(warning){
+          feedback.textContent=warning+'履歴を確認し、別の練習であればもう一度「日誌を保存」を押してください。';
+          return;
+        }
+      }
+      await saveDiaryOnce42({p_edit:false,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}},importId);
+      if(current()){clearGps(true);scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{form.inert=false;if(current())save.disabled=false;}
   };

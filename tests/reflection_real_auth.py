@@ -1,6 +1,8 @@
 """Exercise Reflection RPCs with GoTrue password sessions and local PostgREST only."""
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -63,6 +65,42 @@ for _ in range(12):
     time.sleep(1)
 else:
     raise AssertionError("Reflection RPCs unavailable after schema reload")
+
+# Same immutable FIT bytes in two tabs produce this exact, team-scoped test ID
+# (verified in gps-fit-051.test.mjs). Both requests share the same fixture account.
+watch_id = "3a265926-96fa-8974-a2c3-4c7d2f0983c4"
+watch_api = API + "/rpc/save_training_session_039"
+watch_payload = dict(p_edit=False, p_request_id=watch_id, p_team_id=TEAM, p_athlete_id=ATHLETE,
+                     p_log_date="2026-12-12", p_detail="Synthetic concurrent FIT training", p_metrics={},
+                     p_scores=dict(distance_km=3.125), p_location_id=None, p_environment=None,
+                     p_session_kind=None, p_duration=15)
+tabs_ready = Barrier(2, timeout=5)
+
+def submit_from_tab(_):
+    tabs_ready.wait()
+    return exchange(watch_api, watch_payload, self_)
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(submit_from_tab, (1, 2)))
+assert results == [(200, watch_id), (200, watch_id)], ("Concurrent watch save", results)
+assert exchange(watch_api, watch_payload, self_) == (200, watch_id)
+conflict = dict(watch_payload, p_detail="This older tab must not overwrite", p_duration=16)
+assert exchange(watch_api, conflict, self_)[0] == 400
+for actor in (coach, parent, another_team, None):
+    assert exchange(watch_api, watch_payload, actor)[0] in (401, 403)
+
+def saved_watch(access):
+    query = ("/training_logs?select=id,detail,distance_km,duration_minutes&id=eq." + watch_id
+             + "&team_id=eq." + TEAM + "&athlete_id=eq." + ATHLETE)
+    req = Request(API + query, headers={"Authorization": "Bearer " + access})
+    with urlopen(req, timeout=5) as response:
+        return json.load(response)
+
+assert saved_watch(self_) == [dict(id=watch_id, detail=watch_payload["p_detail"],
+                                   distance_km=3.125, duration_minutes=15)]
+assert saved_watch(another_team) == []
+print("Real PostgREST: concurrent watch imports saved once, replay unchanged, foreign writes denied PASS")
+
 
 settings = dict(p_team=TEAM, p_period="monthly", p_enabled=True, p_fields=FIELDS,
                 p_metrics=["trainingDays"], p_feedback=False, p_expected_version=0,

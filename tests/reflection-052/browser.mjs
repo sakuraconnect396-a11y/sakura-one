@@ -53,7 +53,7 @@ const setup=async(browser,device)=>{
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
  const practiceId='51000000-0000-0000-0000-000000000005';
- let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok';
+ let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok', watchCheck='clear';
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -183,6 +183,22 @@ const setup=async(browser,device)=>{
    }
    data=url.searchParams.get('id').includes(meetId)?[meet]:[];
   }
+  if(path==='/rest/v1/training_logs'&&url.searchParams.get('select')==='id'){
+   assert.equal(auth,'athlete');
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
+   if(url.searchParams.has('and')){
+    assert.match(url.searchParams.get('log_date'),/^eq\.2026-12-1[023]$/);
+    assert.equal(url.searchParams.get('limit'),'1');
+    if(watchCheck==='candidate-fail')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    data=(url.searchParams.get('and').includes('distance_km.gte.2.450')||url.searchParams.get('and').includes('duration_minutes.gte.0')||url.searchParams.get('log_date')==='eq.2026-12-10')?[{id:'53000000-0000-0000-0000-000000000001'}]:[];
+   }else{
+    assert.match(url.searchParams.get('id'),/^eq\.[0-9a-f-]{36}$/);
+    if(watchCheck==='fail')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    data=watchCheck==='saved'?[{id:url.searchParams.get('id').slice(3)}]:[];
+   }
+  }
+  if(path==='/rest/v1/rpc/save_training_session_039')data=args.p_request_id;
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
   if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
   const oneAssignedRow=(items)=>{
@@ -242,7 +258,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,setWatchCheck:value=>{watchCheck=value;},setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -287,11 +303,96 @@ async function login(page,role){
  await page.locator('#login20 button[type=submit]').click();
  await page.locator('#recordsTab49').click();
 }
+async function verifyOfflineWatchInspector(browser,{simulateOffline}){
+ const kitDir=join(dir,'watch-qa');
+ const inspector=join(kitDir,'watch-check.html');
+ const commit='a'.repeat(40);
+ if(!watchInspectorBuilt){
+  const kit=join(dir,'watch-qa.zip'), second=join(dir,'watch-qa-repeat.zip');
+  for(const path of [kit,second])execFileSync('python3',['scripts/build_watch_qa_051.py',path,'--commit',commit],{cwd:fileURLToPath(repo)});
+  assert.ok((await readFile(kit)).equals(await readFile(second)),'Synthetic test kit is not reproducible');
+  execFileSync('python3',['-c',`
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+names = {"README.txt", "watch-check.html", "FIT-LICENSE.txt", "demo.gpx", "demo.tcx", "demo.fit",
+         "demo-gpx-original.zip", "demo-tcx-original.zip", "demo-fit-original.zip"}
+out = Path(sys.argv[2])
+out.mkdir()
+with ZipFile(sys.argv[1]) as archive:
+    assert set(archive.namelist()) == names and len(archive.namelist()) == len(names)
+    for name in names:
+        (out / name).write_bytes(archive.read(name))
+`,kit,kitDir]);
+  assert.ok((await readFile(join(kitDir,'README.txt'),'utf8')).startsWith('検証対象コミット: '+commit+'\n'));
+  watchInspectorBuilt=true;
+ }
+ const page=await browser.newPage();
+ // WebKit rejects file: navigation when the context starts offline. Block HTTP even during startup.
+ await page.route(/^https?:/,route=>route.abort());
+ const requests=[],errors=[],diagnostics=[];
+ page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url());});
+ page.on('pageerror',err=>errors.push(err.message));
+ page.on('console',msg=>{if(msg.text().startsWith('watch-inspector: '))diagnostics.push(msg.text());});
+ try{
+  await page.goto(pathToFileURL(inspector).href);
+  assert.equal(await page.locator('small').textContent(),'検証対象: '+commit);
+  const picker=page.getByLabel(/GPX・TCX・FIT/);
+  const result=page.locator('#result'),diary=page.locator('#diary'),comparison=page.locator('#comparison');
+  await page.getByText('ファイルを選ぶと確認できます。',{exact:true}).waitFor({timeout:8000});
+  // WebKit's offline emulator also interferes with local file IO. Both engines block and count HTTP(S) from startup.
+  if(simulateOffline)await page.context().setOffline(true);
+  for(const [ext,expected] of [['gpx',/GPX.*1\.112 km/],['tcx',/TCX.*2\.5 km/]]){
+   const buffer=await readFile(join(kitDir,'demo.'+ext));
+   await picker.setInputFiles({name:'fictional.'+ext,mimeType:'application/xml',buffer});
+   await page.getByText(expected).waitFor({timeout:8000}).catch(async err=>{
+    throw new Error('Offline inspector '+ext+': '+(await result.textContent())+' '+diagnostics.join(', '),{cause:err});
+   });
+  }
+  await comparison.filter({hasText:'異なる元データ'}).waitFor();
+  await picker.setInputFiles({name:'renamed.zip',mimeType:'application/zip',buffer:await readFile(join(kitDir,'demo-tcx-original.zip'))});
+  await comparison.filter({hasText:'同じ元データです'}).waitFor();
+  await picker.setInputFiles(join(kitDir,'demo-gpx-original.zip'));
+  await page.getByText(/GPX.*1\.112 km/).waitFor();
+  await comparison.filter({hasText:'異なる元データ'}).waitFor();
+  await picker.setInputFiles(join(kitDir,'demo.gpx'));
+  await comparison.filter({hasText:'同じ元データです'}).waitFor();
+  const short=Buffer.from('<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2026-12-12T15:00:00Z</time></trkpt><trkpt lat="0" lon="0.0003"><time>2026-12-12T15:00:25Z</time></trkpt></trkseg></trk></gpx>');
+  await picker.setInputFiles({name:'no-extension',mimeType:'application/octet-stream',buffer:short});
+  await page.getByText(/GPX.*約25秒/).waitFor({timeout:8000});
+  assert.match(await diary.textContent(),/練習日 2026-12-13.*時間 0分/);
+  await picker.setInputFiles({name:'stationary.gpx',mimeType:'application/xml',buffer:Buffer.from(short.toString().replace('0.0003','0'))});
+  await page.getByText(/日誌に取り込める距離・時間がありません/).waitFor();
+  assert.equal(await diary.isVisible(),false);
+  await picker.setInputFiles({name:'invalid.gpx',mimeType:'application/xml',buffer:Buffer.from('not XML')});
+  await diary.waitFor({state:'hidden',timeout:8000});
+  assert.equal(await diary.textContent(),'');
+  await picker.setInputFiles(join(kitDir,'demo-fit-original.zip'));
+  await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
+  await page.getByRole('button',{name:'表示を消す'}).click();
+  assert.equal(await result.textContent(),'ファイルを選ぶと確認できます。');
+  assert.equal(await diary.textContent(),'');
+  assert.equal(await comparison.textContent(),'');
+  await picker.setInputFiles(join(kitDir,'demo.fit'));
+  await page.getByText(/FIT.*3\.125 km/).waitFor({timeout:8000});
+  assert.equal(await comparison.isVisible(),false);
+  await picker.setInputFiles(join(kitDir,'demo-fit-original.zip'));
+  await comparison.filter({hasText:'同じ元データです'}).waitFor();
+  const syntheticFit=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
+  await picker.setInputFiles({name:'timer-only.fit',mimeType:'application/octet-stream',buffer:Buffer.from(syntheticFit.noDistance,'base64')});
+  await result.filter({hasText:/距離は手入力.*15分/}).waitFor();
+  assert.match(await diary.textContent(),/距離 手入力.*時間 15分/);
+  assert.deepEqual(requests,[]);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+}
+let watchInspectorBuilt=false;
 for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],['iPhone WebKit',webkit,'iPhone 13']]){
  if(process.env.REFLECTION_BROWSER&&!label.startsWith(process.env.REFLECTION_BROWSER))continue;
  const browser=await engine.launch(process.env.REFLECTION_CHROMIUM_PATH&&engine===chromium?{executablePath:process.env.REFLECTION_CHROMIUM_PATH,args:['--no-sandbox']}:{});
  try{
-  const {context,revoke,signupCalls,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  await verifyOfflineWatchInspector(browser,{simulateOffline:engine===chromium});
+  const {context,revoke,signupCalls,setWatchCheck,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -370,6 +471,411 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await attendance.locator('summary').click();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   await page.locator('#recordsTab49').click();
+  const diary=page.locator('#member22 details').filter({hasText:'架空の選手の練習日誌'}).first();
+  await diary.locator(':scope > summary').click();
+  const importPanel=diary.locator('details').filter({hasText:'GPSウォッチの記録を取り込む'});
+  await context.route(origin+'/gps-file-import-051.mjs',route=>route.abort(),{times:1});
+  await importPanel.locator('summary').click();
+  await importPanel.getByText(/取り込み画面を開けませんでした/).waitFor();
+  await importPanel.getByRole('button',{name:'取り込み画面を再読み込み'}).click();
+  const picker=importPanel.getByLabel('GPX・TCX・FITファイル',{exact:true});
+  await picker.waitFor();
+  assert.equal(await importPanel.getByText(/取り込み画面を開けませんでした/).count(),0);
+  const file=(data)=>({name:'fictional.gpx',mimeType:'application/gpx+xml',buffer:Buffer.from(data)});
+  await picker.setInputFiles(file('<!DOCTYPE gpx><gpx/>'));
+  await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
+  const fixtureXml=async extension=>(await readFile(fileURLToPath(new URL('tests/fixtures/watch_demo_051.'+extension,repo)),'utf8'))
+   .replace(/^<\?xml[^?]*\?>\s*/,'');
+  const sample=await fixtureXml('gpx');
+  const longTrack=await page.evaluate(async()=>{
+   const {readGpxSummary,readWatchSelection}=await import('/gps-file-import-051.mjs?long-track-test');
+   const pts=Array.from({length:5003},(_,i)=>'<trkpt lat="0" lon="'+(i/100000).toFixed(5)+'"/>').join('');
+   const xml='<gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'+pts+'</trkseg></trk></gpx>';
+   const file=new File([xml],'fictional-long.gpx');
+   let checks=0;
+   const canceled=await readWatchSelection(file,{isCurrent:()=>++checks<2});
+   return {canceled,checks,regular:(await readWatchSelection(file)).result,expected:readGpxSummary(xml)};
+  });
+  assert.equal(longTrack.canceled,null,'A long track can be abandoned before its next batch');
+  assert.equal(longTrack.checks,2);
+  assert.equal(longTrack.regular.distanceKm,5.562);
+  assert.deepEqual(longTrack.regular,longTrack.expected);
+  const rejectedLookups=[];
+  const countRejectedLookups=req=>{
+   const url=new URL(req.url());
+   if(url.pathname==='/rest/v1/training_logs'&&url.searchParams.get('select')==='id')rejectedLookups.push(url);
+  };
+  page.on('request',countRejectedLookups);
+  await picker.setInputFiles(file(''));
+  await importPanel.getByText(/ファイルが空です/).waitFor();
+  const stationary=sample.replace('lon="0.01"','lon="0"').replace('15:20:00Z','15:10:10Z').replace('16:01:00Z','16:00:10Z');
+  await picker.setInputFiles(file(stationary));
+  await importPanel.getByText(/日誌に取り込める距離・時間がありません/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  // A valid export is not to blame if the browser cannot compute its local ID.
+  await page.evaluate(()=>Object.defineProperty(window.crypto,'subtle',{configurable:true,value:undefined}));
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/このブラウザでは保存済み記録の照合ができません/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).isEnabled(),false);
+  await page.evaluate(()=>Object.defineProperty(window.crypto,'subtle',{configurable:true,value:{
+   async digest(){throw new Error('synthetic local detail');},
+  }}));
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/照合の準備ができませんでした/).waitFor();
+  assert.equal(await importPanel.getByText(/synthetic local detail/).count(),0);
+  await page.evaluate(()=>delete window.crypto.subtle);
+  page.off('request',countRejectedLookups);
+  assert.equal(rejectedLookups.length,0);
+  await picker.setInputFiles(file(stationary.replace('15:10:10Z','15:11:10Z')));
+  await importPanel.getByText(/0 km.*1分/).waitFor();
+  // Simulate a phone file provider that fails once, then allows a fresh selection.
+  const partial=file(sample.replace('<time>2026-12-12T15:20:00Z</time>',''));
+  // A slow Files-provider response cannot replace a newer choice.
+  const overlapLookups=[];
+  const observeOverlap=req=>{const url=new URL(req.url());if(url.pathname==='/rest/v1/training_logs'&&url.searchParams.has('id'))overlapLookups.push(url);};
+  page.on('request',observeOverlap);
+  await picker.evaluate(input=>{
+   const native=File.prototype.arrayBuffer;
+   File.prototype.arrayBuffer=async function(){
+    File.prototype.arrayBuffer=native;
+    const buffer=await native.call(this);
+    await new Promise(resolve=>{input.releaseEarlierWatchRead=resolve;});
+    return buffer;
+   };
+  });
+  await picker.setInputFiles(file(sample));
+  await page.waitForFunction(()=>Boolean(document.querySelector('input[aria-label="GPX・TCX・FITファイル"]')?.releaseEarlierWatchRead));
+  await picker.setInputFiles(partial);
+  await importPanel.getByText(/1[.,]112 km.*時間は手入力/).waitFor();
+  await picker.evaluate(async input=>{input.releaseEarlierWatchRead();delete input.releaseEarlierWatchRead;await new Promise(resolve=>setTimeout(resolve,0));});
+  assert.equal(await importPanel.getByText(/11分/).count(),0);
+  assert.equal(overlapLookups.length,1);
+  // Closing the outer diary invalidates an unfinished read even if reopened before it returns.
+  await picker.evaluate(input=>{
+   const native=File.prototype.arrayBuffer;
+   File.prototype.arrayBuffer=async function(){
+    File.prototype.arrayBuffer=native;
+    const buffer=await native.call(this);
+    await new Promise(resolve=>{input.releaseBeforeDiaryClose=resolve;});
+    return buffer;
+   };
+  });
+  await picker.setInputFiles(file(sample));
+  await page.waitForFunction(()=>Boolean(document.querySelector('input[aria-label="GPX・TCX・FITファイル"]')?.releaseBeforeDiaryClose));
+  await diary.locator(':scope > summary').click();
+  assert.equal(await diary.evaluate(el=>el.open),false);
+  await page.waitForFunction(()=>document.querySelector('input[aria-label="GPX・TCX・FITファイル"]')?.value==='');
+  await diary.locator(':scope > summary').click();
+  await picker.waitFor({state:'visible'});
+  await picker.evaluate(async input=>{input.releaseBeforeDiaryClose();delete input.releaseBeforeDiaryClose;await new Promise(resolve=>setTimeout(resolve,0));});
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).isEnabled(),false);
+  assert.equal(await importPanel.getByText(/11分|照合中|確認中/).count(),0);
+  page.off('request',observeOverlap);
+  assert.equal(overlapLookups.length,1);
+  await picker.evaluate(input=>{
+   const read=File.prototype.arrayBuffer;
+   File.prototype.arrayBuffer=async function(){
+    File.prototype.arrayBuffer=read;
+    await new Promise(resolve=>setTimeout(resolve,50));
+    if(input.files[0]!==this)throw new Error('Selection was cleared before the file was read');
+    input.dataset.fileReadWasAttached='true';
+    throw new DOMException('synthetic private path','NotReadableError');
+   };
+  });
+  await picker.setInputFiles(partial);
+  await importPanel.getByText(/端末からファイルを読み出せませんでした.*もう一度ファイルを選んで/).waitFor();
+  assert.equal(await picker.getAttribute('data-file-read-was-attached'),'true');
+  assert.equal(await picker.inputValue(),'');
+  assert.equal(await importPanel.getByText(/synthetic private path/).count(),0);
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  await picker.setInputFiles(partial);
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*時間は手入力/).waitFor();
+  assert.equal(await importPanel.getByText(/平均ペース/).count(),0);
+  await picker.setInputFiles(file(sample.replace('<time>2026-12-12T15:10:00Z</time>','')));
+  await importPanel.getByText(/練習日は手入力.*1[.,]112 km.*時間は手入力/).waitFor();
+  await picker.setInputFiles(file(sample.replace('2026-12-12T15:20:00Z','2026-12-12T14:00:00Z')));
+  await importPanel.getByText(/練習日は手入力.*1[.,]112 km.*時間は手入力/).waitFor();
+  const retryWatch=importPanel.getByRole('button',{name:'保存済み記録の照合を再試行'});
+  setWatchCheck('fail');
+  await picker.setInputFiles(file(sample));
+  await retryWatch.waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  setWatchCheck('saved');
+  await retryWatch.click();
+  await importPanel.getByText(/このファイルは登録済みです/).waitFor();
+  assert.equal(await retryWatch.isVisible(),false);
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  setWatchCheck('fail');
+  await picker.setInputFiles(file(sample));
+  await retryWatch.waitFor();
+  setWatchCheck('clear');
+  await retryWatch.click();
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*11分/).waitFor();
+  setWatchCheck('candidate-fail');
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/似た記録との照合ができませんでした/).waitFor();
+  const retryCandidates=importPanel.getByRole('button',{name:'似た記録の照合を再試行'});
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
+  assert.equal(await importPanel.getByRole('button',{name:'履歴を確認したので日誌の入力欄に反映',exact:true}).isEnabled(),true);
+  setWatchCheck('clear');
+  await retryCandidates.click();
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).waitFor();
+  assert.equal(await retryCandidates.count(),0);
+  const utf16Le=(xml)=>Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('<?xml version="1.0" encoding="UTF-16"?>'+xml,'utf16le')]);
+  await picker.setInputFiles(file(utf16Le('<!DOCTYPE gpx><gpx/>')));
+  await importPanel.getByText('このGPXファイルは読み込めません。',{exact:true}).waitFor();
+  await picker.setInputFiles(file(utf16Le(sample)));
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*1[.,]112 km.*11分/).waitFor();
+  const diaryCreator=diary.locator('form').filter({has:page.getByRole('button',{name:'日誌を保存',exact:true})});
+  const distance=diaryCreator.getByLabel('実走距離（km）',{exact:true});
+  assert.equal(await distance.inputValue(),'');
+  await distance.fill('4');
+  const duration=diaryCreator.getByLabel('練習時間（分）');
+  const dateBeforeImport=await diaryCreator.getByLabel('練習日',{exact:true}).inputValue();
+  await duration.fill('25');
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  await importPanel.getByText(/ウォッチの距離・時間は取り込んでいません/).waitFor();
+  assert.equal(await distance.inputValue(),'4');
+  assert.equal(await duration.inputValue(),'25');
+  assert.equal(await importPanel.locator('details').filter({hasText:/ラップの内訳/}).count(),0);
+  assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),dateBeforeImport);
+  assert.equal(await picker.isEnabled(),true);
+  assert.equal(await importPanel.getByRole('button',{name:'取り込みを取り消す'}).isVisible(),false);
+  await duration.fill('');
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  assert.equal(await distance.inputValue(),'4');
+  assert.equal(await diaryCreator.getByLabel('練習日',{exact:true}).inputValue(),'2026-12-13');
+  assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'11');
+  await importPanel.getByText(/入力済みの値は変更していません/).waitFor();
+  assert.equal(await picker.isEnabled(),false);
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  assert.equal(await distance.inputValue(),'4');
+  assert.equal(await picker.isEnabled(),true);
+
+  const tcxBody=await fixtureXml('tcx');
+  const tcx=(body)=>({name:'fictional.tcx',mimeType:'application/xml',buffer:Buffer.from(body)});
+  await picker.setInputFiles(tcx(tcxBody.replace('>240<','>274<').replace('699.5','799.5')));
+  await importPanel.getByText(/12分34秒（日誌は13分）（ウォッチの記録時間）/).waitFor();
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).click();
+  assert.equal(await duration.inputValue(),'13');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  assert.equal(await duration.inputValue(),'');
+  await picker.setInputFiles(tcx(tcxBody.replace('699.5','invalid')));
+  await importPanel.getByText('TCXの距離または時間が確認できません。',{exact:true}).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  const sprintBody='<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">'
+   +'<Activities><Activity Sport="Running"><Id>2026-12-12T15:10:00Z</Id><Lap StartTime="2026-12-12T15:10:00Z">'
+   +'<TotalTimeSeconds>14.6</TotalTimeSeconds><DistanceMeters>100</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>';
+  await picker.setInputFiles(tcx(sprintBody));
+  await importPanel.getByText(/0[.,]1 km.*約15秒（日誌は分単位）.*同じ日の似た記録/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'別の練習として入力欄に反映',exact:true}).isEnabled(),true);
+  const showAll=importPanel.getByRole('checkbox',{name:/すべての種類を表示/});
+  assert.match(await picker.getAttribute('accept'),/\.fit/);
+  const wrongExtension={name:'workout.gpx',mimeType:'application/octet-stream',buffer:utf16Le(tcxBody).swap16()};
+  await picker.setInputFiles(wrongExtension);
+  await importPanel.getByText(/GPXとして読み込めません/).waitFor();
+  await showAll.check();
+  assert.equal(await picker.getAttribute('accept'),null);
+  await page.evaluate(()=>{
+   const proto=DOMParser.prototype,native=proto.parseFromString;
+   window.captureWatchParses={native,count:0};
+   proto.parseFromString=function(input,type){
+    if(type==='application/xml'&&input.includes('TrainingCenterDatabase'))window.captureWatchParses.count++;
+    return native.call(this,input,type);
+   };
+  });
+  await picker.setInputFiles(wrongExtension);
+  await importPanel.getByText(/開始 00:10（日本時間）.*2[.,]5 km.*12分/).waitFor();
+  await picker.setInputFiles({name:'workout-xml',mimeType:'application/octet-stream',buffer:utf16Le(tcxBody).swap16()});
+  await importPanel.getByText(/2026-12-13.*開始 00:10（日本時間）.*2[.,]5 km.*12分.*同じ日の似た記録/).waitFor();
+  const parses=await page.evaluate(()=>{
+   const {native,count}=window.captureWatchParses;DOMParser.prototype.parseFromString=native;
+   delete window.captureWatchParses;return count;
+  });
+  assert.equal(parses,2,'Read each valid TCX XML only once even if the file name is wrong or missing');
+  const laps=importPanel.locator('details').filter({hasText:'ラップの内訳（2区間）'});
+  assert.equal(await laps.evaluate(el=>el.open),false);
+  await laps.locator(':scope > summary').click();
+  await laps.getByText(/1[,.]800[.,]5 m.*8分00秒/).waitFor();
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await laps.getByText('ラップの内訳は日誌には保存しません。').waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
+  assert.equal(await distance.inputValue(),'4');
+  await distance.fill('');
+  await diaryCreator.getByLabel('練習時間（分）').fill('');
+  await importPanel.getByRole('button',{name:'別の練習として入力欄に反映'}).click();
+  assert.equal(await distance.inputValue(),'2.5');
+  assert.equal(await diaryCreator.getByLabel('練習時間（分）').inputValue(),'12');
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await importPanel.getByText(/反映しました.*ウォッチ記録：.*2[.,]5 km/).waitFor();
+  const importSummary=importPanel.locator(':scope > summary');
+  const appliedAfterClose=importPanel.getByText(/取り込み済み.*ウォッチ記録：.*2[.,]5 km/);
+  await importSummary.tap();
+  // Test disclosure state and the close handler, not the layout box of
+  // nested details, which WebKit can report even inside a closed ancestor.
+  await appliedAfterClose.waitFor({state:'attached'});
+  assert.equal(await importPanel.evaluate(el=>el.open),false);
+  await importSummary.tap();
+  assert.equal(await importPanel.evaluate(el=>el.open),true);
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await appliedAfterClose.waitFor();
+  await diary.locator(':scope > summary').click();
+  assert.equal(await diary.evaluate(el=>el.open),false);
+  await diary.locator(':scope > summary').click();
+  await appliedAfterClose.waitFor();
+  assert.equal(await duration.inputValue(),'12');
+  assert.equal(await picker.isEnabled(),false);
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  assert.equal(await laps.isVisible(),false);
+  const xmlArchives=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_zip_xml_051.json',repo)),'utf8'));
+  const xmlZip=(key)=>({name:'fixture.zip',mimeType:'application/zip',buffer:Buffer.from(xmlArchives[key],'base64')});
+  await picker.setInputFiles(xmlZip('folderMarkers'));
+  await importPanel.getByText(/1[.,]112 km.*11分（区間内の経過時間）/).waitFor();
+  await picker.setInputFiles(xmlZip('tcx'));
+  await importPanel.getByText(/2[.,]5 km.*12分（ウォッチの記録時間）/).waitFor();
+  await picker.setInputFiles(xmlZip('mismatched'));
+  await importPanel.getByText(/GPXとして読み込めません/).waitFor();
+  const fitFixture=JSON.parse(await readFile(fileURLToPath(new URL('tests/fixtures/watch_fit_051.json',repo)),'utf8'));
+  const fit=(kind)=>({name:'fictional.fit',mimeType:'application/vnd.ant.fit',buffer:Buffer.from(fitFixture[kind],'base64')});
+  const canceledArchive=await page.evaluate(async archive=>{
+   const {readWatchSelection}=await import('/gps-file-import-051.mjs?zip-cancel-test');
+   const file=new File([Uint8Array.from(atob(archive),char=>char.charCodeAt(0))],'fictional.fit.zip');
+   let checks=0;
+   return {selection:await readWatchSelection(file,{isCurrent:()=>++checks<3}),checks};
+  },fitFixture.zipDeflate);
+  assert.deepEqual(canceledArchive,{selection:null,checks:3});
+
+  await context.route(origin+'/fit-raw-reader-051.mjs',route=>route.abort(),{times:1});
+  await picker.setInputFiles(fit('cycling'));
+  await importPanel.getByText(/FITの読み取りを準備できませんでした/).waitFor();
+  await picker.setInputFiles(fit('cycling'));
+  await importPanel.getByText(/この種目のFITは取り込めません/).waitFor();
+  await picker.setInputFiles({name:'several.fit.zip',mimeType:'application/zip',buffer:Buffer.from(fitFixture.zipMultiple,'base64')});
+  await importPanel.getByText(/いずれかが1つだけ入った、5 MB以下のZIP/).waitFor();
+  await picker.setInputFiles(fit('twoLaps'));
+  await laps.locator(':scope > summary').click();
+  await laps.getByText(/1[,.]000 m.*5分00秒/).waitFor();
+  await laps.getByText(/2[,.]125 m.*10分00秒/).waitFor();
+  await picker.setInputFiles(fit('noDistance'));
+  await importPanel.getByText(/距離は手入力.*15分/).waitFor();
+  assert.equal(await importPanel.getByText(/平均ペース/).count(),0);
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).click();
+  assert.equal(await distance.inputValue(),'');
+  assert.equal(await duration.inputValue(),'15');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  for(const kind of ['incompleteLaps','lapsTimeOverlap','lapsDistanceOverlap']){
+   await picker.setInputFiles(fit(kind));
+   await importPanel.getByText(/3[.,]125 km.*15分/).waitFor();
+   assert.equal(await laps.isVisible(),false,kind);
+   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).isEnabled(),true,kind);
+  }
+  await picker.setInputFiles({name:'not-a-workout',mimeType:'application/octet-stream',buffer:Buffer.from('other file')});
+  await importPanel.getByText(/対応するGPS記録ではありません/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  await picker.setInputFiles({name:'watch-original',mimeType:'application/octet-stream',buffer:Buffer.from(fitFixture.zipDeflate,'base64')});
+  await importPanel.getByText(/2026-12-12.*開始 01:00（日本時間）.*3[.,]125 km.*15分.*平均ペース 約4分48秒\/km/).waitFor();
+  await showAll.uncheck();
+  assert.match(await picker.getAttribute('accept'),/\.zip/);
+  const diaryDate=diaryCreator.getByLabel('練習日',{exact:true});
+  await diaryDate.fill('2026-12-10');
+  await importPanel.getByText(/入力欄の日付 2026-12-10 と、ウォッチの日付 2026-12-12/).waitFor();
+  await importPanel.getByRole('button',{name:'入力欄の日付で反映',exact:true}).click();
+  await importPanel.getByText(/入力欄の日付にも距離・時間が似た日誌があります/).waitFor();
+  assert.equal(await distance.inputValue(),'');
+  await importPanel.getByRole('button',{name:'別の練習として入力欄の日付で反映',exact:true}).click();
+  assert.equal(await diaryDate.inputValue(),'2026-12-10');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  await picker.setInputFiles(fit('withPauses'));
+  await importPanel.getByText(/15分.*平均ペース 約4分48秒\/km.*休憩込み 20分00秒/).waitFor();
+  await importPanel.getByRole('button',{name:'ウォッチの日付で反映',exact:true}).click();
+  assert.equal(await diaryDate.inputValue(),'2026-12-12');
+  assert.equal(await distance.inputValue(),'3.125');
+  const diaryDuration=diaryCreator.getByLabel('練習時間（分）');
+  assert.equal(await diaryDuration.inputValue(),'15');
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  await diaryDate.fill('2026-12-13');
+  await picker.setInputFiles(tcx(tcxBody));
+  await laps.locator(':scope > summary').click();
+  await laps.getByText(/699[.,]5 m.*4分00秒/).waitFor();
+  await importPanel.getByRole('button',{name:'別の練習として入力欄に反映',exact:true}).click();
+  await diaryCreator.getByLabel('練習内容',{exact:true}).fill('架空のウォッチ日誌');
+  const isDiarySave=req=>req.method()==='POST'&&new URL(req.url()).pathname==='/rest/v1/rpc/save_training_session_039';
+  const saveDiary=diaryCreator.getByRole('button',{name:'日誌を保存',exact:true});
+  const saveCalls=[];
+  const observeDiarySave=req=>{if(isDiarySave(req))saveCalls.push(req.postDataJSON());};
+  page.on('request',observeDiarySave);
+  await distance.fill('7');
+  await diaryDuration.fill('30');
+  await saveDiary.click();
+  await diaryCreator.getByText(/ウォッチ由来の距離または時間/).waitFor();
+  assert.equal(saveCalls.length,0,'Do not bind a watch file to an unrelated diary');
+  await diaryDuration.fill('12');
+  await diaryDate.fill('2026-12-10');
+  await saveDiary.click();
+  await diaryCreator.getByText(/変更した日付に、距離・時間が似た日誌があります/).waitFor();
+  assert.equal(saveCalls.length,0,'Do not save until the changed date warning is confirmed');
+  await saveDiary.click();
+  await diaryCreator.getByText('保存しました。',{exact:true}).waitFor();
+  assert.equal(await laps.isVisible(),false);
+  assert.equal(await importPanel.getByText(/ウォッチ記録：/).count(),0);
+  page.off('request',observeDiarySave);
+  assert.equal(saveCalls.length,1);
+  const [{p_request_id,...sent}]=saveCalls;
+  assert.match(p_request_id,/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  // No place for the source start time, path, laps, or file in the write.
+  assert.deepEqual(sent,{
+   p_edit:false,p_session_kind:null,p_duration:12,p_team_id:'fixture-team',p_athlete_id:athleteId(),
+   p_log_date:'2026-12-10',p_detail:'架空のウォッチ日誌',p_metrics:{},p_environment:null,
+   p_location_id:null,p_scores:{intensity:null,condition:null,distance_km:7},
+  });
+
+  // Returning to the originally displayed date is still an explicit edit.
+  await diaryDate.fill(dateBeforeImport);
+  await picker.setInputFiles(tcx(tcxBody.replaceAll('2026-12-12','2026-12-11').replaceAll('15:','23:')));
+  await importPanel.getByText(new RegExp('入力欄の日付 '+dateBeforeImport+' と、ウォッチの日付 2026-12-12')).waitFor();
+  assert.equal(await diaryDate.inputValue(),dateBeforeImport);
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).count(),0);
+
+  const inputDay=diaryCreator.getByLabel('練習日',{exact:true});
+  await inputDay.fill('2026-12-13');
+  const undatedSprint=tcx(sprintBody.replace(/<Id>[^<]*<\/Id>/,'').replace(' StartTime="2026-12-12T15:10:00Z"',''));
+  await picker.setInputFiles(undatedSprint);
+  await importPanel.getByText(/練習日は手入力.*約15秒/).waitFor();
+  setWatchCheck('candidate-fail');
+  await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).click();
+  const retryInputDay=importPanel.getByRole('button',{name:'入力欄の日付の照合を再試行',exact:true});
+  await retryInputDay.waitFor();
+  assert.equal(await duration.inputValue(),'');
+  setWatchCheck('clear');
+  await retryInputDay.click();
+  await importPanel.getByText(/入力欄の日付にも距離・時間が似た日誌/).waitFor();
+  assert.equal(await retryInputDay.isVisible(),false);
+  assert.equal(await inputDay.inputValue(),'2026-12-13');
+  assert.equal(await distance.inputValue(),'');
+  assert.equal(await duration.inputValue(),'');
+  const applyUndated=importPanel.getByRole('button',{name:'別の練習として入力欄の日付で反映',exact:true});
+  await distance.fill('4');
+  await applyUndated.click();
+  await importPanel.getByText(/ウォッチの距離・時間は取り込んでいません/).waitFor();
+  assert.equal(await duration.inputValue(),'');
+  await distance.fill('');
+  await applyUndated.click();
+  assert.equal(await duration.inputValue(),'0');
+  assert.equal(await distance.inputValue(),'0.1');
+  await distance.fill('4');
+  await diaryCreator.getByLabel('練習内容',{exact:true}).fill('架空の短い走行');
+  const sprintWrites=[];
+  const observeSprint=req=>{if(isDiarySave(req))sprintWrites.push(req.postDataJSON());};
+  page.on('request',observeSprint);
+  await saveDiary.click();
+  await diaryCreator.getByText(/ウォッチ由来の距離または時間/).waitFor();
+  assert.equal(sprintWrites.length,0,'A rounded zero must not bind this file to an unrelated distance');
+  page.off('request',observeSprint);
+  await importPanel.getByRole('button',{name:'取り込みを取り消す'}).click();
+  await distance.fill('');
+  await diaryCreator.getByLabel('練習内容',{exact:true}).fill('');
+  await inputDay.fill(dateBeforeImport);
+  await diary.locator(':scope > summary').click();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
   // not persist into the independent attendance, poll and logout flows.

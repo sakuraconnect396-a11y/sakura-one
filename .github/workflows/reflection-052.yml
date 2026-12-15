@@ -5,6 +5,12 @@ on:
   pull_request:
     paths:
       - 'reflection-*-052.mjs'
+      - 'gps-file-import-051.mjs'
+      - 'fit-raw-reader-051.*'
+      - 'tests/fixtures/watch_fit_051.json'
+      - 'tests/fixtures/watch_demo_051.*'
+      - 'scripts/build_watch_qa_051.py'
+      - 'tests/gps-fit-051.test.mjs'
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
       - 'index.html'
@@ -30,7 +36,7 @@ jobs:
           node-version: '22'
       - run: python3 tests/test_beta_stage_052.py
       - run: python3 tests/test_beta_history_052.py
-      - run: node --test tests/reflection-*-052.test.mjs
+      - run: node --test tests/reflection-*-052.test.mjs tests/gps-fit-051.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
   reflection-browser:
@@ -44,3 +50,13 @@ jobs:
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: node tests/reflection-052/browser.mjs
+      - name: Build synthetic phone test kit
+        if: github.event_name == 'pull_request' && github.head_ref == 'chatgpt/gps-file-import-051'
+        run: python3 scripts/build_watch_qa_051.py watch-import-qa-051.zip --commit "$(git rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && github.head_ref == 'chatgpt/gps-file-import-051'
+        with:
+          name: watch-import-qa-051
+          path: watch-import-qa-051.zip
+          if-no-files-found: error
+          retention-days: 7
