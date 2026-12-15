@@ -10,7 +10,7 @@ do $$
 declare t uuid:=current_setting('test.team')::uuid; a uuid:=current_setting('test.album')::uuid; u uuid:=current_setting('test.uploader')::uuid;
 begin
  insert into public.album_media(team_id,album_id,uploaded_by,media_type,storage_path,file_name,file_size)
- values(t,a,u,'video','quota-test/1','one.mp4',52428800),(t,a,u,'video','quota-test/2','two.mp4',52428800);
+ values(t,a,u,'video','quota-test/1','one.mp4',20971520),(t,a,u,'video','quota-test/2','two.mp4',20971520),(t,a,u,'video','quota-test/5','five.mp4',20971520),(t,a,u,'video','quota-test/6','six.mp4',20971520),(t,a,u,'video','quota-test/7','seven.mp4',20971520);
  begin
  insert into public.album_media(team_id,album_id,uploaded_by,media_type,storage_path,file_name,file_size)
  values(t,a,u,'photo','quota-test/3','three.jpg',1);
@@ -20,7 +20,7 @@ begin
  end;
  begin
  insert into public.album_media(team_id,album_id,uploaded_by,media_type,storage_path,file_name,file_size)
- values(t,a,u,'video','quota-test/4','four.mp4',52428801);
+ values(t,a,u,'video','quota-test/4','four.mp4',20971521);
  raise exception 'File quota not enforced';
  exception when invalid_parameter_value then
  if sqlerrm <> 'Invalid file size' then raise; end if;
