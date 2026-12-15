@@ -2,6 +2,7 @@
 function createTeamNotes052(root, request) {
   let generation = 0;
   let selected = '';
+  let publishing = new Map();
   const el = (tag, value) => {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -12,7 +13,7 @@ function createTeamNotes052(root, request) {
   function clear(resetTeam = false) {
     generation++;
     root.replaceChildren();
-    if (resetTeam) selected = '';
+    if (resetTeam) { selected = ''; publishing = new Map(); }
   }
   function open(memberships, isSession) {
     clear();
@@ -43,7 +44,7 @@ function createTeamNotes052(root, request) {
     const pollArea = el('section');
     pollArea.id = 'teamPolls052';
     root.append(pollArea);
-    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button});
+    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button, publishing});
     const chat = el('details');
     chat.id = 'teamChat052';
     const chatArea = el('section');
@@ -178,7 +179,7 @@ function createTeamNotes052(root, request) {
 }
 
 /* Anonymous results are enforced and redacted by the server, not by this renderer. */
-function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
+function renderTeamPolls052(root, {request, team, coach, valid, el, button, publishing}) {
   const rpc = (action, fields = {}) => request('/rest/v1/rpc/team_poll_' + action + '_052', {
     method:'POST', body:JSON.stringify({p_team:team,...fields})
   });
@@ -202,7 +203,7 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
     try {
       const result = await rpc(action,payload);
       if (!valid()) return;
-      if (action==='create' ? typeof result!=='string' || !result : result!==true) throw Error('Unexpected result');
+      if (result!==true) throw Error('Unexpected result');
       await load();
     } catch (error) {
       if (valid()) message.textContent = error?.code==='22023' && action==='vote'
@@ -234,8 +235,13 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
         msg.textContent='今日以降の締切日を選んでください。';return;
       }
       if (valid() && confirm('選手・保護者が回答できる匿名投票を掲載しますか？')) {
-        write('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
-          p_deadline:new Date(deadline.getTime()+86400000).toISOString()},[submit],msg);
+        if (publishing.has(team)) return;
+        const publication=rpc('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
+          p_deadline:new Date(deadline.getTime()+86400000).toISOString()})
+          .then(id=>{if (typeof id!=='string'||!id) throw Error('Unexpected poll ID');})
+          .finally(()=>publishing.delete(team));
+        publishing.set(team,publication);
+        load();
       }
     };
     return box;
@@ -284,6 +290,17 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
   }
   async function load(after=null, previous=null) {
     const step=++loadVersion;
+    const pending=publishing.get(team);
+    if (pending) {
+      results.replaceChildren();
+      status.textContent='投票を掲載中…';
+      try { await pending; } catch {
+        if (valid() && step===loadVersion)
+          status.textContent='掲載結果を確認できません。「投票を更新」で確認してください。';
+        return;
+      }
+      if (!valid() || step!==loadVersion) return;
+    }
     status.textContent='投票を取得中…';
     try {
       const rows=await rpc('list',after?{p_before:after.createdAt,p_cursor:after.id}:{});
