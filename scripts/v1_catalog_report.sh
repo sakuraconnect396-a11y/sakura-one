@@ -31,15 +31,25 @@ find_pg() {
 
 # 第1引数は出力先、残りは psql の接続先（接続文字列1つ、または -h/-p/-U/-d の組）。
 # 接続先は引用符を保ったまま渡す（URLに & などが入っても壊さない）。
+catalog_psql() {
+  if [[ ${1:-} == "${SAKURA_CATALOG_DSN:-}" && -n ${SAKURA_CATALOG_DSN:-} && ${CATALOG_PRODUCTION:-} == 1 ]]; then
+    psql -X -At -q -v ON_ERROR_STOP=1 --single-transaction "$1" \
+      -c 'SET TRANSACTION READ ONLY' \
+      -c "DO \$guard\$ BEGIN IF current_setting('transaction_read_only') <> 'on' OR current_setting('default_transaction_read_only') <> 'on' THEN RAISE EXCEPTION 'Read-only session required'; END IF; END \$guard\$;" "${@:2}"
+  else
+    psql -X -At -q -v ON_ERROR_STOP=1 "$@"
+  fi
+}
+
 fingerprints() {
   local out=$1
   shift
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/v1_catalog_fingerprint.sql >"$out/fingerprint.txt" || return 1
+  catalog_psql "$@" -f scripts/v1_catalog_fingerprint.sql >"$out/fingerprint.txt" || return 1
   python3 scripts/check_v1_legacy.py >"$out/legacy-check.sql" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f "$out/legacy-check.sql" >"$out/legacy-columns.txt" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/check_beta_schema_052.sql >"$out/beta-schema.txt" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -f scripts/check_beta_access_052.sql >"$out/beta-access.json" || return 1
-  psql -X -At -q -v ON_ERROR_STOP=1 "$@" -c 'show server_version' >"$out/server-version.txt" || return 1
+  catalog_psql "$@" -f "$out/legacy-check.sql" >"$out/legacy-columns.txt" || return 1
+  catalog_psql "$@" -f scripts/check_beta_schema_052.sql >"$out/beta-schema.txt" || return 1
+  catalog_psql "$@" -f scripts/check_beta_access_052.sql >"$out/beta-access.json" || return 1
+  catalog_psql "$@" -c 'show server_version' >"$out/server-version.txt" || return 1
   test -s "$out/fingerprint.txt" && test -s "$out/legacy-columns.txt"
 }
 
@@ -77,17 +87,20 @@ case "${1:-}" in
     while (($#)); do
       case $1 in
         --confirm-read-only) confirm=1 ;;
-        --out) out=$2; shift ;;
+        --out) [[ $# -ge 2 && -n $2 ]] || usage; out=$2; shift ;;
         *) echo "不明な引数: $1" >&2; exit 2 ;;
       esac
       shift
     done
     [[ -n $confirm ]] || { echo '中止: --confirm-read-only がありません。本番への実行は明示確認が必須です' >&2; exit 2; }
     [[ -n ${SAKURA_CATALOG_DSN:-} ]] || { echo '中止: SAKURA_CATALOG_DSN が未設定です' >&2; exit 2; }
-    find_pg
     command -v psql >/dev/null 2>&1 || { echo 'psql が見つかりません' >&2; exit 2; }
-    out=${out:-$(mktemp -d /tmp/v1-catalog-production-XXXXXX)}
-    mkdir -p "$out"
+    umask 077
+    if [[ -z $out ]]; then
+      out=$(mktemp -d /tmp/v1-catalog-production-XXXXXX) || exit 1
+    else
+      mkdir -m 700 -- "$out" || { echo "中止: 出力先は未作成の専用ディレクトリを指定してください" >&2; exit 2; }
+    fi
     export PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=300000 -c lock_timeout=15000"
     # 二重の安全弁: 接続後に読み取り専用であることを確認してから採取する。
     readonly_check=$(psql -X -At -q -v ON_ERROR_STOP=1 "$SAKURA_CATALOG_DSN" --single-transaction \
@@ -96,8 +109,11 @@ case "${1:-}" in
       echo '中止: 読み取り専用セッションを確認できませんでした' >&2
       exit 1
     fi
-    # 書き込み系の文は読み取り専用トランザクションが拒否する。念のため権限も確認する。
+    version_num=$(psql -X -At -q -v ON_ERROR_STOP=1 "$SAKURA_CATALOG_DSN" -c 'show server_version_num') || exit 2
+    [[ $version_num =~ ^[0-9]+$ ]] && (( version_num >= 160000 )) || { echo '中止: PostgreSQL 16以上が必要です' >&2; exit 2; }
+    # 書き込み系の文は読み取り専用トランザクションが拒否する。
     echo '読み取り専用セッションを確認しました。定義情報のみ採取します。'
+    export CATALOG_PRODUCTION=1
     if ! fingerprints "$out" "$SAKURA_CATALOG_DSN"; then
       echo '採取に失敗しました。本番は変更していません。' >&2
       exit 1
@@ -108,6 +124,14 @@ case "${1:-}" in
     ref=${2:-}
     got=${3:-}
     [[ -d $ref && -d $got ]] || usage
+    for dir in "$ref" "$got"; do
+      for name in fingerprint.txt legacy-columns.txt beta-schema.txt beta-access.json server-version.txt; do
+        [[ -s "$dir/$name" ]] || { echo "中止: 必須出力不足 $name" >&2; exit 2; }
+      done
+      awk -F '|' 'NF!=3 || $2 !~ /^[0-9]+$/ || length($3)!=64 || $3 ~ /[^0-9a-f]/ || seen[$1]++ {bad=1} END {exit (bad || NR!=17)}' "$dir/fingerprint.txt" || { echo '中止: fingerprint形式または区分数が不正' >&2; exit 2; }
+      version=$(cat "$dir/server-version.txt")
+      [[ $version =~ ^([0-9]+) ]] && (( BASH_REMATCH[1] >= 16 )) || { echo '中止: PostgreSQL版が不正' >&2; exit 2; }
+    done
     failed=0
     compare_file() {
       local name=$1
@@ -128,7 +152,7 @@ case "${1:-}" in
       printf '判定: 保留（差分あり。権限を自動で変更しない）\n'
       exit 1
     fi
-    printf '判定: 一致（定義・権限・関数・RLSの8区分が隔離参照値と一致）\n'
+    printf '判定: 一致（定義・権限・関数・RLSの17区分が隔離参照値と一致）\n'
     ;;
   *) usage ;;
 esac

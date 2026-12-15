@@ -1,0 +1,37 @@
+name: Beta chat album rehearsal
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'drafts/beta_chat_album*'
+      - 'drafts/beta_album*'
+      - 'drafts/album-reader-v1.mjs'
+      - 'drafts/album-upload-v1.mjs'
+      - 'drafts/album-server-signature-v1.mjs'
+      - 'drafts/album-server-finalize-v1.mjs'
+      - 'drafts/beta-promotion-manifest-v1.mjs'
+      - 'drafts/chat-transport-v1.mjs'
+      - 'tests/**'
+      - '.github/workflows/beta-chat-album-v1.yml'
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run disposable PostgreSQL rehearsal
+        run: bash tests/run_beta_chat_album_isolated.sh
+
+      - name: Verify offline catalog comparison
+        run: bash tests/test_v1_catalog_compare.sh
+
+      - name: Run private album reader unit tests
+        run: node --test tests/album-reader-v1.test.mjs tests/album-upload-v1.test.mjs tests/album-server-signature-v1.test.mjs tests/album-server-finalize-v1.test.mjs
+
+      - name: Verify beta promotion continuity manifest
+        run: node --test tests/beta-promotion-manifest-v1.test.mjs
+
+      - name: Verify authenticated chat transport
+        run: node --test tests/chat-transport-v1.test.mjs

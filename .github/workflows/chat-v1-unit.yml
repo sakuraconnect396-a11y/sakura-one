@@ -1,0 +1,28 @@
+name: Chat v1 unit verification
+on:
+  pull_request:
+    paths:
+      - 'drafts/chat-*.mjs'
+      - 'drafts/build-chat-beta-v1.mjs'
+      - 'tests/chat-*.test.mjs'
+      - '.github/workflows/chat-v1-unit.yml'
+  push:
+    branches:
+      - 'chatgpt/v1-health-staff-revocation'
+    paths:
+      - 'drafts/chat-*.mjs'
+      - 'drafts/build-chat-beta-v1.mjs'
+      - 'tests/chat-*.test.mjs'
+      - '.github/workflows/chat-v1-unit.yml'
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/chat-rest-v1.test.mjs tests/chat-room-controller-v1.test.mjs tests/chat-beta-mount-v1.test.mjs tests/chat-beta-build-v1.test.mjs
