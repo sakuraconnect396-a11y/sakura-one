@@ -326,11 +326,21 @@ export async function readFitSummary(bytes){
   distanceKm:centimeters===undefined?null:Math.round(centimeters/100)/1000,durationMinutes:Math.round(millis/60000),previewSeconds:millis/1000,...(elapsedSeconds!==undefined?{elapsedSeconds}:{}),...lapPreview});
 }
 export async function watchDiaryId(bytes,team,athlete){
+ // Without the local identifier we cannot safely check for existing saves.
+ const subtle=globalThis.crypto?.subtle;
+ if(typeof subtle?.digest!=='function')
+  fail(globalThis.isSecureContext===false
+   ?'この接続では保存済み記録の照合ができません。アプリのHTTPSアドレスを開き直してお試しください。'
+   :'このブラウザでは保存済み記録の照合ができません。別のブラウザで開いてお試しください。');
+ const digest=async data=>{
+  try{return await subtle.digest('SHA-256',data);}
+  catch{fail('照合の準備ができませんでした。ブラウザを開き直し、もう一度お試しください。');}
+ };
  // Stable only within this athlete's team, and unrelated to their other files.
- const hash=await crypto.subtle.digest('SHA-256',bytes);
+ const hash=await digest(bytes);
  const hex=byte=>byte.toString(16).padStart(2,'0');
  const scoped=new TextEncoder().encode(JSON.stringify(['sakura-watch-diary-v1',team,athlete,Array.from(new Uint8Array(hash),hex).join('')]));
- const uuid=new Uint8Array(await crypto.subtle.digest('SHA-256',scoped)).slice(0,16);
+ const uuid=new Uint8Array(await digest(scoped)).slice(0,16);
  uuid[6]=(uuid[6]&15)|128;uuid[8]=(uuid[8]&63)|128;
  return [uuid.slice(0,4),uuid.slice(4,6),uuid.slice(6,8),uuid.slice(8,10),uuid.slice(10)].map(piece=>Array.from(piece,hex).join('')).join('-');
 }

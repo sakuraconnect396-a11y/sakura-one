@@ -35,6 +35,17 @@ test('the same watch file has a stable ID, scoped to the team and athlete',async
  assert.equal(new Set(await Promise.all([watchDiaryId(data,otherTeam,athlete),watchDiaryId(data,team,otherAthlete),
   watchDiaryId(bytes('fixtureCentral'),team,athlete),watchDiaryId(data,team,athlete)])).size,4);
 });
+test('a local HTTP page does not import without a duplicate-check identifier',async context=>{
+ context.mock.method(globalThis,'crypto',()=>({subtle:undefined}),{getter:true});
+ const before=Object.getOwnPropertyDescriptor(globalThis,'isSecureContext');
+ Object.defineProperty(globalThis,'isSecureContext',{value:false,configurable:true});
+ try{
+  await assert.rejects(watchDiaryId(bytes('run'),'team','athlete'),/HTTPSアドレス/);
+ }finally{
+  if(before)Object.defineProperty(globalThis,'isSecureContext',before);
+  else delete globalThis.isSecureContext;
+ }
+});
 test('similarity only compares a recorded day, positive distance and positive duration',()=>{
  assert.deepEqual(watchCandidateRange({date:'2026-12-12',distanceKm:5,durationMinutes:30}),
   {date:'2026-12-12',minDistance:'4.900',maxDistance:'5.100',minMinutes:29,maxMinutes:31});

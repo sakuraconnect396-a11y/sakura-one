@@ -512,6 +512,18 @@ for(const [label,engine,descriptor] of [['Android Chromium',chromium,'Pixel 7'],
   await picker.setInputFiles(file(stationary));
   await importPanel.getByText(/日誌に取り込める距離・時間がありません/).waitFor();
   assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映'}).isEnabled(),false);
+  // A valid export is not to blame if the browser cannot compute its local ID.
+  await page.evaluate(()=>Object.defineProperty(window.crypto,'subtle',{configurable:true,value:undefined}));
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/このブラウザでは保存済み記録の照合ができません/).waitFor();
+  assert.equal(await importPanel.getByRole('button',{name:'日誌の入力欄に反映',exact:true}).isEnabled(),false);
+  await page.evaluate(()=>Object.defineProperty(window.crypto,'subtle',{configurable:true,value:{
+   async digest(){throw new Error('synthetic local detail');},
+  }}));
+  await picker.setInputFiles(file(sample));
+  await importPanel.getByText(/照合の準備ができませんでした/).waitFor();
+  assert.equal(await importPanel.getByText(/synthetic local detail/).count(),0);
+  await page.evaluate(()=>delete window.crypto.subtle);
   page.off('request',countRejectedLookups);
   assert.equal(rejectedLookups.length,0);
   await picker.setInputFiles(file(stationary.replace('15:10:10Z','15:11:10Z')));
