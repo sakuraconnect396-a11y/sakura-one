@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ガーミンの記録候補 | SAKURA ONE 試作</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff6f9;color:#241c20;font:16px/1.6 system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem;line-height:1.35}
+h2{font-size:1.125rem;margin:0 0 .25rem}
+ul{padding:0;list-style:none}
+li{background:white;border:1px solid #ebc6d5;border-radius:.9rem;padding:1rem;margin:.75rem 0}
+li p{margin:.25rem 0 .75rem}
+button{min-height:44px;padding:.55rem .9rem;border:1px solid #7b1841;border-radius:.55rem;background:white;color:#7b1841;font:inherit}
+li button{width:100%;margin:.25rem 0}
+li button[data-candidate-id]{background:#7b1841;color:white}
+button:disabled{opacity:.65}
+:focus-visible{outline:3px solid #262126;outline-offset:3px}
+#status{min-height:1.6em}
+</style>
+<script type="module" src="/review-view.mjs"></script>
+</head>
+<body>
+<main>
+<p>SAKURA ONE / 架空データの試作</p>
+<h1>ガーミンの記録候補</h1>
+<p>日付・距離・時間を確認して、残したい記録だけ保存します。</p>
+<button type="button" id="refresh">候補を更新</button>
+<p id="status" role="status"></p>
+<ul id="candidates" aria-label="記録候補"></ul>
+</main>
+</body>
+</html>
