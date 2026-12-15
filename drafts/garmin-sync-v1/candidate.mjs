@@ -9,16 +9,23 @@ const validTime = (x) => Number.isSafeInteger(x) && x >= Date.UTC(2000, 0, 1)
   && x < Date.UTC(2100, 0, 1);
 const validAmount = (x, max) => Number.isFinite(x) && x >= 0 && x <= max;
 
+export function activeGarminScope(actor, link) {
+  if (!actor || !link || actor.role !== 'athlete' || actor.active !== true
+      || link.status !== 'linked' || link.provider !== 'garmin'
+      || ![actor.teamId, actor.athleteId, link.accountId].every(validId)
+      || actor.teamId !== link.teamId || actor.athleteId !== link.athleteId
+      || !validTime(link.consentedAtMs)) return null;
+  return JSON.stringify([actor.teamId, actor.athleteId, link.accountId, link.consentedAtMs]);
+}
+
 /**
  * actor and link must come from authenticated, server-side records.
  * The provider adapter must authenticate delivery and establish sourceAccountId;
  * this function is not a substitute for authorization or a uniqueness constraint.
  */
 export function makeDiaryCandidate(actor, link, activity, nowMs = Date.now()) {
-  if (!actor || !link || !activity || actor.role !== 'athlete' || actor.active !== true
-      || link.status !== 'linked' || link.provider !== 'garmin'
-      || ![actor.teamId, actor.athleteId, link.accountId, activity.activityId].every(validId)
-      || actor.teamId !== link.teamId || actor.athleteId !== link.athleteId
+  const scope = activeGarminScope(actor, link);
+  if (!scope || !activity || !validId(activity.activityId)
       || activity.sourceAccountId !== link.accountId) return null;
 
   const {startedAtMs, timerSeconds, distanceMeters} = activity;
