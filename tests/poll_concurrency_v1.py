@@ -1,4 +1,4 @@
-"""Revoke access while a poll write is blocked in a disposable cluster."""
+"""Revoke access while a poll or chat write is blocked in a disposable cluster."""
 import psycopg
 from fee_concurrency_v1 import ROOT, check, isolated_cluster, wait_for_lock
 from makeup_concurrency_v1 import begin, team
@@ -44,6 +44,46 @@ def rehearse(directory):
             first.execute("insert into public.parent_links select team_id,id,'00000000-0000-0000-0000-000000000003' from public.athletes")
         print('PASS unlinked parent cannot vote or withdraw after waiting')
         revoke = "delete from public.team_members where role='coach'"
+        first.execute((ROOT / 'drafts/team_messages_052.sql').read_text())
+        for role in ('anon', 'authenticated'):
+            check.assertFalse(first.execute(
+                "select has_function_privilege(%s, 'private.team_message_role_052(uuid,uuid)', 'execute')",
+                (role,)).fetchone()[0])
+        write = 'select public.team_messages_write_052(%s,%s,%s,%s,%s,%s)'
+        mid = '40000000-0000-0000-0000-000000000001'
+        post = (team, mid, 'send', 'Fixture', '', None)
+        gate = 'lock table private.team_messages_052 in share mode; '
+        unlink = 'delete from public.parent_links'
+        relink = """insert into public.parent_links select team_id,id,
+                    '00000000-0000-0000-0000-000000000003' from public.athletes"""
+        deny(3, gate+unlink, write, post)
+        check.assertEqual(first.execute('select count(*) from private.team_messages_052').fetchone(), (0,))
+        first.execute(relink)
+        begin(first, 3)
+        check.assertTrue(first.execute(write, post).fetchone()[0])
+        first.execute('commit')
+        print('PASS unlinked parent cannot publish a delayed chat message')
+
+        row_lock = 'select * from private.team_messages_052 for update; '
+        deny(3, row_lock+unlink, write, (team, mid, 'edit', 'Changed', None, 1))
+        first.execute(relink)
+        # Keeping parent access must not preserve the power to moderate other authors.
+        first.execute("insert into public.team_members values(%s,'00000000-0000-0000-0000-000000000001','parent')", (team,))
+        first.execute("""insert into public.parent_links select team_id,id,
+                         '00000000-0000-0000-0000-000000000001' from public.athletes""")
+        deny(1, gate+revoke, write, (team, '40000000-0000-0000-0000-000000000002', 'send', 'Coach', '', None))
+        restore_coach = "insert into public.team_members values(%s,'00000000-0000-0000-0000-000000000001','coach')"
+        first.execute(restore_coach, (team,))
+        deny(1, row_lock+revoke, write, (team, mid, 'archive', None, None, 1))
+        begin(first, 1)
+        visible = first.execute('select public.team_messages_list_052(%s)', (team,)).fetchone()[0]
+        check.assertEqual([message['body'] for message in visible], ['Fixture'])
+        first.execute('commit')
+        first.execute(restore_coach, (team,))
+        check.assertEqual(first.execute('select body,revision,archived from private.team_messages_052').fetchall(),
+                          [('Fixture', 1, False)])
+        print('PASS delayed edit, coach attribution and moderation require current access')
+
         deny(1, lock+revoke, 'select public.team_poll_close_052(%s,%s)', (team, poll))
         check.assertEqual(first.execute('select closed from private.team_polls_052').fetchall(), [(False,)])
         print('PASS removed coach cannot close after waiting')
