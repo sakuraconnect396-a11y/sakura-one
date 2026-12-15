@@ -21,6 +21,9 @@ begin
  update storage.objects set metadata=jsonb_build_object('size',1024,'mimetype','text/plain') where bucket_id='sakura-albums' and name=p;
  if private.finalize_album_upload_v1(i,u) then raise exception 'Wrong MIME accepted'; end if;
  update storage.objects set metadata=jsonb_build_object('size',1024,'mimetype','image/jpeg') where bucket_id='sakura-albums' and name=p;
+ update public.album_media set created_at=now()-interval '25 hours' where id=i;
+ if private.finalize_album_upload_v1(i,u) then raise exception 'Expired reservation accepted'; end if;
+ update public.album_media set created_at=now() where id=i;
  if not private.finalize_album_upload_v1(i,u) then raise exception 'Valid metadata rejected'; end if;
  if not private.finalize_album_upload_v1(i,u) then raise exception 'Finalize retry failed'; end if;
  if private.release_album_quota_v1(i) then raise exception 'Ready object quota released'; end if;
