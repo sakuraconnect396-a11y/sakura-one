@@ -18,6 +18,12 @@ export function createChatRoomController(api, publish, active) {
    try{const messages=await api.messages(team,nextRoom);if(current(g))publish({messages});}
    catch(e){if(current(g))publish({messages:[],error:'messages'});}
   },
+  async refresh(){
+   if(!active()||!team||!room)return;
+   const g=++revision,t=team,r=room;
+   try{const messages=await api.messages(t,r);if(current(g))publish({messages});}
+   catch(e){if(current(g))publish({messages:[],error:'messages'});}
+  },
   async send(body){
    if(!active()||!team||!room)return false;
    const g=revision,t=team,r=room,key=JSON.stringify([t,r]);
