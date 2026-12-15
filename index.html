@@ -1038,7 +1038,7 @@ let homeMonth51=new Date();
 async function loadHome45(){
  loadNotices48();
  const session=token,generation=++homeGeneration45,root=$('homeMenus45'),team=$('team21').value;
- const current=()=>session===token&&generation===homeGeneration45;
+ const current=()=>session===token&&generation===homeGeneration45&&team===$('team21').value;
  root.textContent='取得中…';
  try{
  const now=new Date(),first=plannerIso26(new Date(homeMonth51.getFullYear(),homeMonth51.getMonth(),1)),end=plannerIso26(new Date(homeMonth51.getFullYear(),homeMonth51.getMonth()+1,1));
@@ -1055,7 +1055,7 @@ async function loadHome45(){
  const head=document.createElement('div');head.className='homeHead52';const h=document.createElement('h3');h.textContent='本日の出欠状況';const stamp=document.createElement('span');stamp.textContent=(now.getMonth()+1)+'/'+now.getDate();head.append(h,stamp);box.append(head);
  const groups=new Map();for(const row of attendance){if(!groups.has(row.event_id))groups.set(row.event_id,[]);groups.get(row.event_id).push(row);}
  const scope=document.createElement('select');scope.setAttribute('aria-label','本日の出欠の拠点');scope.add(new Option('全拠点',''));
- const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'});
+ const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'}).catch(()=>[]);
  if(!current())return;
  const names=new Map(locations.map(l=>[l.id,l.name]));
  for(const id of new Set(attendance.map(r=>r.team_events.calendar_location_id).filter(Boolean)))scope.add(new Option(names.get(id)||'登録済み拠点',id));
