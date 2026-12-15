@@ -124,3 +124,40 @@ test('read receipts reject malformed data and stale responses',async()=>{
  const pending=api.readIds(team,room,reader,[message]);active=false;resolve([{message_id:message}]);
  await assert.rejects(pending,/Inactive chat scope/);
 });
+
+import {createChatRoomController} from '../drafts/chat-room-controller-v1.mjs';
+async function controllerFixture(overrides={}){
+ const patches=[],calls=[];
+ const api={rooms:async()=>[],messages:async()=>[{id:message}],edit:async(...args)=>calls.push(['edit',...args]),remove:async(...args)=>calls.push(['remove',...args]),markRead:async(...args)=>calls.push(['read',...args]),...overrides};
+ const controller=createChatRoomController(api,p=>patches.push(p),()=>true);
+ await controller.open(team);await controller.select(room);
+ return {controller,patches,calls};
+}
+test('controller edits deletes and marks read in selected scope',async()=>{
+ const {controller,calls,patches}=await controllerFixture();
+ assert.equal(await controller.edit(message,'new'),true);
+ assert.equal(await controller.remove(message),true);
+ assert.equal(await controller.markRead(message),true);
+ assert.deepEqual(calls,[['edit',team,room,message,'new'],['remove',team,room,message],['read',team,room,message]]);
+ assert.deepEqual(patches.at(-1),{messages:[{id:message}]});
+});
+test('controller blocks duplicate operations while mutation pending',async()=>{
+ let resolve;
+ const {controller}=await controllerFixture({edit:()=>new Promise(r=>{resolve=r})});
+ const pending=controller.edit(message,'new');
+ assert.equal(await controller.remove(message),false);
+ resolve(true);assert.equal(await pending,true);
+});
+test('controller discards old mutation after room switch',async()=>{
+ let resolve;
+ const {controller,patches}=await controllerFixture({edit:()=>new Promise(r=>{resolve=r})});
+ const pending=controller.edit(message,'new');
+ await controller.select(reader);const count=patches.length;
+ resolve(true);assert.equal(await pending,false);assert.equal(patches.length,count);
+});
+test('controller reports unconfirmed mutation and releases lock',async()=>{
+ const {controller,patches}=await controllerFixture({remove:async()=>{throw Error('denied')}});
+ assert.equal(await controller.remove(message),false);
+ assert.deepEqual(patches.at(-1),{error:'action-unconfirmed'});
+ assert.equal(await controller.edit(message,'new'),true);
+});
