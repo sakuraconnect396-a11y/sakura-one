@@ -6,6 +6,7 @@ on:
       - 'drafts/beta_chat_album*'
       - 'drafts/beta_album*'
       - 'drafts/album-reader-v1.mjs'
+      - 'drafts/album-upload-v1.mjs'
       - 'tests/**'
       - '.github/workflows/beta-chat-album-v1.yml'
 permissions:
@@ -23,4 +24,4 @@ jobs:
         run: bash tests/test_v1_catalog_compare.sh
 
       - name: Run private album reader unit tests
-        run: node --test tests/album-reader-v1.test.mjs
+        run: node --test tests/album-reader-v1.test.mjs tests/album-upload-v1.test.mjs
