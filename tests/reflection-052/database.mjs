@@ -138,7 +138,7 @@ try{
     const list=(actor)=>runAs(db,actor,tx=>value(tx,'select public.team_messages_list_052($1)',[team]));
     await assert.rejects(post(other,'send','cross-team','fake'),e=>e.code==='42501');
     await assert.rejects(post(self,'send','　 ','fake'),e=>e.code==='22023');
-    for(const label of ['', '　 ', '\t', 'x'.repeat(41)])await assert.rejects(post(self,'send','Valid body',label),e=>e.code==='22023');
+    for(const label of [null, '　 ', '\t', 'x'.repeat(41)])await assert.rejects(post(self,'send','Valid body',label),e=>e.code==='22023');
     await assert.rejects(post(self,'send','x'.repeat(2001),'Fixture athlete'),e=>e.code==='22023');
     await assert.rejects(post(self,'send','Valid body','Fixture athlete',1),e=>e.code==='22023');
     assert.deepEqual(await list(self),[]);
@@ -170,6 +170,15 @@ try{
     assert.equal(await post(coach,'archive',null,null,2),true);
     assert.deepEqual(await list(self),[]);
     assert.equal(await value(db,'select archived from private.team_messages_052 where id=$1',[id]),true);
+    const unnamed=toId('8',2);
+    for(let i=0;i<2;i++)assert.equal(await runAs(db,self,tx=>value(tx,
+      "select public.team_messages_write_052($1,$2,'send','No name','',null)",[team,unnamed])),true);
+    const visible=await list(parent);
+    assert.equal(visible.length,1);
+    assert.equal(visible[0].label,'');
+    assert.equal(visible[0].role,'athlete');
+    await runAs(db,self,tx=>value(tx,
+      "select public.team_messages_write_052($1,$2,'archive',null,null,1)",[team,unnamed]));
   });
   await check('chat denies paused athlete and unlinked parent; active role remains accurate',async()=>{
     const mid=toId('8',99);

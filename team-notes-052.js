@@ -4,6 +4,7 @@ function createTeamNotes052(root, request) {
   let selected = '';
   let publishing = new Map();
   let noteWrites = new Map();
+  let chatWrites = new Map();
   const el = (tag, value) => {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -18,6 +19,7 @@ function createTeamNotes052(root, request) {
       selected = '';
       publishing = new Map();
       noteWrites = new Map();
+      chatWrites = new Map();
     }
   }
   function open(memberships, isSession) {
@@ -58,7 +60,7 @@ function createTeamNotes052(root, request) {
     chat.append(el('summary','全体チャット'),chatArea);
     root.append(chat);
     chat.addEventListener('toggle',() => {
-      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button});
+      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites});
     });
     const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
     const text = (tag, caption, max, val) => {
@@ -351,7 +353,7 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
   load();
 }
 
-function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
+function renderTeamChat052(root, {request, team, coach, valid, el, button, chatWrites}) {
   const rpc = (method,payload={}) => request('/rest/v1/rpc/team_messages_'+method+'_052',{
     method:'POST',body:JSON.stringify({p_team:team,...payload})
   });
@@ -368,7 +370,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
   form.append(el('p','在籍中の選手と紐付け済みの保護者を含む、チーム全体に表示されます。連絡先などの個人情報は書かないでください。'),
     nameLabel,bodyLabel,send,feedback);
   root.append(form,refresh,status,list);
-  let generation=0, pending=null;
+  let generation=0;
   refresh.onclick=()=>{if(valid())load();};
   async function write(args,buttons,msg) {
     if(!valid()||buttons[0].disabled)return false;
@@ -383,15 +385,38 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
       return false;
     }finally{buttons.forEach(b=>b.disabled=false);}
   }
-  form.onsubmit=async e=>{
+  async function followSend(entry){
+    send.disabled=true;
+    feedback.textContent='送信中…';
+    const sent=await entry.operation;
+    if(!valid())return;
+    send.disabled=false;
+    if(sent){
+      if(body.value.trim()===entry.message)body.value='';
+      feedback.textContent='送信しました。';
+    }else{
+      feedback.textContent='送信結果を確認できません。チャットを更新してご確認ください。';
+    }
+    await load();
+  }
+  form.onsubmit=e=>{
     e.preventDefault();
     const message=body.value.trim(),label=name.value.trim();
     if(!message){feedback.textContent='メッセージを入力してください。';return;}
-    if(!valid()||send.disabled)return;
-    if(!pending||pending.message!==message||pending.label!==label)
-      pending={message,label,id:crypto.randomUUID()};
-    const sent=await write({p_id:pending.id,p_action:'send',p_body:message,p_label:label},[send],feedback);
-    if(sent){pending=null;if(body.value.trim()===message)body.value='';feedback.textContent='送信しました。';}
+    const previous=chatWrites.get(team);
+    if(!valid()||send.disabled||previous?.operation)return;
+    // Reuse the server's idempotency key after a lost response, even on re-entry.
+    const entry=previous&&previous.message===message&&previous.label===label
+      ? previous : {message,label,id:crypto.randomUUID()};
+    chatWrites.set(team,entry);
+    entry.operation=rpc('write',{p_id:entry.id,p_action:'send',p_body:message,p_label:label})
+      .then(result=>result===true,()=>false)
+      .then(sent=>{
+        entry.operation=null;
+        if(sent)chatWrites.delete(team);
+        return sent;
+      });
+    followSend(entry);
   };
   function card(row){
     const box=el('article'), head=el('p'), message=el('p',row.body), msg=el('p');
@@ -451,5 +476,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
       }
     }
   }
-  load();
+  const pending=chatWrites.get(team);
+  if(pending?.operation)followSend(pending);
+  else load();
 }
