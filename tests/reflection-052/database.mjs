@@ -462,6 +462,9 @@ try{
     const expected={state:'candidate_access_expected',issues:[]};
     assert.deepEqual(await reads(db),expected);
     for(const [sql,name,issue] of [
+      ['alter table public.team_notes_052 disable trigger recheck_team_note_coach_052','recheck_team_note_coach_052','missing_or_inactive_note_trigger'],
+      ['drop trigger bump_team_note_revision_052 on public.team_notes_052','bump_team_note_revision_052','missing_or_inactive_note_trigger'],
+      ['grant execute on function private.team_message_role_052(uuid,uuid) to authenticated','private.team_message_role_052(uuid,uuid)','unexpected_client_function_grant'],
       ['grant select (voter) on private.team_ballots_052 to authenticated','private.team_ballots_052','unexpected_client_table_grant'],
       ['alter table public.reflection_records_052 disable row level security','public.reflection_records_052','row_security_disabled'],
       ['grant execute on function public.team_poll_list_052(uuid,timestamptz,uuid) to public','public.team_poll_list_052(uuid,timestamptz,uuid)','anonymous_function_grant'],

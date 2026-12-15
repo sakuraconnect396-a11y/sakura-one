@@ -26,6 +26,9 @@ with protected_tables(name,mode) as (values
   ('public.team_messages_write_052(uuid,uuid,text,text,text,integer)',true),
   ('private.generate_reflection_reminders_052(date)',false),
   ('private.reflection_assignment_manager_052(uuid)',false),
+  ('private.team_message_role_052(uuid,uuid)',false),
+  ('public.bump_team_note_revision_052()',false),
+  ('public.recheck_team_note_coach_052()',false),
   ('private.team_poll_access_052(uuid,uuid)',false)
 ), table_evidence as (
   select t.name,case
@@ -51,7 +54,20 @@ with protected_tables(name,mode) as (values
       then 'unexpected_client_function_grant'
   end as issue
   from protected_functions f left join pg_proc p on p.oid=to_regprocedure(f.name)
+), note_triggers(name,kind) as (values
+  -- pg_trigger.tgtype: row=1, before=2, insert=4, update=16.
+  ('bump_team_note_revision_052',1+2+16),
+  ('recheck_team_note_coach_052',1+4+16)
 ), failures as (
+  select n.name,'missing_or_inactive_note_trigger' as issue
+  from note_triggers n where not exists (
+    select 1 from pg_catalog.pg_trigger t
+    where t.tgrelid=to_regclass('public.team_notes_052') and t.tgname=n.name
+      and t.tgfoid=to_regprocedure('public.'||n.name||'()')
+      and t.tgenabled in ('O','A') and t.tgtype=n.kind
+      and t.tgqual is null and t.tgattr::text='' and not t.tgdeferrable
+  )
+  union all
   select name,issue from table_evidence where issue is not null
   union all
   select name,issue from function_evidence where issue is not null

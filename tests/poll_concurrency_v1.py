@@ -1,4 +1,4 @@
-"""Revoke access while a poll or chat write is blocked in a disposable cluster."""
+"""Revoke access while a poll, chat or note write is blocked in a disposable cluster."""
 import psycopg
 from fee_concurrency_v1 import ROOT, check, isolated_cluster, wait_for_lock
 from makeup_concurrency_v1 import begin, team
@@ -83,6 +83,28 @@ def rehearse(directory):
         check.assertEqual(first.execute('select body,revision,archived from private.team_messages_052').fetchall(),
                           [('Fixture', 1, False)])
         print('PASS delayed edit, coach attribution and moderation require current access')
+
+        # Match the stable access predicate used by the deployed-style RLS fixture.
+        first.execute('alter function public.is_team_coach(uuid) stable')
+        first.execute('grant select on public.team_members, public.athletes, public.parent_links to authenticated')
+        first.execute((ROOT / 'drafts/team_notes_052.sql').read_text())
+        publish = """insert into public.team_notes_052(team_id,title,body)
+                     values(%s,'Fixture','Original') returning id"""
+        note_lock = 'select * from public.team_notes_052 for update; '
+        begin(first, 1)
+        note = first.execute(publish, (team,)).fetchone()[0]
+        first.execute('commit')
+        for change in ("body='Changed'", 'archived=true'):
+            deny(1, note_lock+revoke,
+                 f'update public.team_notes_052 set {change} where id=%s and revision=1 returning revision',
+                 (note,))
+            first.execute(restore_coach, (team,))
+        # A reference check can wait after the insert policy already passed.
+        deny(1, 'select * from public.teams for update; '+revoke, publish, (team,))
+        first.execute(restore_coach, (team,))
+        check.assertEqual(first.execute('select body,revision,archived from public.team_notes_052').fetchall(),
+                          [('Original', 1, False)])
+        print('PASS delayed note edits, withdrawals and publication reject revoked coach access')
 
         deny(1, lock+revoke, 'select public.team_poll_close_052(%s,%s)', (team, poll))
         check.assertEqual(first.execute('select closed from private.team_polls_052').fetchall(), [(False,)])

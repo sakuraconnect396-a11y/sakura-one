@@ -24,7 +24,7 @@ jobs:
       - name: Check offline album recovery with synthetic files
         if: matrix.schema == 'catalog'
         run: python3 tests/test_album_restore_v1.py
-      - name: Run concurrent fee, invite, makeup, poll, chat and notification checks in disposable clusters
+      - name: Run concurrent fee, invite, makeup, poll, chat, note and notification checks in disposable clusters
         if: matrix.schema == 'catalog'
         run: |
           python3 -m venv "$RUNNER_TEMP/recovery-venv"
