@@ -135,6 +135,8 @@ run 'ランキング・歴代記録の保護' sql_suite ranking ranking_fixture 
   tests/ranking_fixture.sql drafts/athlete_competition_category.sql drafts/team_locations.sql \
   drafts/training_ranking_preferences.sql drafts/shared_distance_ranking.sql tests/ranking_checks.sql \
   drafts/protect_historical_competition_rankings.sql tests/historical_ranking_checks.sql
+run '保護者同意の撤回とアルバム閲覧・投稿の前提' sql_suite album_consent album_consent \
+  tests/fixtures/album_consent_v1.sql tests/recovery_v1_album_consent.sql
 run '日誌マイグレーション連鎖' sql_suite diary diary_fixture \
   tests/diary_fixture.sql \
   supabase/migrations/202612110001_training_customization.sql \
