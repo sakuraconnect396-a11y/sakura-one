@@ -5,8 +5,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/verify_album_restore_v1.py'
+
+
+sys.path.insert(0, str(SCRIPT.parent))
+import verify_album_restore_v1 as restore
+sys.path.pop(0)
 
 
 class AlbumRestore(unittest.TestCase):
@@ -39,6 +45,27 @@ class AlbumRestore(unittest.TestCase):
         self.assertIn('2 album records, 3 objects' if ok else 'FAIL:', run.stdout+run.stderr)
         self.assertNotIn('private.png', run.stdout+run.stderr)
         self.assertNotIn(str(self.a.parent), run.stdout+run.stderr)
+
+    def test_change_after_source_comparison(self):
+        original_inventory = restore.inventory
+
+        for root, catalog in ((self.a, self.original), (self.b, self.restored)):
+            for path in (root/'team/private.png', catalog, root/'team/extra.png'):
+                with self.subTest(path=path):
+                    def change_after_scan(folder, sizes, observed):
+                        result = original_inventory(folder, sizes, observed)
+                        if folder == root.resolve():
+                            # Even an equal-content replacement invalidates the scan.
+                            replacement = path.with_name(path.name+'.new')
+                            replacement.write_bytes(path.read_bytes() if path.exists() else b'extra')
+                            replacement.replace(path)
+                        return result
+
+                    with patch.object(restore, 'inventory', change_after_scan):
+                        with self.assertRaisesRegex(ValueError, 'snapshot changed'):
+                            restore.verify(self.original, self.a, self.restored, self.b)
+                    if path.name == 'extra.png':
+                        path.unlink()
 
     def test_reordered_catalog(self):
         self.check(True)
