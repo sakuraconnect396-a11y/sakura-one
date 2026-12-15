@@ -1,5 +1,5 @@
 -- Metadata only. Compare against the isolated legacy fixture, never application rows.
-with relations as (
+with recursive relations as (
   select oid,relname::text as tbl from pg_catalog.pg_class
   where relnamespace='public'::regnamespace and relkind in ('r','p')
     and relname in ('athlete_fee_settings','athletes','competition_records','event_attendance',
@@ -15,7 +15,23 @@ routines as (
       'notify_attendance_change','notify_team_event','notify_training_menu',
       'register_event_athletes','revoke_invite','update_attendance_time')
 ),
+-- Trace outgoing membership edges only. UNION deduplicates shared ancestors.
+reachable(actor,role_oid) as (
+  select actor,r.oid from clients join pg_catalog.pg_roles r on r.rolname=actor
+  union
+  select c.actor,m.roleid from reachable c join pg_catalog.pg_auth_members m on m.member=c.role_oid
+),
 items(tbl,category,item) as (
+  -- Keep a row for clients with no memberships so an empty baseline is comparable.
+  select actor::text,'client_memberships',coalesce((
+    select jsonb_agg(edge order by edge::text collate "C") from (
+      select jsonb_build_array(pg_get_userbyid(m.member),pg_get_userbyid(m.roleid),
+        m.admin_option,m.inherit_option,m.set_option) as edge
+      from reachable c join pg_catalog.pg_auth_members m on m.member=c.role_oid
+      where c.actor=clients.actor
+    ) edges
+  ),'[]'::jsonb) from clients
+  union all
   select actor::text,'client_role_security',jsonb_build_array(
     r.rolsuper,r.rolbypassrls,r.rolcreaterole,r.rolcreatedb,
     r.rolcanlogin,r.rolinherit,r.rolreplication)

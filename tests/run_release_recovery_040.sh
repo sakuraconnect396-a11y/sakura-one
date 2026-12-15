@@ -66,6 +66,7 @@ case "${1:-synthetic}" in
     sql "$source_db" postgres < tests/fixtures/legacy_catalog_schema.sql
     sql "$source_db" postgres < tests/fixtures/legacy_table_grants_v1.sql
     legacy_metadata=$(sql "$source_db" postgres -At -f - < scripts/v1_catalog_fingerprint.sql)
+    grep -q '^client_memberships|2|' <<<"$legacy_metadata"
     grep -q '^client_role_security|2|' <<<"$legacy_metadata"
     grep -q '^table_access|37|' <<<"$legacy_metadata"
     grep -q '^functions|17|' <<<"$legacy_metadata"
@@ -98,6 +99,19 @@ if [[ "${1:-synthetic}" == catalog ]]; then
       return 1
     fi
   }
+  check_metadata_change client_memberships 'create role fixture_parent; grant fixture_parent to anon'
+  # Compare identical role names and grant counts with only an indirect option changed.
+  membership_probe() {
+    { printf 'begin; create role fixture_parent; create role fixture_child; grant fixture_child to authenticated; grant fixture_parent to fixture_child with %s;\n' "$1"
+      cat scripts/v1_catalog_fingerprint.sql
+      printf '\nrollback;\n'
+    } | sql "$restore_db" legacy_restore -At -f - | grep '^client_memberships|2|'
+  }
+  baseline=$(membership_probe 'inherit true, set true, admin false')
+  for options in 'inherit false' 'set false' 'admin true'; do
+    changed=$(membership_probe "$options")
+    test "$changed" != "$baseline"
+  done
   check_metadata_change client_role_security 'alter role authenticated bypassrls'
   check_metadata_change client_role_security 'alter role anon login'
   check_metadata_change relation_security 'alter table public.teams force row level security'
@@ -107,7 +121,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   check_metadata_change table_grant_options 'grant select on public.teams to authenticated with grant option'
   check_metadata_change column_grant_options 'grant select(name) on public.teams to authenticated with grant option'
   test "$(sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
-  echo 'Catalog drift detected and rolled back in all seven categories.'
+  echo 'Catalog drift detected and rolled back in all eight categories.'
 fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster with identical existing data.'
