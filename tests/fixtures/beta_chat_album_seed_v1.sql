@@ -37,3 +37,5 @@ begin;
 delete from public.album_media where storage_path=:'object_path';
 commit;
 \ir ../beta_album_quota_v1.sql
+
+\ir ../beta_album_lifecycle_v1.sql
