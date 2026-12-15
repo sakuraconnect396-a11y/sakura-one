@@ -48,6 +48,11 @@ def rehearse(directory):
             first.execute((ROOT / file).read_text())
         seed = (ROOT / 'tests/makeup_checks.sql').read_text().split('set role authenticated;', 1)[0]
         first.execute(seed.removeprefix('\\set ON_ERROR_STOP on'))
+        for role in ('anon', 'authenticated'):
+            check.assertFalse(first.execute(
+                "select has_function_privilege(%s, 'sakura_private.check_makeup_events(uuid,uuid,uuid,uuid)', 'execute')",
+                (role,)).fetchone()[0])
+        print('PASS internal event validation is not directly callable')
         lock = 'select * from public.event_attendance for update; '
         race(first, second, lock+'delete from public.parent_links', lambda: submit(second), 'Access denied')
         check.assertEqual(first.execute('select count(*) from public.makeup_requests').fetchone(), (0,))
@@ -61,6 +66,22 @@ def rehearse(directory):
         check.assertEqual(first.execute('select count(*) from public.notifications').fetchone(), (0,))
         print('PASS source practice cancelled during submission')
         first.execute('update public.team_events set cancelled=false where id=%s', (source,))
+        # Non-key updates can commit even after the request's foreign key checks.
+        gate = 'lock table public.notifications in share mode; '
+        for event, error in [(source, 'Absence required'), (target, 'Invalid target')]:
+            race(first, second, gate+f"update public.team_events set cancelled=true where id='{event}'",
+                 lambda: submit(second), error)
+            check.assertEqual(first.execute('select count(*) from public.makeup_requests').fetchone(), (0,))
+            check.assertEqual(first.execute('select count(*) from public.notifications').fetchone(), (0,))
+            first.execute('update public.team_events set cancelled=false where id=%s', (event,))
+        print('PASS either practice cancelled during notification write')
+        race(first, second, gate+f"insert into public.event_attendance values "
+             f"('{team}','{target}','{athlete}','attending',null)",
+             lambda: submit(second), 'Already assigned to target')
+        check.assertEqual(first.execute('select count(*) from public.makeup_requests').fetchone(), (0,))
+        check.assertEqual(first.execute('select count(*) from public.notifications').fetchone(), (0,))
+        first.execute('delete from public.event_attendance where event_id=%s', (target,))
+        print('PASS target assigned during notification write')
         request = submit(first)
         with check.assertRaises(psycopg.errors.UniqueViolation):
             wait_for_lock(first, second, False, lambda: submit(second))
