@@ -126,6 +126,12 @@ function createTeamNotes052(root, request) {
       const rows = await request(endpoint + paramsForPage);
       if (!valid()) return;
       if (!Array.isArray(rows)) throw Error('Unexpected notes response');
+      // The previous response included a lookahead row. An empty continuation
+      // can mean that row-level access changed. Recheck from the first page.
+      if (after && !rows.length) {
+        results.replaceChildren();
+        return load();
+      }
       status.textContent = rows.length || after ? '' : 'チームノートはまだありません。';
       if (coach && !after) {
         const create = el('details');
@@ -152,14 +158,20 @@ function createTeamNotes052(root, request) {
           if (!valid() || more.disabled) return;
           more.disabled = true;
           try { await load(rows[49]); more.remove(); }
-          catch { if (valid()) status.textContent = '続きのノートを取得できませんでした。'; }
+          catch {
+            if (!valid()) return;
+            results.replaceChildren();
+            status.textContent = '続きのノートを取得できません。「ノートを更新」で再確認してください。';
+          }
           finally { more.disabled = false; }
         };
         results.append(more);
       }
     };
     load().catch(() => {
-      if (valid()) status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
+      if (!valid()) return;
+      results.replaceChildren();
+      status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
     });
   }
   return {clear, open};
@@ -277,6 +289,10 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button}) {
       const rows=await rpc('list',after?{p_before:after.createdAt,p_cursor:after.id}:{});
       if (!valid()||step!==loadVersion) return;
       if (!Array.isArray(rows)) throw Error('Unexpected result');
+      if (after && !rows.length) {
+        results.replaceChildren();
+        return load();
+      }
       if (!after) {
         results.replaceChildren();
         if (coach) results.append(createForm());
@@ -379,6 +395,10 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button}) {
       const rows=await rpc('list',cursor?{p_before:cursor.sentAt,p_cursor:cursor.id}:{});
       if(!valid()||step!==generation)return;
       if(!Array.isArray(rows))throw Error('Unexpected messages');
+      if(cursor&&!rows.length){
+        list.replaceChildren();
+        return load();
+      }
       if(!cursor)list.replaceChildren();
       previous?.remove();
       rows.slice(0,30).forEach(row=>list.append(card(row)));
