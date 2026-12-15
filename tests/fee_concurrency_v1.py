@@ -38,10 +38,14 @@ def seed(db):
                (*fees, team))
 
 
-def confirm(db, actor, ids):
+def begin_as(db, actor):
     db.execute("begin")
     db.execute("set local role authenticated")
     db.execute("select set_config('request.jwt.claim.sub',%s,true)", (actor,))
+
+
+def confirm(db, actor, ids):
+    begin_as(db, actor)
     return db.execute("select public.confirm_monthly_fees(%s,%s::uuid[])",
                       (team, ids)).fetchone()[0]
 
@@ -96,6 +100,36 @@ def race(first, second, rollback):
     return saved
 
 
+def revoked_coach(first, second):
+    def cancel(db, actor):
+        begin_as(db, actor)
+        return db.execute('select public.cancel_fee_confirmation(%s,%s)', (team, fees[0])).fetchone()[0]
+
+    for action in ('confirm', 'cancel'):
+        if action == 'cancel':
+            check.assertEqual(confirm(first, coach, fees), 2)
+            first.execute('commit')
+        before = first.execute(receipts).fetchall()
+        first.execute('begin')
+        first.execute('select id from public.monthly_fees where id=%s for update', (fees[0],))
+        first.execute("delete from public.team_members where team_id=%s and user_id=%s and role='coach'",
+                      (team, backup))
+        with check.assertRaises(psycopg.errors.InsufficientPrivilege):
+            wait_for_lock(first, second, False, lambda:
+                          confirm(second, backup, fees) if action == 'confirm' else cancel(second, backup))
+        second.execute('rollback')
+        check.assertEqual(first.execute(receipts).fetchall(), before)
+        first.execute("insert into public.team_members(team_id,user_id,role) values (%s,%s,'coach')",
+                      (team, backup))
+        print('PASS revoked coach cannot', action, 'after waiting')
+    check.assertTrue(cancel(first, coach))
+    first.execute('commit')
+    check.assertFalse(cancel(second, backup))
+    second.execute('commit')
+    check.assertEqual(first.execute(receipts).fetchall(), [('unpaid', None, None), before[1]])
+    print('PASS cancellation retry preserves the other receipt')
+
+
 def rehearse(directory):
     def connect(name):
         return psycopg.connect(host=directory, port=5432, user='postgres', dbname=name,
@@ -108,6 +142,9 @@ def rehearse(directory):
             seed(db)
         admin.execute('create database committed template aborted')
         admin.execute('create database mixed template aborted')
+        admin.execute('create database revoked template aborted')
+    with connect('revoked') as first, connect('revoked') as second:
+        revoked_coach(first, second)
     with connect('mixed') as first, connect('mixed') as second:
         changed_method(first, second)
     for name in ('aborted', 'committed'):

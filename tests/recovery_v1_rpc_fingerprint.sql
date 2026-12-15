@@ -4,6 +4,7 @@ with routines as (
   select p.oid,p.proowner,p.proacl
   from pg_catalog.pg_proc p where p.oid in (
     'public.accept_invite(uuid)'::regprocedure,
+    'public.cancel_fee_confirmation(uuid,uuid)'::regprocedure,
     'public.confirm_monthly_fees(uuid,uuid[])'::regprocedure
   )
 )
