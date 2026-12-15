@@ -372,18 +372,35 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
   root.append(form,refresh,status,list);
   let generation=0;
   refresh.onclick=()=>{if(valid())load();};
-  async function write(args,buttons,msg) {
-    if(!valid()||buttons[0].disabled)return false;
-    buttons.forEach(b=>b.disabled=true);msg.textContent='保存中…';
+  const changing=new Map();
+  async function write(args,controls) {
+    const id=args.p_id;
+    if(!valid()||changing.has(id))return;
+    changing.set(id,controls);
+    controls.buttons.forEach(b=>b.disabled=true);
+    controls.msg.textContent='保存中…';
     try{
       const result=await rpc('write',args);
-      if(!valid())return false;
-      if(result!==true){msg.textContent='変更されていないか、別の端末で更新済みです。チャットを更新してください。';return false;}
-      await load();return valid();
-    }catch{
-      if(valid())msg.textContent='保存結果を確認できません。更新してご確認ください。';
-      return false;
-    }finally{buttons.forEach(b=>b.disabled=false);}
+      if(!valid())return;
+      changing.delete(id);
+      if(result!==true){
+        list.replaceChildren();
+        feedback.textContent='投稿が変更または取り下げられたため、操作を反映できませんでした。';
+      }
+      await load();
+    }catch(error){
+      if(!valid())return;
+      const current=changing.get(id);
+      changing.delete(id);
+      if(error?.isAccessError||error?.code==='42501'){
+        ++generation;
+        list.replaceChildren();
+        status.textContent='チャットの閲覧権限を確認できません。「チャットを更新」で再確認してください。';
+        return;
+      }
+      current.buttons.forEach(b=>b.disabled=false);
+      current.msg.textContent='保存結果を確認できません。更新してご確認ください。';
+    }
   }
   async function followSend(entry){
     send.disabled=true;
@@ -427,14 +444,16 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
     if(row.mine)head.append('（自分）');
     head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
     box.append(head,message);
+    const controls={buttons:[],msg};
     if(row.mine){
       const editor=el('details'),editForm=el('form');
       const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:row.body});
       const save=button('編集を保存');save.type='submit';
+      controls.buttons.push(save);
       editForm.append(editLabel,save);editor.append(el('summary','メッセージを編集'),editForm);box.append(editor);
       editForm.onsubmit=e=>{
         e.preventDefault();
-        if(edit.value.trim())write({p_id:row.id,p_action:'edit',p_body:edit.value.trim(),p_revision:row.revision},[save],msg);
+        if(edit.value.trim())write({p_id:row.id,p_action:'edit',p_body:edit.value.trim(),p_revision:row.revision},controls);
         else msg.textContent='メッセージを入力してください。';
       };
     }
@@ -442,9 +461,15 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
       const withdraw=button('メッセージを取り下げ');
       withdraw.onclick=()=>{
         if(valid()&&confirm('チーム全体のチャットから取り下げますか？'))
-          write({p_id:row.id,p_action:'archive',p_revision:row.revision},[withdraw],msg);
+          write({p_id:row.id,p_action:'archive',p_revision:row.revision},controls);
       };
+      controls.buttons.push(withdraw);
       box.append(withdraw);
+    }
+    if(changing.has(row.id)){
+      changing.set(row.id,controls);
+      controls.buttons.forEach(b=>b.disabled=true);
+      msg.textContent='保存中…';
     }
     box.append(msg);return box;
   }
