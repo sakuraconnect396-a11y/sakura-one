@@ -258,6 +258,9 @@ try{
   await check('scoped chat: audience snapshots, private replies, same-role discussions and moderation',async()=>{
     await file('drafts/chat_scoped_dispatch_v1.sql');
     await file('tests/recovery_v1_scoped_chat.sql');
+    await file('drafts/chat_legacy_cutover_state_v1.sql');
+    await file('drafts/chat_team_readonly_v1.sql');
+    await file('tests/recovery_v1_legacy_team_chat.sql');
     const scoped=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     try{
       const east=toId('5',80),west=toId('5',81),otherVenue=toId('5',82),

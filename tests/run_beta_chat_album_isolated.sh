@@ -19,6 +19,15 @@ export PGOPTIONS='-c sakura.isolated_beta_fixture=true'
 psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/beta_chat_album_platform_v1.sql
 psql -X -v ON_ERROR_STOP=1 -f tests/run_beta_chat_album_v1.sql
 psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/beta_chat_album_seed_v1.sql
+# Minimal extra roster schema for the scoped API's prerequisites, in the disposable room fixture.
+psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/beta_chat_cutover_platform_v1.sql
+psql -X -v ON_ERROR_STOP=1 -f drafts/team_polls_052.sql
+psql -X -v ON_ERROR_STOP=1 -f drafts/team_messages_052.sql
+psql -X -v ON_ERROR_STOP=1 -f drafts/chat_scoped_dispatch_v1.sql
+psql -X -v ON_ERROR_STOP=1 -f drafts/chat_legacy_cutover_state_v1.sql
+psql -X -v ON_ERROR_STOP=1 -f drafts/chat_team_readonly_v1.sql
+psql -X -v ON_ERROR_STOP=1 -f drafts/chat_room_readonly_v1.sql
+psql -X -v ON_ERROR_STOP=1 -f tests/beta_chat_room_cutover_v1.sql
 echo 'PASS: isolated chat album rehearsal'
 
 # Reuse only the disposable cluster, not the populated album database.

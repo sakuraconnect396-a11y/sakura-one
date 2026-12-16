@@ -5,6 +5,7 @@ with protected_tables(name,mode) as (values
   ('private.team_ballots_052','private'),
   ('private.team_messages_052','private'),
   ('private.chat_dispatch_v1','private'),
+  ('private.legacy_chat_readonly_v1','private'),
   ('private.chat_dispatch_recipients_v1','private'),
   ('private.attendance_history_v1','private'),
   ('private.reflection_assignment_managers_052','private'),
@@ -42,6 +43,9 @@ with protected_tables(name,mode) as (values
   ('public.reply_chat_group_v1(uuid,uuid,uuid,text,text)',true),
   ('public.withdraw_chat_group_reply_v1(uuid,uuid)',true),
   ('private.chat_group_scope_v1(uuid,uuid,uuid)',false),
+  ('private.guard_legacy_team_chat_v1()',false),
+  ('private.assert_legacy_chat_writable_v1(uuid)',false),
+  ('private.set_legacy_chat_readonly_v1(uuid,boolean)',false),
   ('private.chat_group_recipients_v1(uuid,uuid,uuid)',false),
   ('public.list_chat_dispatch_v1(uuid,timestamptz,uuid)',true),
   ('private.chat_dispatch_target_v1(uuid,text,uuid,uuid)',false),
@@ -102,6 +106,13 @@ with protected_tables(name,mode) as (values
       and t.tgfoid=to_regprocedure('public.'||n.name||'()')
       and t.tgenabled in ('O','A') and t.tgtype=n.kind
       and t.tgqual is null and t.tgattr::text='' and not t.tgdeferrable
+  )
+  union all
+  select 'legacy_team_readonly_v1','missing_or_inactive_legacy_chat_trigger'
+  where not exists (
+    select 1 from pg_catalog.pg_trigger g where g.tgrelid=to_regclass('private.team_messages_052')
+     and g.tgfoid=to_regprocedure('private.guard_legacy_team_chat_v1()') and g.tgname='legacy_team_readonly_v1'
+     and g.tgenabled in ('O','A') and g.tgtype=31 and g.tgqual is null and g.tgattr::text=''
   )
   union all
   select 'attendance_history_v1','missing_or_inactive_attendance_trigger'

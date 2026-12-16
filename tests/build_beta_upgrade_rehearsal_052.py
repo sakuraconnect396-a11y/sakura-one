@@ -16,6 +16,7 @@ DRAFTS = (
         "application", "live_summary", "deadlines", "assignments",
     )),
     "team_notes_052", "team_polls_052", "team_messages_052", "chat_scoped_dispatch_v1",
+    "chat_legacy_cutover_state_v1", "chat_team_readonly_v1",
 )
 TX_LINE = re.compile(r"^\s*(begin|commit|rollback);\s*(?:--.*)?$", re.IGNORECASE)
 

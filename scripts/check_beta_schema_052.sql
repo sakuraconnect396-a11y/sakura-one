@@ -44,6 +44,7 @@ with checks(stage,kind,object_name,expected_type) as (values
  ('candidate','table','private.team_ballots_052',null),
  ('candidate','table','private.team_messages_052',null),
  ('candidate','table','private.chat_dispatch_v1',null),
+ ('candidate','table','private.legacy_chat_readonly_v1',null),
  ('candidate','table','private.chat_dispatch_recipients_v1',null),
  ('candidate','function','public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean)',null),
  ('candidate','function','public.reflection_load_052(uuid,uuid,text,text)',null)
