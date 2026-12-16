@@ -7,13 +7,18 @@ create table private.chat_dispatch_v1(
  author_role text not null check(author_role in ('coach','athlete','parent')),
  author_label text,
  target_label text,
- scope text not null check(scope in ('broadcast','athlete_direct','athlete_campus','athlete_all','parent_direct','parent_campus','parent_all','coach_reply')),
+ scope text not null check(scope in ('broadcast','athlete_direct','athlete_campus','athlete_all','parent_direct','parent_campus','parent_all','coach_reply','group_reply')),
  subject uuid,
  audience_stamp text,
+ discussion boolean not null default false,
+ withdrawn_at timestamptz,
+ withdrawn_by uuid references auth.users(id),
  reply_to uuid references private.chat_dispatch_v1(id),
  body text not null check(char_length(body)<=2000 and body ~ '[^[:space:]　]'),
  created_at timestamptz not null default clock_timestamp(),
- check((scope='coach_reply')=(reply_to is not null)),
+ check((scope in ('coach_reply','group_reply'))=(reply_to is not null)),
+ check(not discussion or scope in ('athlete_campus','athlete_all','parent_campus','parent_all')),
+ check((withdrawn_at is null)=(withdrawn_by is null)),
  check((scope='coach_reply')=(audience_stamp is null))
 );
 create index chat_dispatch_v1_team_order on private.chat_dispatch_v1(team_id,created_at desc,id desc);
@@ -129,27 +134,28 @@ begin
  end if;
 end $$;
 
-create function public.send_chat_dispatch_v1(p_team uuid,p_id uuid,p_scope text,p_subject uuid,p_body text,p_stamp text)
+create function public.send_chat_dispatch_v1(p_team uuid,p_id uuid,p_scope text,p_subject uuid,p_body text,p_stamp text,p_discussion boolean default false)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); old private.chat_dispatch_v1%rowtype; actual_stamp text; recipient_count bigint; label text;
 begin
- if p_id is null or p_stamp is null or p_stamp !~ '^[0-9a-f]{64}$' or p_body is null or char_length(btrim(p_body))>2000 or p_body !~ '[^[:space:]　]'
+ if p_discussion is null or (p_discussion and p_scope not in ('athlete_campus','athlete_all','parent_campus','parent_all'))
+  or p_id is null or p_stamp is null or p_stamp !~ '^[0-9a-f]{64}$' or p_body is null or char_length(btrim(p_body))>2000 or p_body !~ '[^[:space:]　]'
  then raise exception 'Invalid message' using errcode='22023'; end if;
  perform private.check_chat_dispatch_scope_v1(p_team,p_scope,p_subject);
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('chat_dispatch_v1:'||p_id::text,0));
  perform private.check_chat_dispatch_scope_v1(p_team,p_scope,p_subject);
  select * into old from private.chat_dispatch_v1 d where d.id=p_id;
  if found then
-  return (old.team_id,old.author_id,old.scope,old.subject,old.body,old.audience_stamp)
-    is not distinct from (p_team,actor,p_scope,p_subject,btrim(p_body),p_stamp);
+  return (old.team_id,old.author_id,old.scope,old.subject,old.body,old.audience_stamp,old.discussion)
+    is not distinct from (p_team,actor,p_scope,p_subject,btrim(p_body),p_stamp,p_discussion);
  end if;
  label:=case when p_scope in ('athlete_direct','parent_direct')
   then private.chat_dispatch_contact_label_v1(p_team,p_subject,split_part(p_scope,'_',1))
   when p_scope in ('athlete_campus','parent_campus')
   then (select l.name from public.team_locations l where l.team_id=p_team and l.id=p_subject)
   else null end;
- insert into private.chat_dispatch_v1(id,team_id,author_id,author_role,scope,subject,body,audience_stamp,target_label)
- values(p_id,p_team,actor,'coach',p_scope,p_subject,btrim(p_body),p_stamp,label);
+ insert into private.chat_dispatch_v1(id,team_id,author_id,author_role,scope,subject,body,audience_stamp,target_label,discussion)
+ values(p_id,p_team,actor,'coach',p_scope,p_subject,btrim(p_body),p_stamp,label,p_discussion);
  insert into private.chat_dispatch_recipients_v1(message_id,user_id,role)
  select p_id,r.user_id,r.role from private.chat_dispatch_recipients_v1(p_team,p_scope,p_subject,actor) r;
  select count(*),encode(sha256(convert_to(coalesce(string_agg(r.user_id::text||':'||r.role,',' order by r.user_id),''),'UTF8')),'hex')
@@ -196,32 +202,126 @@ begin
  return true;
 end $$;
 
+-- A coach opens a discussion explicitly on a single-role message. Replies can
+-- reach only original recipients who still match that role and campus.
+create function private.chat_group_scope_v1(t uuid,p uuid,actor uuid)
+returns table(coach uuid,kind text,topic_scope text,topic_subject uuid)
+language sql stable security invoker set search_path='' as $$
+ select d.author_id,v.kind,d.scope,d.subject
+ from private.chat_dispatch_v1 d
+ left join private.chat_dispatch_recipients_v1 r on r.message_id=d.id and r.user_id=actor
+ cross join lateral (select private.team_message_role_052(t,actor) kind) v
+ where d.team_id=t and d.id=p and d.discussion and d.reply_to is null and d.author_role='coach'
+  and private.team_message_role_052(t,d.author_id)='coach'
+  and ((actor=d.author_id and v.kind='coach') or
+    (r.role=v.kind and r.role in ('athlete','parent')
+      and r.role=private.chat_dispatch_target_v1(t,d.scope,d.subject,actor)))
+$$;
+
+create function private.chat_group_recipients_v1(t uuid,p uuid,actor uuid)
+returns table(user_id uuid,role text) language sql stable security invoker set search_path='' as $$
+ select r.user_id,r.role
+ from private.chat_group_scope_v1(t,p,actor) g
+ join private.chat_dispatch_recipients_v1 r on r.message_id=p
+ where r.user_id<>actor and r.role in ('athlete','parent')
+   and r.role=private.chat_dispatch_target_v1(t,g.topic_scope,g.topic_subject,r.user_id)
+ union all
+ select g.coach,'coach' from private.chat_group_scope_v1(t,p,actor) g where g.coach<>actor
+$$;
+
+create function public.preview_chat_group_v1(p_team uuid,p_to uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ if not exists(select 1 from private.chat_group_scope_v1(p_team,p_to,auth.uid()))
+ then raise exception 'Group reply unavailable' using errcode='42501'; end if;
+ return (select jsonb_build_object('count',count(*),'stamp',
+  encode(sha256(convert_to(coalesce(string_agg(r.user_id::text||':'||r.role,',' order by r.user_id),''),'UTF8')),'hex'))
+  from private.chat_group_recipients_v1(p_team,p_to,auth.uid()) r);
+end $$;
+
+create function public.reply_chat_group_v1(p_team uuid,p_to uuid,p_id uuid,p_body text,p_stamp text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare actor uuid:=auth.uid(); k text; old private.chat_dispatch_v1%rowtype; n bigint; stamp text;
+begin
+ if actor is null then raise exception 'Membership required' using errcode='42501'; end if;
+ if p_id is null or p_to is null or p_stamp is null or p_stamp !~ '^[0-9a-f]{64}$'
+  or p_body is null or char_length(btrim(p_body))>2000 or p_body !~ '[^[:space:]　]'
+ then raise exception 'Invalid message' using errcode='22023'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('chat_dispatch_v1:'||p_id::text,0));
+ select g.kind into k from private.chat_group_scope_v1(p_team,p_to,actor) g;
+ if not found then raise exception 'Group reply unavailable' using errcode='42501'; end if;
+ select * into old from private.chat_dispatch_v1 d where d.id=p_id;
+ if found then
+  return (old.team_id,old.author_id,old.scope,old.reply_to,old.body,old.audience_stamp)
+   is not distinct from (p_team,actor,'group_reply'::text,p_to,btrim(p_body),p_stamp);
+ end if;
+ insert into private.chat_dispatch_v1(id,team_id,author_id,author_role,scope,reply_to,body,author_label,audience_stamp)
+ values(p_id,p_team,actor,k,'group_reply',p_to,btrim(p_body),private.chat_dispatch_contact_label_v1(p_team,actor,k),p_stamp);
+ insert into private.chat_dispatch_recipients_v1(message_id,user_id,role)
+ select p_id,r.user_id,r.role from private.chat_group_recipients_v1(p_team,p_to,actor) r;
+ select count(*),encode(sha256(convert_to(coalesce(string_agg(r.user_id::text||':'||r.role,',' order by r.user_id),''),'UTF8')),'hex')
+ into n,stamp from private.chat_dispatch_recipients_v1 r where r.message_id=p_id;
+ if stamp is distinct from p_stamp then raise exception 'Audience changed; confirm again' using errcode='40001'; end if;
+ if n=0 then raise exception 'No eligible recipients' using errcode='22023'; end if;
+ if not exists(select 1 from private.chat_group_scope_v1(p_team,p_to,actor) g where g.kind=k)
+ then raise exception 'Group reply unavailable' using errcode='42501'; end if;
+ return true;
+end $$;
+
+-- The discussion coach may withdraw a member's reply without erasing it.
+create function public.withdraw_chat_group_reply_v1(p_team uuid,p_id uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare actor uuid:=auth.uid();
+begin
+ if actor is null or private.team_message_role_052(p_team,actor) is distinct from 'coach'
+ then raise exception 'Coach access required' using errcode='42501'; end if;
+ update private.chat_dispatch_v1 d set withdrawn_at=coalesce(d.withdrawn_at,clock_timestamp()),withdrawn_by=actor
+ from private.chat_dispatch_v1 thread
+ where d.team_id=p_team and d.id=p_id and d.scope='group_reply'
+   and thread.id=d.reply_to and thread.team_id=p_team and thread.author_id=actor
+   and private.team_message_role_052(p_team,actor)='coach';
+ return found;
+end $$;
+
 -- History is limited to the send-time snapshot AND the recipient's current eligibility.
 -- New joiners cannot see old scoped messages; reassignments never widen old audiences.
 create function public.list_chat_dispatch_v1(p_team uuid,p_before timestamptz default null,p_cursor uuid default null)
-returns table(id uuid, scope text, author_role text, mine boolean, body text, reply_to uuid, created_at timestamptz, can_reply boolean, author_label text, target_label text)
+returns table(id uuid, scope text, author_role text, mine boolean, body text, reply_to uuid, created_at timestamptz, can_reply boolean, author_label text, target_label text, can_group_reply boolean, can_withdraw boolean, withdrawn boolean)
 language sql stable security definer set search_path='' as $$
  with actor as (select auth.uid() u,private.team_message_role_052(p_team,auth.uid()) role)
- select d.id,d.scope,d.author_role,d.author_id=a.u,d.body,d.reply_to,d.created_at,
+ select d.id,d.scope,d.author_role,d.author_id=a.u,case when d.withdrawn_at is null then d.body else 'コーチが投稿を取り下げました。' end,d.reply_to,d.created_at,
   coalesce(a.role in ('athlete','parent') and d.author_id<>a.u and d.reply_to is null
    and t.direct_chat_enabled and private.team_message_role_052(p_team,d.author_id)='coach',false),
   case when a.role='coach' and r.role='coach' then d.author_label end,
-  case when a.role='coach' and d.author_id=a.u then d.target_label end
+  case when a.role='coach' and d.author_id=a.u then d.target_label end,
+  coalesce(d.discussion and private.team_message_role_052(p_team,d.author_id)='coach',false),
+  coalesce(d.scope='group_reply' and a.role='coach' and thread.author_id=a.u and d.withdrawn_at is null,false),
+  d.withdrawn_at is not null
  from private.chat_dispatch_v1 d
  join public.teams t on t.id=d.team_id
  cross join actor a
  left join private.chat_dispatch_recipients_v1 r on r.message_id=d.id and r.user_id=a.u
+ left join private.chat_dispatch_v1 thread on thread.id=d.reply_to and thread.team_id=d.team_id
  where d.team_id=p_team and a.role is not null and
- ((d.author_id=a.u and d.author_role=a.role) or
-  (r.role=a.role and r.role=private.chat_dispatch_target_v1(d.team_id,d.scope,d.subject,a.u)))
+ ((d.scope<>'group_reply' and ((d.author_id=a.u and d.author_role=a.role) or
+   (r.role=a.role and r.role=private.chat_dispatch_target_v1(d.team_id,d.scope,d.subject,a.u))))
+  or (d.scope='group_reply' and thread.discussion and
+   ((a.role='coach' and thread.author_id=a.u and (r.role='coach' or d.author_id=a.u))
+   or (a.role in ('athlete','parent')
+    and (r.role=a.role or (d.author_id=a.u and d.author_role=a.role))
+    and a.role=private.chat_dispatch_target_v1(thread.team_id,thread.scope,thread.subject,a.u)))))
  and ((p_before is null and p_cursor is null) or (d.created_at,d.id)<(p_before,p_cursor))
  order by d.created_at desc,d.id desc limit 31
 $$;
 revoke all on function private.chat_dispatch_target_v1(uuid,text,uuid,uuid),private.chat_dispatch_recipients_v1(uuid,text,uuid,uuid),
  private.check_chat_dispatch_scope_v1(uuid,text,uuid),private.chat_dispatch_contact_label_v1(uuid,uuid,text),public.preview_chat_dispatch_v1(uuid,text,uuid),
- public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text),public.reply_chat_dispatch_v1(uuid,uuid,uuid,text),
- public.list_chat_dispatch_v1(uuid,timestamptz,uuid),public.list_chat_targets_v1(uuid,text,uuid) from public,anon,authenticated;
-grant execute on function public.preview_chat_dispatch_v1(uuid,text,uuid),public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text),
+ public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean),public.reply_chat_dispatch_v1(uuid,uuid,uuid,text),
+ public.list_chat_dispatch_v1(uuid,timestamptz,uuid),public.list_chat_targets_v1(uuid,text,uuid),
+ private.chat_group_scope_v1(uuid,uuid,uuid),private.chat_group_recipients_v1(uuid,uuid,uuid),
+ public.preview_chat_group_v1(uuid,uuid),public.reply_chat_group_v1(uuid,uuid,uuid,text,text),
+ public.withdraw_chat_group_reply_v1(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.preview_chat_dispatch_v1(uuid,text,uuid),public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean),
  public.reply_chat_dispatch_v1(uuid,uuid,uuid,text),public.list_chat_dispatch_v1(uuid,timestamptz,uuid),
- public.list_chat_targets_v1(uuid,text,uuid) to authenticated;
+ public.list_chat_targets_v1(uuid,text,uuid),public.preview_chat_group_v1(uuid,uuid),
+ public.reply_chat_group_v1(uuid,uuid,uuid,text,text),public.withdraw_chat_group_reply_v1(uuid,uuid) to authenticated;
 commit;

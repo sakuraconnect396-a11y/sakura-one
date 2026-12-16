@@ -31,7 +31,7 @@ try{
    const page=await browser.newPage({...devices[device],serviceWorkers:'block'});
    page.setDefaultTimeout(9000);
    const sends=[],replies=[],stored=new Map(),errors=[];
-   let stamp='a'.repeat(64),holdPreview=null;
+   let stamp='a'.repeat(64),holdPreview=null,groupReply=null;
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url()),body=req.postDataJSON()??{};
@@ -52,7 +52,7 @@ try{
      data={count:1,stamp};
     }else if(u.pathname.endsWith('/send_chat_dispatch_v1')){
      assert.equal(role,'coach');assert.equal(body.p_scope,'athlete_campus');assert.equal(body.p_subject,east);
-     assert.equal(body.p_body,'架空の送信');
+     assert.equal(body.p_body,'架空の送信');assert.equal(body.p_discussion,true);
      sends.push(body);
      if(sends.length===1){
       stamp='b'.repeat(64);return route.fulfill({status:409,json:{code:'40001'}});
@@ -65,7 +65,23 @@ try{
      assert.equal(sends[1].p_id,body.p_id);data=true;
     }else if(u.pathname.endsWith('/list_chat_dispatch_v1')){
      assert.equal(body.p_team,team);
-     data=role==='coach'?[...stored.values()]:[{id:notice,scope:'broadcast',author_role:'coach',mine:false,body:'架空の一斉連絡',created_at:'2026-12-16T08:15:00Z',can_reply:true}];
+     const all={id:notice,scope:'broadcast',author_role:'coach',mine:false,body:'架空の一斉連絡',created_at:'2026-12-16T08:15:00Z',can_reply:true};
+     const topic=[...stored.values()][0];
+     if(role==='coach')data=[...stored.values(),...(groupReply?[groupReply]:[])];
+     else if(role==='athlete'&&topic)data=[all,{...topic,mine:false,can_group_reply:true}];
+     else data=[all];
+    }else if(u.pathname.endsWith('/preview_chat_group_v1')){
+     assert.equal(role,'athlete');assert.equal(body.p_team,team);
+     assert.equal(body.p_to,[...stored.keys()][0]);data={count:2,stamp:'c'.repeat(64)};
+    }else if(u.pathname.endsWith('/reply_chat_group_v1')){
+     assert.equal(role,'athlete');assert.equal(body.p_team,team);assert.equal(body.p_to,[...stored.keys()][0]);
+     assert.equal(body.p_stamp,'c'.repeat(64));
+     groupReply={id:body.p_id,scope:'group_reply',author_role:'athlete',mine:false,body:body.p_body,created_at:'2026-12-16T08:16:00Z',can_withdraw:true};
+     data=true;
+    }else if(u.pathname.endsWith('/withdraw_chat_group_reply_v1')){
+     assert.equal(role,'coach');assert.equal(body.p_team,team);assert.equal(body.p_id,groupReply.id);
+     groupReply={...groupReply,body:'コーチが投稿を取り下げました。',can_withdraw:false,withdrawn:true};
+     data=true;
     }else if(u.pathname.endsWith('/reply_chat_dispatch_v1')){
      assert.equal(role,'parent');assert.equal(body.p_team,team);assert.equal(body.p_to,notice);
      assert.deepEqual(Object.keys(body).sort(),['p_body','p_id','p_team','p_to']);
@@ -95,6 +111,7 @@ try{
    release();holdPreview=null;
    await choose();assert.ok(await send.isDisabled());await verify.click();
    await panel.getByText('宛先：拠点別選手 ／ 架空の東拠点 ／ 1人').waitFor();
+   await panel.getByLabel('この連絡にグループ返信を許可する').check();
    await send.click();await panel.getByText(/宛先が変わったため送信していません/).waitFor();
    assert.ok(await send.isDisabled());assert.equal(await panel.getByLabel('連絡文').inputValue(),'架空の送信');
    await verify.click();await send.click();await panel.getByText(/送信結果を確認できません/).waitFor();
@@ -108,8 +125,27 @@ try{
    await panel.getByRole('button',{name:'コーチだけに返信する'}).click();
    await panel.getByText('コーチだけに返信しました。',{exact:true}).waitFor();
    assert.equal(replies.length,1);
+   assert.equal(await panel.getByText('このグループに返信',{exact:true}).count(),0);
+   await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
+   await login('athlete');
+   const discussion=panel.locator('article').filter({hasText:'架空の送信'});
+   await discussion.getByText('このグループに返信',{exact:true}).click();
+   await discussion.getByLabel('グループへの返信').fill('選手グループへの返信');
+   const answer=discussion.getByRole('button',{name:'確認したグループへ返信'});
+   assert.ok(await answer.isDisabled());
+   await discussion.getByRole('button',{name:'グループ返信の宛先を確認'}).click();
+   await discussion.getByText(/このグループだけに返信します：2人/).waitFor();
+   await answer.click();
+   await discussion.getByText('グループに返信しました。',{exact:true}).waitFor();
+   await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
+   await login('coach');
+   await panel.getByText('選手グループへの返信',{exact:true}).waitFor();
+   page.once('dialog',dialog=>dialog.accept());
+   await panel.getByRole('button',{name:'グループの投稿を取り下げる'}).click();
+   await panel.getByText('コーチが投稿を取り下げました。',{exact:true}).waitFor();
+   assert.equal(await panel.getByText('選手グループへの返信',{exact:true}).count(),0);
    assert.deepEqual(errors,[]);
-   console.log('PASS '+label+' loopback scoped chat, stale audience, lost response and private reply');
+   console.log('PASS '+label+' loopback scoped chat, audience change, lost response, private and moderated group replies');
   }finally{await browser.close();}
  }
 }finally{server.close();await rm(temp,{recursive:true,force:true});}

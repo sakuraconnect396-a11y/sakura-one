@@ -53,6 +53,7 @@ REST_PATHS = {
     "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
     "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052",
     "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
+    "rpc/preview_chat_group_v1", "rpc/reply_chat_group_v1", "rpc/withdraw_chat_group_reply_v1",
     "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
@@ -572,11 +573,19 @@ def run_browser(browser, base):
     expect(scoped.get_by_text("宛先：全体一斉連絡", exact=False)).to_be_visible()
     scoped.get_by_role("button", name="確認した宛先へ送信").click()
     expect(scoped.get_by_text("送信しました。", exact=True)).to_be_visible()
+    scoped.get_by_label("送信先の種類").select_option("athlete_all")
+    scoped.get_by_label("この連絡にグループ返信を許可する").check()
+    scoped.get_by_label("連絡文").fill("隔離ブラウザーの選手グループ")
+    scoped.get_by_role("button", name="宛先を確認する").click()
+    expect(scoped.get_by_text("宛先：選手全体", exact=False)).to_be_visible()
+    scoped.get_by_role("button", name="確認した宛先へ送信").click()
+    expect(scoped.get_by_text("隔離ブラウザーの選手グループ", exact=True)).to_be_visible()
     logout()
     login(3)
     page.locator("#contactTab49").click()
     expect(scoped.get_by_text("隔離ブラウザーの架空の一斉連絡", exact=True)).to_be_visible()
     expect(scoped.get_by_label("送信先の種類")).to_have_count(0)
+    expect(scoped.get_by_text("隔離ブラウザーの選手グループ", exact=True)).to_have_count(0)
     scoped.get_by_text("送信元コーチに個別返信", exact=True).click()
     scoped.get_by_label("コーチへの個別返信").fill("隔離ブラウザーの架空の個別返信")
     scoped.get_by_role("button", name="コーチだけに返信する").click()
@@ -586,11 +595,23 @@ def run_browser(browser, base):
     page.locator("#contactTab49").click()
     expect(scoped.get_by_text("隔離ブラウザーの架空の一斉連絡", exact=True)).to_be_visible()
     expect(scoped.get_by_text("隔離ブラウザーの架空の個別返信", exact=True)).to_have_count(0)
+    discussion=scoped.locator("article").filter(has_text="隔離ブラウザーの選手グループ")
+    discussion.get_by_text("このグループに返信", exact=True).click()
+    discussion.get_by_label("グループへの返信").fill("隔離ブラウザーから選手グループに返信")
+    discussion.get_by_role("button", name="グループ返信の宛先を確認").click()
+    expect(discussion.get_by_text("このグループだけに返信します", exact=False)).to_be_visible()
+    discussion.get_by_role("button", name="確認したグループへ返信").click()
+    expect(discussion.get_by_text("グループに返信しました。", exact=True)).to_be_visible()
     logout()
     login(1)
     page.locator("#contactTab49").click()
     expect(scoped.get_by_text("隔離ブラウザーの架空の個別返信", exact=True)).to_be_visible()
     expect(scoped.get_by_text("の保護者（ID ", exact=False)).to_be_visible()
+    expect(scoped.get_by_text("隔離ブラウザーから選手グループに返信", exact=True)).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    scoped.get_by_role("button", name="グループの投稿を取り下げる").click()
+    expect(scoped.get_by_text("コーチが投稿を取り下げました。", exact=True)).to_be_visible()
+    expect(scoped.get_by_text("隔離ブラウザーから選手グループに返信", exact=True)).to_have_count(0)
     assert not failures, failures
     print("Real Auth browser: calendar, sibling invitations, diary, competition, fees, attendance and scoped chat passed.")
 
