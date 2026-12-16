@@ -576,17 +576,20 @@ def run_browser(browser, base):
     expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
     logout()
     # The retained role row is present in real PostgREST, but its team is hidden.
+    login(7, "#manageTab45")
+    expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
     assert membership_responses[-1] == [{"role": "athlete", "teams": None}]
+    logout()
     # The private archive is discoverable without a visible team, but disabled by
     # default, even when the test Auth gateway recognizes the account.
     former = page.locator("#formerArchiveRehearsalV1")
     panel = page.locator("#formerArchivePanelV1")
-    login(6, "#manageTab45")
+    login(7, "#manageTab45")
     expect(former).to_be_hidden()
     logout()
     assert not any(path.endswith("/former_athlete_archive_v1") for path, _ in events)
     page.evaluate("document.documentElement.dataset.formerArchiveRehearsal='enabled'")
-    login(6, "#manageTab45")
+    login(7, "#manageTab45")
     expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
     former.locator("summary").click()
     former.get_by_role("button", name="Synthetic Former Team（卒業）").click()

@@ -43,6 +43,13 @@ try{
    await archive.getByText('卒業・退会後の記録デモ',{exact:true}).click();
    await archive.getByText('この記録は選手本人だけが見られます。').waitFor();
    await role.getByRole('button',{name:'選手',exact:true}).click();
+   const navigation=archive.locator('#demo-former-navigation');
+   const landing=navigation.getByRole('status');
+   await landing.getByText('最初に開く画面：その他。現在の所属チームはありません。',{exact:true}).waitFor();
+   await navigation.getByRole('button',{name:'別の所属あり',exact:true}).click();
+   await landing.getByText('最初に開く画面：ホーム。現在のチーム：架空の若葉クラブ。',{exact:true}).waitFor();
+   assert.equal(await navigation.getByRole('button',{name:'別の所属あり',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await landing.getByText(/架空の桜クラブ/).count(),0);
    await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).click();
    await archive.getByText('ペース走 52回目（架空）',{exact:true}).waitFor();
    assert.equal(await archive.locator('article').count(),50);
@@ -100,7 +107,14 @@ try{
    await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手A、選手B',{exact:true}).waitFor();
    await exit.locator('summary').click();
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
-   console.log('PASS '+label+' exit simulation: cancel, both confirmed types, sibling access, retained records and reset');
+   await role.getByRole('button',{name:'選手',exact:true}).click();
+   await archive.locator('summary').click();
+   await landing.getByText('最初に開く画面：その他。現在の所属チームはありません。',{exact:true}).waitFor();
+   await role.getByRole('button',{name:'保護者',exact:true}).click();
+   assert.equal(await navigation.isVisible(),false);
+   await archive.locator('summary').click();
+   await role.getByRole('button',{name:'コーチ',exact:true}).click();
+   console.log('PASS '+label+' exit simulation: cancel, both confirmed types, sibling access, retained records, navigation and reset');
    const candidate=await page.evaluate(async()=>{
     const {mountFormerAthleteArchive,archivePage}=await import('/former-athlete-archive-v1.mjs');
     const fixture=document.createElement('section');

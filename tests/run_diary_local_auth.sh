@@ -71,7 +71,7 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 select ('10000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid,
        '00000000-0000-0000-0000-000000000000'::uuid,'authenticated','authenticated','diary-role-'||i||'@example.invalid',
        public.crypt('diary-fixture-password',public.gen_salt('bf')),now(),'{"provider":"email","providers":["email"]}'::jsonb,'','','','',now(),now()
-from generate_series(1,6) i;
+from generate_series(1,7) i;
 insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
 select id::text, id, jsonb_build_object('sub',id,'email',email,'email_verified',true),'email',now(),now()
 from auth.users where email like 'diary-role-%@example.invalid';
@@ -121,17 +121,18 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
 insert into public.teams(id,name) values ('00000000-0000-0000-0000-000000000096','Synthetic Former Team');
 insert into public.athletes (id,team_id,user_id,status,name,event)
 values ('11000000-0000-0000-0000-000000000096','00000000-0000-0000-0000-000000000096',
-        '10000000-0000-0000-0000-000000000006','graduated','Synthetic archive athlete','1500m');
+        '10000000-0000-0000-0000-000000000007','graduated','Synthetic archive athlete','1500m');
 insert into public.training_logs(team_id,athlete_id,log_date,detail,distance_km)
 values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
         '2026-11-01','卒業前の架空日誌',5.25);
 insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit,approval_status,official)
 values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
         '2026-11-01','過去の架空大会','1500m',282.4,'seconds','approved',true);
+-- Account 7 is archive-only; 6 must stay independent for the staff checks.
 -- Model the app's observable REST contract for a restricted, retained legacy
 -- membership without changing the borrowed fixture rules for the other teams.
 insert into public.team_members(team_id,user_id,role) values
- ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000006','athlete'),
+ ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000007','athlete'),
  ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000002','athlete');
 alter table public.teams enable row level security;
 create policy fixture_team_visibility on public.teams for select to authenticated

@@ -122,7 +122,23 @@ if(enabled){
    .filter(inPage).slice(0,51);
  }
 
+ const navigation=former.querySelector('#demo-former-navigation');
+ const landing=navigation.querySelector('#demo-former-landing');
+ const clubOptions=[...navigation.querySelectorAll('button[data-current-club]')];
+ let hasCurrentClub=false;
+ function renderArchiveNavigation(){
+  navigation.hidden=role!=='athlete';
+  clubOptions.forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.currentClub==='yes')===hasCurrentClub)));
+  landing.textContent=role!=='athlete'?'':hasCurrentClub
+   ?'最初に開く画面：ホーム。現在のチーム：架空の若葉クラブ。'
+   :'最初に開く画面：その他。現在の所属チームはありません。';
+ }
+ clubOptions.forEach(button=>button.onclick=()=>{
+  if(role!=='athlete'||!former.open)return;
+  hasCurrentClub=button.dataset.currentClub==='yes';renderArchiveNavigation();
+ });
  function showArchive(){
+  renderArchiveNavigation();
   clearArchive();formerPanel.replaceChildren();
   if(!former.open)return;
   if(role==='athlete')clearArchive=mountFormerAthleteArchive(formerPanel,{request:formerRequest,getSession:()=>session});
@@ -198,6 +214,6 @@ if(enabled){
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;exit.open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;exit.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }
