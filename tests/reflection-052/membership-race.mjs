@@ -46,6 +46,54 @@ for(const [label,engine] of targets){
       console.log('PASS',label,'hidden historical membership',keepCurrent?'mixed with visible team':'only');
       await page.close();
     }
+    for(const [role,hash,first,last,expectTab] of [
+      ['coach','','#scheduleTab49','#recordsTab49','#recordsTab49'],
+      ['athlete','#notices','#recordsTab49','#scheduleTab49','#scheduleTab49'],
+      ['athlete','#notices',null,null,'#contactTab49']
+    ]){
+      const page=await browser.newPage({serviceWorkers:'block'});
+      page.setDefaultTimeout(5000);
+      let release;
+      const gate=new Promise(resolve=>{release=resolve});
+      const roster=[];
+      await page.route('**/*',async route=>{
+        const path=new URL(route.request().url()).pathname;
+        if(path==='/')return route.fulfill({contentType:'text/html',body:html});
+        if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'fixture-user'}}});
+        if(path==='/rest/v1/team_members')return route.fulfill({json:[
+          {role,teams:{id:'fixture-team',name:'架空のチーム'}}
+        ]});
+        if(path==='/rest/v1/athletes'){roster.push(path);await gate;}
+        if(path.startsWith('/rest/')||path==='/auth/v1/logout')return route.fulfill({json:[]});
+        return route.abort();
+      });
+      try{
+        await page.goto(origin+'/'+hash);
+        await page.fill('#email20','member@example.invalid');
+        await page.fill('#password20','fixture-only');
+        const requested=page.waitForRequest(req=>new URL(req.url()).pathname==='/rest/v1/athletes');
+        await page.click('#login20 button[type=submit]');
+        await requested;
+        if(first){
+          await page.click(first);
+          await page.click(last);
+          assert.equal(await page.getAttribute(last,'aria-pressed'),'true');
+        }
+        release();
+        await page.waitForFunction(()=>!document.querySelector('#login20 button[type=submit]').disabled);
+        assert.equal(await page.getAttribute(expectTab,'aria-pressed'),'true');
+        assert.equal(await page.evaluate(()=>location.hash),'');
+        if(role==='coach')assert.equal(await page.isVisible('#reflectionCoach052'),true);
+        assert.ok(roster.length);
+        await page.click('#logout20');
+        await page.fill('#email20','member@example.invalid');
+        await page.fill('#password20','fixture-only');
+        await page.click('#login20 button[type=submit]');
+        await page.waitForFunction(()=>!document.querySelector('#login20 button[type=submit]').disabled);
+        assert.equal(await page.getAttribute('#homeTab45','aria-pressed'),'true');
+        console.log('PASS',label,role,'tab selection during delayed roster',hash||'normal login',expectTab);
+      }finally{release();await page.close();}
+    }
     for(const scenario of ['failure','success','logout']){
       const page=await browser.newPage({serviceWorkers:'block'});
       page.setDefaultTimeout(5000);

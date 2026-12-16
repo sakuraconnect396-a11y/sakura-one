@@ -310,6 +310,7 @@ async function login(page,role){
  await page.goto(origin);await page.locator('#email20').fill(role+'@example.invalid');
  await page.locator('#password20').fill('local-fixture-only');
  await page.locator('#login20 button[type=submit]').click();
+ await page.waitForFunction(()=>!document.querySelector('#account20').hidden&&!document.querySelector('#login20 button[type=submit]').disabled);
  await page.locator('#recordsTab49').click();
 }
 for(const [label,engine,descriptor] of targets){

@@ -782,7 +782,7 @@ $('login20').onsubmit=async event=>{
   const button=event.currentTarget.querySelector('button[type=submit]');
   if(button.disabled)return;
   const email=$('email20').value.trim();
-  const revision=advanceAuthRevision20();
+  const revision=advanceAuthRevision20(),navigation=cloudUserNavigation49;
   showPassword31(false);
   button.disabled=true;
   $('status20').textContent='接続中…';
@@ -800,7 +800,7 @@ $('login20').onsubmit=async event=>{
     if(!await membership22())return;
     if(session===token&&revision===authRevision&&location.hash==='#notices'){
       history.replaceState(null,'',location.pathname+location.search);
-      if(teamNotesMembership052.length&&!signupInvite34)showCloudTab49('contact');
+      if(teamNotesMembership052.length&&!signupInvite34&&cloudUserNavigation49===navigation)showCloudTab49('contact');
     }
     if(session===token&&signupInvite34){
       const signedInEmail=typeof account.user.email==='string'?account.user.email.trim().toLowerCase():'';
@@ -1053,6 +1053,11 @@ window.addEventListener('pagehide',()=>closeFormerArchiveRehearsalV1());
 
 const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request):null;
 let homeGeneration45=0;
+let cloudUserNavigation49=null;
+function chooseCloudTab49(tab){
+ cloudUserNavigation49={tab};
+ showCloudTab49(tab);
+}
 function showHome45(manage){showCloudTab49(manage?'manage':'home');}
 function showCloudTab49(tab){
  closeBetaChatV1();closeScopedChatRehearsalV1();closeFormerArchiveRehearsalV1();
@@ -1079,14 +1084,14 @@ function showCloudTab49(tab){
  if(admin)loadFinanceTab041();else closeFinance041();
  if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();if(tab==='home')loadHome45();if(admin){loadDashboard51();loadLocations58();}
 }
-$('adminTab51').onclick=()=>showCloudTab49('admin');
+$('adminTab51').onclick=()=>chooseCloudTab49('admin');
 $('gradeReview71').addEventListener('toggle',()=>{if($('gradeReview71').open)loadGradeReview71();});$('gradeReviewRefresh71').onclick=loadGradeReview71;
 async function loadDashboard51(){const team=$('team21').value,session=token,root=$('dashboardCounts51');root.textContent='取得中…';try{const rows=await request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id',limit:'1000'}));if(session===token&&team===$('team21').value)root.textContent='在籍選手：'+rows.length+'名（取得分）';}catch(e){if(session===token&&team===$('team21').value)root.textContent='取得できませんでした。';}}
-$('homeTab45').onclick=()=>showCloudTab49('home');
-$('manageTab45').onclick=()=>showCloudTab49('manage');
-$('scheduleTab49').onclick=()=>showCloudTab49('schedule');
-$('recordsTab49').onclick=()=>showCloudTab49('records');
-$('contactTab49').onclick=()=>showCloudTab49('contact');
+$('homeTab45').onclick=()=>chooseCloudTab49('home');
+$('manageTab45').onclick=()=>chooseCloudTab49('manage');
+$('scheduleTab49').onclick=()=>chooseCloudTab49('schedule');
+$('recordsTab49').onclick=()=>chooseCloudTab49('records');
+$('contactTab49').onclick=()=>chooseCloudTab49('contact');
 let noticeGeneration48=0;
 async function loadNotices48(){
  const session=token,user=uid,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48');
@@ -3030,7 +3035,7 @@ showTrialForm042();
 
 let membershipGeneration22=0;
 async function membership22(){
- const generation=++membershipGeneration22,session=token,revision=authRevision;
+ const generation=++membershipGeneration22,session=token,revision=authRevision,navigation=cloudUserNavigation49;
  const current=()=>generation===membershipGeneration22&&revision===authRevision&&session===token;
  clear21();clearAthleteFilters30();clearMenus23();
  try{
@@ -3049,7 +3054,12 @@ async function membership22(){
   const linked=new Set(links.map(link=>link.athlete_id));
   appendParentAthletes035(panel,r.teams.id,list.filter(a=>linked.has(a.id)&&a.status!=='withdrawn'),session);
  }else for(const a of list.filter(a=>a.user_id===uid)){appendMemberAthlete035(panel,r.teams.id,a,r.role,session);}
- }teamNotesMembership052=rows;showCloudTab49(rows.length?'home':'manage');
+ }
+ teamNotesMembership052=rows;
+ // Keep the last explicit tab if the user navigated while membership was loading.
+ // Re-render with the resolved roles, including the normal no-membership fallback.
+ const selected=cloudUserNavigation49!==navigation?cloudUserNavigation49.tab:'home';
+ showCloudTab49(rows.length?selected:'manage');
  return true;
  }catch(error){
   // A newer invitation refresh may already have replaced the login view.
