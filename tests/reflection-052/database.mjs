@@ -42,6 +42,9 @@ try{
     const currentFingerprint=await fingerprint(db);
     await file('drafts/diary_pre_fatigue_v1.sql');
     assert.equal(await fingerprint(db),currentFingerprint);
+    // Reuse the backup/restore gate on the baseline rows in this independent fixture.
+    await file('tests/recovery_v1_diary_fatigue.sql');
+    assert.equal(await fingerprint(db),currentFingerprint);
     const id=toId('7',901);
     const save=(actor,scores,edit=false,detail='Fictional session')=>runAs(db,actor,tx=>value(tx,
       "select public.save_training_session_039($1,$2,$3,'2026-12-06',$4,'{}',$5,null,null,'morning',30,$6)",
