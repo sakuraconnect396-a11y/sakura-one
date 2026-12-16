@@ -170,6 +170,21 @@ const setup=async(browser,device)=>{
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
    data=[{...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点'}}];
   }
+  if(path==='/rest/v1/team_events'&&auth==='coach'&&url.searchParams.get('select')?.includes('calendar_location_id')&&url.searchParams.get('order')==='event_date.asc,id.asc'){
+   if(url.searchParams.getAll('event_date').includes('gte.2026-11-01')){
+    assert.deepEqual(url.searchParams.getAll('event_date'),['gte.2026-11-01','lt.2026-12-01']);
+    data=[{...meet,title:'過去の架空練習',event_type:'practice'}];
+   }
+  }
+  if(path==='/rest/v1/event_attendance'&&auth==='coach'&&url.searchParams.get('event_id')==='eq.'+meetId){
+   data=[{athlete_id:athlete.id,status:'absent',reason:'架空の連絡',athletes:{name:athlete.name,status:'active'}}];
+  }
+  if(path==='/rest/v1/rpc/read_attendance_history_v1'){
+   assert.equal(auth,'coach');assert.equal(args.p_team,team);assert.equal(args.p_event,meetId);assert.equal(args.p_athlete,athlete.id);
+   const base={changed_at:'2026-11-12T15:12:00.000Z',actor_role:'parent',actor_ref:'ABCDEF0123',previous_status:'attending',status:'absent'};
+   if(args.p_before===null)data=Array.from({length:21},(_,i)=>({...base,id:String(22-i),reason:'架空の変更'+(22-i)}));
+   else{assert.equal(args.p_before,'3');data=[{...base,id:'2',reason:'架空の最初の変更'}];}
+  }
   const eventForAthlete=path==='/rest/v1/event_attendance'&&url.searchParams.get('order')==='event_id.asc';
   const eventForCoach=path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date';
   if(eventForAthlete||eventForCoach){
@@ -451,6 +466,19 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await parent.getByRole('button',{name:'提出する'}).count(),0);
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');
+  await page.locator('#scheduleTab49').click();
+  const month=page.getByLabel('出欠管理の対象月');
+  await month.fill('2026-11');
+  const past=page.locator('#eventsList46 > div > details').filter({hasText:'過去の架空練習'});
+  await past.locator(':scope > summary').click();
+  await past.getByText('終了済み：出欠履歴のみ表示').waitFor();
+  const audit=past.locator('details').filter({hasText:'変更履歴'});
+  await audit.locator('summary').click();
+  await audit.getByText(/保護者（ID ABCDEF0123）.*架空の変更22/).waitFor();
+  assert.equal(await audit.locator('li').count(),20);
+  await audit.getByRole('button',{name:'以前の変更を表示'}).click();
+  await audit.getByText(/架空の最初の変更/).waitFor();
+  await page.locator('#recordsTab49').click();
   const ranking=page.locator('#teamRanking68');
   await ranking.locator('summary').click();
   await ranking.getByLabel('現在の所属区分').selectOption('中学生');

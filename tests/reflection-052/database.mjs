@@ -74,6 +74,7 @@ try{
     // Remove only the new fixture so the existing recovery suite counts stay unchanged.
     await db.query('delete from public.training_logs where id=$1',[id]);
   });
+  await file('drafts/attendance_history_v1.sql');
   await check('attendance: a stale answer cannot replace a newer answer for the same athlete',async()=>{
     const event=toId('7',902), initial='2026-12-08T05:00:00.123456Z';
     await db.query("insert into public.team_events(team_id,id,event_type,event_date,title,attendance_required) values($1,$2,'practice','2027-01-05','Synthetic attendance race',true)",[team,event]);
@@ -89,6 +90,27 @@ try{
     assert.equal(athleteAnswer.updated_by,self);
     assert.equal(athleteAnswer.status,'undecided');
     assert.deepEqual(await query(db,'select status,reason from public.event_attendance where event_id=$1',[event]),[{status:'undecided',reason:null}]);
+    const audit=(actor,instance=db,before=null)=>runAs(instance,actor,tx=>query(tx,
+      'select id,actor_role,actor_ref,previous_status,status,reason from public.read_attendance_history_v1($1,$2,$3,$4)',[team,event,athlete,before]));
+    const rows=await audit(coach);
+    assert.deepEqual(rows.map(({actor_role,previous_status,status,reason})=>({actor_role,previous_status,status,reason})),[
+      {actor_role:'athlete',previous_status:'absent',status:'undecided',reason:null},
+      {actor_role:'parent',previous_status:'attending',status:'absent',reason:'架空の体調不良'},
+    ]);
+    assert.match(rows[1].actor_ref,/^[A-F0-9]{10}$/);
+    assert.equal(rows[0].actor_ref,null);
+    assert.deepEqual(await audit(coach,db,rows[0].id),[rows[1]]);
+    await save(self,athleteAnswer.updated_at,'undecided',null);
+    assert.deepEqual(await audit(coach),rows,'No-op edits must not add history');
+    for(const who of [self,parent,other,null])await assert.rejects(audit(who),e=>e.code==='42501');
+    await assert.rejects(runAs(db,coach,tx=>query(tx,'select * from private.attendance_history_v1')),e=>e.code==='42501');
+    const restored=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    try{
+      await restored.query("delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3",[team,athlete,parent]);
+      assert.deepEqual(await audit(coach,restored),rows,'Removal of the link must not rewrite the recorded actor');
+      await restored.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='coach'",[team,coach]);
+      await assert.rejects(audit(coach,restored),e=>e.code==='42501');
+    }finally{await restored.close();}
     await db.query('delete from public.team_events where team_id=$1 and id=$2',[team,event]);
   });
   const before=await fingerprint(db);
@@ -524,6 +546,7 @@ try{
       ['grant execute on function private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean) to anon','private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)','anonymous_function_grant'],
       ['revoke select(amount) on public.monthly_fees from authenticated','public.monthly_fees','missing_client_read_grant'],
       ['alter table public.monthly_fees disable row level security','public.monthly_fees','row_security_disabled'],
+      ['alter table public.event_attendance disable trigger attendance_history_v1','attendance_history_v1','missing_or_inactive_attendance_trigger'],
       ['alter table public.team_notes_052 disable trigger recheck_team_note_coach_052','recheck_team_note_coach_052','missing_or_inactive_note_trigger'],
       ['drop trigger bump_team_note_revision_052 on public.team_notes_052','bump_team_note_revision_052','missing_or_inactive_note_trigger'],
       ['grant execute on function private.team_message_role_052(uuid,uuid) to authenticated','private.team_message_role_052(uuid,uuid)','unexpected_client_function_grant'],

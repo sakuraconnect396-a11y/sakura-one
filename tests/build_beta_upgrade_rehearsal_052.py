@@ -6,7 +6,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 DRAFTS = (
-    "diary_pre_fatigue_v1", "organization_finance_041", "club_membership_042", "club_analytics_043",
+    "diary_pre_fatigue_v1", "attendance_history_v1", "organization_finance_041", "club_membership_042", "club_analytics_043",
     "club_inventory_044", "staff_operations_045", "annual_reports_046",
     "school_activity_047", "competitive_team_report_048", "trip_plans_049",
     "training_venue_ranking_052", "invite_expiry_v1", "fee_confirmation_guard_052",

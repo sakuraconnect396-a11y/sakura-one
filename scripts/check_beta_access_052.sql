@@ -4,6 +4,7 @@ with protected_tables(name,mode) as (values
   ('private.team_polls_052','private'),
   ('private.team_ballots_052','private'),
   ('private.team_messages_052','private'),
+  ('private.attendance_history_v1','private'),
   ('private.reflection_assignment_managers_052','private'),
   ('private.reflection_deadlines_052','private'),
   ('private.reflection_reminder_history_052','private'),
@@ -16,6 +17,8 @@ with protected_tables(name,mode) as (values
   ('public.save_training_session_039(uuid,uuid,uuid,date,text,jsonb,jsonb,uuid,jsonb,text,integer,boolean)',true),
   ('private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)',true),
   ('public.cancel_fee_confirmation(uuid,uuid)',true),
+  ('public.read_attendance_history_v1(uuid,uuid,uuid,bigint)',true),
+  ('private.log_attendance_history_v1()',false),
   ('public.reflection_load_052(uuid,uuid,text,text)',true),
   ('public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint)',true),
   ('public.reflection_history_052(uuid,uuid)',true),
@@ -83,6 +86,16 @@ with protected_tables(name,mode) as (values
       and t.tgfoid=to_regprocedure('public.'||n.name||'()')
       and t.tgenabled in ('O','A') and t.tgtype=n.kind
       and t.tgqual is null and t.tgattr::text='' and not t.tgdeferrable
+  )
+  union all
+  select 'attendance_history_v1','missing_or_inactive_attendance_trigger'
+  where not exists (
+    select 1 from pg_catalog.pg_trigger t where t.tgrelid=to_regclass('public.event_attendance')
+      and t.tgname='attendance_history_v1' and t.tgfoid=to_regprocedure('private.log_attendance_history_v1()')
+      and t.tgenabled in ('O','A') and t.tgtype=17 and t.tgqual is null and not t.tgdeferrable
+      and (select array_agg(a.attname::text order by a.attname)
+        from pg_catalog.pg_attribute a where a.attrelid=t.tgrelid and a.attnum=any(t.tgattr))
+        =array['reason','status']
   )
   union all
   select 'public.training_logs.fatigue','unexpected_client_fatigue_read_grant'

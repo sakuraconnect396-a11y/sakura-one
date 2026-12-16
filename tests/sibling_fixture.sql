@@ -181,20 +181,33 @@ create table public.team_events(
 );
 create table public.event_attendance(
  team_id uuid,event_id uuid,athlete_id uuid,status text,reason text,
+ updated_at timestamptz not null default now(), updated_by uuid,
+ primary key(team_id,event_id,athlete_id),
  foreign key(team_id,event_id) references public.team_events(team_id,id),
  foreign key(team_id,athlete_id) references public.athletes(team_id,id)
 );
+create function public.update_attendance_time() returns trigger
+language plpgsql set search_path='' as $$
+begin
+ new.updated_at := now();
+ new.updated_by := auth.uid();
+ if new.status='attending' then new.reason := null; end if;
+ return new;
+end $$;
+revoke all on function public.update_attendance_time() from public,anon,authenticated;
+create trigger attendance_time_update before update on public.event_attendance
+for each row execute function public.update_attendance_time();
 alter table public.event_attendance enable row level security;
 grant select on public.team_events,public.event_attendance to authenticated;
 grant update(status,reason) on public.event_attendance to authenticated;
-create policy own_attendance_read on public.event_attendance for select to authenticated using (public.can_manage_attendance(team_id,athlete_id));
+create policy own_attendance_read on public.event_attendance for select to authenticated using (public.is_team_coach(team_id) or public.can_manage_attendance(team_id,athlete_id));
 create policy own_attendance_update on public.event_attendance for update to authenticated
-using(public.can_manage_attendance(team_id,athlete_id) and exists(
+using((public.is_team_coach(team_id) or public.can_manage_attendance(team_id,athlete_id)) and exists(
  select 1 from public.team_events e where e.team_id=event_attendance.team_id and e.id=event_attendance.event_id and not e.cancelled and e.attendance_required
-)) with check(public.can_manage_attendance(team_id,athlete_id));
+)) with check(public.is_team_coach(team_id) or public.can_manage_attendance(team_id,athlete_id));
 insert into public.team_events
 select team_id,id,name||' practice','2026-12-12','practice',false,true,'Fixture East' from public.athletes where name like 'Synthetic %';
-insert into public.event_attendance select team_id,id,id,'attending',null from public.team_events;
+insert into public.event_attendance(team_id,event_id,athlete_id,status,reason) select team_id,id,id,'attending',null from public.team_events;
 
 -- The parent must link all three athletes from scratch in the browser.
 delete from public.parent_links where parent_user_id='10000000-0000-0000-0000-000000000003';
@@ -208,7 +221,7 @@ insert into public.team_events
 select team_id,id,'Additional practice','2026-12-12','practice',false,true,name
 from public.team_locations where name in ('Fixture West','Fixture Central');
 
-insert into public.event_attendance
+insert into public.event_attendance(team_id,event_id,athlete_id,status,reason)
 select e.team_id,e.id,a.id,'attending',null
 from public.team_events e join public.athletes a using(team_id)
 where e.title='Additional practice' and a.name='Synthetic A';

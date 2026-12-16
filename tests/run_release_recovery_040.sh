@@ -303,6 +303,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   printf '%s\n' '0.41–0.49 records, prior data, and health and organization permissions survive an independent cluster restore.'
 
   sql "$source_db" organization_restore < drafts/diary_pre_fatigue_v1.sql
+  sql "$source_db" organization_restore < drafts/attendance_history_v1.sql
   sql "$source_db" organization_restore < drafts/invite_expiry_v1.sql
   sql "$source_db" organization_restore < drafts/training_venue_ranking_052.sql
   for part in storage read sharing revision validation summary_settings write_internal parent_consent privacy feedback read_rpc application live_summary deadlines assignments; do
@@ -333,6 +334,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < tests/recovery_v1_invite_expiry.sql
   sql "$restore_db" reflection_restore < tests/recovery_040_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_diary_fatigue.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_attendance_history.sql
   printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes, private poll ballots and chat.'
 
   # Use the untouched legacy database for the room model. Existing candidates

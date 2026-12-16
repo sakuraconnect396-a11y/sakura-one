@@ -50,7 +50,7 @@ REST_PATHS = {
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
-    "event_attendance", "team_events", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
+    "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
     "notifications", "training_menus", "training_categories",
@@ -516,6 +516,23 @@ def run_browser(browser, base):
     expect(development.get_by_text("ブラウザ検証の架空の部位", exact=False)).to_have_count(0)
     expect(development.get_by_role("button", name="練習ペース", exact=True)).to_have_count(0)
     logout()
+
+    login(1)
+    page.locator("#scheduleTab49").click()
+    page.clock.set_fixed_time(TEST_TIME.replace(day=15))
+    page.locator("#eventsRefresh46").click()
+    history_month = page.get_by_label("出欠管理の対象月")
+    history_month.fill("2026-12")
+    practice = page.locator("#eventsList46 > div > details").filter(
+        has=page.locator("summary").filter(has_text="Synthetic A practice"))
+    practice.locator(":scope > summary").click()
+    expect(practice).to_contain_text("終了済み：出欠履歴のみ表示")
+    practice.get_by_text("変更履歴", exact=True).click()
+    expect(practice).to_contain_text("保護者（ID ")
+    expect(practice).to_contain_text("参加予定 → 未定")
+    expect(practice.get_by_role("button", name="予定を中止")).to_have_count(0)
+    logout()
+    page.clock.set_fixed_time(TEST_TIME)
 
     login(2)
     page.locator("#scheduleTab49").click()
