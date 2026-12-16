@@ -190,7 +190,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="teamNotes052"></section></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="teamNotes052"></section></div><section id="home45"><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
 <div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary>選手育成・成長レポート</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
@@ -694,6 +694,7 @@ const sessionInvites32=[];
 const issuingInvites32=new Set();
 let signupInvite34=null, authRevision=0;
 function advanceAuthRevision20(){
+  closeFormerArchiveRehearsalV1();
   const register=$('register23').querySelector('button[type=submit]');
   if(register.disabled){
     register.disabled=false;
@@ -775,7 +776,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=new Date();homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -1022,17 +1023,46 @@ async function openBetaChatV1(){
  }catch{if(revision===betaChatRevisionV1&&panel.isConnected)content.textContent='旧チャットルームを読み込めませんでした。';}
 }
 
+// Rehearsal only: a loopback page and a dedicated, non-live API origin.
+function formerArchiveRehearsalEnabledV1(){
+ return !!token&&!!uid&&base==='https://ffffffffffffffffffff.supabase.co'&&
+  location.protocol==='http:'&&location.hostname==='127.0.0.1'&&!!location.port&&
+  document.documentElement.dataset.formerArchiveRehearsal==='enabled';
+}
+let formerArchiveDisposeV1=null,formerArchiveGenerationV1=0;
+function closeFormerArchiveRehearsalV1(closeDetails=true){
+ formerArchiveGenerationV1++;
+ formerArchiveDisposeV1?.();formerArchiveDisposeV1=null;
+ $('formerArchivePanelV1').replaceChildren();
+ if(closeDetails)$('formerArchiveRehearsalV1').open=false;
+}
+$('formerArchiveRehearsalV1').addEventListener('toggle',async()=>{
+ const details=$('formerArchiveRehearsalV1'),panel=$('formerArchivePanelV1');
+ closeFormerArchiveRehearsalV1(false);
+ if(!details.open||details.hidden||!formerArchiveRehearsalEnabledV1())return;
+ const generation=formerArchiveGenerationV1,revision=authRevision,owner=uid,session=token;
+ const current=()=>generation===formerArchiveGenerationV1&&revision===authRevision&&owner===uid&&
+  session===token&&formerArchiveRehearsalEnabledV1()&&details.open&&!details.hidden;
+ panel.textContent='読み込み中…';
+ try{
+  const {mountFormerAthleteArchive}=await import('./former-athlete-archive-v1.mjs');
+  if(current())formerArchiveDisposeV1=mountFormerAthleteArchive(panel,{request,getSession:()=>current()?session:null});
+ }catch{if(current())panel.textContent='読み込めませんでした。通信を確認して、画面を開き直してください。';}
+});
+window.addEventListener('pagehide',()=>closeFormerArchiveRehearsalV1());
+
 const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request):null;
 let homeGeneration45=0;
 function showHome45(manage){showCloudTab49(manage?'manage':'home');}
 function showCloudTab49(tab){
- closeBetaChatV1();closeScopedChatRehearsalV1();
+ closeBetaChatV1();closeScopedChatRehearsalV1();closeFormerArchiveRehearsalV1();
  const home=$('home45'),manage=$('manage45'),extra=$('tabContent49'),coach=$('team21').options.length>0;
  if(tab==='admin'&&!coach)tab='manage';$('adminTab51').hidden=!coach;home.hidden=tab!=='home';manage.hidden=tab==='home'||tab==='contact';extra.hidden=tab!=='contact';
  const ids={home:'homeTab45',schedule:'scheduleTab49',records:'recordsTab49',contact:'contactTab49',admin:'adminTab51',manage:'manageTab45'};
  for(const [key,id] of Object.entries(ids)){$(id).className=key===tab?'primary':'soft';$(id).setAttribute('aria-pressed',String(key===tab));}
  const other=tab==='manage',admin=tab==='admin';manage.dataset.cloudTab=tab;
  for(const el of Array.from(manage.children)){if(el.id!=='athletes21'&&el.id!=='member22')el.hidden=!other;}
+ $('formerArchiveRehearsalV1').hidden=!other||!formerArchiveRehearsalEnabledV1();
  $('seasonSchedule037').hidden=tab!=='schedule';
  $('development038').hidden=tab!=='records';
  $('reflectionCoach052').hidden=tab!=='records'||!coach;

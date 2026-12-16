@@ -115,6 +115,20 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/chat_scoped_dispatch_v1.sql
   psql_fixture < drafts/chat_legacy_cutover_state_v1.sql
   psql_fixture < drafts/chat_team_readonly_v1.sql
+
+  psql_fixture < drafts/former_athlete_archive_v1.sql
+  psql_fixture <<'ARCHIVE_FIXTURE'
+insert into public.teams(id,name) values ('00000000-0000-0000-0000-000000000096','Synthetic Former Team');
+insert into public.athletes (id,team_id,user_id,status,name,event)
+values ('11000000-0000-0000-0000-000000000096','00000000-0000-0000-0000-000000000096',
+        '10000000-0000-0000-0000-000000000006','graduated','Synthetic archive athlete','1500m');
+insert into public.training_logs(team_id,athlete_id,log_date,detail,distance_km)
+values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
+        '2026-11-01','卒業前の架空日誌',5.25);
+insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit,approval_status,official)
+values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
+        '2026-11-01','過去の架空大会','1500m',282.4,'seconds','approved',true);
+ARCHIVE_FIXTURE
   psql_fixture <<'CHAT_FIXTURE'
 begin;
 set local role authenticated;

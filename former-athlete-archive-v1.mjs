@@ -99,7 +99,7 @@ export function mountFormerAthleteArchive(panel,{request,getSession}){
   }catch(error){
    if(closed||generation!==serial)return;
    if(!scope()){dispose();return;}
-   if(error?.code==='42501'){
+   if(error?.code==='42501'||error?.isAccessError){
     view={kind:'profiles',profile:null};pointers=[null];number=0;
     base();
     const denied=node('p','この記録は現在表示できません。');denied.setAttribute('role','status');

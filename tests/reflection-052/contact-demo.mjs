@@ -182,6 +182,92 @@ try{
    assert.equal(await entry.locator('#demo-contact').isVisible(),false);
    assert.ok(await entry.getByText('開発プレビューでお試しください。').isVisible());
    await entry.close();
+   const loginFixture=await browser.newPage({...devices[device],serviceWorkers:'block'});
+   const synthetic='https://ffffffffffffffffffff.supabase.co';
+   const fixtureTeam='00000000-0000-0000-0000-000000000096',fixtureAthlete='11000000-0000-0000-0000-000000000096';
+   const profiles=[{athlete_id:fixtureAthlete,team_id:fixtureTeam,team_name:'テスト用の過去の所属',status:'graduated'}];
+   let backend=synthetic,owner='former',calls=[],deny=false,release,requestStarted;
+   await loginFixture.route('**/*',async route=>{
+    const req=route.request(),u=new URL(req.url()),filename=u.pathname.slice(1)||'index.html';
+    if([origin,publicSite].includes(u.origin)&&Object.hasOwn(assets,filename)){
+     let body=await readFile(new URL('../../'+filename,import.meta.url));
+     if(filename==='index.html')body=body.toString().replace(/^const base='[^']+';$/m,`const base='${backend}';`);
+     return route.fulfill({contentType:assets[filename],body});
+    }
+    if(u.origin!==backend)return route.abort();
+    if(u.pathname==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture-'+owner,user:{id:owner},refresh_token:'fixture'}});
+    if(u.pathname==='/auth/v1/logout')return route.fulfill({json:{}});
+    if(u.pathname==='/rest/v1/rpc/former_athlete_archive_v1'){
+     const kind=req.postDataJSON().p_kind,authorization=req.headers().authorization;
+     calls.push([kind,authorization]);
+     if(release===null)await new Promise(resolve=>{release=resolve;requestStarted();});
+     if(deny)return route.fulfill({status:401,json:{code:'PGRST301'}});
+     return route.fulfill({json:authorization!=='Bearer fixture-former'?[]:kind==='profiles'?profiles:
+      [{id:fixtureAthlete,record_date:'2026-11-01',detail:'ログイン後の架空日誌'}]});
+    }
+    return route.fulfill({json:[]});
+   });
+   const loopback=origin+'/index.html';
+   const former=loginFixture.locator('#formerArchiveRehearsalV1');
+   const contents=former.locator('#formerArchivePanelV1');
+   const enable=()=>loginFixture.evaluate(()=>document.documentElement.dataset.formerArchiveRehearsal='enabled');
+   const signIn=async()=>{
+    await loginFixture.locator('#email20').fill(owner+'@example.invalid');
+    await loginFixture.locator('#password20').fill('fictional-fixture-password');
+    await loginFixture.locator('#login20 button[type=submit]').click();
+    await loginFixture.locator('#manageTab45[aria-pressed=true]').waitFor();
+   };
+   const signOut=async()=>{
+    await loginFixture.locator('#logout20').click();
+    await loginFixture.locator('#login20').waitFor();
+    assert.equal(await contents.textContent(),'');
+   };
+   await loginFixture.goto(loopback);
+   await signIn();
+   assert.equal(await former.isVisible(),false);
+   assert.deepEqual(calls,[]);
+   await signOut();
+   await enable();
+   await signIn();
+   assert.deepEqual(calls,[]);
+   await former.locator('summary').click();
+   const club=former.getByRole('button',{name:'テスト用の過去の所属（卒業）'});
+   await club.click();
+   await former.getByText('ログイン後の架空日誌',{exact:true}).waitFor();
+   assert.deepEqual(calls.map(([kind,auth])=>[kind,auth]),[['profiles','Bearer fixture-former'],['diary','Bearer fixture-former']]);
+   deny=true;
+   await former.getByRole('button',{name:'競技記録',exact:true}).click();
+   await former.getByText('この記録は現在表示できません。',{exact:true}).waitFor();
+   assert.equal(await former.getByText('テスト用の過去の所属 ／ 卒業',{exact:true}).count(),0);
+   deny=false;
+   await loginFixture.locator('#homeTab45').click();
+   assert.equal(await contents.textContent(),'');
+   await loginFixture.locator('#manageTab45').click();
+   const started=new Promise(resolve=>{requestStarted=resolve;});
+   release=null;
+   await former.locator('summary').click();
+   await started;
+   await signOut();
+   release();
+   owner='other';
+   await signIn();
+   await former.locator('summary').click();
+   await former.getByText('表示できる過去の所属はありません。',{exact:true}).waitFor();
+   assert.equal(await club.count(),0);
+   assert.equal(await loginFixture.evaluate(()=>Object.values(localStorage).some(value=>value.includes('fixture-former'))),false);
+   const before=calls.length;
+   await loginFixture.goto(publicSite);
+   await enable();
+   await signIn();
+   assert.equal(await former.isVisible(),false);
+   backend='https://svpuclllwqcyqyvfsrse.supabase.co';
+   await loginFixture.goto(loopback);
+   await enable();
+   await signIn();
+   assert.equal(await former.isVisible(),false);
+   assert.equal(calls.length,before);
+   await loginFixture.close();
+   console.log('PASS '+label+' account archive: no current membership, loopback gate, expired auth and late response discarded');
    console.log('PASS '+label+' offline chat and attendance demo: role isolation, stale reply protection, history, reset, no network writes');
   }finally{await browser.close();}
  }

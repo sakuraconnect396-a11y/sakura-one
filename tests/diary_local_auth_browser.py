@@ -30,6 +30,7 @@ with response:
 """
 REST_PATHS = {
     "team_members", "athletes", "training_logs", "training_metric_definitions",
+    "rpc/former_athlete_archive_v1",
     "rpc/get_training_metric_totals", "rpc/get_training_metric_series",
     "rpc/create_training_diary_once_with_scores", "rpc/create_training_diary_with_venue",
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
@@ -63,7 +64,7 @@ EMPTY_READS = {
 
 
 def run_browser(browser, base):
-    page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo")
+    page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo", service_workers="block")
     page.clock.set_fixed_time(TEST_TIME)
     page.on("pageerror", lambda error: print(error, flush=True))
     events = []
@@ -73,9 +74,16 @@ def run_browser(browser, base):
         request = route.request
         url = urlsplit(request.url)
         if f"{url.scheme}://{url.netloc}" == base:
-            route.continue_()
+            if url.path in {"/", "/index.html"}:
+                html = (ROOT / "index.html").read_text(encoding="utf-8")
+                html, count = re.subn(r"(?m)^const base='[^']+';$",
+                                      "const base='https://ffffffffffffffffffff.supabase.co';", html)
+                assert count == 1
+                route.fulfill(content_type="text/html; charset=utf-8", body=html)
+            else:
+                route.continue_()
             return
-        if url.hostname != "svpuclllwqcyqyvfsrse.supabase.co":
+        if url.hostname != "ffffffffffffffffffff.supabase.co":
             route.abort()
             return
         path = url.path
@@ -561,6 +569,39 @@ def run_browser(browser, base):
     expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
     expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
     logout()
+    # The private archive is discoverable without membership, but disabled by
+    # default, even when the test Auth gateway recognizes the account.
+    former = page.locator("#formerArchiveRehearsalV1")
+    panel = page.locator("#formerArchivePanelV1")
+    login(6, "#manageTab45")
+    expect(former).to_be_hidden()
+    logout()
+    assert not any(path.endswith("/former_athlete_archive_v1") for path, _ in events)
+    page.evaluate("document.documentElement.dataset.formerArchiveRehearsal='enabled'")
+    login(6, "#manageTab45")
+    expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
+    former.locator("summary").click()
+    former.get_by_role("button", name="Synthetic Former Team（卒業）").click()
+    expect(former.get_by_text("卒業前の架空日誌", exact=True)).to_be_visible()
+    former.get_by_role("button", name="自己ベスト候補").click()
+    expect(former.get_by_text("4:42.40 ／ 公式", exact=True)).to_be_visible()
+    page.locator("#homeTab45").click()
+    expect(former).to_be_hidden()
+    expect(panel).to_be_empty()
+    page.locator("#manageTab45").click()
+    former.locator("summary").click()
+    expect(former.get_by_role("button", name="Synthetic Former Team（卒業）")).to_be_visible()
+    logout()
+    expect(panel).to_be_empty()
+    for role in (1, 3):
+        login(role)
+        page.locator("#manageTab45").click()
+        former.locator("summary").click()
+        expect(former.get_by_text("表示できる過去の所属はありません。")).to_be_visible()
+        expect(former.get_by_role("button", name="Synthetic Former Team（卒業）")).to_have_count(0)
+        logout()
+    page.evaluate("delete document.documentElement.dataset.formerArchiveRehearsal")
+    print("Real Auth browser: no-membership archive, PB, tab/logout cleanup and role isolation passed.")
     # Only a disposable loopback fixture with every API request intercepted by
     # the isolated Auth/REST bridge enables the scoped chat candidate.
     page.evaluate("document.documentElement.dataset.scopedChatRehearsal='enabled'")
