@@ -194,6 +194,85 @@ try{
         where team_id=$1 and athlete_id=$2 and parent_user_id=$3`,[team,athlete,unassigned]),1);
     }finally{await replica.close();}
   });
+  await check('exit rehearsal: scoped link changes, unchanged records, stale impact and idempotent receipt',async()=>{
+    const fixture=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const sibling=toId('2',411),club2=toId('0',2), former2=toId('2',412);
+    const invite=toId('8',411),expired=toId('8',412), consumed=toId('8',413), request=toId('9',411);
+    const args=[team,athlete,'graduated',request];
+    const applySql='select private.rehearse_former_athlete_exit_v1($1,$2,$3,$4,$5)';
+    const getImpact=(tid,aid,status)=>runAs(fixture,coach,tx=>value(tx,
+      'select public.former_athlete_exit_preview_v1($1,$2,$3)',[tid,aid,status]));
+    const invoke=(actor,params)=>fixture.transaction(async tx=>{
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[actor??'']);
+      return value(tx,applySql,params);
+    });
+    try{
+      for(const file of ['invite_expiry_v1','former_athlete_exit_preview_v1','former_athlete_archive_v1','former_athlete_exit_rehearsal_v1'])
+       await fixture.exec(readFileSync('drafts/'+file+'.sql','utf8'));
+      await fixture.query(`insert into public.athletes(id,team_id,name,status) values
+       ($1,$3,'Sibling fixture','paused'),($2,$4,'Other club fixture','active')`,[sibling,former2,team,club2]);
+      await fixture.query(`insert into public.parent_links(team_id,athlete_id,parent_user_id)
+       values($1,$2,$5),($3,$4,$5)`,[team,sibling,club2,former2,parent]);
+      await fixture.query(`insert into public.team_invites(id,team_id,athlete_id,role,created_by,expires_at,used_at,used_by) values
+       ($1,$4,$5,'parent',$6,now()+interval '1 day',null,null),
+       ($2,$4,$5,'parent',$6,now()-interval '1 day',null,null),
+       ($3,$4,$5,'parent',$6,now()+interval '1 day',now(),$7)`,[invite,expired,consumed,team,athlete,coach,parent]);
+      await fixture.query(`insert into public.training_logs(id,team_id,athlete_id,log_date,detail)
+       values($1,$2,$3,'2026-12-12','Synthetic sibling diary')`,[toId('7',411),team,sibling]);
+      const parentDiaries=()=>runAs(fixture,parent,tx=>query(tx,
+       'select athlete_id from public.training_logs where team_id=$1 order by athlete_id',[team]));
+      const history=()=>value(fixture,`select jsonb_build_array(
+        (select jsonb_agg(to_jsonb(u) order by id) from auth.users u),
+        (select jsonb_agg(to_jsonb(x) order by id) from public.training_logs x),
+        (select jsonb_agg(to_jsonb(x) order by id) from public.competition_records x),
+        (select jsonb_agg(to_jsonb(m) order by team_id,user_id) from public.team_members m))`);
+      const before=await history();
+      assert.deepEqual(await parentDiaries(),[{athlete_id:athlete},{athlete_id:sibling}]);
+      const impact=await getImpact(team,athlete,'graduated');
+      assert.equal(impact.pending_invites,1);
+      assert.equal(impact.guardian_links,1);
+      for(const actor of [null,coach,self,parent,other])await assert.rejects(runAs(fixture,actor,
+       tx=>value(tx,applySql,[...args,impact])),{code:'42501'});
+      for(const actor of [null,self,parent,other])await assert.rejects(invoke(actor,[...args,impact]),{code:'42501'});
+      await assert.rejects(invoke(coach,[club2,former2,'withdrawn',request,impact]),{code:'42501'});
+      await assert.rejects(invoke(coach,[...args,{...impact,pending_invites:2}]),{code:'40001'});
+      assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[invite]),null);
+      assert.equal(await value(fixture,'select status from public.athletes where id=$1',[athlete]),'active');
+      assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
+      // A late failure must roll back all earlier steps, not just the receipt.
+      await fixture.exec(`create function private.fail_exit_receipt_fixture() returns trigger language plpgsql as $$
+       begin raise exception 'synthetic receipt failure'; end $$;
+       create trigger fail_exit_receipt_fixture before insert on private.former_athlete_exit_receipts_v1
+       for each row execute function private.fail_exit_receipt_fixture();`);
+      await assert.rejects(invoke(coach,[...args,impact]),/synthetic receipt failure/);
+      assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[invite]),null);
+      assert.equal(await value(fixture,'select status from public.athletes where id=$1',[athlete]),'active');
+      assert.deepEqual(await parentDiaries(),[{athlete_id:athlete},{athlete_id:sibling}]);
+      await fixture.exec('drop trigger fail_exit_receipt_fixture on private.former_athlete_exit_receipts_v1');
+      assert.deepEqual(await invoke(coach,[...args,impact]),{status:'graduated',already_applied:false,
+       guardian_links_removed:1,pending_invites_revoked:1});
+      assert.deepEqual(await invoke(coach,[...args,impact]),{status:'graduated',already_applied:true});
+      await assert.rejects(invoke(coach,[team,athlete,'withdrawn',request,impact]),{code:'22023'});
+      await assert.rejects(invoke(coach,[team,athlete,'graduated',toId('9',412),impact]),{code:'55000'});
+      assert.deepEqual(await query(fixture,'select id,revoked_at is not null as revoked from public.team_invites where id=any($1) order by id',
+       [[invite,expired,consumed]]),[{id:invite,revoked:true},{id:expired,revoked:false},{id:consumed,revoked:false}]);
+      assert.deepEqual(await query(fixture,'select status,user_id from public.athletes where id=$1',[athlete]),
+       [{status:'graduated',user_id:self}]);
+      assert.deepEqual(await query(fixture,'select athlete_id from public.parent_links where parent_user_id=$1 order by athlete_id',
+       [parent]),[{athlete_id:sibling},{athlete_id:former2}]);
+      assert.deepEqual(await parentDiaries(),[{athlete_id:sibling}]);
+      const archive=(who,tid,aid)=>runAs(fixture,who,tx=>value(tx,
+       "select public.former_athlete_archive_v1('diary',$1,$2,null,null)",[tid,aid]));
+      assert.ok((await archive(self,team,athlete)).length>0);
+      await assert.rejects(archive(parent,team,athlete),{code:'42501'});
+      const siblingImpact=await getImpact(team,sibling,'withdrawn');
+      assert.equal(siblingImpact.current_status,'paused');
+      assert.deepEqual(await invoke(coach,[team,sibling,'withdrawn',toId('9',413),siblingImpact]),
+       {status:'withdrawn',already_applied:false,guardian_links_removed:1,pending_invites_revoked:0});
+      assert.deepEqual(await history(),before);
+      assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),2);
+     }finally{await fixture.close();}
+  });
   await check('training diary: fatigue save, retry, edit, clearance and legacy privacy',async()=>{
     const currentFingerprint=await fingerprint(db);
     await file('drafts/diary_pre_fatigue_v1.sql');
