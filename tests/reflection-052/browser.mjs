@@ -56,7 +56,7 @@ const setup=async(browser,device)=>{
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
  const practiceId='51000000-0000-0000-0000-000000000005';
- let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok';
+ let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null,updated_at:'2035-11-23T10:00:00.123456+09:00'}, attendanceResult='ok';
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -155,10 +155,17 @@ const setup=async(browser,device)=>{
    assert.equal(auth,'athlete');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('event_id'),'eq.'+practiceId);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
-   assert.equal(url.searchParams.get('select'),'event_id,athlete_id,status,reason');
+   assert.equal(url.searchParams.get('select'),'event_id,athlete_id,status,reason,updated_at');
+   const expected=url.searchParams.get('updated_at');
+   assert.ok(expected?.startsWith('eq.'));
    if(attendanceResult==='offline')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
-   if(attendanceResult==='ok')absence={...absence,...args};
-   data=attendanceResult==='ok'?[absence]:[];
+   if(attendanceResult==='changed'){
+    absence={...absence,status:'absent',reason:'家庭の都合：保護者が回答',updated_at:'2035-11-23T10:00:00.123457+09:00'};
+    attendanceResult='ok';
+   }
+   const match=expected==='eq.'+absence.updated_at;
+   if(match)absence={...absence,...args,updated_at:'2035-11-23T10:00:00.123458+09:00'};
+   data=match?[absence]:[];
   }else if(path==='/rest/v1/event_attendance'&&url.searchParams.get('team_events.attendance_required')==='eq.true'&&auth==='athlete'){
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
    data=[{...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点'}}];
@@ -361,11 +368,17 @@ for(const [label,engine,descriptor] of targets){
   await saveAttendance.click();
   await practice.getByText(/通信状態を確認し/).waitFor();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
-  setAttendanceResult('no-row');
+  setAttendanceResult('changed');
   await saveAttendance.click();
-  await practice.getByText(/予定や所属を確認/).waitFor();
+  await practice.getByText(/上書きせず、最新の回答を読み直して/).waitFor();
+  assert.ok(await saveAttendance.isDisabled());
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   assert.equal(await practice.getByText('保存しました。',{exact:true}).count(),0);
-  setAttendanceResult('ok');
+  await practice.getByRole('button',{name:'最新の回答を読み直す'}).click();
+  await practice.getByLabel('欠席理由の補足').waitFor();
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'保護者が回答');
+  await practice.getByLabel('欠席理由',{exact:true}).selectOption('学校行事');
+  await practice.getByLabel('欠席理由の補足').fill('架空の補足');
   await saveAttendance.click();
   await practice.getByText('保存しました。',{exact:true}).waitFor();
   await attendance.locator('summary').click();

@@ -829,7 +829,7 @@ async function appendAttendance44(panel,team,athlete,session){
   try{
    if(saving.size)await Promise.allSettled([...saving]);
    if(!current())return;
-   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,location,cancelled,attendance_required,calendar_location_id)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
+   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,location,cancelled,attendance_required,calendar_location_id)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
    if(!current())return;
    root.replaceChildren();
    rows.sort((a,b)=>a.team_events.event_date.localeCompare(b.team_events.event_date));
@@ -849,6 +849,7 @@ async function appendAttendance44(panel,team,athlete,session){
     title.textContent=[row.team_events.event_date,row.team_events.title,row.team_events.location].filter(Boolean).join(' ／ ');
     for(const [v,l] of [['attending','参加'],['absent','不参加'],['undecided','未定']])status.add(new Option(l,v));
     status.value=row.status;
+    let savedAt=row.updated_at, stale=false;
     const category=document.createElement('select');category.setAttribute('aria-label','欠席理由');
     const categories=['体調不良','怪我','学校行事','家庭の都合','その他'];
     category.add(new Option('欠席理由を選択',''));for(const c of categories)category.add(new Option(c,c));
@@ -856,25 +857,31 @@ async function appendAttendance44(panel,team,athlete,session){
     category.value=matched||(previous?'その他':'');reason.value=matched?previous.slice(matched.length).replace(/^：/,''):previous;
     reason.placeholder='補足コメント（任意）';reason.setAttribute('aria-label','欠席理由の補足');
     save.textContent='出欠を保存';save.type='submit';
-    const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=()=>{msg.textContent='';sync();};category.onchange=reason.oninput=()=>{msg.textContent='';};sync();
-    form.append(title,status,category,reason,save,msg);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned']);
+    const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=()=>{if(!stale)msg.textContent='';sync();};category.onchange=reason.oninput=()=>{if(!stale)msg.textContent='';};sync();
+    const reload=document.createElement('button');reload.type='button';reload.textContent='最新の回答を読み直す';reload.hidden=true;reload.onclick=load;
+    form.append(title,status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned']);
     if(athlete.status!=='active'){status.disabled=true;category.disabled=true;reason.disabled=true;save.disabled=true;}
     form.onsubmit=async e=>{
-     e.preventDefault();if(!current()||save.disabled)return;
+     e.preventDefault();if(!current()||save.disabled||stale)return;
+     if(typeof savedAt!=='string'||!savedAt){msg.textContent='回答の状態を確認できません。最新の回答を読み直してください。';reload.hidden=false;return;}
      if(status.value==='absent'&&!category.value){msg.textContent='理由を入力してください。';return;}
      const payload={status:status.value,reason:status.value==='absent'?category.value+(reason.value.trim()?'：'+reason.value.trim():''):null};
      const controls=[status,category,reason,save];
      controls.forEach(el=>el.disabled=true);msg.textContent='保存中…';
      const write=request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,event_id:'eq.'+row.event_id,athlete_id:'eq.'+athlete.id,
-      select:'event_id,athlete_id,status,reason'}),{method:'PATCH',prefer:'return=representation',body:JSON.stringify(payload)});
+      updated_at:'eq.'+savedAt,select:'event_id,athlete_id,status,reason,updated_at'}),{method:'PATCH',prefer:'return=representation',body:JSON.stringify(payload)});
      saving.add(write);
      try{
       const result=await write, saved=Array.isArray(result)&&result.length===1?result[0]:null;
       if(!current()||!form.isConnected)return;
-      msg.textContent=saved?.event_id===row.event_id&&saved?.athlete_id===athlete.id&&saved.status===payload.status&&saved.reason===payload.reason
-       ?'保存しました。':'保存結果を確認できませんでした。予定や所属を確認してください。';
+      if(saved?.event_id===row.event_id&&saved?.athlete_id===athlete.id&&saved.status===payload.status&&saved.reason===payload.reason&&typeof saved.updated_at==='string'&&saved.updated_at){
+       savedAt=saved.updated_at;msg.textContent='保存しました。';
+      }else{
+       stale=true;reload.hidden=false;
+       msg.textContent='別の端末や保護者・選手が回答を変更したか、予定や所属が変わりました。上書きせず、最新の回答を読み直してください。';
+      }
      }catch{if(current()&&form.isConnected)msg.textContent='保存結果を確認できませんでした。通信状態を確認し、もう一度お試しください。';}
-     finally{saving.delete(write);if(current()&&form.isConnected)controls.forEach(el=>el.disabled=false);}
+     finally{saving.delete(write);if(current()&&form.isConnected)controls.forEach(el=>el.disabled=false);if(current()&&form.isConnected&&stale)save.disabled=true;}
     };
    }
   }catch{if(current()){

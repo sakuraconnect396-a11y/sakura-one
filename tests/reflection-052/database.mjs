@@ -74,6 +74,23 @@ try{
     // Remove only the new fixture so the existing recovery suite counts stay unchanged.
     await db.query('delete from public.training_logs where id=$1',[id]);
   });
+  await check('attendance: a stale answer cannot replace a newer answer for the same athlete',async()=>{
+    const event=toId('7',902), initial='2026-12-08T05:00:00.123456Z';
+    await db.query("insert into public.team_events(team_id,id,event_type,event_date,title,attendance_required) values($1,$2,'practice','2027-01-05','Synthetic attendance race',true)",[team,event]);
+    await db.query("insert into public.event_attendance(team_id,event_id,athlete_id,status,updated_at) values($1,$2,$3,'attending',$4)",[team,event,athlete,initial]);
+    const save=(actor,stamp,status,reason)=>runAs(db,actor,tx=>query(tx,`update public.event_attendance
+      set status=$5,reason=$6 where team_id=$1 and event_id=$2 and athlete_id=$3 and updated_at=$4::timestamptz
+      returning status,reason,updated_at::text,updated_by`,[team,event,athlete,stamp,status,reason]));
+    const [guardian]=await save(parent,initial,'absent','架空の体調不良');
+    assert.equal(guardian.updated_by,parent);
+    assert.deepEqual(await save(self,initial,'attending',null),[]);
+    assert.deepEqual(await save(other,guardian.updated_at,'attending',null),[]);
+    const [athleteAnswer]=await save(self,guardian.updated_at,'undecided',null);
+    assert.equal(athleteAnswer.updated_by,self);
+    assert.equal(athleteAnswer.status,'undecided');
+    assert.deepEqual(await query(db,'select status,reason from public.event_attendance where event_id=$1',[event]),[{status:'undecided',reason:null}]);
+    await db.query('delete from public.team_events where team_id=$1 and id=$2',[team,event]);
+  });
   const before=await fingerprint(db);
   await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
     for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary','deadlines','assignments']) await file('drafts/reflection_'+f+'_052.sql');
