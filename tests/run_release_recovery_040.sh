@@ -374,5 +374,12 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" legacy_rooms_restore < tests/recovery_v1_notice_access.sql
   sql "$restore_db" legacy_rooms_restore < tests/recovery_v1_album_access.sql
   printf '%s\n' 'Room and album role checks passed before and after isolated restore.'
+  # This legacy mock deliberately has room tables unlike the 0.52 restored
+  # contact model above. Compose and verify only in the disposable catalog.
+  for draft in team_notes_052 invite_expiry_v1 former_athlete_exit_preview_v1 former_athlete_exit_rehearsal_v1 former_athlete_team_access_rehearsal_v1; do
+    sql "$restore_db" legacy_rooms_restore < "drafts/$draft.sql"
+  done
+  sql "$restore_db" legacy_rooms_restore < tests/recovery_v1_exit_contact_access.sql
+  printf '%s\n' 'Graduate and sibling withdrawal contact and delivery gates passed in the restored legacy room fixture.'
 
 fi
