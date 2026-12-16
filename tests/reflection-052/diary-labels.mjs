@@ -68,7 +68,8 @@ for(const [label,engine,device] of targets){
   const member=await browser.newPage({...devices[device],serviceWorkers:'block'});
   member.setDefaultTimeout(7000);
   const original={id:'old',log_date:'2026-12-01',detail:'既存日誌',intensity:3};
-  const rows=[original],writes=[];
+  const rows=[original],writes=[],fatigueValues=new Map([['old',4]]);
+  let healthUnavailable=false;
   await member.route('**/*',route=>{
    const {pathname:path}=new URL(route.request().url());
    if(path==='/')return route.fulfill({contentType:'text/html',body:html});
@@ -76,9 +77,16 @@ for(const [label,engine,device] of targets){
    if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'athlete',teams:{id:'team',name:'架空チーム'}}]});
    if(path==='/rest/v1/athletes')return route.fulfill({json:[{id:'a',user_id:'user',status:'active',name:'架空選手'}]});
    if(path==='/rest/v1/training_logs')return route.fulfill({json:rows});
-   if(path==='/rest/v1/rpc/read_health_040')return route.fulfill({json:[{id:'old',field:'diary_condition',numeric_value:8}]});
+   if(path==='/rest/v1/rpc/read_health_040'){
+    if(healthUnavailable)return route.fulfill({status:503,json:{}});
+    return route.fulfill({json:[
+     {id:'old',field:'diary_condition',numeric_value:8},
+     ...Array.from(fatigueValues,([id,numeric_value])=>({id,field:'diary_fatigue',numeric_value})),
+    ]});
+   }
    if(path==='/rest/v1/rpc/save_training_session_039'){
     const body=route.request().postDataJSON();writes.push(body);
+    if(Object.hasOwn(body.p_scores,'fatigue'))fatigueValues.set(body.p_request_id,body.p_scores.fatigue);
     const row={id:body.p_request_id,log_date:body.p_log_date,detail:body.p_detail,intensity:body.p_scores.intensity};
     if(body.p_edit)Object.assign(original,row);else rows.unshift(row);
     return route.fulfill({json:row.id});
@@ -92,25 +100,43 @@ for(const [label,engine,device] of targets){
   await member.locator('#login20 button[type=submit]').click();
   await member.locator('#recordsTab49').click();
   const diary=member.locator('#member22 details').filter({has:member.getByText('架空選手の練習日誌',{exact:true})});
-  await diary.locator('summary').click();
+  await diary.locator(':scope > summary').click();
   const create=diary.locator('form').first();
   assert.equal(await create.getByRole('group',{name:'体調（任意）'}).count(),0);
   await diary.getByText('体調：8/10',{exact:true}).waitFor();
   await create.getByLabel('練習内容').fill('ログイン後の新日誌');
   await create.getByRole('group',{name:'練習強度（任意）'}).getByRole('button',{name:'7',exact:true}).click();
+  await create.getByRole('group',{name:'練習前疲労度（任意）'}).getByRole('button',{name:'6',exact:true}).click();
   await create.getByRole('button',{name:'日誌を保存'}).click();
   await diary.getByText('ログイン後の新日誌',{exact:true}).waitFor();
+  await diary.getByText('練習前疲労度：6/10',{exact:true}).waitFor();
+  assert.equal(await create.getByRole('group',{name:'練習前疲労度（任意）'}).getByRole('button',{name:'6',exact:true}).getAttribute('aria-pressed'),'false');
   await diary.getByText('既存日誌',{exact:true}).locator('..').getByRole('button',{name:'編集',exact:true}).click();
   const edit=diary.locator('form').filter({has:member.getByRole('button',{name:'変更を保存',exact:true})});
   assert.equal(await edit.getByRole('group',{name:'体調（任意）'}).count(),0);
+  const currentFatigue=edit.getByRole('group',{name:'練習前疲労度（任意）'}).getByRole('button',{name:'4',exact:true});
+  assert.equal(await currentFatigue.getAttribute('aria-pressed'),'true');
+  await currentFatigue.click();
   await edit.locator('textarea').fill('ログイン後に編集した既存日誌');
   await edit.getByRole('button',{name:'変更を保存',exact:true}).click();
   await diary.getByText('ログイン後に編集した既存日誌',{exact:true}).waitFor();
   await diary.getByText('体調：8/10',{exact:true}).waitFor();
   await member.getByText('架空選手の競技記録',{exact:true}).waitFor();
+  assert.equal(fatigueValues.get('old'),null);
+  healthUnavailable=true;
+  await diary.locator(':scope > summary').click();
+  await diary.locator(':scope > summary').click();
+  const newEntry=diary.getByText('ログイン後の新日誌',{exact:true});
+  await newEntry.locator('..').getByRole('button',{name:'編集',exact:true}).click();
+  assert.equal(await edit.getByRole('group',{name:'練習前疲労度（任意）'}).getByRole('button',{name:'6',exact:true}).isDisabled(),true);
+  await edit.locator('textarea').fill('取得失敗時にも本文を更新');
+  await edit.getByRole('button',{name:'変更を保存',exact:true}).click();
+  await diary.getByText('取得失敗時にも本文を更新',{exact:true}).waitFor();
+  assert.equal(fatigueValues.get(writes[0].p_request_id),6);
   assert.deepEqual(writes.map(w=>[w.p_edit,w.p_scores]),[
-   [false,{intensity:7,distance_km:null}],
-   [true,{intensity:3,distance_km:null}],
+   [false,{intensity:7,fatigue:6,distance_km:null}],
+   [true,{intensity:3,fatigue:null,distance_km:null}],
+   [true,{intensity:7,distance_km:null}],
   ]);
   await member.close();
   console.log('PASS',label,'diary create/edit retains legacy condition, attendance count and record labels');

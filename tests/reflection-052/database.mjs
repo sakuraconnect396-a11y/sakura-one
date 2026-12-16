@@ -38,6 +38,39 @@ try{
   await file('tests/recovery_existing_rows.sql');
   await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  await check('training diary: fatigue save, retry, edit, clearance and legacy privacy',async()=>{
+    const currentFingerprint=await fingerprint(db);
+    await file('drafts/diary_pre_fatigue_v1.sql');
+    assert.equal(await fingerprint(db),currentFingerprint);
+    const id=toId('7',901);
+    const save=(actor,scores,edit=false,detail='Fictional session')=>runAs(db,actor,tx=>value(tx,
+      "select public.save_training_session_039($1,$2,$3,'2026-12-06',$4,'{}',$5,null,null,'morning',30,$6)",
+      [id,team,athlete,detail,JSON.stringify(scores),edit]));
+    for(const role of [null,parent,other]) await assert.rejects(save(role,{fatigue:5}), e=>e.code==='42501');
+    for(const fatigue of [0,11,2.5,'4',{},false]) await assert.rejects(save(self,{fatigue}), e=>e.code==='22023');
+    assert.equal(await value(db,'select count(*) from public.training_logs where id=$1',[id]),0);
+    const first={condition:8,fatigue:5,intensity:6,distance_km:3};
+    assert.equal(await save(self,first),id);
+    assert.equal(await save(self,first),id);
+    await assert.rejects(save(self,{...first,fatigue:4}));
+    assert.equal(await value(db,'select count(*) from public.training_logs where id=$1',[id]),1);
+    const scores=()=>query(db,'select condition,fatigue,intensity,detail from public.training_logs where id=$1',[id]);
+    assert.deepEqual(await scores(),[{condition:8,fatigue:5,intensity:6,detail:'Fictional session'}]);
+    assert.equal(await save(self,{intensity:7},true,'detail changed'),id);
+    assert.deepEqual(await scores(),[{condition:8,fatigue:5,intensity:7,detail:'detail changed'}]);
+    const visible=actor=>runAs(db,actor,tx=>value(tx,
+      "select public.read_health_040($1,$2,'2026-12-06','2026-12-06',array['diary_fatigue'])",
+      [team,athlete]));
+    assert.equal((await visible(self)).find(row=>row.id===id).numeric_value,5);
+    assert.ok(!(await visible(parent)).some(row=>row.id===id));
+    await assert.rejects(runAs(db,self,tx=>value(tx,'select fatigue from public.training_logs where id=$1',[id])),e=>e.code==='42501');
+    assert.equal(await save(self,{fatigue:10},true,'fatigue changed'),id);
+    assert.equal((await visible(self)).find(row=>row.id===id).numeric_value,10);
+    assert.equal(await save(self,{fatigue:null},true,'fatigue cleared'),id);
+    assert.deepEqual(await scores(),[{condition:8,fatigue:null,intensity:7,detail:'fatigue cleared'}]);
+    // Remove only the new fixture so the existing recovery suite counts stay unchanged.
+    await db.query('delete from public.training_logs where id=$1',[id]);
+  });
   const before=await fingerprint(db);
   await check('0.52 drafts apply after the 0.50 catalog and preserve legacy rows',async()=>{
     for(const f of ['storage','read','sharing','revision','validation','summary_settings','write_internal','parent_consent','privacy','feedback','read_rpc','application','live_summary','deadlines','assignments']) await file('drafts/reflection_'+f+'_052.sql');
@@ -467,6 +500,8 @@ try{
       ['grant execute on function public.confirm_monthly_fees(uuid,uuid[]) to authenticated with grant option','public.confirm_monthly_fees(uuid,uuid[])','unexpected_client_grant_option'],
       ['grant update(payment_status) on public.monthly_fees to authenticated','public.monthly_fees','unexpected_client_table_grant'],
       ['grant select(amount) on public.monthly_fees to anon','public.monthly_fees','anonymous_table_grant'],
+      ['grant select(fatigue) on public.training_logs to authenticated','public.training_logs.fatigue','unexpected_client_fatigue_read_grant'],
+      ['grant execute on function private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean) to anon','private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)','anonymous_function_grant'],
       ['revoke select(amount) on public.monthly_fees from authenticated','public.monthly_fees','missing_client_read_grant'],
       ['alter table public.monthly_fees disable row level security','public.monthly_fees','row_security_disabled'],
       ['alter table public.team_notes_052 disable trigger recheck_team_note_coach_052','recheck_team_note_coach_052','missing_or_inactive_note_trigger'],

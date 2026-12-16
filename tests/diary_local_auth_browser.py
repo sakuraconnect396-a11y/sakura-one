@@ -310,6 +310,7 @@ def run_browser(browser, base):
     creator.get_by_label("練習の時間帯").select_option("early")
     creator.get_by_label("練習時間（分）").fill("30")
     creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
+    creator.get_by_role("group", name="練習前疲労度（任意）").get_by_role("button", name="6", exact=True).tap()
     diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
     expect(diary.get_by_role("img", name="SAKURA ONE")).to_be_visible()
     weather = diary.get_by_role("group", name="天気")
@@ -324,15 +325,20 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary).to_contain_text("練習前疲労度：6/10")
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
     saved_entry = diary.get_by_text("ブラウザから保存した架空日誌", exact=True).locator("..")
     saved_entry.get_by_role("button", name="編集", exact=True).click()
     editor = diary.locator("form").filter(has=page.get_by_role("button", name="変更を保存"))
     expect(editor.get_by_role("button", name="晴れ", exact=True)).to_have_attribute("aria-pressed", "true")
+    fatigue = editor.get_by_role("group", name="練習前疲労度（任意）")
+    expect(fatigue.get_by_role("button", name="6", exact=True)).to_have_attribute("aria-pressed", "true")
+    fatigue.get_by_role("button", name="8", exact=True).tap()
     editor.get_by_role("button", name="雨", exact=True).tap()
     editor.get_by_label("風速（m/s）").fill("")
     editor.get_by_role("button", name="変更を保存").click()
+    expect(diary).to_contain_text("練習前疲労度：8/10")
     expect(diary).to_contain_text("雨 ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 北西")
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     for location, distance in (("Fixture West", "4.75"), ("Fixture Central", "3.50")):

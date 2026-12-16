@@ -13,6 +13,8 @@ with protected_tables(name,mode) as (values
   ('public.team_notes_052','notes')
 ), protected_functions(name,client_callable) as (values
   ('public.confirm_monthly_fees(uuid,uuid[])',true),
+  ('public.save_training_session_039(uuid,uuid,uuid,date,text,jsonb,jsonb,uuid,jsonb,text,integer,boolean)',true),
+  ('private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)',true),
   ('public.cancel_fee_confirmation(uuid,uuid)',true),
   ('public.reflection_load_052(uuid,uuid,text,text)',true),
   ('public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint)',true),
@@ -82,6 +84,12 @@ with protected_tables(name,mode) as (values
       and t.tgenabled in ('O','A') and t.tgtype=n.kind
       and t.tgqual is null and t.tgattr::text='' and not t.tgdeferrable
   )
+  union all
+  select 'public.training_logs.fatigue','unexpected_client_fatigue_read_grant'
+  from pg_catalog.pg_attribute a
+  where a.attrelid=to_regclass('public.training_logs') and a.attname='fatigue' and not a.attisdropped
+    and (has_column_privilege('anon',a.attrelid,a.attnum,'SELECT')
+      or has_column_privilege('authenticated',a.attrelid,a.attnum,'SELECT'))
   union all
   select name,issue from table_evidence where issue is not null
   union all

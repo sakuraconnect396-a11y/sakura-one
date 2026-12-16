@@ -120,7 +120,7 @@ run 'Ver.1.1のGPS・Garmin機能が混入していないこと' check_v11_scope
 run '配信物・アイコン・Service Worker の整合性' python3 tests/check_pwa_assets.py
 
 # --- 隔離PostgreSQL（PGlite）でのシナリオ ---
-run 'PGlite 隔離DBシナリオ 20件' npm test --prefix tests/reflection-052
+run 'PGlite 隔離DBシナリオ' npm test --prefix tests/reflection-052
 run '通知配信キューDB' node tests/reflection-052/push-worker-db.mjs
 
 # --- 実PostgreSQLでの競合・権限テスト ---
