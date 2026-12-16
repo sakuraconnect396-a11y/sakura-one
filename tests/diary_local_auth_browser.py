@@ -69,6 +69,7 @@ def run_browser(browser, base):
     page.on("pageerror", lambda error: print(error, flush=True))
     events = []
     failures = []
+    membership_responses = []
 
     def route_request(route):
         request = route.request
@@ -110,6 +111,8 @@ def run_browser(browser, base):
         )
         status, body = json.loads(response.stdout)
         events.append((path, status))
+        if path == "/rest/v1/team_members" and status == 200:
+            membership_responses.append(json.loads(body))
         if status >= 400 and not (path.endswith("/accept_invite") and status == 400):
             failure = json.loads(body) if body else {}
             failures.append((path, status, failure.get("code") or failure.get("error_code"), failure.get("message")))
@@ -312,6 +315,9 @@ def run_browser(browser, base):
     logout()
 
     login(2)
+    assert any(row["teams"] is None for row in membership_responses[-1])
+    expect(page.locator("#teams20 > p")).to_have_count(1)
+    expect(page.locator("#teams20")).not_to_contain_text("チーム名取得不可")
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
     diary.locator("summary").click()
@@ -569,7 +575,9 @@ def run_browser(browser, base):
     expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
     expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
     logout()
-    # The private archive is discoverable without membership, but disabled by
+    # The retained role row is present in real PostgREST, but its team is hidden.
+    assert membership_responses[-1] == [{"role": "athlete", "teams": None}]
+    # The private archive is discoverable without a visible team, but disabled by
     # default, even when the test Auth gateway recognizes the account.
     former = page.locator("#formerArchiveRehearsalV1")
     panel = page.locator("#formerArchivePanelV1")
@@ -601,7 +609,7 @@ def run_browser(browser, base):
         expect(former.get_by_role("button", name="Synthetic Former Team（卒業）")).to_have_count(0)
         logout()
     page.evaluate("delete document.documentElement.dataset.formerArchiveRehearsal")
-    print("Real Auth browser: no-membership archive, PB, tab/logout cleanup and role isolation passed.")
+    print("Real Auth browser: hidden historical memberships, private archive, PB and cleanup passed.")
     # Only a disposable loopback fixture with every API request intercepted by
     # the isolated Auth/REST bridge enables the scoped chat candidate.
     page.evaluate("document.documentElement.dataset.scopedChatRehearsal='enabled'")

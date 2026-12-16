@@ -128,6 +128,14 @@ values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-00000000
 insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit,approval_status,official)
 values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
         '2026-11-01','過去の架空大会','1500m',282.4,'seconds','approved',true);
+-- Model the app's observable REST contract for a restricted, retained legacy
+-- membership without changing the borrowed fixture rules for the other teams.
+insert into public.team_members(team_id,user_id,role) values
+ ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000006','athlete'),
+ ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000002','athlete');
+alter table public.teams enable row level security;
+create policy fixture_team_visibility on public.teams for select to authenticated
+ using (id<>'00000000-0000-0000-0000-000000000096');
 ARCHIVE_FIXTURE
   psql_fixture <<'CHAT_FIXTURE'
 begin;

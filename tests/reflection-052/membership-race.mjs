@@ -10,6 +10,42 @@ const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8')
 for(const [label,engine] of targets){
   const browser=await engine.launch(launchOptions(engine));
   try{
+    for(const keepCurrent of [false,true]){
+      const page=await browser.newPage({serviceWorkers:'block'});
+      page.setDefaultTimeout(5000);
+      const deniedRequests=[];
+      await page.route('**/*',async route=>{
+        const {pathname:path,searchParams:q}=new URL(route.request().url());
+        if(path==='/')return route.fulfill({contentType:'text/html',body:html});
+        if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'fixture-user'}}});
+        if(path==='/rest/v1/team_members')return route.fulfill({json:[
+          {role:'athlete',teams:null},
+          ...(keepCurrent?[{role:'athlete',teams:{id:'current-team',name:'架空の現在の所属'}}]:[])
+        ]});
+        if(path.startsWith('/rest/')){
+          if(q.has('team_id')&&q.get('team_id')!=='eq.current-team')deniedRequests.push(path);
+          return route.fulfill({json:[]});
+        }
+        return route.abort();
+      });
+      await page.goto(origin);
+      await page.fill('#email20','member@example.invalid');
+      await page.fill('#password20','fixture-only');
+      await page.click('#login20 button[type=submit]');
+      const expectedTab=keepCurrent?'#homeTab45':'#manageTab45';
+      await page.waitForFunction(selector=>document.querySelector(selector).getAttribute('aria-pressed')==='true',expectedTab);
+      if(keepCurrent){
+        await page.click('#manageTab45');
+        assert.match(await page.textContent('#teams20'),/架空の現在の所属/);
+        assert.equal(await page.locator('#teams20 > p').count(),1);
+      }else{
+        assert.equal(await page.textContent('#teams20'),'所属チームがありません。');
+        assert.equal(await page.locator('#member22').textContent(),'');
+      }
+      assert.deepEqual(deniedRequests,[]);
+      console.log('PASS',label,'hidden historical membership',keepCurrent?'mixed with visible team':'only');
+      await page.close();
+    }
     for(const scenario of ['failure','success','logout']){
       const page=await browser.newPage({serviceWorkers:'block'});
       page.setDefaultTimeout(5000);
