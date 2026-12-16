@@ -113,6 +113,19 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/team_polls_052.sql
   psql_fixture < drafts/team_messages_052.sql
   psql_fixture < drafts/chat_scoped_dispatch_v1.sql
+  psql_fixture < drafts/chat_legacy_cutover_state_v1.sql
+  psql_fixture < drafts/chat_team_readonly_v1.sql
+  psql_fixture <<'CHAT_FIXTURE'
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
+select public.team_messages_write_052(
+ '00000000-0000-0000-0000-000000000001','89000000-0000-0000-0000-000000000080',
+ 'send','切替前の架空の旧チャット','架空',null);
+reset role;
+select private.set_legacy_chat_readonly_v1('00000000-0000-0000-0000-000000000001',true);
+commit;
+CHAT_FIXTURE
 
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)

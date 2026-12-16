@@ -991,8 +991,9 @@ let teamNotesMembership052=[];
 const scopedChatRetryV1=new Map();
 let scopedChatDisposeV1=null,scopedChatRevisionV1=0;
 function closeScopedChatRehearsalV1(){scopedChatRevisionV1++;scopedChatDisposeV1?.();scopedChatDisposeV1=null;document.getElementById('scopedChatV1')?.remove();}
+function scopedChatRehearsalEnabledV1(){return document.documentElement.dataset.scopedChatRehearsal==='enabled'&&location.protocol==='http:'&&location.hostname==='127.0.0.1'&&Boolean(location.port);}
 async function openScopedChatRehearsalV1(){
- if(document.documentElement.dataset.scopedChatRehearsal!=='enabled'||location.hostname!=='127.0.0.1'||!token)return;
+ if(!scopedChatRehearsalEnabledV1()||!token)return;
  const revision=scopedChatRevisionV1,session=token;
  const panel=document.createElement('section');panel.id='scopedChatV1';$('tabContent49').append(panel);
  try{const {mountScopedChatRehearsal}=await import('./chat-scoped-rehearsal-v1.mjs');
@@ -1036,7 +1037,7 @@ function showCloudTab49(tab){
  for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
  $('planner26').dataset.cloudTab=tab;
  updateMemberTab035($('member22'),tab);
- const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token);}else{home.prepend(notices);teamNotes052?.clear();}
+ const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatRehearsalEnabledV1());}else{home.prepend(notices);teamNotes052?.clear();}
  if(tab==='contact'){openBetaChatV1();openScopedChatRehearsalV1();}
  if(admin)loadFinanceTab041();else closeFinance041();
  if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();if(tab==='home')loadHome45();if(admin){loadDashboard51();loadLocations58();}

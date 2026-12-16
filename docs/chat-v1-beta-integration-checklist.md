@@ -21,6 +21,9 @@ Status: draft modules exist; actual beta integration and server verification rem
 
 ## Commit-safe legacy cutover (not activated)
 
+- The loopback candidate reads the team-wide archive and its cutover status in one authenticated snapshot. Switched teams see the old history and allowed withdrawals, but no send/edit controls. An unavailable response clears the history and does not enable the composer. An unswitched or rolled-back team retains its previous behavior. The normal build does not call this candidate API.
+- Still required for release: coordinate the same-origin client rollout with the database change and verify cached old clients, including the separately packaged legacy room screen (the room write guard is already tested). No toggle is enabled on a live team.
+
 - Apply the state and team-wide guards in a disposable restore first. If all three legacy room tables are present, also review their catalog and apply the separate room guard. The switch refuses a partial room schema, a disabled guard, or missing scoped send/inbox RPCs. Installing the migrations alone changes no team's state.
 - Only after the new client is verified and enabled for the approved team, use the operator-only switch. It serializes against active legacy writes. Afterward both legacy chat models retain their original audience and history, but cannot create new conversations/send/edit through old paths. Ordinary archive/soft withdrawal, revocation of a legacy room member, and album access remain available. No browser endpoint can switch a team.
 - Roll back only under release-owner authorization. Switching back re-enables the legacy write rules, including the old role behavior; no messages are deleted or migrated by either switch.

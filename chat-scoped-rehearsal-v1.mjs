@@ -21,7 +21,7 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
  const roleFor=id=>['coach','athlete','parent'].find(role=>membership().some(x=>x.teams.id===id&&x.role===role));
  for(const m of membership())if(!Array.from(teams.options).some(opt=>opt.value===m.teams.id))
   teams.add(option(m.teams.id,m.teams.name));
- root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p','架空データで確認する画面です。従来の連絡・投票・ノートはそのままです。'),teams,frame);
+ root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p','架空データで確認する画面です。旧チャットの履歴・投票・ノートは引き続き確認できます。'),teams,frame);
  let generation=0;
  const rpc=(name,payload)=>request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(payload)});
  function open(){

@@ -51,7 +51,7 @@ REST_PATHS = {
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
     "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
-    "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052",
+    "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
     "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
     "rpc/preview_chat_group_v1", "rpc/reply_chat_group_v1", "rpc/withdraw_chat_group_reply_v1",
     "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
@@ -567,6 +567,13 @@ def run_browser(browser, base):
     login(1)
     page.locator("#contactTab49").click()
     scoped = page.locator("#scopedChatV1")
+    archive = page.locator("#teamChat052")
+    archive.locator(":scope > summary").click()
+    expect(archive.get_by_text("切替前の架空の旧チャット", exact=True)).to_be_visible()
+    expect(archive.get_by_text("旧チャットは履歴のみ表示します。", exact=False)).to_be_visible()
+    expect(archive.get_by_role("button", name="チーム全体に送信")).not_to_be_visible()
+    expect(archive.get_by_text("メッセージを編集", exact=True)).to_have_count(0)
+    expect(archive.get_by_role("button", name="メッセージを取り下げ")).to_be_visible()
     scoped.get_by_label("送信先の種類").select_option("broadcast")
     scoped.get_by_label("連絡文").fill("隔離ブラウザーの架空の一斉連絡")
     scoped.get_by_role("button", name="宛先を確認する").click()
