@@ -38,6 +38,55 @@ try{
   await file('tests/recovery_existing_rows.sql');
   await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  await check('former athlete archive: own read-only records survive removal of club membership',async()=>{
+    const archive=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const call=(who,kind,tid=null,aid=null,date=null,after=null)=>runAs(archive,who,tx=>value(tx,
+      'select public.former_athlete_archive_v1($1,$2,$3,$4,$5)',[kind,tid,aid,date,after]));
+    const forbidden={code:'42501'}, otherTeam=toId('0',2);
+    try{
+      const before=await fingerprint(archive);
+      await archive.exec(readFileSync('drafts/former_athlete_archive_v1.sql','utf8'));
+      assert.equal(await fingerprint(archive),before,'Migration must not change legacy records');
+      assert.deepEqual(await call(self,'profiles'),[]);
+      await assert.rejects(call(self,'diary',team,athlete),forbidden);
+      await archive.query("update public.athletes set status='graduated' where team_id=$1 and id=$2",[team,athlete]);
+      await archive.query('delete from public.team_members where team_id=$1 and user_id=$2',[team,self]);
+      await archive.query(`insert into public.training_logs(id,team_id,athlete_id,log_date,detail)
+       select ('70000000-0000-0000-0001-'||lpad(i::text,12,'0'))::uuid,$1,$2,'2026-12-08','Synthetic archive page'
+       from generate_series(1,55) i`,[team,athlete]);
+      await archive.query(`insert into public.competition_records(team_id,athlete_id,event,result_value,result_unit,
+       competition_date,approval_status,official,competition_name,created_by,notes)
+       values($1,$2,'100m',15,'seconds','2026-12-09','pending',true,'Pending fixture',$3,'Private approval note')`,[team,athlete,self]);
+      assert.deepEqual(await call(self,'profiles'),[{athlete_id:athlete,team_id:team,team_name:'Fixture A team',status:'graduated'}]);
+      for(const who of [coach,parent,other,unassigned]){
+       assert.deepEqual(await call(who,'profiles'),[]);
+       await assert.rejects(call(who,'diary',team,athlete),forbidden);
+       await assert.rejects(call(who,'competition',team,athlete),forbidden);
+      }
+      await assert.rejects(call(null,'profiles'),forbidden);
+      await assert.rejects(call(self,'diary',otherTeam,athlete),forbidden);
+      await assert.rejects(call(self,'diary',team,athlete,'2026-12-08'),{code:'22023'});
+      const first=await call(self,'diary',team,athlete);
+      assert.equal(first.length,51);
+      const second=await call(self,'diary',team,athlete,first[49].record_date,first[49].id);
+      const all=[...first.slice(0,50),...second];
+      assert.equal(all.length,56);
+      assert.equal(new Set(all.map(row=>row.id)).size,56);
+      const original=all.find(row=>row.detail==='架空の日誌');
+      assert.deepEqual(Object.keys(original).sort(),['detail','distance_km','duration_minutes','id','record_date']);
+      assert.equal(original.distance_km,4.25);
+      const records=await call(self,'competition',team,athlete);
+      assert.deepEqual(records.map(row=>[row.competition_name,row.result_value]),[['Fixture meet',14]]);
+      assert.equal('notes' in records[0],false);
+      assert.deepEqual(await runAs(archive,self,tx=>query(tx,
+        "update public.training_logs set detail='Synthetic unauthorized edit' where id=$1 returning id",[original.id])),[]);
+      await archive.query("update public.athletes set status='withdrawn' where team_id=$1 and id=$2",[team,athlete]);
+      assert.equal((await call(self,'profiles'))[0].status,'withdrawn');
+      assert.deepEqual(await call(self,'competition',team,athlete),records);
+      assert.equal(await value(archive,'select count(*) from public.parent_links where team_id=$1 and athlete_id=$2',[team,athlete]),1,
+       'Read-only archive does not remove links or perform a club status transition');
+    }finally{await archive.close();}
+  });
   await check('training diary: fatigue save, retry, edit, clearance and legacy privacy',async()=>{
     const currentFingerprint=await fingerprint(db);
     await file('drafts/diary_pre_fatigue_v1.sql');
