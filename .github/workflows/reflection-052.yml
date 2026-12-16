@@ -10,6 +10,7 @@ on:
       - 'drafts/push-worker-v1.mjs'
       - 'drafts/legacy_push_guard_v1.sql'
       - 'drafts/former_athlete_archive_v1.sql'
+      - 'drafts/former_athlete_exit_preview_v1.sql'
       - 'tests/push-worker-v1.test.mjs'
       - 'tests/fixtures/legacy_push_v1.sql'
       - 'index.html'

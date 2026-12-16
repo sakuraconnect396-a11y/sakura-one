@@ -61,6 +61,18 @@ p[role=status]:empty,[hidden]{display:none!important}
 <p class="muted">「選手」に切り替えて、卒業・退会したチームの記録を見られます。</p>
 <div id="demo-former-panel"></div>
 </details>
+<details class="card" id="demo-exit">
+<summary>卒業・退会前の確認デモ</summary>
+<p id="demo-exit-denied">この確認はコーチだけが使えます。</p>
+<div id="demo-exit-coach" hidden>
+<p>架空の選手Aで、手続きの前に影響を確認できます。ここでは実際の処理は行いません。</p>
+<div class="row">
+<button type="button" data-exit="graduated" aria-pressed="false">卒業として確認</button>
+<button type="button" data-exit="withdrawn" aria-pressed="false">退会として確認</button>
+</div>
+<div id="demo-exit-preview" aria-live="polite"></div>
+</div>
+</details>
 <section class="card" id="demo-scoped"></section>
 <section class="card">
 <h2>旧チャットの履歴</h2>

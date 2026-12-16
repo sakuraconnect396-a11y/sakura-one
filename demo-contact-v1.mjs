@@ -110,16 +110,42 @@ if(enabled){
   else formerPanel.textContent='この記録は選手本人だけが見られます。';
  }
  former.ontoggle=showArchive;
+ const exit=document.querySelector('#demo-exit');
+ const exitControls=document.querySelector('#demo-exit-coach'),exitDenied=document.querySelector('#demo-exit-denied');
+ const exitPreview=document.querySelector('#demo-exit-preview');
+ const exitButtons=[...exitControls.querySelectorAll('button')];
+ function resetExit(){
+  exitPreview.replaceChildren();exitButtons.forEach(b=>b.setAttribute('aria-pressed','false'));
+  exitControls.hidden=role!=='coach';exitDenied.hidden=role==='coach';
+ }
+ exitButtons.forEach(button=>button.onclick=()=>{
+  if(role!=='coach')return;
+  exitButtons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  const sample={current_status:'active',requested_status:button.dataset.exit,athlete_has_account:true,guardian_links:2,
+   guardians_with_other_enrolled_athletes:1,parent_team_memberships_without_other_enrolled_athletes:1,pending_invites:1};
+  const heading=document.createElement('h3');
+  heading.textContent=(sample.requested_status==='graduated'?'卒業':'退会')+'の事前確認';
+  const list=document.createElement('ul');
+  for(const line of [
+   '現在：在籍中',
+   '選手本人のアカウントと記録は残します。',
+   '対象選手との保護者リンク：'+sample.guardian_links+'件',
+   '別の在籍・休会中の選手とのリンクを残す保護者：'+sample.guardians_with_other_enrolled_athletes+'人',
+   'チーム所属の見直し対象となる保護者：'+sample.parent_team_memberships_without_other_enrolled_athletes+'人',
+   '無効化の対象となる未使用の招待：'+sample.pending_invites+'件',
+  ]){const item=document.createElement('li');item.textContent=line;list.append(item);}
+  exitPreview.replaceChildren(heading,list);
+ });
  function open(nextRole){
   dispose();role=nextRole;session={};
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
-  attendance.render(role);showArchive();
+  attendance.render(role);showArchive();resetExit();
   dispose=mountScopedChatRehearsal(panel,{request,getSession:()=>session,
    getMemberships:()=>[{role,teams:{id:team,name:'架空のチーム'}}],
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;exit.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }

@@ -87,6 +87,49 @@ try{
        'Read-only archive does not remove links or perform a club status transition');
     }finally{await archive.close();}
   });
+  await check('exit preview: scoped counts, sibling preservation and no data changes',async()=>{
+    const replica=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const call=(who,kind='graduated',tid=team,aid=athlete)=>runAs(replica,who,tx=>value(tx,
+      'select public.former_athlete_exit_preview_v1($1,$2,$3)',[tid,aid,kind]));
+    const sibling=toId('2',21), former=toId('2',22), otherTeam=toId('0',2);
+    try{
+      await replica.query(`insert into public.athletes (id,team_id,name,status) values
+        ($1,$3,'Fixture sibling','paused'),($2,$3,'Fixture former sibling','graduated')`,[sibling,former,team]);
+      await replica.query(`insert into public.team_members(team_id,user_id,role) values($1,$2,'parent')`,[team,unassigned]);
+      await replica.query(`insert into public.parent_links(team_id,athlete_id,parent_user_id) values
+        ($1,$2,$5),($1,$2,$6),($1,$3,$4),($1,$7,$5)`,
+        [team,athlete,sibling,parent,unassigned,coach,former]);
+      await replica.query(`insert into public.team_invites(team_id,athlete_id,role,created_by,expires_at,used_at,revoked_at)
+        values ($1,$2,'parent',$4,now()+interval '1 day',null,null),
+        ($1,$2,'athlete',$4,now()-interval '1 second',null,null),
+        ($1,$2,'parent',$4,now()+interval '1 day',now(),null),
+        ($1,$2,'parent',$4,now()+interval '1 day',null,now()),
+        ($1,$3,'parent',$4,now()+interval '1 day',null,null)`,[team,athlete,sibling,coach]);
+      const identities=()=>value(replica,`select jsonb_build_array(
+         (select jsonb_agg(to_jsonb(a) order by id) from public.athletes a),
+         (select jsonb_agg(to_jsonb(p) order by team_id,athlete_id,parent_user_id) from public.parent_links p),
+         (select jsonb_agg(to_jsonb(m) order by team_id,user_id) from public.team_members m),
+         (select jsonb_agg(to_jsonb(i) order by id) from public.team_invites i))`);
+      const before=await identities(), recordsBefore=await fingerprint(replica);
+      await replica.exec(readFileSync('drafts/former_athlete_exit_preview_v1.sql','utf8'));
+      const expected={current_status:'active',requested_status:'graduated',athlete_has_account:true,guardian_links:3,
+       guardians_with_other_enrolled_athletes:1,parent_team_memberships_without_other_enrolled_athletes:1,pending_invites:1};
+      assert.deepEqual(await call(coach),expected);
+      assert.deepEqual(await call(coach,'withdrawn'),{...expected,requested_status:'withdrawn'});
+      assert.deepEqual(await call(coach,'withdrawn',team,sibling),{current_status:'paused',requested_status:'withdrawn',
+        athlete_has_account:false,guardian_links:1,guardians_with_other_enrolled_athletes:1,
+        parent_team_memberships_without_other_enrolled_athletes:0,pending_invites:1});
+      for(const who of [null,self,parent,unassigned,other]) await assert.rejects(call(who),{code:'42501'});
+      await assert.rejects(call(coach,'graduated',otherTeam),{code:'42501'});
+      await assert.rejects(call(coach,'graduated',team,toId('2',99)),{code:'42501'});
+      await assert.rejects(call(coach,'graduated',team,former),{code:'55000'});
+      await assert.rejects(call(coach,'active'),{code:'22023'});
+      assert.deepEqual(await identities(),before);
+      assert.equal(await fingerprint(replica),recordsBefore);
+      await replica.query("delete from public.team_members where team_id=$1 and user_id=$2",[team,coach]);
+      await assert.rejects(call(coach),{code:"42501"});
+    }finally{await replica.close();}
+  });
   await check('training diary: fatigue save, retry, edit, clearance and legacy privacy',async()=>{
     const currentFingerprint=await fingerprint(db);
     await file('drafts/diary_pre_fatigue_v1.sql');
