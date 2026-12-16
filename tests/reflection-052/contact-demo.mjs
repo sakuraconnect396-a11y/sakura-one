@@ -5,7 +5,7 @@ import {devices} from 'playwright';
 import {targets,launchOptions} from './browser-targets.mjs';
 
 const assets={'demo-contact-v1.html':'text/html; charset=utf-8','demo-contact-v1.mjs':'text/javascript',
- 'chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
+ 'demo-attendance-v1.mjs':'text/javascript','chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
  'index.html':'text/html; charset=utf-8','team-notes-052.js':'text/javascript'};
 const server=createServer(async(req,res)=>{
  const filename=req.url.slice(1);
@@ -44,11 +44,44 @@ try{
    await card.getByText('コーチだけに返信しました。').waitFor();
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
    await panel.getByText('架空の返信です。',{exact:true}).waitFor();
+   const attendance=page.locator('#demo-attendance');
+   await attendance.getByText('出欠回答・変更履歴のデモ',{exact:true}).click();
+   await attendance.getByText('変更履歴',{exact:true}).click();
+   await attendance.getByText('まだ変更履歴はありません。').waitFor();
+   await attendance.getByLabel('対象月').selectOption('2026-11');
+   await attendance.getByText('変更履歴',{exact:true}).click();
+   await attendance.getByText(/選手本人 .* 参加予定 → 欠席 .* 学校行事/).waitFor();
+   await attendance.getByLabel('対象月').selectOption('2026-12');
+   await role.getByRole('button',{name:'選手',exact:true}).click();
+   await attendance.getByLabel('練習の出欠').selectOption('absent');
+   await attendance.getByLabel('欠席理由（任意）').fill('架空の学校行事');
+   assert.equal(await attendance.getByText('変更履歴',{exact:true}).count(),0);
+   await role.getByRole('button',{name:'保護者',exact:true}).click();
+   assert.equal(await attendance.getByText('変更履歴',{exact:true}).count(),0);
+   await attendance.getByLabel('練習の出欠').selectOption('undecided');
+   await attendance.getByRole('button',{name:'回答を保存'}).click();
+   await attendance.getByText('回答を保存しました。').waitFor();
+   await role.getByRole('button',{name:'選手',exact:true}).click();
+   await attendance.getByRole('button',{name:'回答を保存'}).click();
+   await attendance.getByText(/別の立場から回答が更新/).waitFor();
+   assert.equal(await attendance.getByLabel('欠席理由（任意）').inputValue(),'架空の学校行事');
+   assert.equal(await attendance.getByRole('button',{name:'回答を保存'}).isDisabled(),true);
+   await attendance.getByRole('button',{name:'最新の回答を確認する'}).click();
+   await attendance.getByText(/最新の回答：未定/).waitFor();
+   await attendance.getByRole('button',{name:'回答を保存'}).click();
+   await role.getByRole('button',{name:'コーチ',exact:true}).click();
+   await attendance.getByText('変更履歴',{exact:true}).click();
+   await attendance.getByText(/選手本人 .* 未定 → 欠席 .* 架空の学校行事/).waitFor();
+   assert.deepEqual(await attendance.locator('ol li').allTextContents().then(rows=>rows.map(row=>row.split(' ／ ').slice(1))),
+    [['選手本人','未定 → 欠席','架空の学校行事'],['保護者','参加予定 → 未定']]);
    await page.getByText('旧全体チャット',{exact:true}).click();
    await page.getByText(/練習当日は、水分とタオル/).waitFor();
    await page.getByRole('button',{name:'デモをリセット'}).click();
    await panel.getByText(/次の練習は土曜/).waitFor();
    assert.equal(await panel.getByText(sent,{exact:true}).count(),0);
+   await attendance.getByText('出欠回答・変更履歴のデモ',{exact:true}).click();
+   await attendance.getByText('変更履歴',{exact:true}).click();
+   await attendance.getByText('まだ変更履歴はありません。').waitFor();
    assert.deepEqual([offOrigin,writes,errors],[[],[],[]]);
    // Fulfill locally only. Verify the production hostname cannot mount this source.
    const preview='https://aabb1234.sakura-one.pages.dev',publicSite='https://sakura-one.pages.dev';
@@ -74,7 +107,7 @@ try{
    assert.equal(await entry.locator('#demo-contact').isVisible(),false);
    assert.ok(await entry.getByText('開発プレビューでお試しください。').isVisible());
    await entry.close();
-   console.log('PASS '+label+' standalone demo sends, switches roles, replies, resets, no network writes');
+   console.log('PASS '+label+' offline chat and attendance demo: role isolation, stale reply protection, history, reset, no network writes');
   }finally{await browser.close();}
  }
 }finally{server.close();}

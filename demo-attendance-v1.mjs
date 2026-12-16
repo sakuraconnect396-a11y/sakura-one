@@ -1,0 +1,101 @@
+// A self-contained demonstration of the attendance workflow. No network or browser storage.
+const labels=Object.freeze({attending:'参加予定',absent:'欠席',undecided:'未定'});
+const actors=Object.freeze({athlete:'選手本人',parent:'保護者'});
+const months={'2026-12':'12月の練習','2026-11':'11月の練習'};
+const when=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
+const initial=()=>({status:'attending',reason:'',version:0});
+const fmt=(timestamp)=>when.format(new Date(timestamp));
+
+function node(tag,text){
+ const element=document.createElement(tag);
+ if(text!==undefined)element.textContent=text;
+ return element;
+}
+function button(text,type='button'){
+ const control=node('button',text);
+ control.type=type;
+ return control;
+}
+
+export function createAttendanceDemo(panel){
+ let current,history,drafts,role,month;
+ function reset(){
+  current=initial();history=[];drafts=new Map();month='2026-12';
+ }
+ function coach(){
+  const label=node('label','対象月'),select=node('select');
+  for(const [value,title] of Object.entries(months))select.add(new Option(title,value));
+  select.value=month;
+  select.onchange=()=>{month=select.value;render('coach');panel.querySelector('select').focus();};
+  label.append(select);
+  const latest=month==='2026-12'?current:{status:'absent',reason:'学校行事'};
+  const rows=month==='2026-12'?[...history].reverse():[
+   {actor:'athlete',from:'attending',to:'absent',reason:'学校行事',at:Date.UTC(2026,10,21,5,4)},
+  ];
+  const heading=node('p','選手A ／ '+labels[latest.status]+(latest.reason?' ／ '+latest.reason:''));
+  const details=node('details'),list=node('ol');
+  details.append(node('summary','変更履歴'));
+  for(const row of rows){
+   list.append(node('li',[fmt(row.at),actors[row.actor],labels[row.from]+' → '+labels[row.to],row.reason].filter(Boolean).join(' ／ ')));
+  }
+  details.append(rows.length?list:node('p','まだ変更履歴はありません。'));
+  panel.append(label,heading,details);
+ }
+ function respond(){
+  const capturedRole=role;
+  const draft=drafts.get(role)||{...current};
+  drafts.set(role,draft);
+  panel.append(node('p','12月の練習 ／ 選手A'));
+  if(draft.saved)panel.append(node('p','回答を保存しました。'));
+  const form=node('form'),statusLabel=node('label','練習の出欠'),select=node('select');
+  for(const [value,title] of Object.entries(labels))select.add(new Option(title,value));
+  select.value=draft.status;
+  statusLabel.append(select);
+  const reasonLabel=node('label','欠席理由（任意）'),reason=node('textarea');
+  reason.value=draft.reason;
+  reason.maxLength=160;
+  reasonLabel.append(reason);
+  const save=button('回答を保存','submit'),review=button('最新の回答を確認する'),notice=node('p','');
+  notice.setAttribute('role','status');
+  const update=()=>{
+   reasonLabel.hidden=select.value!=='absent';
+   if(draft.version===current.version){
+    review.hidden=true;save.disabled=false;
+   }else if(draft.conflict){
+    notice.textContent='別の立場から回答が更新されました。入力は残しています。上書きする前に、最新の回答を確認してください。';
+    review.hidden=false;save.disabled=true;
+   }
+  };
+  review.hidden=true;
+  select.onchange=()=>{draft.status=select.value;draft.saved=false;update();};
+  reason.oninput=()=>{draft.reason=reason.value;draft.saved=false;};
+  review.onclick=()=>{
+   draft.version=current.version;draft.conflict=false;
+   notice.textContent='最新の回答：'+labels[current.status]+(current.reason?' ／ '+current.reason:'')+'。入力した内容はそのままです。';
+   update();
+   save.focus();
+  };
+  form.onsubmit=(event)=>{
+   event.preventDefault();
+   if(capturedRole!==role||!form.isConnected)return;
+   if(draft.version!==current.version){draft.conflict=true;update();return;}
+   const nextReason=select.value==='absent'?reason.value.trim():'';
+   if(select.value!==current.status||nextReason!==current.reason){
+    history.push({actor:role,from:current.status,to:select.value,reason:nextReason,at:Date.UTC(2026,11,16,10,30+history.length)});
+    current={status:select.value,reason:nextReason,version:current.version+1};
+   }
+   drafts.set(role,{...current,saved:true});
+   render(role);
+  };
+  form.append(statusLabel,reasonLabel,save,review,notice);
+  panel.append(form);
+  update();
+ }
+ function render(nextRole){
+  role=nextRole;panel.replaceChildren();
+  if(role==='coach')coach();
+  else if(Object.hasOwn(actors,role))respond();
+ }
+ reset();
+ return {reset,render};
+}

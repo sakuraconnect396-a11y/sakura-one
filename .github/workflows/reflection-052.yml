@@ -16,6 +16,7 @@ on:
       - 'team-notes-052.js'
       - 'chat-scoped-rehearsal-v1.mjs'
       - 'demo-contact-v1.*'
+      - 'demo-attendance-v1.mjs'
       - 'scripts/build_beta_052.py'
       - 'scripts/stage_beta_052.py'
       - 'scripts/beta_*_052.*'

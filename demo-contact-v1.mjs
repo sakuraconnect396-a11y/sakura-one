@@ -1,3 +1,4 @@
+import {createAttendanceDemo} from './demo-attendance-v1.mjs';
 import {mountScopedChatRehearsal,scopesV1} from './chat-scoped-rehearsal-v1.mjs';
 
 // Demo fixture only. Never pass the app's authenticated transport to this file.
@@ -19,6 +20,7 @@ const enabled=location.protocol==='https:'&&/^[0-9a-f]{8}\.sakura-one\.pages\.de
 if(enabled){
  const container=document.querySelector('#demo-contact'), panel=document.querySelector('#demo-scoped');
  const buttons=[...document.querySelectorAll('#demo-role button')],help=document.querySelector('#demo-role-help');
+ const attendance=createAttendanceDemo(document.querySelector('#demo-attendance-panel'));
  let role='coach',session={},rows=new Map(),dispose=()=>{},clock=0;
 
  function seed(){
@@ -85,11 +87,12 @@ if(enabled){
   dispose();role=nextRole;session={};
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
+  attendance.render(role);
   dispose=mountScopedChatRehearsal(panel,{request,getSession:()=>session,
    getMemberships:()=>[{role,teams:{id:team,name:'架空のチーム'}}],
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();attendance.reset();document.querySelector('#demo-attendance').open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }

@@ -92,6 +92,7 @@ class BetaBuild(unittest.TestCase):
                 self.assertFalse((parent/folder/"drafts").exists())
                 self.assertFalse((parent/folder/"demo-contact-v1.html").exists())
                 self.assertFalse((parent/folder/"demo-contact-v1.mjs").exists())
+                self.assertFalse((parent/folder/"demo-attendance-v1.mjs").exists())
                 self.assertNotIn('data-legacy-room-rehearsal="enabled"', (parent/folder/"index.html").read_text())
 
     def test_copied_root_uses_the_exact_browser_origin(self):

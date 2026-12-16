@@ -34,3 +34,5 @@ Status: draft modules exist; actual beta integration and server verification rem
 
 - `demo-contact-v1.html` shares the actual contact UI with the isolated candidate, but all demo data and responses are in this tab's memory. It mounts only on local loopback or the pinned commit preview URL, has no authentication, no API network permission, and is omitted from the normal beta package. Do not enter real contact information. Role switches and reset are demonstration controls, not production privileges.
 - The pinned commit preview includes a second link next to the original demo button, and the contact demo links back to that landing page. The familiar public URL and its original demo entry are unchanged. A separately reviewed public-demo-only update could add an entry without modifying real authentication, database migrations, or team settings.
+
+- The same in-memory demo lets the owner try athlete/guardian attendance answers and the coach-only history, including a past month, stale-answer protection and retry. These fixtures are not connected to the authenticated attendance APIs.
