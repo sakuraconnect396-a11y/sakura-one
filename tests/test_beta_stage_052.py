@@ -22,7 +22,7 @@ class BetaStage(unittest.TestCase):
             root.mkdir()
             # Build a standalone reviewed fake checkout from the app's tracked input files.
             for name in run(ROOT, "ls-files").splitlines():
-                if name in {"index.html","manifest.webmanifest","tests/build_beta_upgrade_rehearsal_052.py"} or name.startswith(("reflection-","team-notes-","scripts/","drafts/","icon-","sakura-one-logo")):
+                if name in {"index.html","manifest.webmanifest","tests/build_beta_upgrade_rehearsal_052.py","former-athlete-archive-v1.mjs","demo-contact-v1.mjs","demo-contact-v1.html"} or name.startswith(("reflection-","team-notes-","scripts/","drafts/","icon-","sakura-one-logo")):
                     p = root / name
                     p.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT/name, p)
@@ -46,6 +46,9 @@ class BetaStage(unittest.TestCase):
             self.assertFalse(first["published"])
             self.assertEqual([x["path"] for x in first["orderedSql"]], [f"drafts/{x}.sql" for x in DRAFTS])
             self.assertNotIn("candidate.json", first["siteFiles"])
+            for dev_file in ("former-athlete-archive-v1.mjs", "demo-contact-v1.mjs", "demo-contact-v1.html"):
+                self.assertTrue((root/dev_file).is_file())
+                self.assertNotIn(dev_file, first["siteFiles"])
             self.assertNotIn("drafts", {p.name for p in (out/"site").iterdir()})
             with self.assertRaises(FileExistsError): make(out)
             extra = out/"site/untracked.txt"

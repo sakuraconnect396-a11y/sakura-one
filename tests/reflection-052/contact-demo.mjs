@@ -5,7 +5,7 @@ import {devices} from 'playwright';
 import {targets,launchOptions} from './browser-targets.mjs';
 
 const assets={'demo-contact-v1.html':'text/html; charset=utf-8','demo-contact-v1.mjs':'text/javascript',
- 'demo-attendance-v1.mjs':'text/javascript','chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
+ 'demo-attendance-v1.mjs':'text/javascript','former-athlete-archive-v1.mjs':'text/javascript','chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
  'index.html':'text/html; charset=utf-8','team-notes-052.js':'text/javascript'};
 const server=createServer(async(req,res)=>{
  const filename=req.url.slice(1);
@@ -25,6 +25,61 @@ try{
    await page.goto(origin+'/demo-contact-v1.html');
    await page.getByRole('heading',{name:'連絡デモ'}).waitFor();
    const role=page.locator('#demo-role'),panel=page.locator('#demo-scoped');
+   const archive=page.locator('#demo-former');
+   await archive.getByText('卒業・退会後の記録デモ',{exact:true}).click();
+   await archive.getByText('この記録は選手本人だけが見られます。').waitFor();
+   await role.getByRole('button',{name:'選手',exact:true}).click();
+   await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).click();
+   await archive.getByText('ペース走 52回目（架空）',{exact:true}).waitFor();
+   assert.equal(await archive.locator('article').count(),50);
+   await archive.getByRole('button',{name:'次のページ'}).click();
+   await archive.getByText('ペース走 2回目（架空）',{exact:true}).waitFor();
+   assert.equal(await archive.locator('article').count(),2);
+   await archive.getByRole('button',{name:'前のページ'}).click();
+   await archive.getByText('ペース走 52回目（架空）',{exact:true}).waitFor();
+   await archive.getByRole('button',{name:'競技記録'}).click();
+   await archive.getByText('1500m ／ 架空の秋季記録会',{exact:true}).waitFor();
+   await archive.getByRole('button',{name:'チーム一覧へ戻る'}).click();
+   await archive.getByRole('button',{name:'架空の青空クラブ（退会）'}).click();
+   await archive.getByText('ジョグ 1回目（架空）',{exact:true}).waitFor();
+   await role.getByRole('button',{name:'保護者',exact:true}).click();
+   await archive.getByText('この記録は選手本人だけが見られます。').waitFor();
+   assert.equal(await archive.locator('article').count(),0);
+   await role.getByRole('button',{name:'コーチ',exact:true}).click();
+   await archive.getByText('卒業・退会後の記録デモ',{exact:true}).click();
+   const candidate=await page.evaluate(async()=>{
+    const {mountFormerAthleteArchive,archivePage}=await import('/former-athlete-archive-v1.mjs');
+    const fixture=document.createElement('section');
+    document.body.append(fixture);
+    const key=n=>'d3000000-0000-4000-8000-'+String(n).padStart(12,'0');
+    let session={},firstResolve,diaryReject,requests=[];
+    const profile={athlete_id:key(2),team_id:key(1),team_name:'架空 <img src=x>',status:'graduated'};
+    const log={id:key(3),record_date:'2026-10-31',detail:'<b>日誌</b>',distance_km:0,duration_minutes:null,weight_kg:123};
+    const go=()=>new Promise(resolve=>setTimeout(resolve,0));
+    let close=mountFormerAthleteArchive(fixture,{getSession:()=>session,request:()=>new Promise(resolve=>{firstResolve=resolve;})});
+    session={};firstResolve([profile]);await go();
+    const stale=!fixture.textContent;close();
+    session={};close=mountFormerAthleteArchive(fixture,{getSession:()=>session,request:(_,o)=>{
+     requests.push(JSON.parse(o.body));
+     if(requests.length===1)return [profile];
+     if(requests.length===2)return [log];
+     return new Promise((resolve,reject)=>{diaryReject=reject;});
+    }});
+    await go();fixture.querySelector('button').click();await go();
+    const safe=fixture.textContent.includes('<b>日誌</b>')&&fixture.textContent.includes('0 km')&&
+     !fixture.querySelector('img,b')&&!fixture.textContent.includes('123');
+    fixture.querySelectorAll('button')[2].click();await go();
+    diaryReject(Object.assign(new Error('private error'),{code:'42501'}));await go();
+    const denied=!fixture.textContent.includes('架空')&&!fixture.textContent.includes('日誌')&&
+     fixture.textContent.includes('この記録は現在表示できません。');
+    close();fixture.remove();
+    let duplicate=false,outOfScope=false;
+    try{archivePage([log,log],'diary',null);}catch{duplicate=true;}
+    try{archivePage([log],'diary',{id:log.id,date:log.record_date});}catch{outOfScope=true;}
+    return {stale,safe,denied,duplicate,outOfScope,kinds:requests.map(r=>r.p_kind)};
+   });
+   assert.deepEqual(candidate,{stale:true,safe:true,denied:true,duplicate:true,outOfScope:true,kinds:['profiles','diary','competition']});
+   console.log('PASS '+label+' former-athlete archive: both exit types, same-day pagination, safe fields, denied access and stale session');
    const sent='架空の東拠点の集合時刻';
    await panel.getByLabel('送信先の種類').selectOption('athlete_campus');
    await panel.getByLabel('個人または拠点').selectOption({label:'東拠点'});

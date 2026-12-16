@@ -1,4 +1,5 @@
 import {createAttendanceDemo} from './demo-attendance-v1.mjs';
+import {mountFormerAthleteArchive} from './former-athlete-archive-v1.mjs';
 import {mountScopedChatRehearsal,scopesV1} from './chat-scoped-rehearsal-v1.mjs';
 
 // Demo fixture only. Never pass the app's authenticated transport to this file.
@@ -21,7 +22,8 @@ if(enabled){
  const container=document.querySelector('#demo-contact'), panel=document.querySelector('#demo-scoped');
  const buttons=[...document.querySelectorAll('#demo-role button')],help=document.querySelector('#demo-role-help');
  const attendance=createAttendanceDemo(document.querySelector('#demo-attendance-panel'));
- let role='coach',session={},rows=new Map(),dispose=()=>{},clock=0;
+ const former=document.querySelector('#demo-former'),formerPanel=document.querySelector('#demo-former-panel');
+ let role='coach',session={},rows=new Map(),dispose=()=>{},clearArchive=()=>{},clock=0;
 
  function seed(){
   rows=new Map();clock=0;
@@ -83,16 +85,41 @@ if(enabled){
   }
   throw unavailable();
  }
+ const formerProfiles=[
+  {athlete_id:id(92),team_id:id(90),team_name:'架空の桜クラブ',status:'graduated'},
+  {athlete_id:id(91),team_id:id(89),team_name:'架空の青空クラブ',status:'withdrawn'},
+ ];
+ async function formerRequest(path,opts){
+  if(role!=='athlete'||path!=='/rest/v1/rpc/former_athlete_archive_v1'||opts.method!=='POST')throw unavailable();
+  const p=JSON.parse(opts.body);
+  if(p.p_kind==='profiles')return formerProfiles.filter(row=>!p.p_before_id||row.athlete_id<p.p_before_id);
+  const profile=formerProfiles.find(row=>row.team_id===p.p_team&&row.athlete_id===p.p_athlete);
+  if(!profile||!['diary','competition'].includes(p.p_kind))throw unavailable();
+  const count=p.p_kind==='competition'?1:profile.status==='graduated'?52:1;
+  return Array.from({length:count},(_,i)=>{
+   const row={id:id(250-i),record_date:'2026-10-31'};
+   return p.p_kind==='competition'?{...row,event:'1500m',competition_name:'架空の秋季記録会',result_value:282.4,result_unit:'seconds',official:true}:
+    {...row,detail:(profile.status==='graduated'?'ペース走':'ジョグ')+' '+(count-i)+'回目（架空）',distance_km:5,duration_minutes:25};
+  }).filter(row=>!p.p_before_id||row.record_date<p.p_before_date||
+   row.record_date===p.p_before_date&&row.id<p.p_before_id).slice(0,51);
+ }
+ function showArchive(){
+  clearArchive();formerPanel.replaceChildren();
+  if(!former.open)return;
+  if(role==='athlete')clearArchive=mountFormerAthleteArchive(formerPanel,{request:formerRequest,getSession:()=>session});
+  else formerPanel.textContent='この記録は選手本人だけが見られます。';
+ }
+ former.ontoggle=showArchive;
  function open(nextRole){
   dispose();role=nextRole;session={};
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
-  attendance.render(role);
+  attendance.render(role);showArchive();
   dispose=mountScopedChatRehearsal(panel,{request,getSession:()=>session,
    getMemberships:()=>[{role,teams:{id:team,name:'架空のチーム'}}],
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();attendance.reset();document.querySelector('#demo-attendance').open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }
