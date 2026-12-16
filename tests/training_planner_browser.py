@@ -278,7 +278,7 @@ def check_signup_invite(page, api):
 
 
 def check_athlete_filters(page):
-    cards = page.locator("#list21 > .item:visible")
+    cards = page.locator("#list21 > section > div > .item:visible")
     expect(cards).to_have_count(3)
     page.locator("#athleteNameFilter30").fill("架空a")
     expect(cards).to_have_count(1)
@@ -306,7 +306,7 @@ def check_athlete_filters(page):
 
 def check_invites(page, api):
     invite = page.get_by_label("生徒用招待コード（7日間・1回限り）")
-    issue = page.locator("#list21 > .item").filter(has_text="架空 Ａ").get_by_role(
+    issue = page.locator("#list21 > section > div > .item").filter(has_text="架空 Ａ").get_by_role(
         "button", name="生徒用招待コード"
     )
     issue.click()

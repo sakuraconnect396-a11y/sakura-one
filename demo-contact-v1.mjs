@@ -154,7 +154,7 @@ if(enabled){
  const exit=document.querySelector('#demo-exit');
  const exitControls=document.querySelector('#demo-exit-coach'),exitDenied=document.querySelector('#demo-exit-denied');
  const exitPreview=document.querySelector('#demo-exit-preview'),exitResult=document.querySelector('#demo-exit-result');
- const exitParent=document.querySelector('#demo-exit-parent');
+ const exitParent=document.querySelector('#demo-exit-parent'),exitRoster=document.querySelector('#demo-exit-roster');
  const exitButtons=[...exitControls.querySelectorAll('button')];
  // A separate, fictional roster for this flow. These links never leave this module or the tab.
  const initialExit=()=>({status:'active',links:[{guardian:1,athlete:'A'},{guardian:2,athlete:'A'},
@@ -164,7 +164,21 @@ if(enabled){
  const exitLabel=status=>status==='graduated'?'卒業':'退会';
  const correctionReasons=['区分の入力誤り','確認資料の見直し'];
  const element=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e;};
+ function renderExitRoster(){
+  exitRoster.replaceChildren();
+  if(role!=='coach')return;
+  exitRoster.append(element('h3','選手一覧（デモ）'));
+  const roster=[['選手A',exitState.status],['選手B','active'],['選手C','paused'],
+   ['選手D','graduated'],['選手E','withdrawn']];
+  for(const [label,status] of [['在籍・休会中','current'],['卒業生','graduated'],['退会者','withdrawn']]){
+   const rows=roster.filter(([,state])=>status==='current'?state==='active'||state==='paused':state===status);
+   const list=element('ul','');list.setAttribute('aria-label',label);
+   for(const [name,state] of rows)list.append(element('li',name+(state==='paused'?'（休会）':'')));
+   exitRoster.append(element('h4',label+'（'+rows.length+'名）'),list);
+  }
+ }
  function resetExit(){
+  renderExitRoster();
   exitPreview.replaceChildren();exitResult.replaceChildren();
   exitButtons.forEach(b=>{b.setAttribute('aria-pressed','false');b.disabled=exitState.status!=='active';});
   exitControls.hidden=role!=='coach';exitDenied.hidden=role==='coach';

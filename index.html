@@ -3100,6 +3100,23 @@ $('join22').onsubmit=async event=>{
 function clear21(){editing=null;$('form21').reset();$('save21').textContent='選手を登録';$('cancel21').hidden=true;}
 const labels21={active:'在籍',paused:'休会',graduated:'卒業',withdrawn:'退会'};
 let athleteCards30=[];
+let athleteGroups30=new Map();
+const athleteSections30=[['current','在籍・休会中'],['graduated','卒業生'],['withdrawn','退会者']];
+const athleteSection30=status=>status==='graduated'||status==='withdrawn'?status:'current';
+
+function createAthleteSections30(root){
+  const groups=new Map();
+  for(const [key,title] of athleteSections30){
+    const section=document.createElement('section'),heading=document.createElement('h3');
+    const rows=document.createElement('div'),empty=document.createElement('p');
+    heading.id='roster-heading-'+key;
+    section.setAttribute('aria-labelledby',heading.id);
+    section.append(heading,rows,empty);root.append(section);
+    groups.set(key,{title,heading,rows,empty});
+  }
+  return groups;
+}
+
 const athleteFacets30=[
   {key:'grade',label:'学年'},
   {key:'event',label:'種目'},
@@ -3108,6 +3125,8 @@ const athleteFacets30=[
 
 function clearAthleteFilters30(){
   athleteCards30=[];
+  $('list21').replaceChildren();
+  athleteGroups30.clear();
   $('athleteFilters30').hidden=true;
   $('athleteFilterDetails30').open=false;
   $('athleteNameFilter30').value='';
@@ -3129,6 +3148,7 @@ function applyAthleteFilters30(){
   const selected=selectedAthleteFacets30();
   const hasFilters=name!==''||[...selected.values()].some(values=>values.size);
   let count=0;
+  const visible=new Map();
   for(const {athlete,card} of athleteCards30){
     const matchesName=normalize(athlete.name).includes(name);
     const matchesFacets=athleteFacets30.every(({key})=>{
@@ -3136,7 +3156,17 @@ function applyAthleteFilters30(){
       return !values.size||values.has(athlete[key]??'');
     });
     card.hidden=!(matchesName&&matchesFacets);
-    if(!card.hidden)count++;
+    if(!card.hidden){
+      count++;
+      const key=athleteSection30(athlete.status);
+      visible.set(key,(visible.get(key)??0)+1);
+    }
+  }
+  for(const [key,{title,heading,empty}] of athleteGroups30){
+    const n=visible.get(key)??0;
+    heading.textContent=title+'（'+n+'名）';
+    empty.hidden=n>0;
+    empty.textContent=n?'':hasFilters?'絞り込みに該当する選手はいません。':'取得した一覧に該当する選手はいません。';
   }
   $('athleteFilterReset30').hidden=!hasFilters;
   $('athleteCount30').textContent=count+'名を表示（取得した選手 '+athleteCards30.length+'名）';
@@ -3582,6 +3612,7 @@ async function load21(){
   const status=$('message21');
   list.replaceChildren();
   athleteCards30=[];
+  athleteGroups30.clear();
   $('athleteFilters30').hidden=true;
   status.textContent='取得中…';
   try{
@@ -3591,6 +3622,7 @@ async function load21(){
     const rows=await request('/rest/v1/athletes?'+query);
     if(generation!==epoch||!token)return;
     status.textContent=rows.length?'':'登録済みの選手はいません。';
+    if(rows.length)athleteGroups30=createAthleteSections30(list);
     for(const athlete of rows){
       const card=document.createElement('div');
       card.className='item';
@@ -3612,7 +3644,7 @@ async function load21(){
       const inviteStatus=document.createElement('div');
       inviteStatus.setAttribute('role','status');
       const individual=document.createElement('details');individual.className='item';const individualTitle=document.createElement('summary');individualTitle.textContent='個別練習・記録';individual.append(individualTitle);const individualBody=document.createElement('div');individual.append(individualBody);individual.addEventListener('toggle',()=>{if(individual.open)loadIndividual54(individualBody,team,athlete,generation);});card.append(name,edit,individual,inviteActions,inviteCodes,inviteStatus);appendAthleteLocations58(card,team,athlete,generation);
-      list.append(card);
+      athleteGroups30.get(athleteSection30(athlete.status)).rows.append(card);
       athleteCards30.push({athlete,card,inviteActions,inviteCodes,inviteStatus});
       renderInvites32(team,athlete,inviteActions,inviteCodes,inviteStatus);
     }

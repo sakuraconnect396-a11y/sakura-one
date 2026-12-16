@@ -25,8 +25,18 @@ try{
    await page.goto(origin+'/demo-contact-v1.html');
    await page.getByRole('heading',{name:'連絡デモ'}).waitFor();
    const role=page.locator('#demo-role'),panel=page.locator('#demo-scoped');
-   const exit=page.locator('#demo-exit');
+   const exit=page.locator('#demo-exit'),roster=exit.locator('#demo-exit-roster');
+   const group=(name)=>roster.getByRole('list',{name,exact:true});
+   const rosterState=async(status)=>{
+    const groups={'在籍・休会中':['選手B','選手C（休会）'],'卒業生':['選手D'],'退会者':['選手E']};
+    groups[status].unshift('選手A');
+    for(const [label,names] of Object.entries(groups)){
+     await roster.getByRole('heading',{name:label+'（'+names.length+'名）',exact:true}).waitFor();
+     assert.deepEqual(await group(label).getByRole('listitem').allTextContents(),names);
+    }
+   };
    await exit.getByText('卒業・退会前の確認デモ',{exact:true}).click();
+   await rosterState('在籍・休会中');
    await exit.getByRole('button',{name:'卒業として確認'}).click();
    await exit.getByRole('heading',{name:'卒業の事前確認'}).waitFor();
    await exit.getByText('別の在籍・休会中の選手とのリンクを残す保護者：1人',{exact:true}).waitFor();
@@ -121,12 +131,14 @@ try{
       :'退会の場合、永年無料の対象にはなりません（デモ）。',{exact:true}).waitFor();
     await exit.getByRole('button',{name:'デモで'+kind+'する',exact:true}).click();
     await exit.getByRole('heading',{name:'デモで'+kind+'しました'}).waitFor();
+    await rosterState(kind==='卒業'?'卒業生':'退会者');
     assert.equal(await exit.getByRole('button',{name:kind+'として確認',exact:true}).isDisabled(),true);
     await role.getByRole('button',{name:'保護者',exact:true}).click();
     await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手B',{exact:true}).waitFor();
     assert.equal(await benefit.isVisible(),false);
     assert.equal(await benefit.locator('[role=status]').textContent(),'');
     assert.equal(await exit.locator('#demo-exit-result').textContent(),'');
+    assert.equal(await roster.textContent(),'');
     await role.getByRole('button',{name:'選手',exact:true}).click();
     if(!await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).isVisible())
      await archive.locator('summary').click();
@@ -149,6 +161,7 @@ try{
     await exit.getByLabel('訂正の理由').selectOption('区分の入力誤り');
     await confirmCorrection.click();
     await exit.getByText(kind+' → '+next+'：区分の入力誤り',{exact:true}).waitFor();
+    await rosterState(next==='卒業'?'卒業生':'退会者');
     await role.getByRole('button',{name:'保護者',exact:true}).click();
     await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手B',{exact:true}).waitFor();
     assert.equal(await exit.getByText('訂正履歴（デモ代表者のみ）').count(),0);
@@ -161,6 +174,7 @@ try{
     assert.equal(await benefit.locator('[role=status]').textContent(),'');
    }
    await exit.locator('summary').click();
+   await rosterState('在籍・休会中');
    await role.getByRole('button',{name:'保護者',exact:true}).click();
    await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手A、選手B',{exact:true}).waitFor();
    await exit.locator('summary').click();

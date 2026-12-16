@@ -205,7 +205,7 @@ def run_browser(browser, base):
 
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
-        card = page.locator("#list21 > .item").filter(has_text=name)
+        card = page.locator("#list21 > section > div > .item").filter(has_text=name)
         card.get_by_role("button", name="保護者用招待コード").click()
         code = card.get_by_label("保護者用招待コード（7日間・1回限り）")
         expect(code).to_be_visible()

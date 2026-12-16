@@ -94,6 +94,64 @@ for(const [label,engine] of targets){
         console.log('PASS',label,role,'tab selection during delayed roster',hash||'normal login',expectTab);
       }finally{release();await page.close();}
     }
+    {
+      const page=await browser.newPage({serviceWorkers:'block'});
+      page.setDefaultTimeout(5000);
+      const fixture=(id,name,status)=>({id,name,status,event:'1500m',grade:'中2'});
+      let rosterRole='coach',classification='graduated';
+      const requests=[];
+      await page.route('**/*',async route=>{
+        const request=route.request(),{pathname:path,searchParams:q}=new URL(request.url());
+        if(path==='/')return route.fulfill({contentType:'text/html',body:html});
+        if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'fixture-user'}}});
+        if(path==='/rest/v1/team_members')return route.fulfill({json:[
+          {role:rosterRole,teams:{id:'fixture-team',name:'架空のチーム'}}
+        ]});
+        if(path==='/rest/v1/athletes'&&q.get('select')?.startsWith('id,name,grade,event,status,competition_category')){
+          requests.push([rosterRole,request.method(),q.get('team_id')]);
+          return route.fulfill({json:[
+            fixture('active','架空 在籍A','active'),fixture('paused','架空 休会B','paused'),
+            fixture('former','架空 変更C',classification),fixture('left','架空 退会D','withdrawn')
+          ]});
+        }
+        if(path.startsWith('/rest/')||path==='/auth/v1/logout')return route.fulfill({json:[]});
+        return route.abort();
+      });
+      const login=async()=>{
+        await page.fill('#email20','fixture@example.invalid');
+        await page.fill('#password20','fixture-only');
+        await page.click('#login20 button[type=submit]');
+        await page.waitForFunction(()=>!document.querySelector('#login20 button[type=submit]').disabled);
+      };
+      await page.goto(origin);
+      await login();
+      await page.click('#adminTab51');
+      const list=page.locator('#list21'),section=(label)=>list.getByRole('region',{name:label,exact:true});
+      await section('在籍・休会中（2名）').getByText(/架空 在籍A/).waitFor();
+      await section('在籍・休会中（2名）').getByText(/架空 休会B/).waitFor();
+      await section('卒業生（1名）').getByText(/架空 変更C/).waitFor();
+      await section('退会者（1名）').getByText(/架空 退会D/).waitFor();
+      assert.equal(await section('卒業生（1名）').getByText('生徒用招待コード',{exact:true}).count(),0);
+      await page.fill('#athleteNameFilter30','変更c');
+      await section('在籍・休会中（0名）').getByText('絞り込みに該当する選手はいません。').waitFor();
+      await section('卒業生（1名）').getByText(/架空 変更C/).waitFor();
+      await section('退会者（0名）').waitFor();
+      classification='withdrawn';
+      await page.click('#refresh21');
+      await section('卒業生（0名）').waitFor();
+      await section('退会者（1名）').getByText(/架空 変更C/).waitFor();
+      await page.click('#athleteFilterReset30');
+      await section('退会者（2名）').getByText(/架空 退会D/).waitFor();
+      await page.click('#logout20');
+      assert.equal(await list.textContent(),'');
+      rosterRole='parent';
+      await login();
+      await page.click('#manageTab45');
+      assert.equal(await list.textContent(),'');
+      assert.deepEqual(requests,[['coach','GET','eq.fixture-team'],['coach','GET','eq.fixture-team']]);
+      console.log('PASS',label,'coach roster separation, search, refresh after reviewed correction and parent isolation');
+      await page.close();
+    }
     for(const scenario of ['failure','success','logout']){
       const page=await browser.newPage({serviceWorkers:'block'});
       page.setDefaultTimeout(5000);
