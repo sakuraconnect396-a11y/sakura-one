@@ -16,6 +16,35 @@ create table private.former_athlete_exit_receipts_v1 (
 alter table private.former_athlete_exit_receipts_v1 enable row level security;
 revoke all on table private.former_athlete_exit_receipts_v1 from public,anon,authenticated;
 
+-- Sandbox-only configuration. No team is configured out of the box.
+-- An operator must identify the single SAKURA GROW UP team by UUID
+-- and designate its representative. The team display name is never used.
+create table private.grow_up_graduation_source_v1 (
+ singleton boolean primary key default true check (singleton),
+ team_id uuid not null references public.teams(id),
+ representative_id uuid not null references auth.users(id)
+);
+create table private.grow_up_graduate_credits_v1 (
+ request_id uuid primary key references private.former_athlete_exit_receipts_v1(request_id),
+ beneficiary_id uuid not null references auth.users(id) on delete cascade,
+ recorded_at timestamptz not null default clock_timestamp()
+);
+create index grow_up_graduate_credits_beneficiary_v1
+ on private.grow_up_graduate_credits_v1(beneficiary_id);
+alter table private.grow_up_graduation_source_v1 enable row level security;
+alter table private.grow_up_graduate_credits_v1 enable row level security;
+revoke all on table private.grow_up_graduation_source_v1,
+ private.grow_up_graduate_credits_v1 from public,anon,authenticated;
+
+-- Internal check for future paid app content only. No public RPC, billing
+-- change, access to team records, or free individual coaching.
+create function private.has_grow_up_graduate_credit_v1(p_beneficiary uuid)
+returns boolean language sql stable security invoker set search_path='' as $$
+ select exists (select from private.grow_up_graduate_credits_v1 where beneficiary_id=p_beneficiary)
+$$;
+revoke all on function private.has_grow_up_graduate_credit_v1(uuid) from public,anon,authenticated;
+
+
 -- The old profile editor can write athletes.status. The trigger checks the
 -- final row and trusts only an exact private receipt from this transaction,
 -- never a caller flag or a receipt from a previous request.
@@ -51,6 +80,7 @@ declare
  snapshot jsonb;
 begin
  select jsonb_build_array(auth.uid(),p_team,p_athlete,impact,
+  (select s.representative_id from private.grow_up_graduation_source_v1 s where s.team_id=p_team),
   (select a.user_id from public.athletes a where a.team_id=p_team and a.id=p_athlete),
   coalesce((select jsonb_agg(jsonb_build_array(l.parent_user_id,m.role,
    coalesce((select jsonb_agg(s.athlete_id order by s.athlete_id)
@@ -82,6 +112,9 @@ declare
  invite_count integer;
  action_time timestamptz;
  saved_status text;
+ representative uuid;
+ beneficiary uuid;
+ saved_account uuid;
 begin
  if actor is null or not public.is_team_coach(p_team) then
   raise exception 'Exit unavailable' using errcode='42501';
@@ -100,7 +133,13 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(
   pg_catalog.hashtextextended('former_athlete_exit_v1:'||p_team::text,0));
 
- perform 1 from public.athletes a
+ select s.representative_id into representative
+ from private.grow_up_graduation_source_v1 s where s.team_id=p_team for share;
+ if representative is not null and representative<>actor then
+  raise exception 'Exit requires the designated representative' using errcode='42501';
+ end if;
+
+ select a.user_id into beneficiary from public.athletes a
  where a.team_id=p_team and a.id=p_athlete
  for update;
  if not found then raise exception 'Exit unavailable' using errcode='42501'; end if;
@@ -156,13 +195,26 @@ begin
 
  update public.athletes a set status=p_status
  where a.team_id=p_team and a.id=p_athlete and a.status in ('active','paused')
- returning a.status into saved_status;
+ returning a.status,a.user_id into saved_status,saved_account;
  if saved_status is distinct from p_status then
   raise exception 'Athlete is no longer enrolled' using errcode='55000';
  end if;
 
- -- This is NOT full team access revocation: do not remove membership rows,
- -- all-team chat access, or entitlements until each is reviewed separately.
+ -- Only a reviewed graduation from the configured team can create a
+ -- credit. Bind it to the account at exit, not the mutable athlete profile.
+ if representative is not null and p_status='graduated' and beneficiary is not null then
+  if beneficiary is distinct from saved_account then
+   raise exception 'Exit account changed; review again' using errcode='40001';
+  end if;
+  perform 1 from public.team_members m
+  where m.team_id=p_team and m.user_id=beneficiary and m.role='athlete' for share;
+  if found then
+   insert into private.grow_up_graduate_credits_v1(request_id,beneficiary_id)
+   values (p_request,beneficiary);
+  end if;
+ end if;
+
+ -- This is NOT full team access revocation: membership/history are kept.
  return jsonb_build_object('status',p_status,'already_applied',false,
   'guardian_links_removed',linked_count,'pending_invites_revoked',invite_count);
 end $$;

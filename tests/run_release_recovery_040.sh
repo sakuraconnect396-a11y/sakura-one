@@ -347,6 +347,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < drafts/former_athlete_exit_preview_v1.sql
   sql "$restore_db" reflection_restore < drafts/former_athlete_exit_rehearsal_v1.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_exit_guard.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_graduate_credit.sql
   sql "$restore_db" reflection_restore < drafts/former_athlete_archive_v1.sql
   sql "$restore_db" reflection_restore < drafts/former_athlete_team_access_rehearsal_v1.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_exit_team_access.sql
