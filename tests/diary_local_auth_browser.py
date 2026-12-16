@@ -50,7 +50,10 @@ REST_PATHS = {
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
-    "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
+    "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
+    "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052",
+    "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
+    "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
     "notifications", "training_menus", "training_categories",
@@ -556,8 +559,40 @@ def run_browser(browser, base):
     dashboard.locator(":scope > summary").tap()
     expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
     expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
+    logout()
+    # Only a disposable loopback fixture with every API request intercepted by
+    # the isolated Auth/REST bridge enables the scoped chat candidate.
+    page.evaluate("document.documentElement.dataset.scopedChatRehearsal='enabled'")
+    login(1)
+    page.locator("#contactTab49").click()
+    scoped = page.locator("#scopedChatV1")
+    scoped.get_by_label("送信先の種類").select_option("broadcast")
+    scoped.get_by_label("連絡文").fill("隔離ブラウザーの架空の一斉連絡")
+    scoped.get_by_role("button", name="宛先を確認する").click()
+    expect(scoped.get_by_text("宛先：全体一斉連絡", exact=False)).to_be_visible()
+    scoped.get_by_role("button", name="確認した宛先へ送信").click()
+    expect(scoped.get_by_text("送信しました。", exact=True)).to_be_visible()
+    logout()
+    login(3)
+    page.locator("#contactTab49").click()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の一斉連絡", exact=True)).to_be_visible()
+    expect(scoped.get_by_label("送信先の種類")).to_have_count(0)
+    scoped.get_by_text("送信元コーチに個別返信", exact=True).click()
+    scoped.get_by_label("コーチへの個別返信").fill("隔離ブラウザーの架空の個別返信")
+    scoped.get_by_role("button", name="コーチだけに返信する").click()
+    expect(scoped.get_by_text("コーチだけに返信しました。", exact=True)).to_be_visible()
+    logout()
+    login(2)
+    page.locator("#contactTab49").click()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の一斉連絡", exact=True)).to_be_visible()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の個別返信", exact=True)).to_have_count(0)
+    logout()
+    login(1)
+    page.locator("#contactTab49").click()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の個別返信", exact=True)).to_be_visible()
+    expect(scoped.get_by_text("の保護者（ID ", exact=False)).to_be_visible()
     assert not failures, failures
-    print("Real Auth browser: calendar, sibling invitations, diary, competition, fees and attendance passed.")
+    print("Real Auth browser: calendar, sibling invitations, diary, competition, fees, attendance and scoped chat passed.")
 
 
 if __name__ == "__main__":

@@ -108,6 +108,12 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/school_activity_047.sql
   psql_fixture < drafts/competitive_team_report_048.sql
   psql_fixture < drafts/trip_plans_049.sql
+  psql_fixture -c "alter table public.teams add column if not exists direct_chat_enabled boolean default false not null; update public.teams set direct_chat_enabled=true where id='00000000-0000-0000-0000-000000000001';"
+  psql_fixture < drafts/team_notes_052.sql
+  psql_fixture < drafts/team_polls_052.sql
+  psql_fixture < drafts/team_messages_052.sql
+  psql_fixture < drafts/chat_scoped_dispatch_v1.sql
+
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
@@ -179,6 +185,7 @@ SQL
   done
   psql_fixture -c "insert into public.reflection_coach_assignments_052(team_id,athlete_id,coach_id) values ('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');"
   psql_fixture -c "insert into private.reflection_assignment_managers_052(team_id,user_id) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001'); insert into public.team_members(team_id,user_id,role) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000005','coach');"
+  psql_fixture < drafts/team_notes_052.sql
   psql_fixture < drafts/team_notes_052.sql
   psql_fixture < drafts/team_polls_052.sql
   psql_fixture < drafts/team_messages_052.sql

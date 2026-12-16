@@ -47,11 +47,13 @@ def replace_once(text, pattern, value):
     return changed
 
 
-def build(beta_url, anon_key, site_origin, output, root=ROOT):
+def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_rehearsal=False):
     target = DB.fullmatch(beta_url)
     if not target:
         raise ValueError("Use the exact HTTPS Supabase project origin, with no path.")
     site_origin = canonical_site_origin(site_origin, allow_local=True)
+    if scoped_chat_rehearsal and (not site_origin.startswith("http://127.0.0.1:") or target[1] != "f" * 20):
+        raise ValueError("Scoped chat rehearsal requires a loopback site and the synthetic project.")
 
     source = (root / "index.html").read_text(encoding="utf-8")
     prod = re.findall(r"^const base='(https://[a-z0-9]{20}\.supabase\.co)';$", source, re.MULTILINE)
@@ -68,6 +70,8 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
         raise ValueError("Expected the matching beta project's anon key.")
 
     page = replace_once(source, r"(?m)^const base='[^']+';$", f"const base='{beta_url}';")
+    if scoped_chat_rehearsal:
+        page = replace_once(page, r'\A<!doctype html>\n<html lang="ja">', '<!doctype html>\n<html lang="ja" data-scoped-chat-rehearsal="enabled">')
     page = replace_once(page, r"(?m)^const key='[^']+';$", f"const key='{anon_key}';")
     # Enrollment in this private pilot requires an invite. The app requests
     # only email/password from Auth; the database still validates membership.
@@ -158,6 +162,8 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
 
     names = [*ASSETS]
     pending = ["reflection-app-052.mjs", "team-notes-052.js"]
+    if scoped_chat_rehearsal:
+        pending.append("chat-scoped-rehearsal-v1.mjs")
     while pending:
         module = pending.pop()
         if module in names:
@@ -181,9 +187,11 @@ def main():
     parser.add_argument("--anon-key-file", required=True, type=Path)
     parser.add_argument("--site-origin", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--scoped-chat-rehearsal", action="store_true", help="Synthetic loopback testing only")
     args = parser.parse_args()
     try:
-        build(args.beta_url, args.anon_key_file.read_text(encoding="utf-8").strip(), args.site_origin, args.output)
+        build(args.beta_url, args.anon_key_file.read_text(encoding="utf-8").strip(), args.site_origin, args.output,
+              scoped_chat_rehearsal=args.scoped_chat_rehearsal)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

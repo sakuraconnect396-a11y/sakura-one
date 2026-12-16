@@ -271,8 +271,10 @@ try{
       await scoped.query("insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$5),($1,$2,$6),($1,$3,$5),($1,$4,$6)",[team,athlete,sibling,westAthlete,east,west]);
       const preview=(actor,scope,subject=null,tid=team)=>runAs(scoped,actor,tx=>value(tx,
         'select public.preview_chat_dispatch_v1($1,$2,$3)',[tid,scope,subject]));
-      const send=(actor,id,scope,subject=null,body='架空の連絡',tid=team)=>runAs(scoped,actor,tx=>value(tx,
-        'select public.send_chat_dispatch_v1($1,$2,$3,$4,$5)',[tid,id,scope,subject,body]));
+      const send=async(actor,id,scope,subject=null,body='架空の連絡',tid=team,stamp=null)=>{
+        stamp??=(await preview(actor,scope,subject,tid)).stamp;
+        return runAs(scoped,actor,tx=>value(tx,'select public.send_chat_dispatch_v1($1,$2,$3,$4,$5,$6)',[tid,id,scope,subject,body,stamp]));
+      };
       const reply=(actor,id,to,tid=team)=>runAs(scoped,actor,tx=>value(tx,
         "select public.reply_chat_dispatch_v1($1,$2,$3,'架空の個別返信')",[tid,id,to]));
       const list=(actor,tid=team)=>runAs(scoped,actor,tx=>query(tx,'select * from public.list_chat_dispatch_v1($1)',[tid]));
@@ -291,7 +293,7 @@ try{
         [broadcast,'broadcast',null,5],[ad,'athlete_direct',self,1],[ac,'athlete_campus',east,1],
         [aa,'athlete_all',null,2],[pd,'parent_direct',parent,1],[pc,'parent_campus',east,1],[pa,'parent_all',null,2],
       ]){
-        assert.equal(await preview(coach,scope,subject),total);
+        assert.equal((await preview(coach,scope,subject)).count,total);
         assert.equal(await send(coach,id,scope,subject),true);
         assert.equal(await send(coach,id,scope,subject),true);
         assert.equal(await send(coach,id,scope,subject,'別の内容'),false);
@@ -307,11 +309,25 @@ try{
       await assert.rejects(send(coach,rejected,'athlete_campus',otherVenue),e=>e.code==='22023');
       await assert.rejects(send(coach,rejected,'athlete_direct',otherParent),e=>e.code==='22023');
       await assert.rejects(send(coach,rejected,'broadcast',self),e=>e.code==='22023');
+      const prior=await preview(coach,'athlete_campus',east);
+      await scoped.query('delete from public.athlete_locations where team_id=$1 and athlete_id=$2 and location_id=$3',[team,athlete,east]);
+      await scoped.query('insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$3)',[team,westAthlete,east]);
+      assert.equal((await preview(coach,'athlete_campus',east)).count,prior.count);
+      await assert.rejects(send(coach,rejected,'athlete_campus',east,'架空の連絡',team,prior.stamp),e=>e.code==='40001');
+      assert.ok(!(await list(teammate)).some(m=>m.id===rejected));
+      await scoped.query('delete from public.athlete_locations where team_id=$1 and athlete_id=$2 and location_id=$3',[team,westAthlete,east]);
+      await scoped.query('insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$3)',[team,athlete,east]);
+
       await assert.rejects(reply(self,rejected,pd),e=>e.code==='42501');
       await assert.rejects(reply(parent,rejected,ad),e=>e.code==='42501');
       assert.equal(await reply(parent,response,broadcast),true);
       assert.equal(await reply(parent,response,broadcast),true);
-      assert.equal((await list(coach)).find(m=>m.id===response).reply_to,broadcast);
+      const coachReply=(await list(coach)).find(m=>m.id===response);
+      assert.equal(coachReply.reply_to,broadcast);
+      assert.match(coachReply.author_label,/Fixture Sibling.*ID [A-F0-9]{10}/);
+      assert.equal((await list(coach)).find(m=>m.id===ac).target_label,'Fixture East');
+      assert.equal((await list(self)).find(m=>m.id===ac).target_label,null);
+      assert.equal((await list(parent)).find(m=>m.id===response).author_label,null);
       assert.ok((await list(parent)).some(m=>m.id===response&&m.mine));
       assert.ok(!(await list(self)).some(m=>m.id===response));
       assert.ok(!(await list(otherParent)).some(m=>m.id===response));
@@ -338,7 +354,7 @@ try{
       await scoped.query('delete from public.parent_links where team_id=$1 and parent_user_id=$2',[team,parent]);
       assert.deepEqual(await list(parent),[]);
       await assert.rejects(reply(parent,rejected,broadcast),e=>e.code==='42501');
-      assert.ok((await list(coach)).some(m=>m.id===response),'Coach retains the existing reply after unlinking');
+      assert.equal((await list(coach)).find(m=>m.id===response)?.author_label,coachReply.author_label,'Coach retains the sender label after unlinking');
       await scoped.query("update public.teams set direct_chat_enabled=false where id=$1",[team]);
       await assert.rejects(reply(self,rejected,broadcast),e=>e.code==='42501');
     }finally{await scoped.close();}

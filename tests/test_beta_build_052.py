@@ -52,6 +52,21 @@ class BetaBuild(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, out)
 
+    def test_scoped_chat_requires_synthetic_loopback_opt_in(self):
+        with TemporaryDirectory() as d:
+            parent = Path(d)
+            local = "http://127.0.0.1:18881"
+            build(FIXTURE_URL, fixture_key(), local, parent/"regular")
+            self.assertNotIn('data-scoped-chat-rehearsal="enabled"', (parent/"regular"/"index.html").read_text())
+            self.assertFalse((parent/"regular"/"chat-scoped-rehearsal-v1.mjs").exists())
+            with self.assertRaises(ValueError):
+                build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, parent/"remote", scoped_chat_rehearsal=True)
+            with self.assertRaises(ValueError):
+                build("https://" + "b"*20 + ".supabase.co", fixture_key("b"*20), local, parent/"wrong", scoped_chat_rehearsal=True)
+            build(FIXTURE_URL, fixture_key(), local, parent/"fixture", scoped_chat_rehearsal=True)
+            self.assertIn('data-scoped-chat-rehearsal="enabled"', (parent/"fixture"/"index.html").read_text())
+            self.assertTrue((parent/"fixture"/"chat-scoped-rehearsal-v1.mjs").is_file())
+
     def test_copied_root_uses_the_exact_browser_origin(self):
         with TemporaryDirectory() as d:
             out = Path(d) / "beta"

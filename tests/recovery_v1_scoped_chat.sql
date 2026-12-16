@@ -8,7 +8,8 @@ set local role authenticated;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
 do $$ begin
  if public.send_chat_dispatch_v1('00000000-0000-0000-0000-000000000001',
-  '89000000-0000-0000-0000-000000000001','broadcast',null,'架空の一斉連絡') is distinct from true
+  '89000000-0000-0000-0000-000000000001','broadcast',null,'架空の一斉連絡',
+  public.preview_chat_dispatch_v1('00000000-0000-0000-0000-000000000001','broadcast',null)->>'stamp') is distinct from true
  then raise exception 'Recovered coach dispatch did not save'; end if;
 end $$;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000003';
