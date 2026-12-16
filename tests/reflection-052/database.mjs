@@ -212,6 +212,9 @@ try{
        await fixture.exec(readFileSync('drafts/'+file+'.sql','utf8'));
       assert.equal(await fingerprint(fixture),startingFingerprint);
       await fixture.exec(readFileSync('tests/recovery_v1_exit_guard.sql','utf8'));
+      await fixture.exec(readFileSync('drafts/former_athlete_team_access_rehearsal_v1.sql','utf8'));
+      await check('shared team reads end on exit while private history and other enrollments remain',
+       ()=>fixture.exec(readFileSync('tests/recovery_v1_exit_team_access.sql','utf8')));
       assert.equal(await fingerprint(fixture),startingFingerprint);
       await fixture.query(`insert into public.athletes(id,team_id,name,status) values
        ($1,$3,'Sibling fixture','paused'),($2,$4,'Other club fixture','active')`,[sibling,former2,team,club2]);
