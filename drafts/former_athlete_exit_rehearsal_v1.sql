@@ -9,11 +9,38 @@ create table private.former_athlete_exit_receipts_v1 (
  actor_id uuid not null,
  exit_status text not null check (exit_status in ('graduated','withdrawn')),
  confirmed_impact jsonb not null,
+ transaction_id xid8 not null,
  completed_at timestamptz not null default clock_timestamp(),
  unique(team_id,athlete_id)
 );
 alter table private.former_athlete_exit_receipts_v1 enable row level security;
 revoke all on table private.former_athlete_exit_receipts_v1 from public,anon,authenticated;
+
+-- The old profile editor can write athletes.status. The trigger checks the
+-- final row and trusts only an exact private receipt from this transaction,
+-- never a caller flag or a receipt from a previous request.
+create function private.guard_former_athlete_status_v1()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if tg_op='INSERT' then
+  if new.status in ('active','paused') then return null; end if;
+ elsif old.status is not distinct from new.status then
+  return null;
+ elsif old.status in ('active','paused') then
+  if new.status in ('active','paused') then return null; end if;
+  if new.status in ('graduated','withdrawn') and exists (
+   select 1 from private.former_athlete_exit_receipts_v1 r
+   where r.team_id=new.team_id and r.athlete_id=new.id
+    and r.exit_status=new.status and r.actor_id=auth.uid()
+    and r.transaction_id=pg_current_xact_id_if_assigned()
+  ) then return null; end if;
+ end if;
+ raise exception 'Roster exit requires the reviewed workflow' using errcode='42501';
+end $$;
+revoke all on function private.guard_former_athlete_status_v1() from public,anon,authenticated;
+create trigger guard_former_athlete_status_v1
+ after insert or update on public.athletes
+ for each row execute function private.guard_former_athlete_status_v1();
 
 create function private.rehearse_former_athlete_exit_v1(
  p_team uuid,p_athlete uuid,p_status text,p_request uuid,p_confirmed_impact jsonb
@@ -25,6 +52,7 @@ declare
  linked_count integer;
  invite_count integer;
  action_time timestamptz;
+ saved_status text;
 begin
  if actor is null or not public.is_team_coach(p_team) then
   raise exception 'Exit unavailable' using errcode='42501';
@@ -78,13 +106,16 @@ begin
   raise exception 'Exit impact changed; review again' using errcode='40001';
  end if;
 
- update public.athletes a set status=p_status
- where a.team_id=p_team and a.id=p_athlete and a.status in ('active','paused');
- if not found then raise exception 'Athlete is no longer enrolled' using errcode='55000'; end if;
-
  insert into private.former_athlete_exit_receipts_v1
- (request_id,team_id,athlete_id,actor_id,exit_status,confirmed_impact)
- values (p_request,p_team,p_athlete,actor,p_status,impact);
+ (request_id,team_id,athlete_id,actor_id,exit_status,confirmed_impact,transaction_id)
+ values (p_request,p_team,p_athlete,actor,p_status,impact,pg_current_xact_id());
+
+ update public.athletes a set status=p_status
+ where a.team_id=p_team and a.id=p_athlete and a.status in ('active','paused')
+ returning a.status into saved_status;
+ if saved_status is distinct from p_status then
+  raise exception 'Athlete is no longer enrolled' using errcode='55000';
+ end if;
 
  -- This is NOT full team access revocation: do not remove membership rows,
  -- all-team chat access, or entitlements until each is reviewed separately.

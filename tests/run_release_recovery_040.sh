@@ -342,6 +342,14 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < tests/recovery_v1_legacy_team_chat.sql
   printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes, private poll ballots and chat.'
 
+  # Rehearsal-only: the public staging package does not load either draft.
+  before_exit=$(fingerprint "$restore_db" reflection_restore)
+  sql "$restore_db" reflection_restore < drafts/former_athlete_exit_preview_v1.sql
+  sql "$restore_db" reflection_restore < drafts/former_athlete_exit_rehearsal_v1.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_exit_guard.sql
+  test "$(fingerprint "$restore_db" reflection_restore)" = "$before_exit"
+  printf '%s\n' 'Graduate and withdrawal status guard verified in an isolated restored catalog.'
+
   # Use the untouched legacy database for the room model. Existing candidates
   # without legacy room tables must not receive this draft unconditionally.
   sql "$source_db" postgres < drafts/team_polls_052.sql

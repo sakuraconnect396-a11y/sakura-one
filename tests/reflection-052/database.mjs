@@ -207,8 +207,12 @@ try{
       return value(tx,applySql,params);
     });
     try{
+      const startingFingerprint=await fingerprint(fixture);
       for(const file of ['invite_expiry_v1','former_athlete_exit_preview_v1','former_athlete_archive_v1','former_athlete_exit_rehearsal_v1'])
        await fixture.exec(readFileSync('drafts/'+file+'.sql','utf8'));
+      assert.equal(await fingerprint(fixture),startingFingerprint);
+      await fixture.exec(readFileSync('tests/recovery_v1_exit_guard.sql','utf8'));
+      assert.equal(await fingerprint(fixture),startingFingerprint);
       await fixture.query(`insert into public.athletes(id,team_id,name,status) values
        ($1,$3,'Sibling fixture','paused'),($2,$4,'Other club fixture','active')`,[sibling,former2,team,club2]);
       await fixture.query(`insert into public.parent_links(team_id,athlete_id,parent_user_id)
@@ -219,6 +223,27 @@ try{
        ($3,$4,$5,'parent',$6,now()+interval '1 day',now(),$7)`,[invite,expired,consumed,team,athlete,coach,parent]);
       await fixture.query(`insert into public.training_logs(id,team_id,athlete_id,log_date,detail)
        values($1,$2,$3,'2026-12-12','Synthetic sibling diary')`,[toId('7',411),team,sibling]);
+      await check('exit guard: normal profile writes remain, unreviewed status changes are rejected',async()=>{
+       const added=toId('2',413);
+       const setStatus=(who,tid,id,status)=>runAs(fixture,who,tx=>query(tx,
+        'update public.athletes set status=$3 where team_id=$1 and id=$2 returning status',[tid,id,status]));
+       assert.deepEqual(await runAs(fixture,coach,tx=>query(tx,
+        "insert into public.athletes(id,team_id,name) values($1,$2,'Fixture registration') returning status",[added,team])),
+        [{status:'active'}]);
+       assert.deepEqual(await setStatus(coach,team,added,'paused'),[{status:'paused'}]);
+       assert.deepEqual(await runAs(fixture,coach,tx=>query(tx,
+        "update public.athletes set name='Fixture edit' where id=$1 returning name",[added])),[{name:'Fixture edit'}]);
+       assert.deepEqual(await setStatus(coach,team,added,'active'),[{status:'active'}]);
+       for(const terminal of ['graduated','withdrawn']){
+        await assert.rejects(runAs(fixture,coach,tx=>query(tx,
+         "insert into public.athletes(team_id,name,status) values($1,'Fixture registration',$2)",[team,terminal])),{code:'42501'});
+        await assert.rejects(setStatus(coach,team,athlete,terminal),{code:'42501'});
+        await assert.rejects(setStatus(coach,team,sibling,terminal),{code:'42501'});
+       }
+       assert.deepEqual(await setStatus(coach,club2,former2,'paused'),[]);
+       for(const role of [self,parent,other])assert.deepEqual(await setStatus(role,team,athlete,'paused'),[]);
+       await assert.rejects(setStatus(null,team,athlete,'paused'),{code:'42501'});
+      });
       const parentDiaries=()=>runAs(fixture,parent,tx=>query(tx,
        'select athlete_id from public.training_logs where team_id=$1 order by athlete_id',[team]));
       const history=()=>value(fixture,`select jsonb_build_array(
@@ -239,16 +264,17 @@ try{
       assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[invite]),null);
       assert.equal(await value(fixture,'select status from public.athletes where id=$1',[athlete]),'active');
       assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
-      // A late failure must roll back all earlier steps, not just the receipt.
-      await fixture.exec(`create function private.fail_exit_receipt_fixture() returns trigger language plpgsql as $$
-       begin raise exception 'synthetic receipt failure'; end $$;
-       create trigger fail_exit_receipt_fixture before insert on private.former_athlete_exit_receipts_v1
-       for each row execute function private.fail_exit_receipt_fixture();`);
-      await assert.rejects(invoke(coach,[...args,impact]),/synthetic receipt failure/);
+      // A failure after the status guard must roll back the receipt and every change.
+      await fixture.exec(`create function private.fail_exit_status_fixture() returns trigger language plpgsql as $$
+       begin raise exception 'synthetic final status failure'; end $$;
+       create trigger zz_fail_exit_status_fixture after update on public.athletes
+       for each row execute function private.fail_exit_status_fixture();`);
+      await assert.rejects(invoke(coach,[...args,impact]),/synthetic final status failure/);
       assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[invite]),null);
       assert.equal(await value(fixture,'select status from public.athletes where id=$1',[athlete]),'active');
+      assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
       assert.deepEqual(await parentDiaries(),[{athlete_id:athlete},{athlete_id:sibling}]);
-      await fixture.exec('drop trigger fail_exit_receipt_fixture on private.former_athlete_exit_receipts_v1');
+      await fixture.exec('drop trigger zz_fail_exit_status_fixture on public.athletes');
       assert.deepEqual(await invoke(coach,[...args,impact]),{status:'graduated',already_applied:false,
        guardian_links_removed:1,pending_invites_revoked:1});
       assert.deepEqual(await invoke(coach,[...args,impact]),{status:'graduated',already_applied:true});
@@ -258,6 +284,11 @@ try{
        [[invite,expired,consumed]]),[{id:invite,revoked:true},{id:expired,revoked:false},{id:consumed,revoked:false}]);
       assert.deepEqual(await query(fixture,'select status,user_id from public.athletes where id=$1',[athlete]),
        [{status:'graduated',user_id:self}]);
+      for(const status of ['active','paused','withdrawn'])await assert.rejects(runAs(fixture,coach,tx=>query(tx,
+       'update public.athletes set status=$2 where id=$1',[athlete,status])),{code:'42501'});
+      assert.deepEqual(await runAs(fixture,coach,tx=>query(tx,
+       "update public.athletes set grade='Fixture grade',status='graduated' where id=$1 returning status",[athlete])),
+       [{status:'graduated'}]);
       assert.deepEqual(await query(fixture,'select athlete_id from public.parent_links where parent_user_id=$1 order by athlete_id',
        [parent]),[{athlete_id:sibling},{athlete_id:former2}]);
       assert.deepEqual(await parentDiaries(),[{athlete_id:sibling}]);
