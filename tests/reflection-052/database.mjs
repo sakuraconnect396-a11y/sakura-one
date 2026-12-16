@@ -163,6 +163,37 @@ try{
       await assert.rejects(call(coach),{code:"42501"});
     }finally{await replica.close();}
   });
+  await check('invitation lock candidate: existing RPC contract, coach scope and retired athlete behavior',async()=>{
+    const replica=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const issue=(who,aid=athlete,role='parent',tid=team)=>runAs(replica,who,tx=>value(tx,
+      'select public.create_invite($1,$2,$3)',[tid,aid,role]));
+    const accept=(who,code)=>runAs(replica,who,tx=>value(tx,'select public.accept_invite($1)',[code]));
+    const pending=()=>value(replica,'select count(*) from public.team_invites');
+    const acl=()=>query(replica,`select oid::regprocedure::text as rpc,proacl::text as acl from pg_proc
+      where oid in('public.create_invite(uuid,uuid,text)'::regprocedure,'public.accept_invite(uuid)'::regprocedure)
+      order by 1`);
+    try{
+      const before=await fingerprint(replica), beforeAcl=await acl(), beforeInvites=await pending();
+      await replica.exec(readFileSync('drafts/invite_expiry_v1.sql','utf8'));
+      assert.equal(await fingerprint(replica),before);
+      assert.deepEqual(await acl(),beforeAcl);
+      await assert.rejects(issue(null),{code:'42501'});
+      for(const who of [self,parent,other])await assert.rejects(issue(who),/Access denied/);
+      await assert.rejects(issue(coach,athlete,'coach'),/Invalid role/);
+      await assert.rejects(issue(coach,athlete,'parent',toId('0',2)),/Access denied/);
+      assert.equal(await pending(),beforeInvites);
+      const code=await issue(coach), remaining=await issue(coach);
+      await assert.rejects(accept(null,code),{code:'42501'});
+      assert.equal(await accept(unassigned,code),team);
+      await assert.rejects(accept(other,code),/Invite unavailable/);
+      await replica.query("update public.athletes set status='withdrawn' where id=$1",[athlete]);
+      await assert.rejects(issue(coach),/Invalid athlete/);
+      await assert.rejects(accept(other,remaining),/Athlete unavailable/);
+      assert.equal(await value(replica,'select used_at from public.team_invites where code=$1',[remaining]),null);
+      assert.equal(await value(replica,`select count(*) from public.parent_links
+        where team_id=$1 and athlete_id=$2 and parent_user_id=$3`,[team,athlete,unassigned]),1);
+    }finally{await replica.close();}
+  });
   await check('training diary: fatigue save, retry, edit, clearance and legacy privacy',async()=>{
     const currentFingerprint=await fingerprint(db);
     await file('drafts/diary_pre_fatigue_v1.sql');
