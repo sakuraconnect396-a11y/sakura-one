@@ -313,6 +313,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$source_db" organization_restore < drafts/team_notes_052.sql
   sql "$source_db" organization_restore < drafts/team_polls_052.sql
   sql "$source_db" organization_restore < drafts/team_messages_052.sql
+  sql "$source_db" organization_restore < drafts/chat_scoped_dispatch_v1.sql
   sql "$source_db" organization_restore < drafts/fee_confirmation_guard_052.sql
   sql "$source_db" organization_restore < tests/recovery_052_contact_seed.sql
   reflection_original=$(sql "$source_db" organization_restore -At -f - < tests/recovery_052_fingerprint.sql)
@@ -335,6 +336,7 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < tests/recovery_040_access.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_diary_fatigue.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_attendance_history.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_scoped_chat.sql
   printf '%s\n' '0.52 archive restored with unchanged existing rows, protected reflections, reminders, team notes, private poll ballots and chat.'
 
   # Use the untouched legacy database for the room model. Existing candidates

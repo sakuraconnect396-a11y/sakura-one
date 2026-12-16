@@ -9,3 +9,11 @@
 - Do not publish to production until backup, migration and rollback checks pass.
 
 Status: draft modules exist; actual beta integration and server verification remain pending.
+
+## 1.0 approved audiences (scoped dispatch candidate)
+
+- `drafts/chat_scoped_dispatch_v1.sql` uses a new private message store, not a copy or rewrite of either legacy chat store. The old surface is unchanged until there is a verified cutover.
+- A coach can send to all, one athlete, athletes at a site, all athletes, one guardian, guardians at a site, or all guardians. One account is counted only once. A guardian's site is determined through an active linked athlete. Direct messaging continues to respect the team's existing opt-in.
+- Recipients must be both listed at send time and currently eligible. Removing a link, role, or campus assignment cannot grant access. New members do not get old scoped mail. A member's reply to a coach's message is private to that sender, not to the audience.
+- The coach's target picker returns athlete labels or linked-child labels and team-local guardian IDs, never account email addresses. The candidate does not send email, push notifications, or external messages.
+- Before switching screens: implement and verify the coach's target picker, inbox, moderation and same-role coach-led conversations. Preserve old history while preventing disallowed new legacy sends on the server; confirm both old API routes and both client versions in isolated Auth plus backup/restore. Do not enable in the public build before those checks.

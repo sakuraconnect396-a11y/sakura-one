@@ -255,6 +255,94 @@ try{
     await runAs(db,self,tx=>value(tx,
       "select public.team_messages_write_052($1,$2,'archive',null,null,1)",[team,unnamed]));
   });
+  await check('scoped chat: seven audiences, deduplicated snapshots, revocation and coach-only replies',async()=>{
+    await file('drafts/chat_scoped_dispatch_v1.sql');
+    await file('tests/recovery_v1_scoped_chat.sql');
+    const scoped=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    try{
+      const east=toId('5',80),west=toId('5',81),otherVenue=toId('5',82),
+        teammate=toId('1',7),otherParent=toId('1',8),newJoin=toId('1',9),
+        sibling=toId('2',80),westAthlete=toId('2',81),newAthlete=toId('2',82),teamB=toId('0',2);
+      await scoped.query("insert into auth.users(id) values($1),($2),($3)",[teammate,otherParent,newJoin]);
+      await scoped.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'athlete'),($1,$3,'parent')",[team,teammate,otherParent]);
+      await scoped.query("insert into public.athletes(id,team_id,user_id,status,name) values($1,$3,null,'active','Fixture Sibling'),($2,$3,$4,'active','Fixture West')",[sibling,westAthlete,team,teammate]);
+      await scoped.query("insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$4),($1,$3,$5)",[team,sibling,westAthlete,parent,otherParent]);
+      await scoped.query("insert into public.team_locations(id,team_id,name) values($1,$4,'Fixture East'),($2,$4,'Fixture West'),($3,$5,'Fixture Foreign')",[east,west,otherVenue,team,teamB]);
+      await scoped.query("insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$5),($1,$2,$6),($1,$3,$5),($1,$4,$6)",[team,athlete,sibling,westAthlete,east,west]);
+      const preview=(actor,scope,subject=null,tid=team)=>runAs(scoped,actor,tx=>value(tx,
+        'select public.preview_chat_dispatch_v1($1,$2,$3)',[tid,scope,subject]));
+      const send=(actor,id,scope,subject=null,body='架空の連絡',tid=team)=>runAs(scoped,actor,tx=>value(tx,
+        'select public.send_chat_dispatch_v1($1,$2,$3,$4,$5)',[tid,id,scope,subject,body]));
+      const reply=(actor,id,to,tid=team)=>runAs(scoped,actor,tx=>value(tx,
+        "select public.reply_chat_dispatch_v1($1,$2,$3,'架空の個別返信')",[tid,id,to]));
+      const list=(actor,tid=team)=>runAs(scoped,actor,tx=>query(tx,'select * from public.list_chat_dispatch_v1($1)',[tid]));
+      const targets=(actor,scope,after=null)=>runAs(scoped,actor,tx=>query(tx,
+        'select * from public.list_chat_targets_v1($1,$2,$3)',[team,scope,after]));
+      const [broadcast,ad,ac,aa,pd,pc,pa,response,rejected]=Array.from({length:9},(_,i)=>toId('8',855+i));
+      await assert.rejects(preview(coach,'athlete_direct',self),e=>e.code==='42501');
+      await scoped.query("update public.teams set direct_chat_enabled=true where id=$1",[team]);
+      assert.deepEqual((await targets(coach,'athlete_direct')).map(x=>x.id),[self,teammate]);
+      const contacts=await targets(coach,'parent_direct');
+      assert.deepEqual(contacts.map(x=>x.id),[parent,otherParent]);
+      assert.match(contacts[0].label,/Fixture Sibling.*ID [A-F0-9]{10}/);
+      assert.deepEqual((await targets(coach,'parent_campus',east)).map(x=>x.id),[west]);
+      await assert.rejects(targets(parent,'parent_direct'),e=>e.code==='42501');
+      for(const [id,scope,subject,total] of [
+        [broadcast,'broadcast',null,5],[ad,'athlete_direct',self,1],[ac,'athlete_campus',east,1],
+        [aa,'athlete_all',null,2],[pd,'parent_direct',parent,1],[pc,'parent_campus',east,1],[pa,'parent_all',null,2],
+      ]){
+        assert.equal(await preview(coach,scope,subject),total);
+        assert.equal(await send(coach,id,scope,subject),true);
+        assert.equal(await send(coach,id,scope,subject),true);
+        assert.equal(await send(coach,id,scope,subject,'別の内容'),false);
+      }
+      for(const [actor,expected] of [[self,[broadcast,ad,ac,aa]],[parent,[broadcast,pd,pc,pa]],[teammate,[broadcast,aa]],[otherParent,[broadcast,pa]],[unassigned,[broadcast]],[other,[]]]){
+        assert.deepEqual((await list(actor)).map(x=>x.id).sort(),expected.sort());
+      }
+      for(const actor of [self,parent,otherParent,other,null]){
+        await assert.rejects(preview(actor,'broadcast'),e=>e.code==='42501');
+        await assert.rejects(send(actor,rejected,'athlete_direct',teammate),e=>e.code==='42501');
+        await assert.rejects(send(actor,rejected,'parent_direct',otherParent),e=>e.code==='42501');
+      }
+      await assert.rejects(send(coach,rejected,'athlete_campus',otherVenue),e=>e.code==='22023');
+      await assert.rejects(send(coach,rejected,'athlete_direct',otherParent),e=>e.code==='22023');
+      await assert.rejects(send(coach,rejected,'broadcast',self),e=>e.code==='22023');
+      await assert.rejects(reply(self,rejected,pd),e=>e.code==='42501');
+      await assert.rejects(reply(parent,rejected,ad),e=>e.code==='42501');
+      assert.equal(await reply(parent,response,broadcast),true);
+      assert.equal(await reply(parent,response,broadcast),true);
+      assert.equal((await list(coach)).find(m=>m.id===response).reply_to,broadcast);
+      assert.ok((await list(parent)).some(m=>m.id===response&&m.mine));
+      assert.ok(!(await list(self)).some(m=>m.id===response));
+      assert.ok(!(await list(otherParent)).some(m=>m.id===response));
+      const restored=await PGlite.create({loadDataDir:await scoped.dumpDataDir()});
+      try{
+        const restoredList=actor=>runAs(restored,actor,tx=>query(tx,'select id from public.list_chat_dispatch_v1($1)',[team]));
+        assert.ok((await restoredList(coach)).some(m=>m.id===response));
+        assert.ok(!(await restoredList(self)).some(m=>m.id===response));
+      }finally{await restored.close();}
+
+      await assert.rejects(reply(self,rejected,response),e=>e.code==='42501');
+      await assert.rejects(runAs(scoped,coach,tx=>query(tx,'select * from private.chat_dispatch_recipients_v1')),e=>e.code==='42501');
+      await assert.rejects(list(null),e=>e.code==='42501');
+      // Neither a new membership nor a later campus placement can widen an old audience.
+      await scoped.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'athlete')",[team,newJoin]);
+      await scoped.query("insert into public.athletes(id,team_id,user_id,status,name) values($1,$2,$3,'active','Fixture New')",[newAthlete,team,newJoin]);
+      await scoped.query("insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$4),($1,$3,$4)",[team,westAthlete,newAthlete,east]);
+      assert.deepEqual(await list(newJoin),[]);
+      assert.ok(!(await list(teammate)).some(m=>m.id===ac));
+      await scoped.query("update public.team_locations set is_active=false where id=$1",[east]);
+      assert.ok(!(await list(parent)).some(m=>m.id===pc));
+      assert.ok(!(await list(self)).some(m=>m.id===ac));
+      await assert.rejects(reply(parent,rejected,pc),e=>e.code==='42501');
+      await scoped.query('delete from public.parent_links where team_id=$1 and parent_user_id=$2',[team,parent]);
+      assert.deepEqual(await list(parent),[]);
+      await assert.rejects(reply(parent,rejected,broadcast),e=>e.code==='42501');
+      assert.ok((await list(coach)).some(m=>m.id===response),'Coach retains the existing reply after unlinking');
+      await scoped.query("update public.teams set direct_chat_enabled=false where id=$1",[team]);
+      await assert.rejects(reply(self,rejected,broadcast),e=>e.code==='42501');
+    }finally{await scoped.close();}
+  });
   await check('chat denies paused athlete and unlinked parent; active role remains accurate',async()=>{
     const mid=toId('8',99);
     const send=actor=>runAs(db,actor,tx=>value(tx,
@@ -546,6 +634,7 @@ try{
       ['grant execute on function private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean) to anon','private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)','anonymous_function_grant'],
       ['revoke select(amount) on public.monthly_fees from authenticated','public.monthly_fees','missing_client_read_grant'],
       ['alter table public.monthly_fees disable row level security','public.monthly_fees','row_security_disabled'],
+      ['grant execute on function public.list_chat_targets_v1(uuid,text,uuid) to anon','public.list_chat_targets_v1(uuid,text,uuid)','anonymous_function_grant'],
       ['alter table public.event_attendance disable trigger attendance_history_v1','attendance_history_v1','missing_or_inactive_attendance_trigger'],
       ['alter table public.team_notes_052 disable trigger recheck_team_note_coach_052','recheck_team_note_coach_052','missing_or_inactive_note_trigger'],
       ['drop trigger bump_team_note_revision_052 on public.team_notes_052','bump_team_note_revision_052','missing_or_inactive_note_trigger'],

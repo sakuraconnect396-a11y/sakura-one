@@ -15,7 +15,7 @@ DRAFTS = (
         "write_internal", "parent_consent", "privacy", "feedback", "read_rpc",
         "application", "live_summary", "deadlines", "assignments",
     )),
-    "team_notes_052", "team_polls_052", "team_messages_052",
+    "team_notes_052", "team_polls_052", "team_messages_052", "chat_scoped_dispatch_v1",
 )
 TX_LINE = re.compile(r"^\s*(begin|commit|rollback);\s*(?:--.*)?$", re.IGNORECASE)
 
