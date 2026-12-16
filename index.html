@@ -1011,7 +1011,7 @@ async function openBetaChatV1(){
  const panel=document.createElement('section');panel.id='betaChatV1';$('tabContent49').append(panel);
  try{const {mountBetaContactPanel}=await import('./drafts/chat-contact-integration-v1.mjs');
  if(revision!==betaChatRevisionV1||session!==token)return;
- betaChatDisposeV1=mountBetaContactPanel(panel,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,betaEnabled:true});
+ betaChatDisposeV1=mountBetaContactPanel(panel,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,getUserId:()=>uid,betaEnabled:true});
  }catch{if(revision===betaChatRevisionV1)panel.textContent='βチャットを読み込めませんでした。';}
 }
 

@@ -13,7 +13,11 @@ alter table public.chat_messages enable trigger legacy_room_messages_readonly_v1
 select private.set_legacy_chat_readonly_v1('10000000-0000-4000-8000-000000000001',true);
 set local role authenticated;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000003';
-do $$ begin
+do $$ declare archive jsonb; begin
+ archive:=public.list_legacy_room_chat_v1('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002');
+ if archive->'read_only' is distinct from 'true'::jsonb
+ or not exists(select from jsonb_array_elements(archive->'messages') m where m->>'body'='Synthetic private message')
+ then raise exception 'The authorized legacy room archive was unavailable'; end if;
  if not exists(select from public.chat_messages where body='Synthetic private message')
  then raise exception 'Allowed legacy room history was lost'; end if;
  if not exists(select from public.team_albums where title='Synthetic private album')
@@ -24,6 +28,23 @@ do $$ begin
   raise exception 'Legacy room send was accepted';
  exception when insufficient_privilege then
   if sqlerrm <> 'Legacy chat is read-only' then raise; end if;
+ end;
+end $$;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
+do $$ begin
+ begin
+  perform public.list_legacy_room_chat_v1('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002');
+  raise exception 'Nonparticipant could read a room archive';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
+reset role;
+set local role anon;
+do $$ begin
+ begin
+  perform public.list_legacy_room_chat_v1('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001');
+  raise exception 'Anonymous caller could read a room archive';
+ exception when insufficient_privilege then null;
  end;
 end $$;
 reset role;
@@ -51,9 +72,25 @@ do $$ declare t uuid:='10000000-0000-4000-8000-000000000001'; begin
  then raise exception 'Legacy room moderation was blocked or deleted history'; end if;
  delete from public.chat_room_members where team_id=t and user_id='20000000-0000-4000-8000-000000000003';
 end $$;
+set local role authenticated;
+set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000003';
+do $$ begin
+ begin
+  perform public.list_legacy_room_chat_v1('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002');
+  raise exception 'Removed room member could still read the archive';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
+reset role;
 select private.set_legacy_chat_readonly_v1('10000000-0000-4000-8000-000000000001',false);
 set local role authenticated;
 set local request.jwt.claim.sub='20000000-0000-4000-8000-000000000002';
 insert into public.chat_messages(team_id,room_id,body)
  values('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Synthetic send after rollback');
+do $$ declare archive jsonb; begin
+ archive:=public.list_legacy_room_chat_v1('10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001');
+ if archive->'read_only' is distinct from 'false'::jsonb
+ or not exists(select from jsonb_array_elements(archive->'messages') m where m->>'body'='Synthetic send after rollback')
+ then raise exception 'Room archive did not reflect the rollback'; end if;
+end $$;
 rollback;

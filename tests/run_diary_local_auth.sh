@@ -130,6 +130,21 @@ CHAT_FIXTURE
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  # The next REST regression exercises the pre-cutover contract independently.
+  # Roll back the fixture flag and withdraw the isolated history seed.
+  psql_fixture <<'CHAT_FIXTURE_RESET'
+begin;
+select private.set_legacy_chat_readonly_v1('00000000-0000-0000-0000-000000000001',false);
+set local role authenticated;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
+do $$ begin
+ if public.team_messages_write_052(
+  '00000000-0000-0000-0000-000000000001','89000000-0000-0000-0000-000000000080',
+  'archive',null,null,1) is distinct from true
+ then raise exception 'Cutover fixture was not restored'; end if;
+end $$;
+commit;
+CHAT_FIXTURE_RESET
   psql_fixture < tests/season_schedule_checks.sql
   psql_fixture < tests/athlete_development_checks.sql
   psql_fixture < tests/training_management_checks.sql
