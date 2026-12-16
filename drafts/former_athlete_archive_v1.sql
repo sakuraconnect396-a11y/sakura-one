@@ -27,7 +27,7 @@ begin
   return result;
  end if;
 
- if p_kind is null or p_kind not in ('diary','competition') or p_team is null or p_athlete is null
+ if p_kind is null or p_kind not in ('diary','competition','pb') or p_team is null or p_athlete is null
    or (p_before_date is null) <> (p_before_id is null) then
   raise exception 'Invalid archive request' using errcode='22023';
  end if;
@@ -47,6 +47,24 @@ begin
      and (p_before_date is null or (l.log_date,l.id)<(p_before_date,p_before_id))
    order by l.log_date desc,l.id desc limit 51
   ) page;
+ elsif p_kind='pb' then
+  -- Choose the winner per exact event/unit before paging. Other history remains visible
+  -- under competition; a reference result or excess tailwind does not become a PB.
+  with best as (
+   select distinct on (r.event,r.result_unit) r.id,r.competition_date as record_date,
+    r.competition_name,r.event,r.result_value,r.result_unit,r.wind,r.official
+   from public.competition_records r
+   where r.team_id=p_team and r.athlete_id=p_athlete and r.approval_status='approved' and r.official
+    and r.result_unit in ('seconds','meters','points') and r.result_value>0 and r.result_value<=1000000
+    and (r.wind is null or r.wind<=2)
+   order by r.event,r.result_unit,
+    case when r.result_unit='seconds' then r.result_value else -r.result_value end,
+    r.competition_date,r.id
+  ), page as (
+   select * from best where p_before_date is null or (record_date,id)<(p_before_date,p_before_id)
+   order by record_date desc,id desc limit 51
+  )
+  select coalesce(jsonb_agg(to_jsonb(page) order by page.record_date desc,page.id desc),'[]'::jsonb) into result from page;
  else
   select coalesce(jsonb_agg(to_jsonb(page) order by page.record_date desc,page.id desc),'[]'::jsonb) into result
   from (

@@ -94,15 +94,26 @@ if(enabled){
   const p=JSON.parse(opts.body);
   if(p.p_kind==='profiles')return formerProfiles.filter(row=>!p.p_before_id||row.athlete_id<p.p_before_id);
   const profile=formerProfiles.find(row=>row.team_id===p.p_team&&row.athlete_id===p.p_athlete);
-  if(!profile||!['diary','competition'].includes(p.p_kind))throw unavailable();
-  const count=p.p_kind==='competition'?1:profile.status==='graduated'?52:1;
-  return Array.from({length:count},(_,i)=>{
-   const row={id:id(250-i),record_date:'2026-10-31'};
-   return p.p_kind==='competition'?{...row,event:'1500m',competition_name:'架空の秋季記録会',result_value:282.4,result_unit:'seconds',official:true}:
-    {...row,detail:(profile.status==='graduated'?'ペース走':'ジョグ')+' '+(count-i)+'回目（架空）',distance_km:5,duration_minutes:25};
-  }).filter(row=>!p.p_before_id||row.record_date<p.p_before_date||
-   row.record_date===p.p_before_date&&row.id<p.p_before_id).slice(0,51);
+  if(!profile||!['diary','competition','pb'].includes(p.p_kind))throw unavailable();
+  const inPage=row=>!p.p_before_id||row.record_date<p.p_before_date||
+   row.record_date===p.p_before_date&&row.id<p.p_before_id;
+  if(p.p_kind!=='diary'){
+   const records=[
+    {id:id(299),record_date:'2026-11-28',event:'1500m',competition_name:'架空の冬季記録会',result_value:285.11,result_unit:'seconds',official:true},
+    {id:id(298),record_date:'2026-11-21',event:'1500m',competition_name:'架空の参考走',result_value:270.0,result_unit:'seconds',official:false},
+    {id:id(297),record_date:'2026-10-31',event:'1500m',competition_name:'架空の秋季記録会',result_value:282.4,result_unit:'seconds',official:true},
+    {id:id(296),record_date:'2026-10-31',event:'走幅跳',competition_name:'架空の秋季記録会',result_value:5.24,result_unit:'meters',official:true,wind:1.2},
+   ];
+   // Sample the same response shape as the read-only API. No network request is made.
+   const winners=profile.status==='graduated'?[records[2],records[3]]:[records[0]];
+   return (p.p_kind==='pb'?winners:profile.status==='graduated'?records:[records[0]]).filter(inPage).slice(0,51);
+  }
+  const count=profile.status==='graduated'?52:1;
+  return Array.from({length:count},(_,i)=>({id:id(250-i),record_date:'2026-10-31',
+   detail:(profile.status==='graduated'?'ペース走':'ジョグ')+' '+(count-i)+'回目（架空）',distance_km:5,duration_minutes:25}))
+   .filter(inPage).slice(0,51);
  }
+
  function showArchive(){
   clearArchive();formerPanel.replaceChildren();
   if(!former.open)return;

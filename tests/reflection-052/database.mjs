@@ -83,6 +83,39 @@ try{
       await archive.query("update public.athletes set status='withdrawn' where team_id=$1 and id=$2",[team,athlete]);
       assert.equal((await call(self,'profiles'))[0].status,'withdrawn');
       assert.deepEqual(await call(self,'competition',team,athlete),records);
+      await check('archive PB: oldest best, stable ties, wind rules and paging independent of history',async()=>{
+       await archive.query(`insert into public.competition_records
+         (team_id,athlete_id,event,result_value,result_unit,competition_date,approval_status,official,competition_name,wind,created_by)
+        select $1,$2,v.event,v.mark,v.unit,v.day::date,v.approval,v.official,v.name,v.wind,$3
+        from (values
+          ('100m',12.25,'seconds','2026-07-01','approved',true,'First qualifying mark',2.0),
+          ('100m',12.25,'seconds','2026-08-01','approved',true,'Later tie',null),
+          ('100m',11.9,'seconds','2026-10-01','approved',true,'Tailwind',2.1),
+          ('100m',11.8,'seconds','2026-11-01','approved',false,'Reference',null),
+          ('100m',11.7,'seconds','2026-12-10','pending',true,'Not approved',null),
+          ('Long jump',5.4,'meters','2026-06-01','approved',true,'Further',0.4),
+          ('Long jump',5.2,'meters','2026-09-01','approved',true,'Recent',0.1),
+          ('Combined',5100,'points','2026-05-01','approved',true,'More points',null),
+          ('Combined',5000,'points','2026-05-02','approved',true,'Fewer points',null)
+        ) v(event,mark,unit,day,approval,official,name,wind)`,[team,athlete,self]);
+       await archive.query(`insert into public.competition_records
+         (team_id,athlete_id,event,result_value,result_unit,competition_date,approval_status,official,competition_name,created_by)
+        select $1,$2,'Synthetic event '||i,10+i/10.0,'seconds','2026-12-12','approved',true,'Recent synthetic meet',$3
+        from generate_series(1,53) i`,[team,athlete,self]);
+       const callPb=(d=null,k=null)=>call(self,'pb',team,athlete,d,k);
+       for(const who of [null,coach,parent,other,unassigned])await assert.rejects(call(who,'pb',team,athlete),forbidden);
+       const firstPage=await callPb();
+       assert.equal(firstPage.length,51);
+       const lastVisible=firstPage[49];
+       const nextPage=await callPb(lastVisible.record_date,lastVisible.id);
+       const winners=[...firstPage.slice(0,50),...nextPage];
+       assert.equal(winners.length,56);
+       assert.equal(new Set(winners.map(x=>x.id)).size,56);
+       assert.equal(winners.find(x=>x.event==='100m').competition_name,'First qualifying mark');
+       assert.equal(winners.find(x=>x.event==='Long jump').result_value,5.4);
+       assert.equal(winners.find(x=>x.event==='Combined').result_value,5100);
+       assert.ok(!(await call(self,'competition',team,athlete)).some(x=>x.competition_name==='First qualifying mark'));
+      });
       assert.equal(await value(archive,'select count(*) from public.parent_links where team_id=$1 and athlete_id=$2',[team,athlete]),1,
        'Read-only archive does not remove links or perform a club status transition');
     }finally{await archive.close();}

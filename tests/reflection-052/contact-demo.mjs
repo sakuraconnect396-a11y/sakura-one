@@ -53,6 +53,12 @@ try{
    await archive.getByText('ペース走 52回目（架空）',{exact:true}).waitFor();
    await archive.getByRole('button',{name:'競技記録'}).click();
    await archive.getByText('1500m ／ 架空の秋季記録会',{exact:true}).waitFor();
+   await archive.getByRole('button',{name:'自己ベスト候補'}).click();
+   await archive.getByText('4:42.40 ／ 公式',{exact:true}).waitFor();
+   await archive.getByText('5.24 m ／ 公式 ／ 風 1.2 m/s',{exact:true}).waitFor();
+   assert.equal(await archive.locator('article').count(),2);
+   assert.equal(await archive.getByText('1500m ／ 架空の参考走',{exact:true}).count(),0);
+   console.log('PASS '+label+' archive PB: qualifying marks formatted across units and reference result excluded');
    await archive.getByRole('button',{name:'チーム一覧へ戻る'}).click();
    await archive.getByRole('button',{name:'架空の青空クラブ（退会）'}).click();
    await archive.getByText('ジョグ 1回目（架空）',{exact:true}).waitFor();

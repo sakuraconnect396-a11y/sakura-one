@@ -2,7 +2,7 @@
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const day=/^\d{4}-\d\d-\d\d$/;
 const statuses={graduated:'卒業',withdrawn:'退会'};
-const kinds={diary:'練習日誌',competition:'競技記録'};
+const kinds={diary:'練習日誌',competition:'競技記録',pb:'自己ベスト候補'};
 const units={seconds:'秒',meters:'m',points:'点'};
 const isId=x=>typeof x==='string'&&uuid.test(x);
 const isDay=x=>typeof x==='string'&&day.test(x);
@@ -10,6 +10,14 @@ const numeric=x=>typeof x==='number'&&Number.isFinite(x);
 const invalid=()=>new Error('Invalid archive page');
 function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
 function button(text,action){const el=node('button',text);el.type='button';el.onclick=action;return el;}
+
+function formatMark(value,unit){
+ if(unit!=='seconds'||value<60||value>1000000)return value+' '+units[unit];
+ const total=Math.round(value*1000),minutes=Math.floor(total/60000);
+ const seconds=String(Math.floor(total/1000)%60).padStart(2,'0');
+ const fraction=String(total%1000).padStart(3,'0').replace(/0+$/,'').padEnd(2,'0');
+ return minutes+':'+seconds+'.'+fraction;
+}
 
 export function archivePage(data,kind,before){
  const profiles=kind==='profiles';
@@ -34,7 +42,7 @@ export function archivePage(data,kind,before){
   if(typeof row.event!=='string'||typeof row.competition_name!=='string'||!numeric(row.result_value)||
    !Object.hasOwn(units,row.result_unit))throw invalid();
   return {key,date,title:[row.event,row.competition_name].filter(Boolean).join(' ／ '),
-   detail:[row.result_value+' '+units[row.result_unit],row.official===true?'公式':'参考',
+   detail:[formatMark(row.result_value,row.result_unit),row.official===true?'公式':'参考',
     numeric(row.wind)?'風 '+row.wind+' m/s':''].filter(Boolean).join(' ／ ')};
  });
  const end=rows[49];
@@ -60,6 +68,7 @@ export function mountFormerAthleteArchive(panel,{request,getSession}){
     tab.setAttribute('aria-pressed',String(view.kind===kind));row.append(tab);
    }
    panel.append(row);
+   if(view.kind==='pb')panel.append(node('p','承認済みの公式記録から、種目ごとの候補を表示します。参考記録と追い風2.0 m/s超は対象外です。'));
   }
  }
  async function load(){
