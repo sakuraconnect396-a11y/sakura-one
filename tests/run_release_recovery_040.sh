@@ -351,6 +351,9 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$restore_db" reflection_restore < drafts/former_athlete_archive_v1.sql
   sql "$restore_db" reflection_restore < drafts/former_athlete_team_access_rehearsal_v1.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_exit_team_access.sql
+  sql "$restore_db" reflection_restore < drafts/former_athlete_record_notice_rehearsal_v1.sql
+  sql "$restore_db" reflection_restore < tests/recovery_v1_exit_attendance_fee.sql
+  printf '%s\n' 'Former athletes excluded from new attendance and billing; retained records do not send new notices.'
   test "$(fingerprint "$restore_db" reflection_restore)" = "$before_exit"
   printf '%s\n' 'Graduate and withdrawal status guard verified in an isolated restored catalog.'
   printf '%s\n' 'Former-athlete shared team access verified in an isolated restored catalog.'
