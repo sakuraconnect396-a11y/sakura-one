@@ -58,5 +58,6 @@ jobs:
       - run: node tests/reflection-052/note-pending.mjs
       - run: node tests/reflection-052/chat-pending.mjs
       - run: node tests/reflection-052/parent-fees.mjs
+      - run: node tests/reflection-052/diary-labels.mjs
       - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs

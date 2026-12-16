@@ -234,7 +234,7 @@ def run_browser(browser, base):
         print(development.inner_text(), events[-20:], flush=True)
         raise
     standards_form.get_by_label("大会名", exact=True).fill("開発版大会")
-    standards_form.get_by_label("種目（大会記録と同じ表記）").fill("100m")
+    standards_form.get_by_label("種目（競技記録と同じ表記）").fill("100m")
     standards_form.get_by_label("目標・標準の数値").fill("16")
     standards_form.get_by_label("有効開始日").fill("2026-12-01")
     standards_form.get_by_label("有効終了日").fill("2026-12-31")
@@ -375,7 +375,7 @@ def run_browser(browser, base):
     expect(development.get_by_role("button", name="練習ペース", exact=True)).to_be_visible()
 
     goal = development.locator("form").filter(has=page.get_by_role("button", name="目標を登録"))
-    goal.get_by_label("種目（大会記録と同じ表記）").fill("100m")
+    goal.get_by_label("種目（競技記録と同じ表記）").fill("100m")
     goal.get_by_label("目標・標準の数値").fill("16")
     goal.get_by_label("達成期限").fill("2026-12-31")
     goal.get_by_role("button", name="目標を登録").tap()
@@ -465,7 +465,7 @@ def run_browser(browser, base):
         siblings.select_option(label=name)
         fees = page.locator("#member22 details").filter(has=page.get_by_text(name + "の月謝", exact=True))
         expect(fees).to_be_hidden()
-        for title, expected in (("大会記録", name + " meet"),):
+        for title, expected in (("競技記録", name + " meet"),):
             section = page.locator("#member22 details").filter(has=page.get_by_text(name + "の" + title, exact=True))
             section.locator("summary").first.click()
             expect(section).to_contain_text(expected)

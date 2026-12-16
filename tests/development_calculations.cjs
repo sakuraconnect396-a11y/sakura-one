@@ -86,3 +86,17 @@ const rowId = n => '70000000-0000-0000-0000-' + String(n).padStart(12, '0');
   assert.equal(rankUi.filter(divisionRows,'実業団','female').length,0);
   console.log('Team ranking pagination, scope, best marks and ties passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// New diaries no longer collect condition; historical series must remain usable.
+const conditionSource = html.slice(html.indexOf('function conditionDaily65'), html.indexOf('async function loadCondition65'));
+const dailyCondition = vm.runInNewContext(conditionSource + '\nconditionDaily65');
+const history = [
+  {log_date:'2026-12-01',condition:8,intensity:3},
+  {log_date:'2026-12-01',condition:null,intensity:7},
+  {log_date:'2026-12-02',intensity:6},
+];
+assert.deepEqual(JSON.parse(JSON.stringify(dailyCondition(history))),[
+  {date:'2026-12-01',intensity:5,condition:8},
+  {date:'2026-12-02',intensity:6,condition:null},
+]);
+console.log('Historical condition analysis survives new diaries without condition.');

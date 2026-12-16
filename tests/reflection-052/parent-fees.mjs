@@ -117,11 +117,11 @@ for(const [label,engine,device] of targets){
     await panel.getByText('Bの練習日誌').click();
     await panel.getByText('日誌はまだありません。').waitFor();
     console.log('PASS',label,'sibling attendance and diary isolation after revocation');
-    await panel.getByText('Bの大会記録').click();
+    await panel.getByText('Bの競技記録').click();
     await panel.getByText(/架空大会 eq.B ／ 1500m.*公式 ／ 承認済/).waitFor();
     await selector.selectOption('A');
     assert.doesNotMatch(await panel.textContent(),/架空大会 eq.B/);
-    const competition=panel.getByText('Aの大会記録',{exact:true});
+    const competition=panel.getByText('Aの競技記録',{exact:true});
     await competition.click();
     await panel.getByText(/架空大会 eq.A ／ 1500m.*公式 ／ 承認済/).waitFor();
     await page.click('#scheduleTab49');
@@ -129,7 +129,7 @@ for(const [label,engine,device] of targets){
     recordsRevoked=true;
     await page.click('#recordsTab49');
     await competition.click();
-    await panel.getByText('大会記録はありません。').waitFor();
+    await panel.getByText('競技記録はありません。').waitFor();
     assert.deepEqual(competitionReads,[['eq.team','eq.B'],['eq.team','eq.A'],['eq.team','eq.A']]);
     console.log('PASS',label,'parent competition results cleared across siblings and rechecked on return');
     await page.click('#scheduleTab49');
