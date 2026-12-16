@@ -9,7 +9,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodyValid=body=>body.length>0&&[...body].length<=2000;
 const timestamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
 
-export function mountScopedChatRehearsal(root,{request,getSession,getMemberships,pending=new Map()}){
+export function mountScopedChatRehearsal(root,{request,getSession,getMemberships,pending=new Map(),intro='架空データで確認する画面です。旧チャットの履歴・投票・ノートは引き続き確認できます。'}){
  const doc=root.ownerDocument,session=getSession();
  const el=(tag,content)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
  const button=text=>{const b=el('button',text);b.type='button';return b;};
@@ -21,7 +21,7 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
  const roleFor=id=>['coach','athlete','parent'].find(role=>membership().some(x=>x.teams.id===id&&x.role===role));
  for(const m of membership())if(!Array.from(teams.options).some(opt=>opt.value===m.teams.id))
   teams.add(option(m.teams.id,m.teams.name));
- root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p','架空データで確認する画面です。旧チャットの履歴・投票・ノートは引き続き確認できます。'),teams,frame);
+ root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p',intro),teams,frame);
  let generation=0;
  const rpc=(name,payload)=>request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(payload)});
  function open(){

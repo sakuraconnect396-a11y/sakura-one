@@ -89,6 +89,8 @@ class BetaBuild(unittest.TestCase):
             for folder, flags in (("regular", {}), ("scoped_only", dict(scoped_chat_rehearsal=True))):
                 build(FIXTURE_URL, fixture_key(), local, parent/folder, **flags)
                 self.assertFalse((parent/folder/"drafts").exists())
+                self.assertFalse((parent/folder/"demo-contact-v1.html").exists())
+                self.assertFalse((parent/folder/"demo-contact-v1.mjs").exists())
                 self.assertNotIn('data-legacy-room-rehearsal="enabled"', (parent/folder/"index.html").read_text())
 
     def test_copied_root_uses_the_exact_browser_origin(self):

@@ -29,3 +29,8 @@ Status: draft modules exist; actual beta integration and server verification rem
 - Apply the state and team-wide guards in a disposable restore first. If all three legacy room tables are present, also review their catalog and apply the separate room guard. The switch refuses a partial room schema, a disabled guard, or missing scoped send/inbox RPCs. Installing the migrations alone changes no team's state.
 - Only after the new client is verified and enabled for the approved team, use the operator-only switch. It serializes against active legacy writes. Afterward both legacy chat models retain their original audience and history, but cannot create new conversations/send/edit through old paths. Ordinary archive/soft withdrawal, revocation of a legacy room member, and album access remain available. No browser endpoint can switch a team.
 - Roll back only under release-owner authorization. Switching back re-enables the legacy write rules, including the old role behavior; no messages are deleted or migrated by either switch.
+
+## Owner tap-through demo
+
+- `demo-contact-v1.html` shares the actual contact UI with the isolated candidate, but all demo data and responses are in this tab's memory. It mounts only on local loopback or the pinned commit preview URL, has no authentication, no API network permission, and is omitted from the normal beta package. Do not enter real contact information. Role switches and reset are demonstration controls, not production privileges.
+- The familiar public URL and its original demo entry are unchanged. A separately reviewed public-demo-only update could add an entry without modifying real authentication, database migrations, or team settings.

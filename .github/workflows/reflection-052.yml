@@ -62,3 +62,4 @@ jobs:
       - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs
       - run: node tests/reflection-052/scoped-chat.mjs
+      - run: node tests/reflection-052/contact-demo.mjs

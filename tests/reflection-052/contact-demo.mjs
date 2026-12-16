@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {devices} from 'playwright';
+import {targets,launchOptions} from './browser-targets.mjs';
+
+const assets={'demo-contact-v1.html':'text/html; charset=utf-8','demo-contact-v1.mjs':'text/javascript',
+ 'chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png'};
+const server=createServer(async(req,res)=>{
+ const filename=req.url.slice(1);
+ if(!Object.hasOwn(assets,filename)){res.writeHead(404).end();return;}
+ res.writeHead(200,{'content-type':assets[filename]}).end(await readFile(new URL('../../'+filename,import.meta.url)));
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+try{
+ for(const [label,engine,device] of targets){
+  const browser=await engine.launch(launchOptions(engine));
+  try{
+   const page=await browser.newPage({...devices[device],serviceWorkers:'block'});
+   const errors=[],offOrigin=[],writes=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   page.on('request',r=>{if(r.method()!=='GET')writes.push(r.method());if(!r.url().startsWith(origin+'/'))offOrigin.push(r.url());});
+   await page.goto(origin+'/demo-contact-v1.html');
+   await page.getByRole('heading',{name:'連絡デモ'}).waitFor();
+   const role=page.locator('#demo-role'),panel=page.locator('#demo-scoped');
+   const sent='架空の東拠点の集合時刻';
+   await panel.getByLabel('送信先の種類').selectOption('athlete_campus');
+   await panel.getByLabel('個人または拠点').selectOption({label:'東拠点'});
+   await panel.getByLabel('連絡文').fill(sent);
+   await panel.getByRole('button',{name:'宛先を確認する'}).click();
+   await panel.getByText(/拠点別選手 ／ 東拠点 ／ 1人/).waitFor();
+   await panel.getByRole('button',{name:'確認した宛先へ送信'}).click();
+   await panel.getByText(sent,{exact:true}).waitFor();
+   await role.getByRole('button',{name:'保護者'}).click();
+   await panel.getByText(/来月の練習予定について/).waitFor();
+   assert.equal(await panel.getByText(sent,{exact:true}).count(),0);
+   await role.getByRole('button',{name:'選手',exact:true}).click();
+   const card=panel.locator('article').filter({hasText:sent});
+   await card.getByText('送信元コーチに個別返信').click();
+   await card.getByLabel('コーチへの個別返信').fill('架空の返信です。');
+   await card.getByRole('button',{name:'コーチだけに返信する'}).click();
+   await card.getByText('コーチだけに返信しました。').waitFor();
+   await role.getByRole('button',{name:'コーチ',exact:true}).click();
+   await panel.getByText('架空の返信です。',{exact:true}).waitFor();
+   await page.getByText('旧全体チャット',{exact:true}).click();
+   await page.getByText(/練習当日は、水分とタオル/).waitFor();
+   await page.getByRole('button',{name:'デモをリセット'}).click();
+   await panel.getByText(/次の練習は土曜/).waitFor();
+   assert.equal(await panel.getByText(sent,{exact:true}).count(),0);
+   assert.deepEqual([offOrigin,writes,errors],[[],[],[]]);
+   // Fulfill locally only. Verify the production hostname cannot mount this source.
+   const disabled=await browser.newPage({...devices[device],serviceWorkers:'block'});
+   await disabled.route('**/*',async route=>{
+    const filename=new URL(route.request().url()).pathname.slice(1);
+    if(!Object.hasOwn(assets,filename))return route.abort();
+    await route.fulfill({contentType:assets[filename],body:await readFile(new URL('../../'+filename,import.meta.url))});
+   });
+   await disabled.goto('https://sakura-one.pages.dev/demo-contact-v1.html');
+   assert.equal(await disabled.locator('#demo-contact').isVisible(),false);
+   assert.ok(await disabled.getByText('開発プレビューでお試しください。').isVisible());
+   await disabled.close();
+   console.log('PASS '+label+' standalone demo sends, switches roles, replies, resets, no network writes');
+  }finally{await browser.close();}
+ }
+}finally{server.close();}
