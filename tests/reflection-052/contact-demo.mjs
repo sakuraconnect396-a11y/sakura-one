@@ -136,6 +136,27 @@ try{
     await archive.getByText('卒業・退会前のペース走（架空）',{exact:true}).waitFor();
     await archive.getByRole('button',{name:'競技記録',exact:true}).click();
     await archive.getByText('1500m ／ 架空の東クラブ記録会',{exact:true}).waitFor();
+    await role.getByRole('button',{name:'コーチ',exact:true}).click();
+    const next=kind==='卒業'?'退会':'卒業';
+    assert.equal(await exit.getByRole('button',{name:'卒業・退会の区分を訂正'}).count(),0);
+    await exit.getByRole('button',{name:'代表者として試す'}).click();
+    await exit.getByRole('button',{name:'卒業・退会の区分を訂正'}).click();
+    const confirmCorrection=exit.getByRole('button',{name:'デモで訂正を確定'});
+    assert.equal(await confirmCorrection.isDisabled(),true);
+    await exit.getByRole('button',{name:'訂正をやめる'}).click();
+    await exit.getByRole('heading',{name:'デモで'+kind+'しました'}).waitFor();
+    await exit.getByRole('button',{name:'卒業・退会の区分を訂正'}).click();
+    await exit.getByLabel('訂正の理由').selectOption('区分の入力誤り');
+    await confirmCorrection.click();
+    await exit.getByText(kind+' → '+next+'：区分の入力誤り',{exact:true}).waitFor();
+    await role.getByRole('button',{name:'保護者',exact:true}).click();
+    await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手B',{exact:true}).waitFor();
+    assert.equal(await exit.getByText('訂正履歴（デモ代表者のみ）').count(),0);
+    await role.getByRole('button',{name:'選手',exact:true}).click();
+    await benefit.getByText(next==='卒業'?'卒業：永年無料の対象です。'
+     :'退会：永年無料の対象外です。本人の記録は引き続き確認できます。',{exact:true}).waitFor();
+    await archive.getByRole('button',{name:'架空の東クラブ（'+next+'）'}).click();
+    await archive.getByText('卒業・退会前のペース走（架空）',{exact:true}).waitFor();
     await page.getByRole('button',{name:'デモをリセット'}).click();
     assert.equal(await benefit.locator('[role=status]').textContent(),'');
    }
@@ -151,7 +172,7 @@ try{
    assert.equal(await navigation.isVisible(),false);
    await archive.locator('summary').click();
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
-   console.log('PASS '+label+' exit simulation: cancel, both confirmed types, sibling access, retained records, navigation and reset');
+   console.log('PASS '+label+' exit simulation: both correction directions, representative history, sibling access, retained records and reset');
    const candidate=await page.evaluate(async()=>{
     const {mountFormerAthleteArchive,archivePage}=await import('/former-athlete-archive-v1.mjs');
     const fixture=document.createElement('section');

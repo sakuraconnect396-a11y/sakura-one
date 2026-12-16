@@ -191,7 +191,11 @@ begin
  exception when insufficient_privilege then null;
  end;
  begin
-  update public.team_members set role='athlete' where team_id=t and user_id=rep;
+  -- Use the synthetic second coach: the original coach has existing
+  -- reflection-manager foreign keys in the restored catalog.
+  update private.grow_up_graduation_source_v1 set representative_id=assistant_coach where team_id=t;
+  update public.team_members set role='athlete' where team_id=t and user_id=assistant_coach;
+  perform set_config('request.jwt.claim.sub',assistant_coach::text,true);
   begin
    perform private.rehearse_former_athlete_exit_correction_v1(t,a3,r3,'graduated','classification_error',c3);
    raise exception 'Representative without current coach role corrected an exit';

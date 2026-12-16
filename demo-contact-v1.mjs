@@ -158,9 +158,11 @@ if(enabled){
  const exitButtons=[...exitControls.querySelectorAll('button')];
  // A separate, fictional roster for this flow. These links never leave this module or the tab.
  const initialExit=()=>({status:'active',links:[{guardian:1,athlete:'A'},{guardian:2,athlete:'A'},
-  {guardian:1,athlete:'B'}],pendingInvite:true});
+  {guardian:1,athlete:'B'}],pendingInvite:true,corrections:[]});
  let exitState=initialExit();
+ let demoRepresentative=false;
  const exitLabel=status=>status==='graduated'?'卒業':'退会';
+ const correctionReasons=['区分の入力誤り','確認資料の見直し'];
  const element=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e;};
  function resetExit(){
   exitPreview.replaceChildren();exitResult.replaceChildren();
@@ -172,12 +174,62 @@ if(enabled){
    exitParent.textContent='この手続きデモの保護者が閲覧できる選手：'+visible.join('、');
   }
   if(role==='coach'&&exitState.status!=='active'){
-   const heading=element('h3','デモで'+exitLabel(exitState.status)+'しました');
+   const heading=element('h3',exitState.corrections.length
+    ?'デモで'+exitLabel(exitState.status)+'に訂正しました'
+    :'デモで'+exitLabel(exitState.status)+'しました');
    heading.tabIndex=-1;
    exitResult.append(heading,element('p','本人のアカウントと記録は残りました。'),
     element('p','選手Aとの保護者リンクと未使用の招待は無効になりました。選手Bとのリンクは残っています。'),
     element('p','「選手」に切り替えると、卒業生特典の判定と「架空の東クラブ」に残った記録を確認できます。'));
+   const mode=element('button',demoRepresentative?'代表者モードを終了':'代表者として試す');
+   mode.type='button';
+   mode.onclick=()=>{
+    if(role!=='coach'||!exit.open||!exitResult.contains(mode))return;
+    demoRepresentative=!demoRepresentative;resetExit();
+    exitResult.querySelector('h3').focus();
+   };
+   exitResult.append(mode);
+   if(demoRepresentative){
+    const correct=element('button','卒業・退会の区分を訂正');
+    correct.type='button';correct.onclick=()=>showCorrection(correct);
+    exitResult.append(correct);
+    if(exitState.corrections.length){
+     const history=document.createElement('ol');
+     for(const {from,to,reason} of exitState.corrections)
+      history.append(element('li',exitLabel(from)+' → '+exitLabel(to)+'：'+reason));
+     exitResult.append(element('h4','訂正履歴（デモ代表者のみ）'),history);
+    }
+   }
   }
+ }
+ function showCorrection(trigger){
+  const before=exitState;
+  if(role!=='coach'||!demoRepresentative||!exit.open||before.status==='active'||!exitResult.contains(trigger))return;
+  const requested=before.status==='graduated'?'withdrawn':'graduated';
+  const heading=element('h3',exitLabel(before.status)+'から'+exitLabel(requested)+'への訂正');
+  heading.tabIndex=-1;
+  const note=element('p',(requested==='graduated'?'永年無料の対象になります。':'永年無料の対象外になります。')
+   +'本人の記録は残り、解除した保護者リンクや招待は復活しません。');
+  const label=element('label','訂正の理由');
+  const select=document.createElement('select');
+  label.htmlFor=select.id='demo-exit-correction-reason';
+  const placeholder=element('option','選んでください');placeholder.value='';select.append(placeholder);
+  for(const reason of correctionReasons)select.append(element('option',reason));
+  const actions=document.createElement('div');actions.className='row';
+  const confirm=element('button','デモで訂正を確定'),cancel=element('button','訂正をやめる');
+  confirm.type=cancel.type='button';confirm.disabled=true;
+  select.onchange=()=>{confirm.disabled=!correctionReasons.includes(select.value);};
+  confirm.onclick=()=>{
+   if(role!=='coach'||!demoRepresentative||!exit.open||exitState!==before
+    ||!exitResult.contains(confirm)||!correctionReasons.includes(select.value))return;
+   exitState={...before,status:requested,
+    corrections:[...before.corrections,{from:before.status,to:requested,reason:select.value}]};
+   resetExit();exitResult.querySelector('h3').focus();
+  };
+  cancel.onclick=()=>{resetExit();exitResult.querySelector('h3').focus();};
+  actions.append(confirm,cancel);
+  exitResult.replaceChildren(heading,note,label,select,actions);
+  heading.focus();
  }
  exitButtons.forEach(button=>button.onclick=()=>{
   const before=exitState,requested=button.dataset.exit;
@@ -202,7 +254,7 @@ if(enabled){
   confirm.type=cancel.type='button';
   confirm.onclick=()=>{
    if(role!=='coach'||exitState!==before||!exit.open||!exitPreview.contains(confirm))return;
-   exitState={status:requested,links:before.links.filter(l=>l.athlete!=='A'),pendingInvite:false};
+   exitState={...before,status:requested,links:before.links.filter(l=>l.athlete!=='A'),pendingInvite:false};
    resetExit();
    exitResult.querySelector('h3').focus();
   };
@@ -211,9 +263,9 @@ if(enabled){
   actions.className='row';actions.append(confirm,cancel);
   exitPreview.replaceChildren(heading,list,actions);
  });
- exit.addEventListener('toggle',()=>{if(!exit.open)resetExit();});
+ exit.addEventListener('toggle',()=>{if(!exit.open){demoRepresentative=false;resetExit();}});
  function open(nextRole){
-  dispose();role=nextRole;session={};
+  dispose();role=nextRole;session={};demoRepresentative=false;
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
   attendance.render(role);showArchive();resetExit();
