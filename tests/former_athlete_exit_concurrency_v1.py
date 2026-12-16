@@ -20,6 +20,8 @@ def seed(db):
              'drafts/former_athlete_exit_rehearsal_v1.sql',
              'drafts/former_athlete_team_access_rehearsal_v1.sql')
     for path in paths:
+        if path == 'drafts/former_athlete_exit_preview_v1.sql':
+            db.execute('create schema if not exists private')
         db.execute((ROOT / path).read_text().replace(
             'create extension pgcrypto with schema extensions;', ''))
 
