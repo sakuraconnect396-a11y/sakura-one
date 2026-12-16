@@ -27,7 +27,7 @@ declare
  a constant uuid := '20000000-0000-0000-0000-000000000001';
 begin
  perform private.rehearse_former_athlete_exit_v1(t,a,'graduated',
- '92000000-0000-0000-0000-000000000092',private.former_athlete_exit_preview_v1(t,a,'graduated'));
+ '92000000-0000-0000-0000-000000000092',private.former_athlete_exit_review_v1(t,a,'graduated'));
 end $$;
 
 set local role authenticated;
@@ -65,7 +65,7 @@ declare
  a constant uuid := '20000000-0000-0000-0000-000000000092';
 begin
  perform private.rehearse_former_athlete_exit_v1(t,a,'withdrawn',
- '92000000-0000-0000-0000-000000000093',private.former_athlete_exit_preview_v1(t,a,'withdrawn'));
+ '92000000-0000-0000-0000-000000000093',private.former_athlete_exit_review_v1(t,a,'withdrawn'));
 end $$;
 
 set local role authenticated;

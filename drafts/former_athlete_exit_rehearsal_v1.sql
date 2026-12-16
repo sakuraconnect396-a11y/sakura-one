@@ -8,7 +8,7 @@ create table private.former_athlete_exit_receipts_v1 (
  athlete_id uuid not null,
  actor_id uuid not null,
  exit_status text not null check (exit_status in ('graduated','withdrawn')),
- confirmed_impact jsonb not null,
+ confirmed_review jsonb not null,
  transaction_id xid8 not null,
  completed_at timestamptz not null default clock_timestamp(),
  unique(team_id,athlete_id)
@@ -42,12 +42,41 @@ create trigger guard_former_athlete_status_v1
  after insert or update on public.athletes
  for each row execute function private.guard_former_athlete_status_v1();
 
+-- Compare the exact affected sets, not just the counts shown in the public
+-- preview. Neither identity lists nor the digest are exposed by the Data API.
+create function private.former_athlete_exit_review_v1(p_team uuid,p_athlete uuid,p_status text)
+returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare
+ impact jsonb := private.former_athlete_exit_preview_v1(p_team,p_athlete,p_status);
+ snapshot jsonb;
+begin
+ select jsonb_build_array(auth.uid(),p_team,p_athlete,impact,
+  (select a.user_id from public.athletes a where a.team_id=p_team and a.id=p_athlete),
+  coalesce((select jsonb_agg(jsonb_build_array(l.parent_user_id,m.role,
+   coalesce((select jsonb_agg(s.athlete_id order by s.athlete_id)
+    from public.parent_links s join public.athletes a on a.team_id=s.team_id and a.id=s.athlete_id
+    where s.team_id=p_team and s.athlete_id<>p_athlete and s.parent_user_id=l.parent_user_id
+       and a.status in ('active','paused')),'[]'::jsonb)) order by l.parent_user_id)
+   from public.parent_links l left join public.team_members m
+     on m.team_id=l.team_id and m.user_id=l.parent_user_id
+   where l.team_id=p_team and l.athlete_id=p_athlete),'[]'::jsonb),
+  coalesce((select jsonb_agg(jsonb_build_array(i.id,i.role,extract(epoch from i.expires_at))
+                             order by i.id)
+   from public.team_invites i where i.team_id=p_team and i.athlete_id=p_athlete
+     and i.used_at is null and i.revoked_at is null and i.expires_at>statement_timestamp()),'[]'::jsonb)
+ ) into snapshot;
+ return jsonb_build_object('version',1,'impact',impact,
+  'fingerprint',encode(sha256(convert_to(snapshot::text,'UTF8')),'hex'));
+end $$;
+revoke all on function private.former_athlete_exit_review_v1(uuid,uuid,text) from public,anon,authenticated;
+
 create function private.rehearse_former_athlete_exit_v1(
- p_team uuid,p_athlete uuid,p_status text,p_request uuid,p_confirmed_impact jsonb
+ p_team uuid,p_athlete uuid,p_status text,p_request uuid,p_confirmed_review jsonb
 ) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
  actor uuid := auth.uid();
  restored private.former_athlete_exit_receipts_v1%rowtype;
+ review jsonb;
  impact jsonb;
  linked_count integer;
  invite_count integer;
@@ -58,13 +87,13 @@ begin
   raise exception 'Exit unavailable' using errcode='42501';
  end if;
  if p_status is null or p_status not in ('graduated','withdrawn')
-    or p_request is null or jsonb_typeof(p_confirmed_impact) is distinct from 'object' then
+    or p_request is null or jsonb_typeof(p_confirmed_review) is distinct from 'object' then
   raise exception 'Invalid exit confirmation' using errcode='22023';
  end if;
 
  perform 1 from public.athletes a
  where a.team_id=p_team and a.id=p_athlete
- for no key update;
+ for update;
  if not found then raise exception 'Exit unavailable' using errcode='42501'; end if;
 
  perform 1 from public.team_members m
@@ -75,7 +104,7 @@ begin
  select * into restored from private.former_athlete_exit_receipts_v1 where request_id=p_request;
  if found then
   if restored.team_id=p_team and restored.athlete_id=p_athlete and restored.actor_id=actor
-     and restored.exit_status=p_status and restored.confirmed_impact=p_confirmed_impact then
+     and restored.exit_status=p_status and restored.confirmed_review=p_confirmed_review then
    return jsonb_build_object('status',p_status,'already_applied',true);
   end if;
   raise exception 'Exit request does not match' using errcode='22023';
@@ -87,11 +116,17 @@ begin
  where i.team_id=p_team and i.athlete_id=p_athlete
    and i.used_at is null and i.revoked_at is null
  order by i.id for update;
- impact := private.former_athlete_exit_preview_v1(p_team,p_athlete,p_status);
- if impact is distinct from p_confirmed_impact then
+ -- Keep the target links stable during the review and delete. The FOR UPDATE
+ -- lock on the athlete also blocks new target links via the existing FK.
+ perform 1 from public.parent_links l
+ where l.team_id=p_team and l.athlete_id=p_athlete
+ order by l.parent_user_id for update;
+ review := private.former_athlete_exit_review_v1(p_team,p_athlete,p_status);
+ if review is distinct from p_confirmed_review then
   raise exception 'Exit impact changed; review again' using errcode='40001';
  end if;
 
+ impact := review->'impact';
  action_time := clock_timestamp();
  update public.team_invites i set revoked_at=action_time
  where i.team_id=p_team and i.athlete_id=p_athlete
@@ -107,8 +142,8 @@ begin
  end if;
 
  insert into private.former_athlete_exit_receipts_v1
- (request_id,team_id,athlete_id,actor_id,exit_status,confirmed_impact,transaction_id)
- values (p_request,p_team,p_athlete,actor,p_status,impact,pg_current_xact_id());
+ (request_id,team_id,athlete_id,actor_id,exit_status,confirmed_review,transaction_id)
+ values (p_request,p_team,p_athlete,actor,p_status,review,pg_current_xact_id());
 
  update public.athletes a set status=p_status
  where a.team_id=p_team and a.id=p_athlete and a.status in ('active','paused')

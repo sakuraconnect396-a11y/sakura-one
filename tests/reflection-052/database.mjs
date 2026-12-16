@@ -200,8 +200,11 @@ try{
     const invite=toId('8',411),expired=toId('8',412), consumed=toId('8',413), request=toId('9',411);
     const args=[team,athlete,'graduated',request];
     const applySql='select private.rehearse_former_athlete_exit_v1($1,$2,$3,$4,$5)';
-    const getImpact=(tid,aid,status)=>runAs(fixture,coach,tx=>value(tx,
-      'select public.former_athlete_exit_preview_v1($1,$2,$3)',[tid,aid,status]));
+    const reviewSql='select private.former_athlete_exit_review_v1($1,$2,$3)';
+    const getReview=(tid,aid,status)=>fixture.transaction(async tx=>{
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[coach]);
+      return value(tx,reviewSql,[tid,aid,status]);
+    });
     const invoke=(actor,params)=>fixture.transaction(async tx=>{
       await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[actor??'']);
       return value(tx,applySql,params);
@@ -256,14 +259,57 @@ try{
         (select jsonb_agg(to_jsonb(m) order by team_id,user_id) from public.team_members m))`);
       const before=await history();
       assert.deepEqual(await parentDiaries(),[{athlete_id:athlete},{athlete_id:sibling}]);
-      const impact=await getImpact(team,athlete,'graduated');
+      const review=await getReview(team,athlete,'graduated');
+      const impact=review.impact;
+      assert.match(review.fingerprint,/^[0-9a-f]{64}$/);
+      assert.deepEqual(Object.keys(review).sort(),['fingerprint','impact','version']);
       assert.equal(impact.pending_invites,1);
       assert.equal(impact.guardian_links,1);
-      for(const actor of [null,coach,self,parent,other])await assert.rejects(runAs(fixture,actor,
-       tx=>value(tx,applySql,[...args,impact])),{code:'42501'});
-      for(const actor of [null,self,parent,other])await assert.rejects(invoke(actor,[...args,impact]),{code:'42501'});
-      await assert.rejects(invoke(coach,[club2,former2,'withdrawn',request,impact]),{code:'42501'});
-      await assert.rejects(invoke(coach,[...args,{...impact,pending_invites:2}]),{code:'40001'});
+      for(const actor of [null,coach,self,parent,other]){
+       await assert.rejects(runAs(fixture,actor,tx=>value(tx,reviewSql,args.slice(0,3))),{code:'42501'});
+       await assert.rejects(runAs(fixture,actor,tx=>value(tx,applySql,[...args,review])),{code:'42501'});
+      }
+      for(const actor of [null,self,parent,other])await assert.rejects(invoke(actor,[...args,review]),{code:'42501'});
+      await assert.rejects(invoke(coach,[club2,former2,'withdrawn',request,review]),{code:'42501'});
+      await assert.rejects(invoke(coach,[...args,impact]),{code:'40001'});
+      await assert.rejects(invoke(coach,[...args,{...review,impact:{...impact,pending_invites:2}}]),{code:'40001'});
+      // Replacing the only pending invite yields the same user-visible counts.
+      const replacement=toId('8',414);
+      await fixture.query(`update public.team_invites set revoked_at=now() where id=$1`,[invite]);
+      await fixture.query(`insert into public.team_invites(id,team_id,athlete_id,role,created_by,expires_at)
+       select $2,team_id,athlete_id,role,created_by,expires_at from public.team_invites where id=$1`,[invite,replacement]);
+      const changedInvite=await getReview(team,athlete,'graduated');
+      assert.deepEqual(changedInvite.impact,impact);
+      assert.notEqual(changedInvite.fingerprint,review.fingerprint);
+      await assert.rejects(invoke(coach,[...args,review]),{code:'40001'});
+      assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[replacement]),null);
+      await fixture.query('delete from public.team_invites where id=$1',[replacement]);
+      await fixture.query('update public.team_invites set revoked_at=null where id=$1',[invite]);
+      // Switch the pending target link and the sibling link to an unrelated
+      // fictional parent: same totals and role, different affected people.
+      await fixture.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'parent')",[team,unassigned]);
+      await fixture.query('update public.parent_links set parent_user_id=$1 where team_id=$2 and parent_user_id=$3',
+       [unassigned,team,parent]);
+      const changedGuardian=await getReview(team,athlete,'graduated');
+      assert.deepEqual(changedGuardian.impact,impact);
+      assert.notEqual(changedGuardian.fingerprint,review.fingerprint);
+      await assert.rejects(invoke(coach,[...args,review]),{code:'40001'});
+      assert.equal(await value(fixture,'select count(*) from public.parent_links where team_id=$1 and parent_user_id=$2',
+       [team,unassigned]),2);
+      await fixture.query('update public.parent_links set parent_user_id=$1 where team_id=$2 and parent_user_id=$3',
+       [parent,team,unassigned]);
+      await fixture.query('delete from public.team_members where team_id=$1 and user_id=$2',[team,unassigned]);
+      const differentSibling=toId('2',414);
+      await fixture.query(`insert into public.athletes(id,team_id,name,status)
+       values($1,$2,'Second sibling fixture','paused')`,[differentSibling,team]);
+      await fixture.query(`update public.parent_links set athlete_id=$1
+       where team_id=$2 and athlete_id=$3 and parent_user_id=$4`,[differentSibling,team,sibling,parent]);
+      const changedSibling=await getReview(team,athlete,'graduated');
+      assert.deepEqual(changedSibling.impact,impact);
+      await assert.rejects(invoke(coach,[...args,review]),{code:'40001'});
+      await fixture.query(`update public.parent_links set athlete_id=$1
+       where team_id=$2 and athlete_id=$3 and parent_user_id=$4`,[sibling,team,differentSibling,parent]);
+      assert.deepEqual(await getReview(team,athlete,'graduated'),review);
       assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[invite]),null);
       assert.equal(await value(fixture,'select status from public.athletes where id=$1',[athlete]),'active');
       assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
@@ -272,17 +318,17 @@ try{
        begin raise exception 'synthetic final status failure'; end $$;
        create trigger zz_fail_exit_status_fixture after update on public.athletes
        for each row execute function private.fail_exit_status_fixture();`);
-      await assert.rejects(invoke(coach,[...args,impact]),/synthetic final status failure/);
+      await assert.rejects(invoke(coach,[...args,review]),/synthetic final status failure/);
       assert.equal(await value(fixture,'select revoked_at from public.team_invites where id=$1',[invite]),null);
       assert.equal(await value(fixture,'select status from public.athletes where id=$1',[athlete]),'active');
       assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
       assert.deepEqual(await parentDiaries(),[{athlete_id:athlete},{athlete_id:sibling}]);
       await fixture.exec('drop trigger zz_fail_exit_status_fixture on public.athletes');
-      assert.deepEqual(await invoke(coach,[...args,impact]),{status:'graduated',already_applied:false,
+      assert.deepEqual(await invoke(coach,[...args,review]),{status:'graduated',already_applied:false,
        guardian_links_removed:1,pending_invites_revoked:1});
-      assert.deepEqual(await invoke(coach,[...args,impact]),{status:'graduated',already_applied:true});
-      await assert.rejects(invoke(coach,[team,athlete,'withdrawn',request,impact]),{code:'22023'});
-      await assert.rejects(invoke(coach,[team,athlete,'graduated',toId('9',412),impact]),{code:'55000'});
+      assert.deepEqual(await invoke(coach,[...args,review]),{status:'graduated',already_applied:true});
+      await assert.rejects(invoke(coach,[team,athlete,'withdrawn',request,review]),{code:'22023'});
+      await assert.rejects(invoke(coach,[team,athlete,'graduated',toId('9',412),review]),{code:'55000'});
       assert.deepEqual(await query(fixture,'select id,revoked_at is not null as revoked from public.team_invites where id=any($1) order by id',
        [[invite,expired,consumed]]),[{id:invite,revoked:true},{id:expired,revoked:false},{id:consumed,revoked:false}]);
       assert.deepEqual(await query(fixture,'select status,user_id from public.athletes where id=$1',[athlete]),
@@ -299,9 +345,9 @@ try{
        "select public.former_athlete_archive_v1('diary',$1,$2,null,null)",[tid,aid]));
       assert.ok((await archive(self,team,athlete)).length>0);
       await assert.rejects(archive(parent,team,athlete),{code:'42501'});
-      const siblingImpact=await getImpact(team,sibling,'withdrawn');
-      assert.equal(siblingImpact.current_status,'paused');
-      assert.deepEqual(await invoke(coach,[team,sibling,'withdrawn',toId('9',413),siblingImpact]),
+      const siblingReview=await getReview(team,sibling,'withdrawn');
+      assert.equal(siblingReview.impact.current_status,'paused');
+      assert.deepEqual(await invoke(coach,[team,sibling,'withdrawn',toId('9',413),siblingReview]),
        {status:'withdrawn',already_applied:false,guardian_links_removed:1,pending_invites_revoked:0});
       assert.deepEqual(await history(),before);
       assert.equal(await value(fixture,'select count(*) from private.former_athlete_exit_receipts_v1'),2);
