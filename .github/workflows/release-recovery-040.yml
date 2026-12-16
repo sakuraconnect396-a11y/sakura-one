@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
         schema: [synthetic, catalog]
     steps:
@@ -37,4 +38,10 @@ jobs:
           python3 -B tests/makeup_concurrency_v1.py
           python3 -B tests/poll_concurrency_v1.py
           python3 -B tests/push_concurrency_v1.py
-      - run: bash tests/run_release_recovery_040.sh "${{ matrix.schema }}"
+      - name: Restore fixture in disposable PostgreSQL 16 clusters
+        env:
+          SAKURA_RECOVERY_BACKEND: local
+          RECOVERY_FIXTURE: ${{ matrix.schema }}
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          bash tests/run_release_recovery_040.sh "$RECOVERY_FIXTURE"
