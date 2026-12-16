@@ -107,6 +107,7 @@ node --version
 
 # --- 画面なしで確認できる単体テスト ---
 run 'アルバム・チャット候補の単体テスト' node --test tests/album-*.test.mjs tests/chat-*.test.mjs
+run 'ベータから正式版へのデータ継続判定' node --test tests/beta-promotion-manifest-v1.test.mjs
 run 'node 単体テスト（振り返り・通知・チームノート等）' node --test tests/reflection-*-052.test.mjs
 run '通知配信ワーカー単体' node tests/push-worker-v1.test.mjs
 run '競技分析 計算テスト' node --test drafts/athlete-analysis-v1/*.test.mjs
