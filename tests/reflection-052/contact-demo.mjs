@@ -110,25 +110,34 @@ try{
    await archive.getByText('卒業・退会後の記録デモ',{exact:true}).click();
    await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).waitFor();
    assert.equal(await archive.getByRole('button',{name:/架空の東クラブ/}).count(),0);
+   const benefit=archive.locator('#demo-graduate-benefit');
+   assert.equal(await benefit.isVisible(),false);
    for(const kind of ['卒業','退会']){
     await role.getByRole('button',{name:'コーチ',exact:true}).click();
     if(!await exit.getByRole('button',{name:kind+'として確認',exact:true}).isVisible())
      await exit.locator('summary').click();
     await exit.getByRole('button',{name:kind+'として確認',exact:true}).click();
+    await exit.getByText(kind==='卒業'?'SAKURA GROW UP の卒業なら、永年無料の対象です（デモ）。'
+      :'退会の場合、永年無料の対象にはなりません（デモ）。',{exact:true}).waitFor();
     await exit.getByRole('button',{name:'デモで'+kind+'する',exact:true}).click();
     await exit.getByRole('heading',{name:'デモで'+kind+'しました'}).waitFor();
     assert.equal(await exit.getByRole('button',{name:kind+'として確認',exact:true}).isDisabled(),true);
     await role.getByRole('button',{name:'保護者',exact:true}).click();
     await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手B',{exact:true}).waitFor();
+    assert.equal(await benefit.isVisible(),false);
+    assert.equal(await benefit.locator('[role=status]').textContent(),'');
     assert.equal(await exit.locator('#demo-exit-result').textContent(),'');
     await role.getByRole('button',{name:'選手',exact:true}).click();
     if(!await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).isVisible())
      await archive.locator('summary').click();
+    await benefit.getByText(kind==='卒業'?'卒業：永年無料の対象です。'
+      :'退会：永年無料の対象外です。本人の記録は引き続き確認できます。',{exact:true}).waitFor();
     await archive.getByRole('button',{name:'架空の東クラブ（'+kind+'）'}).click();
     await archive.getByText('卒業・退会前のペース走（架空）',{exact:true}).waitFor();
     await archive.getByRole('button',{name:'競技記録',exact:true}).click();
     await archive.getByText('1500m ／ 架空の東クラブ記録会',{exact:true}).waitFor();
     await page.getByRole('button',{name:'デモをリセット'}).click();
+    assert.equal(await benefit.locator('[role=status]').textContent(),'');
    }
    await exit.locator('summary').click();
    await role.getByRole('button',{name:'保護者',exact:true}).click();

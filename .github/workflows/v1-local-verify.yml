@@ -31,25 +31,11 @@ jobs:
   consent:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: fixture
-          POSTGRES_DB: album_consent
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Parent consent withdrawal hides album media and storage rows
-        run: |
-          psql -v ON_ERROR_STOP=1 -f tests/fixtures/album_consent_v1.sql -f tests/recovery_v1_album_consent.sql
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: fixture
-          PGDATABASE: album_consent
+        shell: bash tests/with_fixture_postgres.sh {0}
+        run: psql -v ON_ERROR_STOP=1 -f tests/fixtures/album_consent_v1.sql -f tests/recovery_v1_album_consent.sql
   planner:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

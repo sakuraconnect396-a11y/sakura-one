@@ -124,10 +124,16 @@ if(enabled){
 
  const navigation=former.querySelector('#demo-former-navigation');
  const landing=navigation.querySelector('#demo-former-landing');
+ const benefit=former.querySelector('#demo-graduate-benefit');
+ const benefitStatus=benefit.querySelector('#demo-graduate-benefit-status');
  const clubOptions=[...navigation.querySelectorAll('button[data-current-club]')];
  let hasCurrentClub=false;
  function renderArchiveNavigation(){
   navigation.hidden=role!=='athlete';
+  benefit.hidden=role!=='athlete'||exitState.status==='active';
+  benefitStatus.textContent=benefit.hidden?'':exitState.status==='graduated'
+   ?'卒業：永年無料の対象です。'
+   :'退会：永年無料の対象外です。本人の記録は引き続き確認できます。';
   clubOptions.forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.currentClub==='yes')===hasCurrentClub)));
   landing.textContent=role!=='athlete'?'':hasCurrentClub
    ?'最初に開く画面：ホーム。現在のチーム：架空の若葉クラブ。'
@@ -170,7 +176,7 @@ if(enabled){
    heading.tabIndex=-1;
    exitResult.append(heading,element('p','本人のアカウントと記録は残りました。'),
     element('p','選手Aとの保護者リンクと未使用の招待は無効になりました。選手Bとのリンクは残っています。'),
-    element('p','「選手」に切り替えて、記録デモの「架空の東クラブ」を開くと残った記録を確認できます。'));
+    element('p','「選手」に切り替えると、卒業生特典の判定と「架空の東クラブ」に残った記録を確認できます。'));
   }
  }
  exitButtons.forEach(button=>button.onclick=()=>{
@@ -184,6 +190,8 @@ if(enabled){
   for(const line of [
    '現在：在籍中',
    '選手本人のアカウントと記録は残します。',
+   requested==='graduated'?'SAKURA GROW UP の卒業なら、永年無料の対象です（デモ）。'
+    :'退会の場合、永年無料の対象にはなりません（デモ）。',
    '対象選手との保護者リンク：'+affected.size+'件',
    '別の在籍・休会中の選手とのリンクを残す保護者：'+retained.size+'人',
    'チーム所属の見直し対象となる保護者：'+(affected.size-retained.size)+'人',
