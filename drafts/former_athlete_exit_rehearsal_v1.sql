@@ -91,6 +91,15 @@ begin
   raise exception 'Invalid exit confirmation' using errcode='22023';
  end if;
 
+ -- A sibling's exit can change the consent scope even when it touches
+ -- different rows. Serialize reviewed exits within the same team, before
+ -- any athlete lock. A fresh snapshot after waiting is required.
+ if current_setting('transaction_isolation') <> 'read committed' then
+  raise exception 'Exit requires read committed isolation' using errcode='25000';
+ end if;
+ perform pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended('former_athlete_exit_v1:'||p_team::text,0));
+
  perform 1 from public.athletes a
  where a.team_id=p_team and a.id=p_athlete
  for update;
