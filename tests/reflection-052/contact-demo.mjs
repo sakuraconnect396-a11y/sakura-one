@@ -67,6 +67,40 @@ try{
    assert.equal(await archive.locator('article').count(),0);
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
    await archive.getByText('卒業・退会後の記録デモ',{exact:true}).click();
+   await exit.getByText('卒業・退会前の確認デモ',{exact:true}).click();
+   await exit.getByRole('button',{name:'卒業として確認'}).click();
+   await exit.getByRole('button',{name:'やめる',exact:true}).click();
+   assert.equal(await exit.getByRole('button',{name:'デモで卒業する'}).count(),0);
+   await role.getByRole('button',{name:'選手',exact:true}).click();
+   await archive.getByText('卒業・退会後の記録デモ',{exact:true}).click();
+   await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).waitFor();
+   assert.equal(await archive.getByRole('button',{name:/架空の東クラブ/}).count(),0);
+   for(const kind of ['卒業','退会']){
+    await role.getByRole('button',{name:'コーチ',exact:true}).click();
+    if(!await exit.getByRole('button',{name:kind+'として確認',exact:true}).isVisible())
+     await exit.locator('summary').click();
+    await exit.getByRole('button',{name:kind+'として確認',exact:true}).click();
+    await exit.getByRole('button',{name:'デモで'+kind+'する',exact:true}).click();
+    await exit.getByRole('heading',{name:'デモで'+kind+'しました'}).waitFor();
+    assert.equal(await exit.getByRole('button',{name:kind+'として確認',exact:true}).isDisabled(),true);
+    await role.getByRole('button',{name:'保護者',exact:true}).click();
+    await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手B',{exact:true}).waitFor();
+    assert.equal(await exit.locator('#demo-exit-result').textContent(),'');
+    await role.getByRole('button',{name:'選手',exact:true}).click();
+    if(!await archive.getByRole('button',{name:'架空の桜クラブ（卒業）'}).isVisible())
+     await archive.locator('summary').click();
+    await archive.getByRole('button',{name:'架空の東クラブ（'+kind+'）'}).click();
+    await archive.getByText('卒業・退会前のペース走（架空）',{exact:true}).waitFor();
+    await archive.getByRole('button',{name:'競技記録',exact:true}).click();
+    await archive.getByText('1500m ／ 架空の東クラブ記録会',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'デモをリセット'}).click();
+   }
+   await exit.locator('summary').click();
+   await role.getByRole('button',{name:'保護者',exact:true}).click();
+   await exit.getByText('この手続きデモの保護者が閲覧できる選手：選手A、選手B',{exact:true}).waitFor();
+   await exit.locator('summary').click();
+   await role.getByRole('button',{name:'コーチ',exact:true}).click();
+   console.log('PASS '+label+' exit simulation: cancel, both confirmed types, sibling access, retained records and reset');
    const candidate=await page.evaluate(async()=>{
     const {mountFormerAthleteArchive,archivePage}=await import('/former-athlete-archive-v1.mjs');
     const fixture=document.createElement('section');

@@ -85,6 +85,7 @@ if(enabled){
   }
   throw unavailable();
  }
+ const exitClub={athlete_id:id(93),team_id:id(88),team_name:'架空の東クラブ'};
  const formerProfiles=[
   {athlete_id:id(92),team_id:id(90),team_name:'架空の桜クラブ',status:'graduated'},
   {athlete_id:id(91),team_id:id(89),team_name:'架空の青空クラブ',status:'withdrawn'},
@@ -92,11 +93,18 @@ if(enabled){
  async function formerRequest(path,opts){
   if(role!=='athlete'||path!=='/rest/v1/rpc/former_athlete_archive_v1'||opts.method!=='POST')throw unavailable();
   const p=JSON.parse(opts.body);
-  if(p.p_kind==='profiles')return formerProfiles.filter(row=>!p.p_before_id||row.athlete_id<p.p_before_id);
-  const profile=formerProfiles.find(row=>row.team_id===p.p_team&&row.athlete_id===p.p_athlete);
+  const profiles=exitState.status==='active'?formerProfiles:[{...exitClub,status:exitState.status},...formerProfiles];
+  if(p.p_kind==='profiles')return profiles.filter(row=>!p.p_before_id||row.athlete_id<p.p_before_id);
+  const profile=profiles.find(row=>row.team_id===p.p_team&&row.athlete_id===p.p_athlete);
   if(!profile||!['diary','competition','pb'].includes(p.p_kind))throw unavailable();
   const inPage=row=>!p.p_before_id||row.record_date<p.p_before_date||
    row.record_date===p.p_before_date&&row.id<p.p_before_id;
+  if(profile.team_id===exitClub.team_id){
+   const row=p.p_kind==='diary'
+    ?{id:id(350),record_date:'2026-12-12',detail:'卒業・退会前のペース走（架空）',distance_km:4,duration_minutes:20}
+    :{id:id(351),record_date:'2026-12-13',event:'1500m',competition_name:'架空の東クラブ記録会',result_value:290.2,result_unit:'seconds',official:true};
+   return inPage(row)?[row]:[];
+  }
   if(p.p_kind!=='diary'){
    const records=[
     {id:id(299),record_date:'2026-11-28',event:'1500m',competition_name:'架空の冬季記録会',result_value:285.11,result_unit:'seconds',official:true},
@@ -123,30 +131,63 @@ if(enabled){
  former.ontoggle=showArchive;
  const exit=document.querySelector('#demo-exit');
  const exitControls=document.querySelector('#demo-exit-coach'),exitDenied=document.querySelector('#demo-exit-denied');
- const exitPreview=document.querySelector('#demo-exit-preview');
+ const exitPreview=document.querySelector('#demo-exit-preview'),exitResult=document.querySelector('#demo-exit-result');
+ const exitParent=document.querySelector('#demo-exit-parent');
  const exitButtons=[...exitControls.querySelectorAll('button')];
+ // A separate, fictional roster for this flow. These links never leave this module or the tab.
+ const initialExit=()=>({status:'active',links:[{guardian:1,athlete:'A'},{guardian:2,athlete:'A'},
+  {guardian:1,athlete:'B'}],pendingInvite:true});
+ let exitState=initialExit();
+ const exitLabel=status=>status==='graduated'?'卒業':'退会';
+ const element=(tag,label)=>{const e=document.createElement(tag);e.textContent=label;return e;};
  function resetExit(){
-  exitPreview.replaceChildren();exitButtons.forEach(b=>b.setAttribute('aria-pressed','false'));
+  exitPreview.replaceChildren();exitResult.replaceChildren();
+  exitButtons.forEach(b=>{b.setAttribute('aria-pressed','false');b.disabled=exitState.status!=='active';});
   exitControls.hidden=role!=='coach';exitDenied.hidden=role==='coach';
+  exitParent.hidden=role!=='parent';exitParent.textContent='';
+  if(role==='parent'){
+   const visible=exitState.links.filter(link=>link.guardian===1).map(link=>'選手'+link.athlete);
+   exitParent.textContent='この手続きデモの保護者が閲覧できる選手：'+visible.join('、');
+  }
+  if(role==='coach'&&exitState.status!=='active'){
+   const heading=element('h3','デモで'+exitLabel(exitState.status)+'しました');
+   heading.tabIndex=-1;
+   exitResult.append(heading,element('p','本人のアカウントと記録は残りました。'),
+    element('p','選手Aとの保護者リンクと未使用の招待は無効になりました。選手Bとのリンクは残っています。'),
+    element('p','「選手」に切り替えて、記録デモの「架空の東クラブ」を開くと残った記録を確認できます。'));
+  }
  }
  exitButtons.forEach(button=>button.onclick=()=>{
-  if(role!=='coach')return;
+  const before=exitState,requested=button.dataset.exit;
+  if(role!=='coach'||before.status!=='active'||!['graduated','withdrawn'].includes(requested))return;
   exitButtons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-  const sample={current_status:'active',requested_status:button.dataset.exit,athlete_has_account:true,guardian_links:2,
-   guardians_with_other_enrolled_athletes:1,parent_team_memberships_without_other_enrolled_athletes:1,pending_invites:1};
-  const heading=document.createElement('h3');
-  heading.textContent=(sample.requested_status==='graduated'?'卒業':'退会')+'の事前確認';
+  const affected=new Set(before.links.filter(l=>l.athlete==='A').map(l=>l.guardian));
+  const retained=new Set(before.links.filter(l=>l.athlete!=='A'&&affected.has(l.guardian)).map(l=>l.guardian));
+  const heading=element('h3',exitLabel(requested)+'の事前確認');
   const list=document.createElement('ul');
   for(const line of [
    '現在：在籍中',
    '選手本人のアカウントと記録は残します。',
-   '対象選手との保護者リンク：'+sample.guardian_links+'件',
-   '別の在籍・休会中の選手とのリンクを残す保護者：'+sample.guardians_with_other_enrolled_athletes+'人',
-   'チーム所属の見直し対象となる保護者：'+sample.parent_team_memberships_without_other_enrolled_athletes+'人',
-   '無効化の対象となる未使用の招待：'+sample.pending_invites+'件',
-  ]){const item=document.createElement('li');item.textContent=line;list.append(item);}
-  exitPreview.replaceChildren(heading,list);
+   '対象選手との保護者リンク：'+affected.size+'件',
+   '別の在籍・休会中の選手とのリンクを残す保護者：'+retained.size+'人',
+   'チーム所属の見直し対象となる保護者：'+(affected.size-retained.size)+'人',
+   '無効化の対象となる未使用の招待：'+Number(before.pendingInvite)+'件',
+  ])list.append(element('li',line));
+  const confirm=element('button','デモで'+exitLabel(requested)+'する');
+  const cancel=element('button','やめる');
+  confirm.type=cancel.type='button';
+  confirm.onclick=()=>{
+   if(role!=='coach'||exitState!==before||!exit.open||!exitPreview.contains(confirm))return;
+   exitState={status:requested,links:before.links.filter(l=>l.athlete!=='A'),pendingInvite:false};
+   resetExit();
+   exitResult.querySelector('h3').focus();
+  };
+  cancel.onclick=()=>{resetExit();button.focus();};
+  const actions=document.createElement('div');
+  actions.className='row';actions.append(confirm,cancel);
+  exitPreview.replaceChildren(heading,list,actions);
  });
+ exit.addEventListener('toggle',()=>{if(!exit.open)resetExit();});
  function open(nextRole){
   dispose();role=nextRole;session={};
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
@@ -157,6 +198,6 @@ if(enabled){
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;exit.open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;exit.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }
