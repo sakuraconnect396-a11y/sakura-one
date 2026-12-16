@@ -21,12 +21,19 @@ declare
  r3 constant uuid := '92000000-0000-0000-0000-000000000083';
  r4 constant uuid := '92000000-0000-0000-0000-000000000084';
  r5 constant uuid := '92000000-0000-0000-0000-000000000085';
+ c1 constant uuid := '93000000-0000-0000-0000-000000000081';
+ c2 constant uuid := '93000000-0000-0000-0000-000000000082';
+ c3 constant uuid := '93000000-0000-0000-0000-000000000083';
+ c4 constant uuid := '93000000-0000-0000-0000-000000000084';
+ retry jsonb;
  client name;
  review_before jsonb;
  review_after jsonb;
 begin
  foreach client in array array['anon','authenticated']::name[] loop
   if has_function_privilege(client,'private.has_grow_up_graduate_credit_v1(uuid)','execute')
+     or has_function_privilege(client,'private.rehearse_former_athlete_exit_correction_v1(uuid,uuid,uuid,text,text,uuid)','execute')
+     or has_table_privilege(client,'private.former_athlete_exit_corrections_v1','select,insert,update,delete,truncate')
      or has_table_privilege(client,'private.grow_up_graduation_source_v1','insert,update,delete,truncate')
      or has_table_privilege(client,'private.grow_up_graduate_credits_v1','select,insert,update,delete,truncate') then
    raise exception 'Graduation configuration or eligibility exposed to clients';
@@ -113,6 +120,93 @@ begin
     or private.has_grow_up_graduate_credit_v1(null)
     or not exists(select from public.training_logs where athlete_id=a and team_id=t) then
   raise exception 'Account-only eligibility, privacy or record retention failed';
+ end if;
+
+ -- An exact correction may revoke an existing award without reactivating
+ -- a former athlete, and must not be available to another coach.
+ perform set_config('request.jwt.claim.sub',assistant_coach::text,true);
+ begin
+  perform private.rehearse_former_athlete_exit_correction_v1(t,a,r,'withdrawn','classification_error',c1);
+  raise exception 'Nonrepresentative corrected an exit';
+ exception when insufficient_privilege then null;
+ end;
+ perform set_config('request.jwt.claim.sub',other_coach::text,true);
+ begin
+  perform private.rehearse_former_athlete_exit_correction_v1(t2,a2,r2,'withdrawn','classification_error',c1);
+  raise exception 'Same-name team corrected an exit';
+ exception when insufficient_privilege then null;
+ end;
+ perform set_config('request.jwt.claim.sub',rep::text,true);
+ begin
+  perform private.rehearse_former_athlete_exit_correction_v1(t,a,r,'withdrawn','classification_error',c1);
+  if private.has_grow_up_graduate_credit_v1(beneficiary)
+     or (select status from public.athletes where id=a)<>'withdrawn' then
+   raise exception 'Correction did not revoke the effective credit';
+  end if;
+  raise exception 'Synthetic rewind' using errcode='P4311';
+ exception when sqlstate 'P4311' then null;
+ end;
+ if not private.has_grow_up_graduate_credit_v1(beneficiary)
+    or exists(select from private.former_athlete_exit_corrections_v1)
+    or (select status from public.athletes where id=a)<>'graduated' then
+  raise exception 'Correction rollback did not restore status and eligibility';
+ end if;
+ perform private.rehearse_former_athlete_exit_correction_v1(t,a,r,'withdrawn','classification_error',c1);
+ retry:=private.rehearse_former_athlete_exit_correction_v1(t,a,r,'withdrawn','classification_error',c1);
+ if not (retry->>'already_applied')::boolean or (retry->>'superseded')::boolean
+    or private.has_grow_up_graduate_credit_v1(beneficiary)
+    or not exists(select from private.grow_up_graduate_credits_v1 where request_id=r) then
+  raise exception 'Revocation retry or original award preservation failed';
+ end if;
+ begin
+  perform private.rehearse_former_athlete_exit_correction_v1(t,a,r,'withdrawn','reviewed_evidence',c1);
+  raise exception 'Conflicting request replay was allowed';
+ exception when invalid_parameter_value then null;
+ end;
+ begin
+  perform private.rehearse_former_athlete_exit_correction_v1(t,a,r,'graduated','classification_error',c2);
+  raise exception 'Stale decision was accepted';
+ exception when serialization_failure then null;
+ end;
+ begin
+  perform private.rehearse_former_athlete_exit_correction_v1(t,a,c1,'graduated','classification_error',c2);
+  raise exception 'Relinked athlete got a corrected award';
+ exception when serialization_failure then null;
+ end;
+
+ -- Once the original account is again the subject, a reviewed correction
+ -- may grant it. Replays of superseded requests report current truth.
+ update public.athletes set user_id=beneficiary where id=a;
+ perform private.rehearse_former_athlete_exit_correction_v1(t,a,c1,'graduated','reviewed_evidence',c2);
+ retry:=private.rehearse_former_athlete_exit_correction_v1(t,a,r,'withdrawn','classification_error',c1);
+ if not private.has_grow_up_graduate_credit_v1(beneficiary)
+    or retry->>'status' is distinct from 'graduated'
+    or (retry->>'superseded')::boolean is distinct from true
+    or (select count(*) from private.former_athlete_exit_corrections_v1 where exit_request_id=r)<>2 then
+  raise exception 'Restoration or append-only audit failed';
+ end if;
+ begin
+  update public.athletes set status='withdrawn' where id=a;
+  raise exception 'Earlier correction authorized a legacy direct write';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+  update public.team_members set role='athlete' where team_id=t and user_id=rep;
+  begin
+   perform private.rehearse_former_athlete_exit_correction_v1(t,a3,r3,'graduated','classification_error',c3);
+   raise exception 'Representative without current coach role corrected an exit';
+  exception when insufficient_privilege then null;
+  end;
+  raise exception 'Synthetic restore coach role' using errcode='P4311';
+ exception when sqlstate 'P4311' then null;
+ end;
+ perform private.rehearse_former_athlete_exit_correction_v1(t,a3,r3,'graduated','classification_error',c3);
+ perform private.rehearse_former_athlete_exit_correction_v1(t,a4,r4,'withdrawn','classification_error',c4);
+ if not private.has_grow_up_graduate_credit_v1(other_athlete)
+    or private.has_grow_up_graduate_credit_v1(reassigned)
+    or exists(select from public.parent_links where team_id=t and athlete_id=a)
+    or not exists(select from public.training_logs where athlete_id=a and team_id=t) then
+  raise exception 'Original beneficiary, no relinking and record retention failed';
  end if;
 end $$;
 rollback;

@@ -9,6 +9,8 @@ create table private.former_athlete_exit_receipts_v1 (
  actor_id uuid not null,
  exit_status text not null check (exit_status in ('graduated','withdrawn')),
  confirmed_review jsonb not null,
+ grow_up_reviewed boolean not null,
+ vetted_beneficiary_id uuid references auth.users(id) on delete set null,
  transaction_id xid8 not null,
  completed_at timestamptz not null default clock_timestamp(),
  unique(team_id,athlete_id)
@@ -36,11 +38,40 @@ alter table private.grow_up_graduate_credits_v1 enable row level security;
 revoke all on table private.grow_up_graduation_source_v1,
  private.grow_up_graduate_credits_v1 from public,anon,authenticated;
 
+-- Separate, append-only history; the original decision stays unchanged.
+create table private.former_athlete_exit_corrections_v1 (
+ request_id uuid primary key,
+ sequence_no bigint generated always as identity unique,
+ exit_request_id uuid not null references private.former_athlete_exit_receipts_v1(request_id),
+ previous_decision_id uuid not null,
+ actor_id uuid not null,
+ from_status text not null check (from_status in ('graduated','withdrawn')),
+ to_status text not null check (to_status in ('graduated','withdrawn') and to_status<>from_status),
+ reason_code text not null check (reason_code in ('classification_error','reviewed_evidence')),
+ transaction_id xid8 not null,
+ corrected_at timestamptz not null default clock_timestamp(),
+ unique(exit_request_id,previous_decision_id)
+);
+create index former_exit_corrections_latest_v1
+ on private.former_athlete_exit_corrections_v1(exit_request_id,sequence_no desc);
+create index former_exit_receipts_vetted_beneficiary_v1
+ on private.former_athlete_exit_receipts_v1(vetted_beneficiary_id);
+alter table private.former_athlete_exit_corrections_v1 enable row level security;
+revoke all on table private.former_athlete_exit_corrections_v1 from public,anon,authenticated;
+
 -- Internal check for future paid app content only. No public RPC, billing
 -- change, access to team records, or free individual coaching.
 create function private.has_grow_up_graduate_credit_v1(p_beneficiary uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
- select exists (select from private.grow_up_graduate_credits_v1 where beneficiary_id=p_beneficiary)
+ select exists (
+  select from private.former_athlete_exit_receipts_v1 r
+  left join lateral (
+   select c.to_status from private.former_athlete_exit_corrections_v1 c
+   where c.exit_request_id=r.request_id order by c.sequence_no desc limit 1
+  ) latest on true
+  where r.vetted_beneficiary_id=p_beneficiary
+   and coalesce(latest.to_status,r.exit_status)='graduated'
+ )
 $$;
 revoke all on function private.has_grow_up_graduate_credit_v1(uuid) from public,anon,authenticated;
 
@@ -63,6 +94,16 @@ begin
     and r.exit_status=new.status and r.actor_id=auth.uid()
     and r.transaction_id=pg_current_xact_id_if_assigned()
   ) then return null; end if;
+ elsif old.status in ('graduated','withdrawn') and new.status in ('graduated','withdrawn')
+    and old.id=new.id and old.team_id=new.team_id and exists (
+   select 1 from private.former_athlete_exit_corrections_v1 c
+   join private.former_athlete_exit_receipts_v1 r on r.request_id=c.exit_request_id
+   where r.team_id=new.team_id and r.athlete_id=new.id
+    and c.from_status=old.status and c.to_status=new.status and c.actor_id=auth.uid()
+    and c.transaction_id=pg_current_xact_id_if_assigned()
+    and c.sequence_no=(select max(n.sequence_no) from private.former_athlete_exit_corrections_v1 n
+     where n.exit_request_id=r.request_id)
+  ) then return null;
  end if;
  raise exception 'Roster exit requires the reviewed workflow' using errcode='42501';
 end $$;
@@ -115,6 +156,7 @@ declare
  representative uuid;
  beneficiary uuid;
  saved_account uuid;
+ vetted_beneficiary uuid;
 begin
  if actor is null or not public.is_team_coach(p_team) then
   raise exception 'Exit unavailable' using errcode='42501';
@@ -153,8 +195,17 @@ begin
  if found then
   if restored.team_id=p_team and restored.athlete_id=p_athlete and restored.actor_id=actor
      and restored.exit_status=p_status and restored.confirmed_review=p_confirmed_review then
+   select c.to_status into saved_status from private.former_athlete_exit_corrections_v1 c
+   where c.exit_request_id=restored.request_id order by c.sequence_no desc limit 1;
+   if found then
+    return jsonb_build_object('status',saved_status,'already_applied',true,'superseded',true);
+   end if;
    return jsonb_build_object('status',p_status,'already_applied',true);
   end if;
+  raise exception 'Exit request does not match' using errcode='22023';
+ end if;
+
+ if exists(select from private.former_athlete_exit_corrections_v1 c where c.request_id=p_request) then
   raise exception 'Exit request does not match' using errcode='22023';
  end if;
 
@@ -189,9 +240,18 @@ begin
   raise exception 'Exit impact changed; review again' using errcode='40001';
  end if;
 
+ -- Vet the original account even for withdrawals. Later corrections must
+ -- not infer an account from a mutable roster field or historical raw data.
+ if representative is not null and beneficiary is not null then
+  perform 1 from public.team_members m
+  where m.team_id=p_team and m.user_id=beneficiary and m.role='athlete' for share;
+  if found then vetted_beneficiary := beneficiary; end if;
+ end if;
  insert into private.former_athlete_exit_receipts_v1
- (request_id,team_id,athlete_id,actor_id,exit_status,confirmed_review,transaction_id)
- values (p_request,p_team,p_athlete,actor,p_status,review,pg_current_xact_id());
+ (request_id,team_id,athlete_id,actor_id,exit_status,confirmed_review,transaction_id,
+  grow_up_reviewed,vetted_beneficiary_id)
+ values (p_request,p_team,p_athlete,actor,p_status,review,pg_current_xact_id(),
+  representative is not null,vetted_beneficiary);
 
  update public.athletes a set status=p_status
  where a.team_id=p_team and a.id=p_athlete and a.status in ('active','paused')
@@ -200,18 +260,14 @@ begin
   raise exception 'Athlete is no longer enrolled' using errcode='55000';
  end if;
 
- -- Only a reviewed graduation from the configured team can create a
- -- credit. Bind it to the account at exit, not the mutable athlete profile.
- if representative is not null and p_status='graduated' and beneficiary is not null then
-  if beneficiary is distinct from saved_account then
-   raise exception 'Exit account changed; review again' using errcode='40001';
-  end if;
-  perform 1 from public.team_members m
-  where m.team_id=p_team and m.user_id=beneficiary and m.role='athlete' for share;
-  if found then
-   insert into private.grow_up_graduate_credits_v1(request_id,beneficiary_id)
-   values (p_request,beneficiary);
-  end if;
+ if representative is not null and beneficiary is distinct from saved_account then
+  raise exception 'Exit account changed; review again' using errcode='40001';
+ end if;
+ -- Preserve the original award record, even if a later decision revokes
+ -- its effect. The effective check uses the latest recorded decision.
+ if p_status='graduated' and vetted_beneficiary is not null then
+  insert into private.grow_up_graduate_credits_v1(request_id,beneficiary_id)
+  values (p_request,vetted_beneficiary);
  end if;
 
  -- This is NOT full team access revocation: membership/history are kept.
@@ -219,5 +275,89 @@ begin
   'guardian_links_removed',linked_count,'pending_invites_revoked',invite_count);
 end $$;
 revoke all on function private.rehearse_former_athlete_exit_v1(uuid,uuid,text,uuid,jsonb) from public,anon,authenticated;
+
+-- Sandbox owner invokes this only as the currently designated coach.
+-- No client grant and no restore of membership, guardians or invitations.
+create function private.rehearse_former_athlete_exit_correction_v1(
+ p_team uuid,p_athlete uuid,p_previous_decision uuid,p_status text,p_reason text,p_request uuid
+) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare
+ actor uuid := auth.uid();
+ original private.former_athlete_exit_receipts_v1%rowtype;
+ prior private.former_athlete_exit_corrections_v1%rowtype;
+ decision uuid;
+ effective_status text;
+ roster_status text;
+ roster_account uuid;
+ saved_status text;
+ saved_account uuid;
+begin
+ if actor is null or p_team is null or not public.is_team_coach(p_team) then
+  raise exception 'Exit correction unavailable' using errcode='42501';
+ end if;
+ if p_previous_decision is null or p_request is null
+    or p_status is null or p_status not in ('graduated','withdrawn')
+    or p_reason is null or p_reason not in ('classification_error','reviewed_evidence') then
+  raise exception 'Invalid exit correction' using errcode='22023';
+ end if;
+ if current_setting('transaction_isolation') <> 'read committed' then
+  raise exception 'Exit requires read committed isolation' using errcode='25000';
+ end if;
+ perform pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended('former_athlete_exit_v1:'||p_team::text,0));
+ perform 1 from private.grow_up_graduation_source_v1 s
+ where s.team_id=p_team and s.representative_id=actor for share;
+ if not found then raise exception 'Exit correction unavailable' using errcode='42501'; end if;
+ select a.status,a.user_id into roster_status,roster_account from public.athletes a
+ where a.team_id=p_team and a.id=p_athlete for update;
+ if not found then raise exception 'Exit correction unavailable' using errcode='42501'; end if;
+ perform 1 from public.team_members m
+ where m.team_id=p_team and m.user_id=actor and m.role='coach' for share;
+ if not found then raise exception 'Exit correction unavailable' using errcode='42501'; end if;
+
+ select * into original from private.former_athlete_exit_receipts_v1 r
+ where r.team_id=p_team and r.athlete_id=p_athlete and r.grow_up_reviewed;
+ if not found then raise exception 'No reviewed exit to correct' using errcode='55000'; end if;
+ select c.request_id,c.to_status into decision,effective_status
+ from private.former_athlete_exit_corrections_v1 c
+ where c.exit_request_id=original.request_id order by c.sequence_no desc limit 1;
+ decision:=coalesce(decision,original.request_id);
+ effective_status:=coalesce(effective_status,original.exit_status);
+
+ select * into prior from private.former_athlete_exit_corrections_v1 c where c.request_id=p_request;
+ if found then
+  if prior.exit_request_id=original.request_id and prior.actor_id=actor
+    and prior.previous_decision_id=p_previous_decision and prior.to_status=p_status
+    and prior.reason_code=p_reason then
+   return jsonb_build_object('status',effective_status,'already_applied',true,
+    'superseded',decision<>p_request);
+  end if;
+  raise exception 'Exit correction request does not match' using errcode='22023';
+ end if;
+ if decision<>p_previous_decision or roster_status is distinct from effective_status then
+  raise exception 'Exit decision changed; review again' using errcode='40001';
+ end if;
+ if p_status=effective_status or exists(
+  select from private.former_athlete_exit_receipts_v1 r where r.request_id=p_request
+ ) then
+  raise exception 'Invalid exit correction' using errcode='22023';
+ end if;
+ if p_status='graduated' and original.vetted_beneficiary_id is not null
+   and original.vetted_beneficiary_id is distinct from roster_account then
+  raise exception 'Exit account changed; review separately' using errcode='40001';
+ end if;
+
+ insert into private.former_athlete_exit_corrections_v1
+ (request_id,exit_request_id,previous_decision_id,actor_id,from_status,to_status,reason_code,transaction_id)
+ values (p_request,original.request_id,decision,actor,effective_status,p_status,p_reason,pg_current_xact_id());
+ update public.athletes a set status=p_status where a.team_id=p_team and a.id=p_athlete
+ returning a.status,a.user_id into saved_status,saved_account;
+ if saved_status is distinct from p_status or saved_account is distinct from roster_account then
+  raise exception 'Exit decision changed; review again' using errcode='40001';
+ end if;
+ return jsonb_build_object('status',p_status,'already_applied',false,'superseded',false);
+end $$;
+revoke all on function private.rehearse_former_athlete_exit_correction_v1(uuid,uuid,uuid,text,text,uuid)
+ from public,anon,authenticated;
 
 commit;
