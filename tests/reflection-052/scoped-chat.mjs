@@ -11,12 +11,14 @@ import {targets,launchOptions} from './browser-targets.mjs';
 const repo=fileURLToPath(new URL('../../',import.meta.url));
 const temp=await mkdtemp(join(tmpdir(),'scoped-chat-fixture-')),out=join(temp,'site'),key=join(temp,'key');
 const ref='f'.repeat(20),api='https://'+ref+'.supabase.co',team='00000000-0000-0000-0000-000000000001';
-const other='00000000-0000-0000-0000-000000000002';
+const other='00000000-0000-0000-0000-000000000002',roomId='60000000-0000-0000-0000-000000000001';
+const roomMessage='60000000-0000-0000-0000-000000000002';
+const users={coach:'90000000-0000-0000-0000-000000000001',parent:'90000000-0000-0000-0000-000000000002',athlete:'90000000-0000-0000-0000-000000000003'};
 const east='50000000-0000-0000-0000-000000000001',notice='80000000-0000-0000-0000-000000000001';
 const server=createServer(async(req,res)=>{
  try{
   const p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';
-  assert.match(p,/^[\w.-]+$/);
+  assert.match(p,/^(?:drafts\/)?[\w-]+(?:\.[\w-]+)+$/);
   const type=p.endsWith('.html')?'text/html':/\.m?js$/.test(p)?'text/javascript':p.endsWith('.png')?'image/png':'application/octet-stream';
   res.writeHead(200,{'content-type':type,'cache-control':'no-store'}).end(await readFile(join(out,p)));
  }catch{res.writeHead(404).end();}
@@ -25,14 +27,14 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
 try{
  await writeFile(key,'local.'+Buffer.from(JSON.stringify({ref,role:'anon'})).toString('base64url')+'.fixture');
- execFileSync('python3',['scripts/build_beta_052.py','--beta-url',api,'--anon-key-file',key,'--site-origin',origin,'--output',out,'--scoped-chat-rehearsal'],{cwd:repo,stdio:'inherit'});
+ execFileSync('python3',['scripts/build_beta_052.py','--beta-url',api,'--anon-key-file',key,'--site-origin',origin,'--output',out,'--scoped-chat-rehearsal','--legacy-room-rehearsal'],{cwd:repo,stdio:'inherit'});
  for(const [label,engine,device] of targets){
   const browser=await engine.launch(launchOptions(engine));
   try{
    const page=await browser.newPage({...devices[device],serviceWorkers:'block'});
    page.setDefaultTimeout(9000);
    const sends=[],replies=[],stored=new Map(),errors=[];
-   let stamp='a'.repeat(64),holdPreview=null,groupReply=null,cutover=false,failHistory=false;
+   let stamp='a'.repeat(64),holdPreview=null,groupReply=null,cutover=false,failHistory=false,roomWithdrawn=false;
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url()),body=req.postDataJSON()??{};
@@ -41,10 +43,24 @@ try{
     const role=req.headers().authorization?.split(' ')[1]??'';
     let data=[];
     if(u.pathname==='/auth/v1/token'){
-     const role=body.email.split('@')[0];data={access_token:role,user:{id:'fixture-'+role,email:body.email}};
+     const role=body.email.split('@')[0];data={access_token:role,user:{id:users[role],email:body.email}};
     }else if(u.pathname==='/rest/v1/team_members'){
      data=[{role,teams:{id:team,name:'架空チーム'}}];
      if(role==='coach')data.push({role,teams:{id:other,name:'架空の別チーム'}});
+    }else if(u.pathname==='/rest/v1/chat_rooms'){
+     assert.equal(req.method(),'GET');
+     assert.equal(u.searchParams.get('archived'),'eq.false');
+     const onTeam=u.searchParams.get('team_id')==='eq.'+team;
+     if(onTeam&&role!=='parent')data=[{id:roomId,name:'架空の旧ルーム',room_type:'group'}];
+    }else if(u.pathname.endsWith('/list_legacy_room_chat_v1')){
+     assert.equal(body.p_team,team);assert.equal(body.p_room,roomId);
+     if(failHistory||role==='parent')return route.fulfill({status:403,json:{code:'42501'}});
+     data={read_only:cutover,messages:roomWithdrawn?[]:[{
+      id:roomMessage,sender_id:users.coach,body:'架空の部屋の旧投稿',created_at:'2026-12-16T08:15:00Z'
+     }]};
+    }else if(u.pathname.endsWith('/delete_chat_message_v1')){
+     assert.equal(role,'coach');assert.deepEqual(body,{p_team_id:team,p_room_id:roomId,p_message_id:roomMessage});
+     assert.equal(cutover,true);roomWithdrawn=true;data=true;
     }else if(u.pathname.endsWith('/list_legacy_team_chat_v1')){
      if(failHistory)return route.fulfill({status:503,json:{}});
      assert.ok([team,other].includes(body.p_team));
@@ -115,6 +131,15 @@ try{
     oldSummary=old.locator(':scope > summary'), oldText=old.getByText('架空の旧投稿',{exact:true}),
     oldEdit=old.getByText('メッセージを編集',{exact:true}),
     oldArchive=old.getByText(/旧チャットは履歴のみ表示/);
+   const rooms=page.locator('#betaChatV1'),roomSelect=rooms.getByLabel('チャットルーム'),
+    oldRoomText=rooms.getByText('架空の部屋の旧投稿',{exact:true}),
+    roomSend=rooms.getByRole('button',{name:'送信',exact:true}),
+    roomEdit=rooms.getByRole('button',{name:'編集',exact:true}),
+    roomRefresh=rooms.getByRole('button',{name:'チャットを更新'}),
+    roomArchive=rooms.getByText(/旧ルームは履歴のみ表示/);
+   await roomSelect.selectOption(roomId);
+   await oldRoomText.waitFor();
+   assert.ok(await roomSend.isVisible()&&await roomEdit.isVisible());
    await oldSummary.click();
    await oldText.waitFor();
    assert.ok(await oldSend.isVisible()&&await oldEdit.isVisible());
@@ -123,6 +148,10 @@ try{
    assert.ok(await oldText.isVisible()&&!await oldSend.isVisible());
    assert.equal(await oldEdit.count(),0);
    assert.ok(await old.getByRole('button',{name:'メッセージを取り下げ'}).isVisible());
+   await roomRefresh.click();await roomArchive.waitFor();
+   assert.ok(await oldRoomText.isVisible()&&!await roomSend.isVisible());
+   assert.equal(await roomEdit.count(),0);
+   assert.ok(await rooms.getByRole('button',{name:'取り下げる',exact:true}).isVisible());
    const legacyTeam=page.locator('#teamNotes052 > label > select');
    await legacyTeam.selectOption(other);
    await oldSummary.click();await old.getByText('別チームの旧投稿',{exact:true}).waitFor();
@@ -134,8 +163,12 @@ try{
    await oldRefresh.click();await old.getByText(/チャットを取得できません/).waitFor();
    assert.equal(await oldText.count(),0);
    assert.ok(!await oldSend.isVisible());
+   await roomRefresh.click();await rooms.getByText('取得できませんでした。',{exact:true}).waitFor();
+   assert.equal(await oldRoomText.count(),0);
+   assert.ok(!await roomSend.isVisible());
    failHistory=false;cutover=false;
    await oldRefresh.click();await oldEdit.waitFor();
+   await roomRefresh.click();await roomEdit.waitFor();
    assert.ok(await oldText.isVisible()&&await oldSend.isVisible());
    const choose=async()=>{await kind.selectOption('athlete_campus');await subject.locator('option').filter({hasText:'架空の東拠点'}).waitFor({state:'attached'});await subject.selectOption(east);};
    assert.deepEqual((await kind.locator('option').allTextContents()).slice(1),['全体一斉連絡','選手個別','拠点別選手','選手全体','保護者個別','拠点別保護者','保護者全体']);
@@ -154,8 +187,19 @@ try{
    await verify.click();await send.click();await panel.getByText(/送信結果を確認できません/).waitFor();
    await send.click();await panel.getByText('送信しました。',{exact:true}).waitFor();
    assert.equal(stored.size,1);
-   await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
+   // After activation the new inbox remains usable on the same screen.
+   cutover=true;await roomRefresh.click();await roomArchive.waitFor();
+   assert.ok(await panel.getByText('架空の送信',{exact:true}).isVisible());
+   page.once('dialog',dialog=>dialog.accept());
+   await rooms.getByRole('button',{name:'取り下げる',exact:true}).click();
+   await oldRoomText.waitFor({state:'detached'});
+   assert.equal(roomWithdrawn,true);
+   await page.locator('#recordsTab49').click();await panel.waitFor({state:'detached'});await rooms.waitFor({state:'detached'});
+   await page.locator('#contactTab49').click();await panel.getByText('架空の送信',{exact:true}).waitFor();
+   await page.locator('#logout20').click();await panel.waitFor({state:'detached'});await rooms.waitFor({state:'detached'});
    await login('parent');
+   await roomSelect.getByRole('option',{name:'ルームを選択'}).waitFor({state:'attached'});
+   assert.equal(await roomSelect.getByRole('option',{name:'架空の旧ルーム'}).count(),0);
    assert.equal(await panel.getByLabel('送信先の種類').count(),0);
    await panel.getByText('送信元コーチに個別返信',{exact:true}).click();
    await panel.getByLabel('コーチへの個別返信').fill('架空の返信');
@@ -182,9 +226,9 @@ try{
    await panel.getByText('コーチが投稿を取り下げました。',{exact:true}).waitFor();
    assert.equal(await panel.getByText('選手グループへの返信',{exact:true}).count(),0);
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
-   await old.waitFor({state:'detached'});
+   await old.waitFor({state:'detached'});await rooms.waitFor({state:'detached'});
    assert.deepEqual(errors,[]);
-   console.log('PASS '+label+' loopback scoped chat, audience change, lost response, replies and per-team legacy archive');
+   console.log('PASS '+label+' loopback scoped chat, audience change, lost response, replies and both legacy archives in one authenticated tab');
   }finally{await browser.close();}
  }
 }finally{server.close();await rm(temp,{recursive:true,force:true});}

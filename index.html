@@ -1005,14 +1005,17 @@ let betaChatDisposeV1=null,betaChatRevisionV1=0;
 function closeBetaChatV1(){betaChatRevisionV1++;betaChatDisposeV1?.();betaChatDisposeV1=null;document.getElementById('betaChatV1')?.remove();}
 async function openBetaChatV1(){
  closeBetaChatV1();
- // Explicit build-time opt-in only; default distribution remains unchanged.
- if(document.documentElement.dataset.betaChatV1!=='enabled'||!token)return;
- const revision=betaChatRevisionV1,session=token;
- const panel=document.createElement('section');panel.id='betaChatV1';$('tabContent49').append(panel);
+ // Explicit optional build flags only. The combined candidate is loopback-only.
+ const combined=scopedChatRehearsalEnabledV1()&&document.documentElement.dataset.legacyRoomRehearsal==='enabled';
+ if(!token||(!combined&&document.documentElement.dataset.betaChatV1!=='enabled'))return;
+ const revision=betaChatRevisionV1,session=token,owner=uid;
+ const panel=document.createElement('section');panel.id='betaChatV1';
+ const heading=document.createElement('h3'),content=document.createElement('div');
+ heading.textContent='旧チャットルーム';panel.append(heading,content);$('tabContent49').append(panel);
  try{const {mountBetaContactPanel}=await import('./drafts/chat-contact-integration-v1.mjs');
- if(revision!==betaChatRevisionV1||session!==token)return;
- betaChatDisposeV1=mountBetaContactPanel(panel,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,getUserId:()=>uid,betaEnabled:true});
- }catch{if(revision===betaChatRevisionV1)panel.textContent='βチャットを読み込めませんでした。';}
+ if(revision!==betaChatRevisionV1||session!==token||owner!==uid||!panel.isConnected)return;
+ betaChatDisposeV1=mountBetaContactPanel(content,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,getUserId:()=>uid,betaEnabled:true});
+ }catch{if(revision===betaChatRevisionV1&&panel.isConnected)content.textContent='旧チャットルームを読み込めませんでした。';}
 }
 
 const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request):null;
@@ -1038,7 +1041,7 @@ function showCloudTab49(tab){
  $('planner26').dataset.cloudTab=tab;
  updateMemberTab035($('member22'),tab);
  const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatRehearsalEnabledV1());}else{home.prepend(notices);teamNotes052?.clear();}
- if(tab==='contact'){openBetaChatV1();openScopedChatRehearsalV1();}
+ if(tab==='contact'){openScopedChatRehearsalV1();openBetaChatV1();}
  if(admin)loadFinanceTab041();else closeFinance041();
  if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();if(tab==='home')loadHome45();if(admin){loadDashboard51();loadLocations58();}
 }

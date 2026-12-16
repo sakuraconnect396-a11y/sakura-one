@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_beta_052 import build, ROOT, canonical_site_origin
+from build_beta_052 import build, ROOT, canonical_site_origin, LEGACY_ROOM_MODULES
 
 FIXTURE_REF = "f" * 20
 FIXTURE_URL = f"https://{FIXTURE_REF}.supabase.co"
@@ -67,6 +67,30 @@ class BetaBuild(unittest.TestCase):
             self.assertIn('data-scoped-chat-rehearsal="enabled"', (parent/"fixture"/"index.html").read_text())
             self.assertTrue((parent/"fixture"/"chat-scoped-rehearsal-v1.mjs").is_file())
 
+    def test_combined_chat_candidate_never_leaks_into_normal_build(self):
+        with TemporaryDirectory() as d:
+            parent = Path(d)
+            local = "http://127.0.0.1:18881"
+            options = dict(scoped_chat_rehearsal=True, legacy_room_rehearsal=True)
+            for url, key, site, flags in (
+                (FIXTURE_URL, fixture_key(), local, dict(legacy_room_rehearsal=True)),
+                (FIXTURE_URL, fixture_key(), FIXTURE_SITE, options),
+                ("https://" + "b"*20 + ".supabase.co", fixture_key("b"*20), local, options),
+            ):
+                with self.assertRaises(ValueError):
+                    build(url, key, site, parent/"rejected", **flags)
+                self.assertFalse((parent/"rejected").exists())
+            build(FIXTURE_URL, fixture_key(), local, parent/"combined", **options)
+            page = (parent/"combined"/"index.html").read_text()
+            tag = page.splitlines()[1]
+            self.assertIn('data-scoped-chat-rehearsal="enabled" data-legacy-room-rehearsal="enabled"', tag)
+            self.assertNotIn('data-beta-chat-v1="enabled"', tag, "Combined package must not enable non-loopback beta gate")
+            self.assertEqual(set(p.name for p in (parent/"combined"/"drafts").iterdir()), set(LEGACY_ROOM_MODULES))
+            for folder, flags in (("regular", {}), ("scoped_only", dict(scoped_chat_rehearsal=True))):
+                build(FIXTURE_URL, fixture_key(), local, parent/folder, **flags)
+                self.assertFalse((parent/folder/"drafts").exists())
+                self.assertNotIn('data-legacy-room-rehearsal="enabled"', (parent/folder/"index.html").read_text())
+
     def test_copied_root_uses_the_exact_browser_origin(self):
         with TemporaryDirectory() as d:
             out = Path(d) / "beta"
@@ -82,6 +106,7 @@ class BetaBuild(unittest.TestCase):
         for value in (
             "https://sakuraconnect396-a11y.GitHub.io:443/",
             "https://sakuraconnect396-a11y.github.io./",
+            "https://sakura-one.pages.dev",
             "https://beta.example.invalid:65536",
             "https://beta.example.invalid:0",
             "https://-beta.example.invalid",
