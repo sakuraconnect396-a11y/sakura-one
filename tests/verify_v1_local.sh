@@ -13,6 +13,9 @@
 #   - Node.js 22 以上
 #   - ブラウザ検証: npm ci --prefix tests/reflection-052 --ignore-scripts の後に
 #     tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
+#   - 練習メニューの Python ブラウザ検証（任意）は CI と同じ playwright==1.56.0:
+#     仮想環境で python3 -m pip install playwright==1.56.0、その後
+#     python3 -m playwright install chromium（OS依存ライブラリが揃っていること）。
 #
 # 本番DB・本番サイト・実データには一切触れない。クラスタは毎回使い捨てで、
 # 終了時に削除する。実機（実iPhone/Android）とSupabase本番の設定は対象外。
@@ -161,7 +164,7 @@ else
   browser_tests=(
     invite-identity invite-revoke membership-race makeup-coach poll-pending
     note-pending chat-pending parent-fees offline-root album-retry auth-cleanup
-    notification-entry browser
+    notification-entry diary-labels browser scoped-chat contact-demo
   )
   run 'ブラウザ: iPhone WebKit / Android Chromium' bash -c '
     rc=0
@@ -175,7 +178,7 @@ fi
 if python3 -c 'import playwright' >/dev/null 2>&1; then
   run '練習メニュー: 招待・下書き・競合・権限・オフライン' python3 tests/training_planner_browser.py
 else
-  skip_stage '練習メニューの実ブラウザ検証' 'python3 -m pip install playwright 未実行'
+  skip_stage '練習メニューの実ブラウザ検証' 'Python Playwright 1.56.0 未導入（冒頭を参照）'
 fi
 
 # --- 復元・移行の完全再現 ---

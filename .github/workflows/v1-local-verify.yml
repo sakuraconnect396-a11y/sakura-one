@@ -53,14 +53,15 @@ jobs:
   planner:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # The pinned image already contains Chromium and its OS libraries.
+    # Match the Python Playwright version below; do not use the runner's APT feeds.
+    container: mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install Playwright and Chromium
-        run: |
-          python -m pip install --quiet playwright
-          python -m playwright install --with-deps chromium
+      - name: Install matching Python Playwright
+        run: python -m pip install --quiet 'playwright==1.56.0'
       - name: Practice menu, invites, roles and offline start
         run: python tests/training_planner_browser.py
