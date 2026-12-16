@@ -32,6 +32,7 @@ class BetaBuild(unittest.TestCase):
             self.assertIn("全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です", page)
             self.assertNotIn("本番にコピーされません", page)
             self.assertNotIn(PROD, page)
+            self.assertNotIn('href="./demo-contact-v1.html"', page)
             self.assertRegex(page, r'id="registerInvite34"[^>]* required>')
             self.assertNotIn("招待コード（任意）",page)
             self.assertIn("/auth/v1/signup?'+new URLSearchParams({redirect_to:" + json.dumps(FIXTURE_SITE + '/'), page)

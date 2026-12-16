@@ -5,7 +5,8 @@ import {devices} from 'playwright';
 import {targets,launchOptions} from './browser-targets.mjs';
 
 const assets={'demo-contact-v1.html':'text/html; charset=utf-8','demo-contact-v1.mjs':'text/javascript',
- 'chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png'};
+ 'chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
+ 'index.html':'text/html; charset=utf-8','team-notes-052.js':'text/javascript'};
 const server=createServer(async(req,res)=>{
  const filename=req.url.slice(1);
  if(!Object.hasOwn(assets,filename)){res.writeHead(404).end();return;}
@@ -50,16 +51,29 @@ try{
    assert.equal(await panel.getByText(sent,{exact:true}).count(),0);
    assert.deepEqual([offOrigin,writes,errors],[[],[],[]]);
    // Fulfill locally only. Verify the production hostname cannot mount this source.
-   const disabled=await browser.newPage({...devices[device],serviceWorkers:'block'});
-   await disabled.route('**/*',async route=>{
-    const filename=new URL(route.request().url()).pathname.slice(1);
-    if(!Object.hasOwn(assets,filename))return route.abort();
+   const preview='https://aabb1234.sakura-one.pages.dev',publicSite='https://sakura-one.pages.dev';
+   const entry=await browser.newPage({...devices[device],serviceWorkers:'block'});
+   await entry.route('**/*',async route=>{
+    const url=new URL(route.request().url()),filename=url.pathname.slice(1)||'index.html';
+    if(![preview,publicSite].includes(url.origin)||!Object.hasOwn(assets,filename))return route.abort();
     await route.fulfill({contentType:assets[filename],body:await readFile(new URL('../../'+filename,import.meta.url))});
    });
-   await disabled.goto('https://sakura-one.pages.dev/demo-contact-v1.html');
-   assert.equal(await disabled.locator('#demo-contact').isVisible(),false);
-   assert.ok(await disabled.getByText('開発プレビューでお試しください。').isVisible());
-   await disabled.close();
+   await entry.goto(preview);
+   const link=entry.getByRole('link',{name:'新しい連絡の端末内デモ'});
+   await link.click();
+   await entry.getByRole('heading',{name:'連絡デモ',exact:true}).waitFor();
+   await entry.getByRole('link',{name:'SAKURA ONEに戻る'}).click();
+   await link.waitFor();
+   await entry.getByRole('button',{name:'従来の端末内デモを開く'}).click();
+   await entry.getByRole('button',{name:'クラウド接続画面へ戻る'}).click();
+   await link.waitFor();
+   await entry.goto(publicSite);
+   assert.equal(await link.count(),0);
+   assert.ok(await entry.getByRole('button',{name:'従来の端末内デモを開く'}).isVisible());
+   await entry.goto(publicSite+'/demo-contact-v1.html');
+   assert.equal(await entry.locator('#demo-contact').isVisible(),false);
+   assert.ok(await entry.getByText('開発プレビューでお試しください。').isVisible());
+   await entry.close();
    console.log('PASS '+label+' standalone demo sends, switches roles, replies, resets, no network writes');
   }finally{await browser.close();}
  }

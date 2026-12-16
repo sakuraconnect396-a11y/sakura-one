@@ -143,6 +143,9 @@ body:not(.signed-in31) #cloudCard31{padding:clamp(1.15rem,5vw,1.75rem);border:1p
 .signed-in31 .login-brand31 p{margin-bottom:1rem}
 .login-demo31 p{margin:.95rem 0 .3rem;color:#5f555d;font-size:.9rem}
 #cloud20 #demo20{min-height:44px;padding:.5rem 1rem;border:0;border-radius:24px;background:#fce6ef;color:#a90b4d;font-weight:750}
+#contactDemoEntryV1{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:.35rem .2rem;padding:.5rem 1rem;border-radius:24px;background:#a90950;color:#fff;font-weight:750;text-decoration:none}
+#contactDemoEntryV1[hidden]{display:none}
+#contactDemoEntryV1:focus-visible{outline:2px solid #b41155;outline-offset:2px}
 .signed-in31 .login-demo31{display:none}
 body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;border:0;padding:.4rem 1rem max(1.7rem,env(safe-area-inset-bottom));background:transparent;color:#655963}
 #loginHeading31[hidden],#cloudHeading31[hidden],#login20[hidden],#signup23[hidden],#account20[hidden]{display:none!important}
@@ -315,6 +318,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </div></div><button class="soft" id="logout20">ログアウト</button></div><p id="status20" role="status" aria-live="polite"></p><p class="muted" id="cloudNote31">テスト専用。架空の選手のみ登録してください。コーチはクラウドに保存された練習メニューを確認できます。</p></div><div class="login-demo31">
 <p>デモは架空データのテスト環境です。</p>
 <button class="soft" id="demo20" type="button">従来の端末内デモを開く <span aria-hidden="true">↗</span></button>
+<a id="contactDemoEntryV1" href="./demo-contact-v1.html" hidden>新しい連絡の端末内デモ</a>
 </div></section>
 <header><div class="headrow"><div class="brand"><div class="mark"><img src="./sakura-one-logo.png" alt="SAKURA ONE ロゴ"></div><div><strong>SAKURA ONE</strong></div></div><div class="rolebox"><div class="role-switch" role="group" aria-label="表示モード"><button type="button" data-role="coach">コーチ</button><button type="button" data-role="student">生徒</button><button type="button" data-role="parent">保護者</button></div><select id="roleSelect" aria-label="表示モード" style="display:none"><option value="coach">コーチ</option><option value="student">生徒</option><option value="parent">保護者</option></select><select id="profileSelect" aria-label="表示する選手" style="display:block;max-width:180px"><option value="">選手選択</option></select></div></div><button id="back20" class="soft" type="button">クラウド接続画面へ戻る</button></header>
 <nav id="nav" aria-label="メインメニュー"></nav>
@@ -4787,6 +4791,9 @@ async function loadMenus23(append=false){
   }
 }
 
+// Only the committed Cloudflare preview includes this optional demo entry.
+const contactDemoEntryV1=$('contactDemoEntryV1');
+if(contactDemoEntryV1&&location.protocol==='https:'&&/^[0-9a-f]{8}\.sakura-one\.pages\.dev$/.test(location.hostname))contactDemoEntryV1.hidden=false;
 $('demo20').onclick=()=>{if(token)return;invalidateLogin20();signupInvite34=null;$('register23').reset();$('registerStatus23').textContent='';$('email20').value='';$('status20').textContent='';showPassword31(false);$('password20').value='';document.body.classList.add('demo20');};$('back20').onclick=()=>document.body.classList.remove('demo20');
 })();
 </script></body></html>
