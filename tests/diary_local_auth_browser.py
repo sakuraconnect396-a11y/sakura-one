@@ -594,11 +594,34 @@ def run_browser(browser, base):
     former.locator("summary").click()
     former.get_by_role("button", name="Synthetic Former Team（卒業）").click()
     expect(former.get_by_text("卒業前の架空日誌", exact=True)).to_be_visible()
+    page.evaluate("""() => {
+        const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+        window.fixtureCSV = {};
+        URL.createObjectURL = blob => {
+            const url = create(blob);
+            window.fixtureCSV = {url, blob, revoked: false};
+            return url;
+        };
+        URL.revokeObjectURL = url => {
+            if (window.fixtureCSV.url === url) window.fixtureCSV.revoked = true;
+            revoke(url);
+        };
+    }""")
+    former.get_by_role("button", name="練習日誌のCSVを準備", exact=True).click()
+    expect(former.get_by_text("1件のCSVを準備しました。", exact=True)).to_be_visible()
+    csv_link = former.get_by_role("link", name="CSVを端末に保存", exact=True)
+    csv_url = csv_link.get_attribute("href")
+    assert csv_url and csv_url.startswith("blob:")
+    csv_data = page.evaluate("() => window.fixtureCSV.blob.text()")
+    assert '卒業前の架空日誌' in csv_data and '5.25' in csv_data
+    assert 'Synthetic Former Team' not in csv_data
+
     former.get_by_role("button", name="自己ベスト候補").click()
     expect(former.get_by_text("4:42.40 ／ 公式", exact=True)).to_be_visible()
     page.locator("#homeTab45").click()
     expect(former).to_be_hidden()
     expect(panel).to_be_empty()
+    assert page.evaluate("() => window.fixtureCSV.revoked")
     page.locator("#manageTab45").click()
     former.locator("summary").click()
     expect(former.get_by_role("button", name="Synthetic Former Team（卒業）")).to_be_visible()

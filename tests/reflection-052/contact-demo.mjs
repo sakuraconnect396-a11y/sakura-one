@@ -21,7 +21,7 @@ try{
    const page=await browser.newPage({...devices[device],serviceWorkers:'block'});
    const errors=[],offOrigin=[],writes=[];
    page.on('pageerror',e=>errors.push(e.message));
-   page.on('request',r=>{if(r.method()!=='GET')writes.push(r.method());if(!r.url().startsWith(origin+'/'))offOrigin.push(r.url());});
+   page.on('request',r=>{if(r.method()!=='GET')writes.push(r.method());if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))offOrigin.push(r.url());});
    await page.goto(origin+'/demo-contact-v1.html');
    await page.getByRole('heading',{name:'連絡デモ'}).waitFor();
    const role=page.locator('#demo-role'),panel=page.locator('#demo-scoped');
@@ -58,8 +58,36 @@ try{
    assert.equal(await archive.locator('article').count(),2);
    await archive.getByRole('button',{name:'前のページ'}).click();
    await archive.getByText('ペース走 52回目（架空）',{exact:true}).waitFor();
+   await page.evaluate(()=>{
+    const revoke=URL.revokeObjectURL;
+    window.revokedArchiveURLs=[];
+    URL.revokeObjectURL=url=>{window.revokedArchiveURLs.push(url);revoke(url);};
+   });
+   const csvDownload=archive.getByRole('link',{name:'CSVを端末に保存'});
+   assert.equal(await csvDownload.count(),0);
+   await archive.getByRole('button',{name:'練習日誌のCSVを準備',exact:true}).click();
+   await archive.getByText('52件のCSVを準備しました。',{exact:true}).waitFor();
+   const localURL=await csvDownload.getAttribute('href');
+   assert.match(localURL,/^blob:/);
+   const downloadEvent=page.waitForEvent('download');
+   await csvDownload.click();
+   const csvFile=await downloadEvent;
+   assert.equal(csvFile.suggestedFilename(),'sakura-one-diary.csv');
+   const bytes=await readFile(await csvFile.path());
+   assert.deepEqual([...bytes.subarray(0,3)],[239,187,191]);
+   const exported=bytes.toString('utf8').split('\r\n');
+   assert.equal(exported.length,54);
+   assert.equal(exported[0],'\uFEFF"日付","練習内容","距離（km）","時間（分）"');
+   assert.equal(exported[1],'"2026-10-31","ペース走 52回目（架空）",5,25');
+   assert.equal(exported[52],'"2026-10-31","ペース走 1回目（架空）",5,25');
+   assert.ok(!exported.join('').includes('ジョグ'));
    await archive.getByRole('button',{name:'競技記録'}).click();
    await archive.getByText('1500m ／ 架空の秋季記録会',{exact:true}).waitFor();
+   assert.equal(await csvDownload.count(),0);
+   assert.equal(await page.evaluate(url=>window.revokedArchiveURLs.includes(url),localURL),true);
+   await archive.getByRole('button',{name:'競技記録のCSVを準備',exact:true}).click();
+   await archive.getByText('4件のCSVを準備しました。',{exact:true}).waitFor();
+   assert.equal(await csvDownload.getAttribute('download'),'sakura-one-competition.csv');
    await archive.getByRole('button',{name:'自己ベスト候補'}).click();
    await archive.getByText('4:42.40 ／ 公式',{exact:true}).waitFor();
    await archive.getByText('5.24 m ／ 公式 ／ 風 1.2 m/s',{exact:true}).waitFor();
@@ -148,6 +176,52 @@ try{
    });
    assert.deepEqual(candidate,{stale:true,safe:true,denied:true,duplicate:true,outOfScope:true,kinds:['profiles','diary','competition']});
    console.log('PASS '+label+' former-athlete archive: both exit types, same-day pagination, safe fields, denied access and stale session');
+   const exportGuards=await page.evaluate(async()=>{
+    const {mountFormerAthleteArchive}=await import('/former-athlete-archive-v1.mjs');
+    const holder=document.body.appendChild(document.createElement('section'));
+    const key=n=>'d3000000-0000-4000-8000-'+String(n).padStart(12,'0');
+    const profile={athlete_id:key(800),team_id:key(801),team_name:'架空の輸出テスト',status:'withdrawn'};
+    const r={id:key(799),record_date:'2026-10-31',detail:' \t＝1,"架空"',distance_km:0,weight_kg:4321};
+    const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+    const results={};
+    const create=URL.createObjectURL;let created;
+    const assertLink=()=>{if(!holder.querySelector('a[download]'))throw new Error('No export link');};
+    URL.createObjectURL=blob=>{created=blob;return create(blob);};
+    for(const type of ['fields','count','bytes','denied','stale']){
+     let session={},calls=0,finish,signal;
+     const close=mountFormerAthleteArchive(holder,{getSession:()=>session,request:(_,o)=>{
+      const p=JSON.parse(o.body);
+      if(p.p_kind==='profiles')return [profile];
+      if(++calls===1)return [r];
+      signal=o.signal;
+      if(type==='denied')throw Object.assign(new Error('not allowed'),{isAccessError:true});
+      if(type==='stale')return new Promise(resolve=>{finish=resolve;});
+      if(type==='bytes')return [{...r,detail:'あ'.repeat(710000)}];
+      if(type==='count'){
+       const top=p.p_before_id?Number(p.p_before_id.slice(-12))-1:799;
+       return Array.from({length:Math.min(top-298,51)},(_,i)=>({...r,id:key(top-i)}));
+      }
+      return [r];
+     }});
+     await pause();holder.querySelector('button').click();await pause();
+     [...holder.querySelectorAll('button')].find(b=>b.textContent==='練習日誌のCSVを準備').click();await pause();
+     if(type==='fields'){
+      assertLink();
+      const body=await created.text();
+      results.fields=body.includes("\"' \t＝1,\"\"架空\"\"\",0,\"\"")&&!body.includes('4321')&&!body.includes(key(799))&&!body.includes(profile.team_name);
+     }else if(type==='stale'){
+      session={};close();finish([r]);await pause();
+      results.stale=signal.aborted&&!holder.querySelector('a[download]');
+     }else{
+      results[type]=!holder.querySelector('a[download]')&&holder.textContent.includes(type==='denied'?'現在表示できません':'上限を超えた');
+     }
+     close();
+    }
+    URL.createObjectURL=create;holder.remove();
+    return results;
+   });
+   assert.deepEqual(exportGuards,{fields:true,count:true,bytes:true,denied:true,stale:true});
+   console.log('PASS '+label+' owner archive CSV: download, all pages, formula-safe fields, size limits and cancellation');
    const sent='架空の東拠点の集合時刻';
    await panel.getByLabel('送信先の種類').selectOption('athlete_campus');
    await panel.getByLabel('個人または拠点').selectOption({label:'東拠点'});
