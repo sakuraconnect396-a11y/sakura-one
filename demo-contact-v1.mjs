@@ -1,3 +1,4 @@
+import {mountCompetitionDecision,competitionDecisionLabel} from './competition-decision-v1.mjs';
 import {createAttendanceDemo} from './demo-attendance-v1.mjs';
 import {mountFormerAthleteArchive} from './former-athlete-archive-v1.mjs';
 import {mountScopedChatRehearsal,scopesV1} from './chat-scoped-rehearsal-v1.mjs';
@@ -279,16 +280,46 @@ if(enabled){
   exitPreview.replaceChildren(heading,list,actions);
  });
  exit.addEventListener('toggle',()=>{if(!exit.open){demoRepresentative=false;resetExit();}});
+ const decision=document.querySelector('#demo-competition-decision'),decisionPanel=document.querySelector('#demo-competition-decision-panel');
+ function renderDecisionDemo(){
+  decision.hidden=role!=='coach';decisionPanel.replaceChildren();
+  if(decision.hidden||!decision.open)return;
+  const label=document.createElement('label'),scenario=document.createElement('select'),card=document.createElement('section');
+  label.textContent='試す状況';
+  for(const [v,t] of [['normal','ふつうに承認'],['concurrent','別のコーチが先に差し戻した'],['offline','承認後に通信が切れた']])scenario.add(new Option(t,v));
+  label.append(scenario);decisionPanel.append(label,card);
+  function seedDecision(){
+   const title=document.createElement('h3'),state=document.createElement('p'),controls=document.createElement('div');
+   const mode=scenario.value;let simulatedStatus='pending',reads=0;
+   title.textContent='架空の記録会 ／ 1500m 4:45.11';
+   state.textContent='承認待ち';card.replaceChildren(title,state,controls);
+   mountCompetitionDecision(controls,{current:()=>role==='coach'&&decision.open&&controls.isConnected,
+    write:async value=>{
+     if(mode==='concurrent'){simulatedStatus='rejected';return false;}
+     simulatedStatus=value;
+     if(mode==='offline')throw Error('Simulated response loss');
+     return true;
+    },
+    read:async()=>{
+     if(mode==='offline'&&++reads===1)throw Error('Simulated read failure');
+     return simulatedStatus;
+    },
+    onConfirmed:()=>{state.textContent=competitionDecisionLabel[simulatedStatus];},
+   });
+  }
+  scenario.onchange=seedDecision;seedDecision();
+ }
+ decision.addEventListener('toggle',renderDecisionDemo);
  function open(nextRole){
   dispose();role=nextRole;session={};demoRepresentative=false;
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
-  attendance.render(role);showArchive();resetExit();
+  attendance.render(role);showArchive();resetExit();renderDecisionDemo();
   dispose=mountScopedChatRehearsal(panel,{request,getSession:()=>session,
    getMemberships:()=>[{role,teams:{id:team,name:'架空のチーム'}}],
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();document.querySelector('#demo-attendance').open=false;former.open=false;exit.open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();document.querySelector('#demo-attendance').open=false;decision.open=false;former.open=false;exit.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }

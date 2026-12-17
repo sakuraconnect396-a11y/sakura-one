@@ -39,6 +39,8 @@ class BetaBuild(unittest.TestCase):
             self.assertIn('name="referrer" content="no-referrer"', page)
             self.assertEqual(page.count("const hasAuthReturn"), 1)
             self.assertNotIn("docs", {p.name for p in out.iterdir()})
+            self.assertIn("competition-decision-v1.mjs", page)
+            self.assertTrue((out / "competition-decision-v1.mjs").is_file())
             self.assertIn("確認版", json.loads((out / "manifest.webmanifest").read_text())["name"])
             worker = (out / "sw.js").read_text()
             self.assertIn("sakura-beta-" + FIXTURE_REF, worker)

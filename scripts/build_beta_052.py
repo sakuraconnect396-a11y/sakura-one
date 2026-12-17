@@ -172,7 +172,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
         worker = replace_once(worker, marker, json.dumps(value))
 
     names = [*ASSETS]
-    pending = ["reflection-app-052.mjs", "team-notes-052.js"]
+    pending = ["reflection-app-052.mjs", "team-notes-052.js", "competition-decision-v1.mjs"]
     if scoped_chat_rehearsal:
         pending.append("chat-scoped-rehearsal-v1.mjs")
     if legacy_room_rehearsal:

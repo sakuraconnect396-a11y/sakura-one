@@ -57,6 +57,10 @@ const setup=async(browser,device)=>{
  };
  const practiceId='51000000-0000-0000-0000-000000000005';
  let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null,updated_at:'2035-11-23T10:00:00.123456+09:00'}, attendanceResult='ok';
+ const decisionRows=['競合','切断','未保存'].map((name,i)=>({
+  id:'50000000-0000-0000-0000-00000000000'+(i+1),competition_name:'架空の'+name+'記録会',
+  competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
+ }));
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -136,6 +140,29 @@ const setup=async(browser,device)=>{
     id:'30000000-0000-0000-0000-00000000000'+(i+1),athlete_id,event:'1500m',result_unit:'seconds',
     result_value:280+i,competition_date:'2026-12-03',official:true,approval_status:'approved',wind:null
    })));
+  }
+  if(path==='/rest/v1/competition_records'&&auth==='coach'&&url.searchParams.get('athlete_id')==='eq.'+athlete.id){
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   const filter=url.searchParams.get('id');
+   if(filter){
+    const row=decisionRows.find(r=>filter==='eq.'+r.id);assert.ok(row);
+    assert.equal(url.searchParams.get('select'),'id,approval_status');
+    const fail=()=>route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    if(req.method()==='PATCH'){
+     assert.equal(url.searchParams.get('approval_status'),'eq.pending');
+     assert.equal(args.approval_status,'approved');assert.equal(row.approval_status,'pending');
+     row.writes++;
+     if(row===decisionRows[0]){row.approval_status='rejected';data=[];}
+     else if(row===decisionRows[1]){assert.equal(row.writes,1);row.approval_status='approved';return fail();}
+     else if(row.writes===1)return fail();
+     else{assert.equal(row.reads,1);row.approval_status='approved';data=[{id:row.id,approval_status:row.approval_status}];}
+    }else{
+     assert.equal(req.method(),'GET');assert.equal(url.searchParams.has('approval_status'),false);
+     row.reads++;
+     if(row===decisionRows[1]&&row.reads===1)return fail();
+     data=[{id:row.id,approval_status:row.approval_status}];
+    }
+   }else data=[...decisionRows,...(marathonRecord?[marathonRecord]:[])];
   }
   if(path==='/rest/v1/competition_records'&&auth==='athlete'){
    if(req.method()==='POST'){
@@ -515,6 +542,31 @@ for(const [label,engine,descriptor] of targets){
   await audit.getByRole('button',{name:'以前の変更を表示'}).click();
   await audit.getByText(/架空の最初の変更/).waitFor();
   await page.locator('#recordsTab49').click();
+  const review=page.locator('#competition56'),picker=review.locator('#competitionAthlete56');
+  await review.locator(':scope > summary').click();
+  const [selectedAthlete]=await picker.selectOption({label:'架空の選手'});
+  const reviewCard=(name)=>review.locator('#competitionRows56 > .item').filter({hasText:'架空の'+name+'記録会'});
+  const decide=(name)=>reviewCard(name).getByRole('button',{name:'承認',exact:true});
+  await decide('競合').click();
+  await review.getByText('最新の状態：未承認。',{exact:true}).waitFor();
+  await reviewCard('競合').getByText(/未承認/).waitFor();
+  assert.equal(await decide('競合').count(),0);
+  await decide('切断').click();
+  const offlineReview=reviewCard('切断');
+  await offlineReview.getByText(/再送せず、結果を再確認/).waitFor();
+  assert.equal(await decide('切断').isEnabled(),false);
+  assert.equal(await offlineReview.getByRole('button',{name:'差し戻し',exact:true}).isEnabled(),false);
+  await offlineReview.getByRole('button',{name:'結果を再確認',exact:true}).click();
+  await review.getByText('最新の状態：承認済。',{exact:true}).waitFor();
+  await offlineReview.getByText(/承認済/).waitFor();
+  assert.equal(await decide('切断').count(),0);
+  await decide('未保存').click();
+  await reviewCard('未保存').getByText(/まだ承認待ちです。必要なら/).waitFor();
+  assert.equal(await decide('未保存').isEnabled(),true);
+  await decide('未保存').click();
+  await reviewCard('未保存').getByText(/承認済/).waitFor();
+  assert.equal(await picker.inputValue(),selectedAthlete);
+  console.log('PASS '+label+' competition review: concurrent decision, lost write response, read-only retry and unchanged pending');
   const ranking=page.locator('#teamRanking68');
   await ranking.locator('summary').click();
   await ranking.getByLabel('現在の所属区分').selectOption('中学生');

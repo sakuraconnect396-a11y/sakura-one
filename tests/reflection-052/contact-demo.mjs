@@ -5,7 +5,7 @@ import {devices} from 'playwright';
 import {targets,launchOptions} from './browser-targets.mjs';
 
 const assets={'demo-contact-v1.html':'text/html; charset=utf-8','demo-contact-v1.mjs':'text/javascript',
- 'demo-attendance-v1.mjs':'text/javascript','former-athlete-archive-v1.mjs':'text/javascript','chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
+ 'demo-attendance-v1.mjs':'text/javascript','competition-decision-v1.mjs':'text/javascript','former-athlete-archive-v1.mjs':'text/javascript','chat-scoped-rehearsal-v1.mjs':'text/javascript','icon-192.png':'image/png',
  'index.html':'text/html; charset=utf-8','team-notes-052.js':'text/javascript'};
 const server=createServer(async(req,res)=>{
  const filename=req.url.slice(1);
@@ -25,6 +25,22 @@ try{
    await page.goto(origin+'/demo-contact-v1.html');
    await page.getByRole('heading',{name:'連絡デモ'}).waitFor();
    const role=page.locator('#demo-role'),panel=page.locator('#demo-scoped');
+   const decisions=page.locator('#demo-competition-decision'),scenario=decisions.getByLabel('試す状況');
+   await decisions.locator('summary').click();
+   await scenario.selectOption('concurrent');
+   await decisions.getByRole('button',{name:'承認',exact:true}).click();
+   await decisions.getByText('最新の状態：未承認。',{exact:true}).waitFor();
+   await scenario.selectOption('offline');
+   await decisions.getByRole('button',{name:'承認',exact:true}).click();
+   await decisions.getByText(/再送せず、結果を再確認/).waitFor();
+   assert.equal(await decisions.getByRole('button',{name:'承認',exact:true}).isEnabled(),false);
+   await decisions.getByRole('button',{name:'結果を再確認',exact:true}).click();
+   await decisions.getByText('最新の状態：承認済。',{exact:true}).waitFor();
+   await role.getByRole('button',{name:'保護者',exact:true}).click();
+   assert.equal(await decisions.isVisible(),false);
+   await role.getByRole('button',{name:'コーチ',exact:true}).click();
+   await decisions.locator('summary').click();
+   console.log('PASS '+label+' competition approval demo: no rewrite after conflict or lost response');
    const exit=page.locator('#demo-exit'),roster=exit.locator('#demo-exit-roster');
    const group=(name)=>roster.getByRole('list',{name,exact:true});
    const rosterState=async(status)=>{
