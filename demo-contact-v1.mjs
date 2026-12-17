@@ -288,6 +288,16 @@ if(enabled){
   label.textContent='試す状況';
   for(const [v,t] of [['normal','ふつうに承認'],['concurrent','別のコーチが先に差し戻した'],['offline','承認後に通信が切れた']])scenario.add(new Option(t,v));
   label.append(scenario);decisionPanel.append(label,card);
+  const large=element('details'),summary=element('summary','1,000人を超える場合の選手選択');
+  const rosterStatus=element('p','選手一覧をすべて取得できませんでした。');rosterStatus.setAttribute('role','status');
+  const reload=element('button','選手一覧を再取得（デモ）');reload.type='button';
+  const pickerLabel=element('label','選手（デモ）'),picker=element('select');picker.setAttribute('aria-label','選手（デモ）');picker.disabled=true;
+  pickerLabel.append(picker);large.append(summary,rosterStatus,reload,pickerLabel);decisionPanel.append(large);
+  reload.onclick=()=>{
+   rosterStatus.textContent='在籍1,003人を取得（末尾の選手の見本）';
+   picker.replaceChildren(new Option('選手を選択',''),new Option('架空選手1003','sample'));picker.disabled=false;reload.hidden=true;
+  };
+  picker.onchange=()=>{rosterStatus.textContent=picker.value?'架空選手1003の競技記録を開きました（デモ）。':'選手を選択してください。';};
   function seedDecision(){
    const title=document.createElement('h3'),state=document.createElement('p'),controls=document.createElement('div');
    const mode=scenario.value;let simulatedStatus='pending',reads=0;

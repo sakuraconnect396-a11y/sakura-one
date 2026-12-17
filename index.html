@@ -262,7 +262,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </form>
 <p id="menuSaveStatus24" role="status"></p>
 </details>
-<details id="competition56"><summary>競技記録・自己ベスト</summary><label>選手<select id="competitionAthlete56"></select></label><div id="competitionPB56" class="homeStats52"></div><div id="competitionRows56" role="status"></div></details><details id="teamRanking68"><summary>現役ランキング（コーチ確認用）</summary><p class="muted">公式・承認済み記録の暫定順位。種目規格と風条件の完全判定は未対応。共有公開は同意・権限検証後。</p><div id="teamRankRows68" role="status"></div></details><details id="historicalRanking68"><summary>チーム歴代記録</summary><p>公開同意の管理と権限検証が完了するまで表示を停止しています。</p></details><details id="ranking41"><summary>練習量ランキング（コーチ限定）</summary>
+<details id="competition56"><summary>競技記録・自己ベスト</summary><label>選手<select id="competitionAthlete56" disabled></select></label><div id="competitionPB56" class="homeStats52"></div><div id="competitionRows56" role="status"></div></details><details id="teamRanking68"><summary>現役ランキング（コーチ確認用）</summary><p class="muted">公式・承認済み記録の暫定順位。種目規格と風条件の完全判定は未対応。共有公開は同意・権限検証後。</p><div id="teamRankRows68" role="status"></div></details><details id="historicalRanking68"><summary>チーム歴代記録</summary><p>公開同意の管理と権限検証が完了するまで表示を停止しています。</p></details><details id="ranking41"><summary>練習量ランキング（コーチ限定）</summary>
 <form id="rankingForm41"><label>集計項目<select id="rankingMetric41" required></select></label><label>集計する拠点<select id="rankingScope58"><option value="">全拠点</option></select></label><p class="muted" id="rankingScopeNote58">拠点別には、日誌にその拠点が記録された練習だけを含めます。</p><label>開始日<input type="date" id="rankingFrom41" required></label><label>終了日（当日含む）<input type="date" id="rankingTo41" required></label><fieldset><legend>集計する選手</legend><button type="button" id="rankingSelectAll41" disabled>全員を選択</button><p id="rankingSelection41" aria-live="polite"></p><div id="rankingAthletes41"></div></fieldset><button type="submit" id="rankingRun41" disabled>集計</button></form><div id="rankingResult41" role="status"></div><p>練習量は競技力の順位ではありません。</p></details>
 <details id="diary39">
 <summary>選手の練習日誌（試作）</summary>
@@ -792,7 +792,7 @@ function signedIn31(active){
   showPassword31(false);
 }
 
-function reset(){closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+function reset(){clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
 $('login20').onsubmit=async event=>{
   event.preventDefault();
   const button=event.currentTarget.querySelector('button[type=submit]');
@@ -3863,14 +3863,35 @@ function formatResult56(value,unit){
  }
  return unit==='meters'?n.toFixed(2)+' m':n+' 点';
 }
+function clearCompetition56(){
+ competitionGeneration56++;
+ const select=$('competitionAthlete56');
+ select.disabled=true;select.replaceChildren();
+ $('competitionPB56').replaceChildren();$('competitionRows56').replaceChildren();
+}
 async function loadCompetition56(){
- const team=$('team21').value,session=token,generation=++competitionGeneration56,select=$('competitionAthlete56'),root=$('competitionRows56'),pb=$('competitionPB56');
- const current=()=>session===token&&generation===competitionGeneration56&&team===$('team21').value;
- select.replaceChildren();pb.replaceChildren();root.textContent='取得中…';if(!session||!team)return;
- try{const athletes=await request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc,id.asc'}));if(!current())return;select.add(new Option('選手を選択',''));for(const a of athletes)select.add(new Option(a.name,a.id));root.textContent='選手を選択してください。';}catch(e){if(current())root.textContent='選手を取得できません。';}
+ clearCompetition56();
+ const team=$('team21').value,session=token,generation=competitionGeneration56;
+ const select=$('competitionAthlete56'),root=$('competitionRows56');
+ const current=()=>Boolean(session)&&session===token&&generation===competitionGeneration56&&team===$('team21').value&&$('competition56').open;
+ if(!team||!current())return;
+ root.textContent='選手を取得中…';
+ try{
+  const athletes=await scheduleRows037('athletes',{team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc,id.asc'},current);
+  if(!current())return;
+  if(!athletes.length){root.textContent='在籍中の選手はいません。';return;}
+  const options=document.createDocumentFragment();options.append(new Option('選手を選択',''));
+  for(const a of athletes)options.append(new Option(a.name,a.id));
+  select.replaceChildren(options);
+  select.disabled=false;root.textContent='選手を選択してください。';
+ }catch{
+  if(!current())return;
+  root.textContent='選手一覧をすべて取得できませんでした。';
+  root.append(scheduleButton037('選手一覧を再取得',loadCompetition56));
+ }
 }
 $('teamRanking68').addEventListener('toggle',()=>{if($('teamRanking68').open)loadTeamRanking68();});
-$('competition56').addEventListener('toggle',()=>{if($('competition56').open)loadCompetition56();});
+$('competition56').addEventListener('toggle',()=>{$('competition56').open?loadCompetition56():clearCompetition56();});
 $('competitionAthlete56').onchange=()=>loadCompetitionSelection56();
 async function attachCompetitionDecision56(card,row,team,athlete,current){
  const scope=new URLSearchParams({id:'eq.'+row.id,team_id:'eq.'+team,athlete_id:'eq.'+athlete});
@@ -3900,7 +3921,7 @@ async function attachCompetitionDecision56(card,row,team,athlete,current){
 }
 async function loadCompetitionSelection56(message=''){
  const team=$('team21').value,session=token,generation=++competitionGeneration56,athlete=$('competitionAthlete56').value,root=$('competitionRows56'),pb=$('competitionPB56');
- const current=()=>session===token&&generation===competitionGeneration56&&team===$('team21').value&&athlete===$('competitionAthlete56').value;
+ const current=()=>session===token&&generation===competitionGeneration56&&team===$('team21').value&&athlete===$('competitionAthlete56').value&&$('competition56').open;
  pb.replaceChildren();root.textContent='取得中…';if(!athlete){root.textContent='選手を選択してください。';return;}
  try{const rows=await request('/rest/v1/competition_records?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete,select:'id,competition_date,competition_name,event,result_value,result_unit,wind,official,approval_status',order:'competition_date.desc,id.desc',limit:'1000'}));if(!current())return;root.replaceChildren();competitionEntry66(root,team,athlete,true,current,()=>$('competitionAthlete56').onchange());appendCompetitionGrowth67(root,rows,rows.length>=1000);const best=new Map();for(const row of rows){const card=document.createElement('div');card.className='item';const h=document.createElement('strong'),p=document.createElement('p');h.textContent=row.event+'　'+formatResult56(row.result_value,row.result_unit);p.textContent=row.competition_date+' ／ '+row.competition_name+' ／ '+(row.official?'公式':'参考')+' ／ '+({approved:'承認済',pending:'承認待ち',rejected:'未承認'}[row.approval_status]||row.approval_status)+(row.wind==null?'':' ／ 風 '+row.wind+' m/s');card.append(h,p);root.append(card);if(row.approval_status==='pending')attachCompetitionDecision56(card,row,team,athlete,current);if(!row.official||row.approval_status!=='approved'||row.wind!=null&&Number(row.wind)>2)continue;const key=row.event+'|'+row.result_unit,old=best.get(key),n=Number(row.result_value);if(!old||(row.result_unit==='seconds'?n<Number(old.result_value):n>Number(old.result_value)))best.set(key,row);}
  for(const row of best.values()){const card=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');card.style.cssText='background:#fff0f6;border-radius:12px;padding:12px;color:#a90b4d';label.textContent=row.event+' PB候補';value.textContent=formatResult56(row.result_value,row.result_unit);value.style.display='block';card.append(label,value);pb.append(card);}if(!rows.length)root.append('競技記録はありません。');if(message){const feedback=document.createElement('p');feedback.textContent=message;root.prepend(feedback);}const note=document.createElement('p');note.textContent='PB候補は取得した公式・承認済記録から暫定集計。種目別の風条件・規格の確認は未実装です。'+(rows.length===1000?' 最大1000件表示。':'');root.prepend(note);
@@ -3983,7 +4004,7 @@ async function load21(){
     status.textContent='選手一覧をすべて取得できませんでした。「一覧を更新」で再取得してください。';
   }
 }
-$('team21').onchange=()=>{clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
+$('team21').onchange=()=>{if($('competition56').open)loadCompetition56();else clearCompetition56();clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
 function matchesAthleteWriteV1(attempt,rows){
  return Array.isArray(rows)&&rows.length===1&&rows[0]?.id===attempt.id;
 }

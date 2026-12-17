@@ -41,6 +41,8 @@ class TrainingApi:
         self.large_roster = False
         self.roster_failed = False
         self.roster_offsets = []
+        self.competition_picker = False
+        self.competition_offsets = []
         self.athletes = {
             "fixture-team": [
                 dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
@@ -126,6 +128,19 @@ class TrainingApi:
                 return
             if query.get("select") == ["id,name"] and query.get("status") == ["eq.active"] and self.role == "coach":
                 assert request.method == "GET"
+                if self.competition_picker:
+                    assert query["limit"] == ["200"] and query["order"] == ["name.asc,id.asc"]
+                    offset = int(query["offset"][0])
+                    self.competition_offsets.append((team, offset))
+                    if team == "fixture-team":
+                        if offset == 1000 and self.competition_offsets.count((team, 1000)) == 1:
+                            route.fulfill(status=503, json={"message": "fixture roster outage"})
+                            return
+                        rows = [dict(id=f"result-{i:04d}", name=f"架空選手{i:04d}") for i in range(1, 1004)]
+                    else:
+                        rows = [{"id": "d", "name": "別チーム選手"}]
+                    route.fulfill(json=rows[offset:offset + 200])
+                    return
                 if team == "fixture-team" and query.get("order") == ["name.asc,id.asc"]:
                     offset = int(query["offset"][0])
                     assert query["limit"] == ["200"]
@@ -281,6 +296,18 @@ class TrainingApi:
             route.fulfill(json=rows[offset:offset + 200])
         elif url.path == "/rest/v1/team_locations" and parse_qs(url.query).get("select") == ["id,name"] and parse_qs(url.query).get("order") == ["name,id"]:
             route.fulfill(json=[dict(id=name, name=name) for name in ("横浜", "世田谷")])
+        elif url.path == "/rest/v1/competition_records":
+            assert request.method == "GET"
+            filters = parse_qs(url.query)
+            if self.competition_picker:
+                assert self.role == "coach"
+                assert filters["team_id"] == ["eq.fixture-team"]
+                assert filters["athlete_id"] == ["eq.result-1003"]
+                route.fulfill(json=[dict(id="fixture-record", competition_date="2026-12-01",
+                                         competition_name="末尾の架空記録", event="1500m", result_value=285.11,
+                                         result_unit="seconds", wind=None, official=True, approval_status="approved")])
+            else:
+                route.fulfill(json=[])
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -288,7 +315,6 @@ class TrainingApi:
             "/rest/v1/team_events",
             "/rest/v1/notifications",
             "/rest/v1/athlete_locations",
-            "/rest/v1/competition_records",
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
             "/rest/v1/team_locations",
@@ -525,6 +551,31 @@ def check_large_roster(page, api):
     expect(listing).not_to_contain_text("架空選手1003")
     page.locator("#team21").select_option("fixture-team")
     expect(count).to_have_text("3名を表示（取得した選手 3名）")
+
+
+def check_large_competition_picker(page, api):
+    api.competition_picker = True
+    page.locator("#recordsTab49").click()
+    panel = page.locator("#competition56")
+    select = panel.locator("#competitionAthlete56")
+    panel.locator("summary").click()
+    expect(panel.get_by_text("選手一覧をすべて取得できませんでした。")).to_be_visible()
+    expect(select).to_be_disabled()
+    expect(select.locator("option")).to_have_count(0)
+    panel.get_by_role("button", name="選手一覧を再取得").click()
+    expect(select.locator("option")).to_have_count(1004)
+    select.select_option(label="架空選手1003")
+    expect(panel.get_by_text("末尾の架空記録 ／ 公式", exact=False)).to_be_visible()
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(select.locator("option")).to_have_count(2)
+    expect(select).to_have_value("")
+    expect(panel.get_by_text("末尾の架空記録", exact=False)).to_have_count(0)
+    assert api.competition_offsets == [("fixture-team", i) for i in range(0, 1001, 200)] * 2 + [("fixture-other-team", 0)]
+    panel.locator("summary").click()
+    expect(select.locator("option")).to_have_count(0)
+    api.competition_picker = False
+    page.locator("#team21").select_option("fixture-team")
+    page.locator("#adminTab51").click()
 
 
 def check_invites(page, api):
@@ -867,6 +918,13 @@ def check_attendance_demo(page, base):
     expect(large.get_by_text("1,003名を表示（架空の例）")).to_be_visible()
     large.get_by_label("氏名検索（デモ）").fill("架空選手1003")
     expect(large.get_by_text("卒業生：架空選手1003")).to_be_visible()
+    decision = page.locator("#demo-competition-decision")
+    decision.locator(":scope > summary").click()
+    decision.get_by_text("1,000人を超える場合の選手選択").click()
+    expect(decision.get_by_label("選手（デモ）")).to_be_disabled()
+    decision.get_by_role("button", name="選手一覧を再取得（デモ）").click()
+    decision.get_by_label("選手（デモ）").select_option(label="架空選手1003")
+    expect(decision.get_by_text("架空選手1003の競技記録を開きました（デモ）。")).to_be_visible()
     overview = page.locator("#demo-attendance")
     overview.locator(":scope > summary").click()
     overview.get_by_role("button", name="選手登録を開く").click()
@@ -944,6 +1002,7 @@ def main():
             check_athlete_filters(page)
             check_large_roster(page, api)
             check_invites(page, api)
+            check_large_competition_picker(page, api)
             page.locator("#scheduleTab49").click()
             check_coach_attendance_navigation(page, api)
             check_views(page)
