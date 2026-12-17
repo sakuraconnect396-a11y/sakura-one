@@ -38,6 +38,9 @@ class TrainingApi:
         self.patches = []
         self.athlete_creates = []
         self.athlete_checks = []
+        self.large_roster = False
+        self.roster_failed = False
+        self.roster_offsets = []
         self.athletes = {
             "fixture-team": [
                 dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
@@ -95,6 +98,24 @@ class TrainingApi:
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             rows = self.athletes[team]
             query = parse_qs(url.query)
+            if query.get("select") == ["id,name,grade,event,status,competition_category"]:
+                assert self.role == "coach"
+                assert query["order"] == ["name.asc,id.asc"]
+                assert query["limit"] == ["200"]
+                offset = int(query["offset"][0])
+                if self.large_roster and team == "fixture-team":
+                    self.roster_offsets.append(offset)
+                    if offset == 1000 and not self.roster_failed:
+                        self.roster_failed = True
+                        route.fulfill(status=503, json={"message": "fixture roster outage"})
+                        return
+                    rows = [
+                        dict(id=f"roster-{i:04d}", name=f"架空選手{i:04d}", grade="高1", event="長距離",
+                             status="graduated" if i == 1003 else "withdrawn" if i == 1002 else "active")
+                        for i in range(1, 1004)
+                    ]
+                route.fulfill(json=rows[offset:offset + 200])
+                return
             if query.get("select") == ["id"] and "id" in query:
                 athlete_id = query["id"][0].removeprefix("eq.")
                 self.athlete_checks.append((team, athlete_id))
@@ -477,6 +498,35 @@ def check_athlete_filters(page):
     expect(cards).to_have_count(3)
 
 
+def check_large_roster(page, api):
+    api.large_roster = True
+    refresh = page.locator("#refresh21")
+    status = page.locator("#message21")
+    listing = page.locator("#list21")
+    count = page.locator("#athleteCount30")
+    refresh.click()
+    expect(status).to_contain_text("選手一覧をすべて取得できませんでした")
+    expect(listing).to_be_empty()
+    expect(page.locator("#athleteFilters30")).to_be_hidden()
+    refresh.click()
+    expect(count).to_have_text("1003名を表示（取得した選手 1003名）")
+    expect(listing.get_by_role("heading", name="卒業生（1名）")).to_be_visible()
+    expect(listing.get_by_role("heading", name="退会者（1名）")).to_be_visible()
+    page.locator("#athleteNameFilter30").fill("架空選手1003")
+    expect(count).to_have_text("1名を表示（取得した選手 1003名）")
+    graduate = listing.locator("button:visible").and_(listing.get_by_role("button", name="編集", exact=True))
+    expect(graduate).to_have_count(1)
+    graduate.click()
+    expect(page.locator("#name21")).to_have_value("架空選手1003")
+    assert api.roster_offsets == list(range(0, 1001, 200)) * 2
+    api.large_roster = False
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(listing).to_contain_text("別チーム選手")
+    expect(listing).not_to_contain_text("架空選手1003")
+    page.locator("#team21").select_option("fixture-team")
+    expect(count).to_have_text("3名を表示（取得した選手 3名）")
+
+
 def check_invites(page, api):
     invite = page.get_by_label("生徒用招待コード（7日間・1回限り）")
     issue = page.locator("#list21 > section > div > .item").filter(has_text="架空 Ａ").get_by_role(
@@ -809,6 +859,14 @@ def check_coach_attendance_navigation(page, api):
 
 def check_attendance_demo(page, base):
     page.goto(base + "/demo-contact-v1.html")
+    large = page.locator("#demo-large-roster")
+    large.locator("summary").click()
+    expect(large.get_by_role("status")).to_contain_text("すべて取得できませんでした")
+    expect(large.get_by_text("1,003名を表示", exact=False)).to_have_count(0)
+    large.get_by_role("button", name="一覧を更新（デモ）").click()
+    expect(large.get_by_text("1,003名を表示（架空の例）")).to_be_visible()
+    large.get_by_label("氏名検索（デモ）").fill("架空選手1003")
+    expect(large.get_by_text("卒業生：架空選手1003")).to_be_visible()
     overview = page.locator("#demo-attendance")
     overview.locator(":scope > summary").click()
     overview.get_by_role("button", name="選手登録を開く").click()
@@ -884,6 +942,7 @@ def main():
             check_home_load_isolation(page, api)
             page.locator("#adminTab51").click()
             check_athlete_filters(page)
+            check_large_roster(page, api)
             check_invites(page, api)
             page.locator("#scheduleTab49").click()
             check_coach_attendance_navigation(page, api)

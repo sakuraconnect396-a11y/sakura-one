@@ -3933,7 +3933,8 @@ async function loadIndividual54(root,team,athlete,generation){
 async function load21(){
   loadEvents46();
   const generation=++epoch;
-  const team=$('team21').value;
+  const team=$('team21').value,session=token;
+  const current=()=>Boolean(session)&&session===token&&generation===epoch&&team===$('team21').value;
   const list=$('list21');
   const status=$('message21');
   list.replaceChildren();
@@ -3942,11 +3943,11 @@ async function load21(){
   $('athleteFilters30').hidden=true;
   status.textContent='取得中…';
   try{
-    const query=new URLSearchParams({
+    if(!team||!current()){status.textContent='';return;}
+    const rows=await scheduleRows037('athletes',{
       select:'id,name,grade,event,status,competition_category',team_id:'eq.'+team,order:'name.asc,id.asc'
-    });
-    const rows=await request('/rest/v1/athletes?'+query);
-    if(generation!==epoch||!token)return;
+    },current);
+    if(!current())return;
     status.textContent=rows.length?'':'登録済みの選手はいません。';
     if(rows.length)athleteGroups30=createAthleteSections30(list);
     for(const athlete of rows){
@@ -3955,7 +3956,7 @@ async function load21(){
       const name=document.createElement('p');
       name.textContent=[athlete.name,athlete.grade,({male:'男子',female:'女子'}[athlete.competition_category]||'競技区分未設定'),athlete.event,labels21[athlete.status]].filter(Boolean).join(' ／ ');
       const edit=inviteButton32('編集',()=>{
-        if(generation!==epoch||!token||athleteWriteV1)return;
+        if(!current()||athleteWriteV1)return;
         $('writeStatus21').textContent='';editing=athlete.id;
         $('name21').value=athlete.name;
         $('grade21').value=athlete.grade||'';$('competitionCategory70').value=athlete.competition_category||'';
@@ -3976,8 +3977,10 @@ async function load21(){
       renderInvites32(team,athlete,inviteActions,inviteCodes,inviteStatus);
     }
     renderAthleteFilters30();
-  }catch(error){
-    if(generation===epoch)status.textContent='取得失敗（'+error.message+'）';
+  }catch{
+    if(!current())return;
+    list.replaceChildren();athleteCards30=[];athleteGroups30.clear();$('athleteFilters30').hidden=true;
+    status.textContent='選手一覧をすべて取得できませんでした。「一覧を更新」で再取得してください。';
   }
 }
 $('team21').onchange=()=>{clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;

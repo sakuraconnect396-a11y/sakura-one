@@ -310,16 +310,41 @@ if(enabled){
   scenario.onchange=seedDecision;seedDecision();
  }
  decision.addEventListener('toggle',renderDecisionDemo);
+ const largeRoster=document.querySelector('#demo-large-roster');
+ const rosterResult=document.querySelector('#demo-roster-result');
+ const rosterStatus=document.querySelector('#demo-roster-status');
+ let largeRosterRecovered=false;
+ function renderLargeRoster(){
+  largeRoster.hidden=role!=='coach';
+  rosterResult.replaceChildren();rosterStatus.textContent='';
+  if(role!=='coach'||!largeRoster.open)return;
+  if(!largeRosterRecovered){
+   rosterStatus.textContent='選手一覧をすべて取得できませんでした。「一覧を更新」で再取得してください。';
+   return;
+  }
+  rosterStatus.textContent='1,003名を表示（架空の例）';
+  const search=element('input');search.placeholder='例：架空選手1003';search.setAttribute('aria-label','氏名検索（デモ）');
+  const match=element('p','氏名を入力して一覧の末尾を検索できます。');match.setAttribute('role','status');
+  search.oninput=()=>{
+   const q=search.value.trim();
+   match.textContent=q&&'架空選手1003'.includes(q)?'卒業生：架空選手1003':q?'該当する選手はいません（末尾の見本のみ）':'氏名を入力して一覧の末尾を検索できます。';
+  };
+  rosterResult.append(search,match);
+ }
+ largeRoster.ontoggle=renderLargeRoster;
+ document.querySelector('#demo-roster-reload').onclick=()=>{
+  if(role==='coach'&&largeRoster.open){largeRosterRecovered=true;renderLargeRoster();}
+ };
  function open(nextRole){
   dispose();role=nextRole;session={};demoRepresentative=false;
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
-  attendance.render(role);showArchive();resetExit();renderDecisionDemo();
+  attendance.render(role);showArchive();resetExit();renderDecisionDemo();renderLargeRoster();
   dispose=mountScopedChatRehearsal(panel,{request,getSession:()=>session,
    getMemberships:()=>[{role,teams:{id:team,name:'架空のチーム'}}],
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();document.querySelector('#demo-attendance').open=false;decision.open=false;former.open=false;exit.open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();largeRosterRecovered=false;largeRoster.open=false;document.querySelector('#demo-attendance').open=false;decision.open=false;former.open=false;exit.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }
