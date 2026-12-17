@@ -63,13 +63,22 @@ EMPTY_READS = {
 }
 
 
-def run_browser(browser, base):
+EXIT_RPC = {
+    "prepare": "rpc/fixture_prepare_exit_v1",
+    "confirm": "rpc/fixture_confirm_exit_v1",
+}
+EXIT_TEAM = "00000000-0000-0000-0000-000000000098"
+
+
+def run_browser(browser, base, *, exit_only=False):
     page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo", service_workers="block")
-    page.clock.set_fixed_time(TEST_TIME)
+    if not exit_only:
+        page.clock.set_fixed_time(TEST_TIME)
     page.on("pageerror", lambda error: print(error, flush=True))
     events = []
     failures = []
     membership_responses = []
+    exit_attempts = []
 
     def route_request(route):
         request = route.request
@@ -90,7 +99,9 @@ def run_browser(browser, base):
         path = url.path
         if path in {"/auth/v1/token", "/auth/v1/logout"}:
             uri = "http://127.0.0.1:9999/" + path.removeprefix("/auth/v1/")
-        elif path.removeprefix("/rest/v1/") in REST_PATHS:
+        elif path.removeprefix("/rest/v1/") in REST_PATHS or (
+            exit_only and request.method == "POST" and path.removeprefix("/rest/v1/") in EXIT_RPC.values()
+        ):
             uri = "http://127.0.0.1:3000/" + path.removeprefix("/rest/v1/")
         elif path.removeprefix("/rest/v1/") in EMPTY_READS and request.method == "GET":
             route.fulfill(json=[])
@@ -117,6 +128,12 @@ def run_browser(browser, base):
             failure = json.loads(body) if body else {}
             failures.append((path, status, failure.get("code") or failure.get("error_code"), failure.get("message")))
             print(failures[-1], flush=True)
+        if exit_only and path == "/rest/v1/" + EXIT_RPC["confirm"]:
+            exit_attempts.append((request.post_data_json, status, json.loads(body)))
+            if len(exit_attempts) == 1 and status == 200:
+                # DB has committed; simulate losing the first response on the way back.
+                route.abort()
+                return
         route.fulfill(status=status, body=body, content_type="application/json")
 
     page.route("**/*", route_request)
@@ -135,6 +152,49 @@ def run_browser(browser, base):
         expect(page.locator("#member22")).to_be_empty()
 
     page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")
+    if exit_only:
+        page.evaluate("""(routes) => {
+            document.documentElement.dataset.exitWriteRehearsal = 'enabled';
+            window.sakuraExitWriteFixtureV1 = Object.freeze({
+                call(action, data, request) {
+                    if (!Object.hasOwn(routes, action)) throw Error('Unknown fixture operation');
+                    return request('/rest/v1/' + routes[action], {method: 'POST', body: JSON.stringify(data)});
+                }
+            });
+        }""", EXIT_RPC)
+        login(1)
+        page.locator("#adminTab51").tap()
+        page.locator("#team21").select_option(EXIT_TEAM)
+        card = page.locator("#list21 .item").filter(has=page.get_by_text(re.compile(r"^Synthetic Exit Athlete ／")))
+        impact = card.locator("[data-exit-impact]")
+        impact.locator("summary").tap()
+        impact.get_by_role("button", name="卒業の場合を確認").tap()
+        expect(impact.get_by_role("status")).to_contain_text("卒業の場合の事前確認です")
+        expect(impact.get_by_text("解除対象の保護者リンク：1件")).to_be_visible()
+        expect(impact.get_by_text("別の在籍・休会中の選手とのリンクを残す保護者：1件")).to_be_visible()
+        expect(impact.get_by_text("無効化対象の未使用招待：1件")).to_be_visible()
+        expect(impact.locator("li")).to_have_count(4)
+        expect(card.get_by_text(re.compile(r"^Synthetic Exit Athlete ／.+ ／ 在籍$"))).to_be_visible()
+        impact.get_by_role("button", name="卒業を確定（架空データ）").tap()
+        expect(impact.get_by_role("status")).to_contain_text("同じ確認で再試行できます")
+        impact.get_by_role("button", name="同じ確認で再試行（架空データ）").tap()
+        expect(page.locator("#message21")).to_have_text("卒業を確定しました（架空データ）。")
+        expect(card.get_by_text(re.compile(r"^Synthetic Exit Athlete ／.+ ／ 卒業$"))).to_be_visible()
+        expect(card.locator("[data-exit-impact]")).to_have_count(0)
+        expect(page.locator("#list21").get_by_text(re.compile(r"^Synthetic Exit Sibling ／.+ ／ 休会"))).to_be_visible()
+        assert events.count(("/rest/v1/" + EXIT_RPC["prepare"], 200)) == 1
+        assert len(exit_attempts) == 2
+        first, retry = exit_attempts
+        assert first[0] == retry[0] and set(first[0]) == {"p_ticket"}
+        assert first[1:] == (200, {
+            "status": "graduated", "already_applied": False,
+            "guardian_links_removed": 1, "pending_invites_revoked": 1,
+        })
+        assert retry[1:] == (200, {"status": "graduated", "already_applied": True})
+        logout()
+        assert not failures, failures
+        print("Real Auth/REST exit browser: impact, dropped committed response, exact retry and roster reload passed.")
+        return
     login(1)
     expect(page.locator("#adminTab51")).to_be_visible()
     page.locator("#adminTab51").click()
@@ -564,7 +624,8 @@ def run_browser(browser, base):
     expect(practice).to_contain_text("参加予定 → 未定")
     expect(practice.get_by_role("button", name="予定を中止")).to_have_count(0)
     logout()
-    page.clock.set_fixed_time(TEST_TIME)
+    if not exit_only:
+        page.clock.set_fixed_time(TEST_TIME)
 
     login(2)
     page.locator("#scheduleTab49").click()
@@ -718,6 +779,7 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             browser = pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
-            run_browser(browser, f"http://127.0.0.1:{server.server_port}")
+            run_browser(browser, f"http://127.0.0.1:{server.server_port}",
+                        exit_only=os.environ.get("SAKURA_EXIT_BROWSER_ONLY") == "1")
         finally:
             server.shutdown()

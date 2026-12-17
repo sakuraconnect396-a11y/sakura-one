@@ -257,5 +257,9 @@ SQL
   psql_fixture < drafts/former_athlete_exit_ticket_rehearsal_v1.sql
   psql_fixture -c "set sakura.fixture_exit_rest_v1='enabled'" -f - < tests/fixtures/former_exit_rest_v1.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
-  docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/former_exit_real_auth_v1.py
+  docker run --rm -i --network "container:$db" python:3.12-alpine python - before-browser < tests/former_exit_real_auth_v1.py
+  docker rm -f "$bridge" >/dev/null 2>&1 || true
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
+  SAKURA_AUTH_BRIDGE="$bridge" SAKURA_EXIT_BROWSER_ONLY=1 python -B tests/diary_local_auth_browser.py
+  docker run --rm -i --network "container:$db" python:3.12-alpine python - after-browser < tests/former_exit_real_auth_v1.py
 fi
