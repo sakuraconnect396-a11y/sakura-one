@@ -42,6 +42,8 @@ class TrainingApi:
         self.roster_failed = False
         self.roster_offsets = []
         self.competition_picker = False
+        self.competition_history_offsets = []
+        self.fail_competition_history = True
         self.competition_offsets = []
         self.athletes = {
             "fixture-team": [
@@ -303,9 +305,32 @@ class TrainingApi:
                 assert self.role == "coach"
                 assert filters["team_id"] == ["eq.fixture-team"]
                 assert filters["athlete_id"] == ["eq.result-1003"]
-                route.fulfill(json=[dict(id="fixture-record", competition_date="2026-12-01",
-                                         competition_name="末尾の架空記録", event="1500m", result_value=285.11,
-                                         result_unit="seconds", wind=None, official=True, approval_status="approved")])
+                assert filters["order"] == ["competition_date.desc,id.desc"]
+                assert filters["limit"] == ["200"]
+                offset = int(filters["offset"][0])
+                self.competition_history_offsets.append(offset)
+                if offset == 1000 and self.fail_competition_history:
+                    self.fail_competition_history = False
+                    route.fulfill(status=503, json={})
+                    return
+                rows = [
+                    dict(id=f"fixture-record-{i:04d}", competition_date="2026-12-01",
+                         competition_name="最近の架空記録" if i == 0 else f"架空記録{i + 1}",
+                         event="1500m", result_value=285.11, result_unit="seconds",
+                         wind=None, official=True, approval_status="approved")
+                    for i in range(1000)
+                ] + [
+                    dict(id="fixture-record-oldest", competition_date="2025-04-01",
+                         competition_name="過去の架空自己ベスト", event="1500m", result_value=270,
+                         result_unit="seconds", wind=None, official=True, approval_status="approved"),
+                    dict(id="fixture-record-wind", competition_date="2025-03-01",
+                         competition_name="対象外の風速", event="1500m", result_value=255,
+                         result_unit="seconds", wind=2.1, official=True, approval_status="approved"),
+                    dict(id="fixture-record-pending", competition_date="2025-02-01",
+                         competition_name="承認待ちの記録", event="1500m", result_value=240,
+                         result_unit="seconds", wind=None, official=True, approval_status="pending"),
+                ]
+                route.fulfill(json=rows[offset:offset + 200])
             else:
                 route.fulfill(json=[])
         elif url.path in {
@@ -565,11 +590,25 @@ def check_large_competition_picker(page, api):
     panel.get_by_role("button", name="選手一覧を再取得").click()
     expect(select.locator("option")).to_have_count(1004)
     select.select_option(label="架空選手1003")
-    expect(panel.get_by_text("末尾の架空記録 ／ 公式", exact=False)).to_be_visible()
+    expect(panel.get_by_role("button", name="競技記録を読み直す")).to_be_visible()
+    expect(panel.get_by_text("最近の架空記録", exact=False)).to_have_count(0)
+    expect(panel.locator("#competitionPB56")).to_be_empty()
+    panel.get_by_role("button", name="競技記録を読み直す").click()
+    expect(panel.get_by_text("最近の架空記録 ／ 公式", exact=False)).to_be_visible()
+    expect(panel.locator("#competitionPB56")).to_contain_text("4:30.00")
+    expect(panel.get_by_text("PB候補：4:30.00", exact=True)).to_be_visible()
+    expect(panel.get_by_text("全1,003件のうち50件を表示", exact=True)).to_be_visible()
+    more = panel.get_by_role("button", name="さらに50件を表示")
+    for _ in range(20):
+        more.click()
+    expect(panel.get_by_text("全1,003件のうち1,003件を表示", exact=True)).to_be_visible()
+    expect(panel.get_by_text("過去の架空自己ベスト ／ 公式", exact=False)).to_be_visible()
+    expect(more).to_be_hidden()
+    assert api.competition_history_offsets == list(range(0, 1001, 200)) * 2
     page.locator("#team21").select_option("fixture-other-team")
     expect(select.locator("option")).to_have_count(2)
     expect(select).to_have_value("")
-    expect(panel.get_by_text("末尾の架空記録", exact=False)).to_have_count(0)
+    expect(panel.get_by_text("過去の架空自己ベスト", exact=False)).to_have_count(0)
     assert api.competition_offsets == [("fixture-team", i) for i in range(0, 1001, 200)] * 2 + [("fixture-other-team", 0)]
     panel.locator("summary").click()
     expect(select.locator("option")).to_have_count(0)
@@ -925,6 +964,12 @@ def check_attendance_demo(page, base):
     decision.get_by_role("button", name="選手一覧を再取得（デモ）").click()
     decision.get_by_label("選手（デモ）").select_option(label="架空選手1003")
     expect(decision.get_by_text("架空選手1003の競技記録を開きました（デモ）。")).to_be_visible()
+    decision.get_by_text("1,000件を超える競技記録・自己ベスト").click()
+    expect(decision.get_by_text("PB候補：1500m 4:30.00（デモ）")).to_have_count(0)
+    decision.get_by_role("button", name="競技記録を読み直す（デモ）").click()
+    expect(decision.get_by_text("PB候補：1500m 4:30.00（デモ）")).to_be_visible()
+    decision.get_by_role("button", name="次の50件を表示（デモ）").click()
+    expect(decision.get_by_text("全1,003件のうち100件を表示（デモ）")).to_be_visible()
     overview = page.locator("#demo-attendance")
     overview.locator(":scope > summary").click()
     overview.get_by_role("button", name="選手登録を開く").click()

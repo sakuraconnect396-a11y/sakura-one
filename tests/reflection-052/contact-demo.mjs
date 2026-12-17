@@ -26,7 +26,7 @@ try{
    await page.getByRole('heading',{name:'連絡デモ'}).waitFor();
    const role=page.locator('#demo-role'),panel=page.locator('#demo-scoped');
    const decisions=page.locator('#demo-competition-decision'),scenario=decisions.getByLabel('試す状況');
-   await decisions.locator('summary').click();
+   await decisions.locator(':scope > summary').click();
    await scenario.selectOption('concurrent');
    await decisions.getByRole('button',{name:'承認',exact:true}).click();
    await decisions.getByText('最新の状態：未承認。',{exact:true}).waitFor();
@@ -39,7 +39,7 @@ try{
    await role.getByRole('button',{name:'保護者',exact:true}).click();
    assert.equal(await decisions.isVisible(),false);
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
-   await decisions.locator('summary').click();
+   await decisions.locator(':scope > summary').click();
    console.log('PASS '+label+' competition approval demo: no rewrite after conflict or lost response');
    const exit=page.locator('#demo-exit'),roster=exit.locator('#demo-exit-roster');
    const group=(name)=>roster.getByRole('list',{name,exact:true});

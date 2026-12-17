@@ -546,7 +546,7 @@ for(const [label,engine,descriptor] of targets){
   const review=page.locator('#competition56'),picker=review.locator('#competitionAthlete56');
   await review.locator(':scope > summary').click();
   const [selectedAthlete]=await picker.selectOption({label:'架空の選手'});
-  const reviewCard=(name)=>review.locator('#competitionRows56 > .item').filter({hasText:'架空の'+name+'記録会'});
+  const reviewCard=(name)=>review.locator('#competitionRows56 .item').filter({hasText:'架空の'+name+'記録会'});
   const decide=(name)=>reviewCard(name).getByRole('button',{name:'承認',exact:true});
   await decide('競合').click();
   await review.getByText('最新の状態：未承認。',{exact:true}).waitFor();

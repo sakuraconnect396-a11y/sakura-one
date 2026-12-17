@@ -3850,7 +3850,23 @@ function appendMemberCompetition66(panel,team,athlete,role,session){const sectio
    clearParentView035.set(section,clear);
    section.addEventListener('toggle',()=>{if(!section.open)clear();});
  }
- async function load(){const g=++generation;history.textContent='取得中…';try{const rows=await request('/rest/v1/competition_records?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'competition_date,competition_name,event,result_value,result_unit,approval_status,official,wind',order:'competition_date.desc,id.desc',limit:'1000'}));if(!current()||g!==generation)return;history.replaceChildren();appendCompetitionGrowth67(history,rows,rows.length>=1000);for(const r of rows){const p=document.createElement('p');p.textContent=r.competition_date+' ／ '+r.competition_name+' ／ '+r.event+' '+formatResult56(r.result_value,r.result_unit)+' ／ '+(r.official?'公式':'参考')+' ／ '+({pending:'承認待ち',approved:'承認済',rejected:'未承認'}[r.approval_status]||r.approval_status);history.append(p);}if(!rows.length)history.textContent='競技記録はありません。';}catch(e){if(current()&&g===generation)history.textContent='競技記録を取得できません。';}}if(role==='athlete'&&athlete.user_id===uid&&athlete.status==='active')competitionEntry66(entry,team,athlete.id,false,current,load);section.addEventListener('toggle',()=>{if(section.open&&current())load();});}
+ async function load(){
+  const g=++generation,reading=()=>section.open&&current()&&g===generation;
+  history.textContent='取得中…';
+  try{
+   const rows=await loadCompetitionHistory56(team,athlete.id,reading);
+   if(!reading())return;
+   history.replaceChildren();
+   if(!rows.length){history.textContent='競技記録はありません。';return;}
+   appendCompetitionGrowth67(history,rows);
+   appendCompetitionList56(history,rows,reading,r=>{
+    const p=document.createElement('p');
+    p.textContent=r.competition_date+' ／ '+r.competition_name+' ／ '+r.event+' '+formatResult56(r.result_value,r.result_unit)+' ／ '+(r.official?'公式':'参考')+' ／ '+({pending:'承認待ち',approved:'承認済',rejected:'未承認'}[r.approval_status]||r.approval_status);
+    return p;
+   });
+  }catch(e){if(reading())competitionHistoryRetry56(history,load);}
+ }
+ if(role==='athlete'&&athlete.user_id===uid&&athlete.status==='active')competitionEntry66(entry,team,athlete.id,false,current,load);section.addEventListener('toggle',()=>{if(section.open&&current())load();});}
 function formatResult56(value,unit){
  const n=Number(value);
  if(unit==='seconds'){
@@ -3919,17 +3935,59 @@ async function attachCompetitionDecision56(card,row,team,athlete,current){
   retry.onclick=()=>{retry.remove();attachCompetitionDecision56(card,row,team,athlete,current);};card.append(retry);
  }
 }
+function loadCompetitionHistory56(team,athlete,current){
+ return scheduleRows037('competition_records',{
+  team_id:'eq.'+team,athlete_id:'eq.'+athlete,
+  select:'id,competition_date,competition_name,event,result_value,result_unit,wind,official,approval_status',
+  order:'competition_date.desc,id.desc'
+ },current);
+}
+function competitionHistoryRetry56(root,retry,message=''){
+ root.textContent=(message?message+' ':'')+'競技記録をすべて取得できませんでした。';
+ const button=document.createElement('button');button.type='button';button.textContent='競技記録を読み直す';
+ button.onclick=retry;root.append(button);
+}
+function appendCompetitionList56(root,rows,current,render){
+ if(!rows.length)return;
+ const list=document.createElement('div'),status=document.createElement('p'),more=document.createElement('button');
+ status.setAttribute('role','status');
+ more.type='button';more.textContent='さらに50件を表示';
+ root.append(list,status,more);
+ let shown=0;
+ more.onclick=()=>{
+  if(!current())return;
+  const end=Math.min(shown+50,rows.length),fragment=document.createDocumentFragment();
+  for(;shown<end;shown++)fragment.append(render(rows[shown]));
+  list.append(fragment);
+  status.textContent='全'+rows.length.toLocaleString('ja-JP')+'件のうち'+shown.toLocaleString('ja-JP')+'件を表示';
+  more.hidden=shown===rows.length;
+ };
+ more.onclick();
+}
 async function loadCompetitionSelection56(message=''){
  const team=$('team21').value,session=token,generation=++competitionGeneration56,athlete=$('competitionAthlete56').value,root=$('competitionRows56'),pb=$('competitionPB56');
  const current=()=>session===token&&generation===competitionGeneration56&&team===$('team21').value&&athlete===$('competitionAthlete56').value&&$('competition56').open;
  pb.replaceChildren();root.textContent='取得中…';if(!athlete){root.textContent='選手を選択してください。';return;}
- try{const rows=await request('/rest/v1/competition_records?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete,select:'id,competition_date,competition_name,event,result_value,result_unit,wind,official,approval_status',order:'competition_date.desc,id.desc',limit:'1000'}));if(!current())return;root.replaceChildren();competitionEntry66(root,team,athlete,true,current,()=>$('competitionAthlete56').onchange());appendCompetitionGrowth67(root,rows,rows.length>=1000);const best=new Map();for(const row of rows){const card=document.createElement('div');card.className='item';const h=document.createElement('strong'),p=document.createElement('p');h.textContent=row.event+'　'+formatResult56(row.result_value,row.result_unit);p.textContent=row.competition_date+' ／ '+row.competition_name+' ／ '+(row.official?'公式':'参考')+' ／ '+({approved:'承認済',pending:'承認待ち',rejected:'未承認'}[row.approval_status]||row.approval_status)+(row.wind==null?'':' ／ 風 '+row.wind+' m/s');card.append(h,p);root.append(card);if(row.approval_status==='pending')attachCompetitionDecision56(card,row,team,athlete,current);if(!row.official||row.approval_status!=='approved'||row.wind!=null&&Number(row.wind)>2)continue;const key=row.event+'|'+row.result_unit,old=best.get(key),n=Number(row.result_value);if(!old||(row.result_unit==='seconds'?n<Number(old.result_value):n>Number(old.result_value)))best.set(key,row);}
- for(const row of best.values()){const card=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');card.style.cssText='background:#fff0f6;border-radius:12px;padding:12px;color:#a90b4d';label.textContent=row.event+' PB候補';value.textContent=formatResult56(row.result_value,row.result_unit);value.style.display='block';card.append(label,value);pb.append(card);}if(!rows.length)root.append('競技記録はありません。');if(message){const feedback=document.createElement('p');feedback.textContent=message;root.prepend(feedback);}const note=document.createElement('p');note.textContent='PB候補は取得した公式・承認済記録から暫定集計。種目別の風条件・規格の確認は未実装です。'+(rows.length===1000?' 最大1000件表示。':'');root.prepend(note);
- }catch(e){if(current()){
-  root.textContent=(message?message+' ':'')+'競技記録を取得できませんでした。';
-  const retry=document.createElement('button');retry.type='button';retry.textContent='競技記録を読み直す';
-  retry.onclick=()=>loadCompetitionSelection56(message);root.append(retry);
- }}
+ try{
+  const rows=await loadCompetitionHistory56(team,athlete,current);if(!current())return;
+  root.replaceChildren();competitionEntry66(root,team,athlete,true,current,()=>$('competitionAthlete56').onchange());
+  appendCompetitionGrowth67(root,rows);
+  appendCompetitionList56(root,rows,current,row=>{
+   const card=document.createElement('div');card.className='item';const h=document.createElement('strong'),p=document.createElement('p');
+   h.textContent=row.event+'　'+formatResult56(row.result_value,row.result_unit);
+   p.textContent=row.competition_date+' ／ '+row.competition_name+' ／ '+(row.official?'公式':'参考')+' ／ '+({approved:'承認済',pending:'承認待ち',rejected:'未承認'}[row.approval_status]||row.approval_status)+(row.wind==null?'':' ／ 風 '+row.wind+' m/s');
+   card.append(h,p);if(row.approval_status==='pending')attachCompetitionDecision56(card,row,team,athlete,current);return card;
+  });
+  const best=new Map();for(const row of rows){
+   if(!row.official||row.approval_status!=='approved'||row.wind!=null&&Number(row.wind)>2)continue;
+   const key=row.event+'|'+row.result_unit,old=best.get(key),n=Number(row.result_value);
+   if(!old||(row.result_unit==='seconds'?n<Number(old.result_value):n>Number(old.result_value)))best.set(key,row);
+  }
+  for(const row of best.values()){const card=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');card.style.cssText='background:#fff0f6;border-radius:12px;padding:12px;color:#a90b4d';label.textContent=row.event+' PB候補';value.textContent=formatResult56(row.result_value,row.result_unit);value.style.display='block';card.append(label,value);pb.append(card);}
+  if(!rows.length)root.append('競技記録はありません。');
+  if(message){const feedback=document.createElement('p');feedback.textContent=message;root.prepend(feedback);}
+  const note=document.createElement('p');note.textContent='PB候補は閲覧できる全期間の公式・承認済記録から暫定集計。種目別の風条件・規格の確認は未実装です。';root.prepend(note);
+ }catch(e){if(current()){pb.replaceChildren();competitionHistoryRetry56(root,()=>loadCompetitionSelection56(message),message);}}
 }
 let locationCache58=[];
 async function loadLocations58(){const team=$('team21').value,session=token,root=$('locationRows58'),status=$('locationStatus58');root.replaceChildren();status.textContent='取得中…';try{const rows=await request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc'}));if(session!==token||team!==$('team21').value)return;locationCache58=rows;status.textContent=rows.length+'拠点';for(const row of rows){const line=document.createElement('div');line.className='item';const name=document.createElement('strong');name.textContent=row.name+(row.is_active?'':'（停止中）');const toggle=document.createElement('button');toggle.type='button';toggle.className='soft';toggle.textContent=row.is_active?'利用停止':'再開';toggle.onclick=async()=>{toggle.disabled=true;try{await request('/rest/v1/team_locations?id=eq.'+row.id,{method:'PATCH',body:JSON.stringify({is_active:!row.is_active})});loadLocations58();}catch(e){status.textContent='変更できません。権限またはDB設定を確認してください。';toggle.disabled=false;}};line.append(name,toggle);root.append(line);}}catch(e){if(session===token)status.textContent='拠点を取得できません。拠点用DB設定の適用状況を確認してください。';}}

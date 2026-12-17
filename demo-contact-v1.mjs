@@ -298,6 +298,22 @@ if(enabled){
    picker.replaceChildren(new Option('選手を選択',''),new Option('架空選手1003','sample'));picker.disabled=false;reload.hidden=true;
   };
   picker.onchange=()=>{rosterStatus.textContent=picker.value?'架空選手1003の競技記録を開きました（デモ）。':'選手を選択してください。';};
+  const historyExample=element('details'),historyStatus=element('p','競技記録をすべて取得できませんでした。');
+  historyStatus.setAttribute('role','status');
+  const historyRetry=element('button','競技記録を読み直す（デモ）');historyRetry.type='button';
+  historyExample.append(element('summary','1,000件を超える競技記録・自己ベスト'),historyStatus,historyRetry);
+  decisionPanel.append(historyExample);
+  historyRetry.onclick=()=>{
+   historyStatus.textContent='全1,003件のうち50件を表示（デモ）';historyRetry.hidden=true;
+   const more=element('button','次の50件を表示（デモ）');more.type='button';
+   let shown=50;
+   historyExample.append(element('strong','PB候補：1500m 4:30.00（デモ）'),
+    element('p','最新1,000件より古い、架空の記録も含めて計算した例です。'),more);
+   more.onclick=()=>{
+    shown=Math.min(shown+50,1003);historyStatus.textContent='全1,003件のうち'+shown.toLocaleString('ja-JP')+'件を表示（デモ）';
+    more.hidden=shown===1003;
+   };
+  };
   function seedDecision(){
    const title=document.createElement('h3'),state=document.createElement('p'),controls=document.createElement('div');
    const mode=scenario.value;let simulatedStatus='pending',reads=0;
