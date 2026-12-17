@@ -346,23 +346,25 @@ if(enabled){
     onConfirmed:()=>{state.textContent=competitionDecisionLabel[simulatedStatus];},
    });
   }
-  const entryDemo=element('details'),entryStatus=element('p','架空の記録：1500m 4:51.94');
+  const entryDemo=element('details'),entryStatus=element('p');
   entryStatus.setAttribute('role','status');
+  const athleteLabel=element('label','登録する選手の切替（デモ）'),athleteChoice=element('select');
+  for(const name of ['選手A','選手B'])athleteChoice.add(new Option(name));
+  athleteLabel.append(athleteChoice);
   const simulate=element('button','競技記録の登録後に通信を切る（デモ）');
   const verifyEntry=element('button','登録状況を確認する（デモ）');
-  simulate.type=verifyEntry.type='button';verifyEntry.hidden=true;
-  let saved=false;
-  simulate.onclick=()=>{
-   if(saved)return;
-   saved=true;simulate.disabled=true;verifyEntry.hidden=false;
-   entryStatus.textContent='登録結果を確認できません。再送せず、登録状況を確認してください。';
-  };
-  verifyEntry.onclick=()=>{
-   if(!saved)return;
-   entryStatus.textContent='競技記録の登録を確認しました。架空の記録は1件です。';
-   verifyEntry.hidden=true;
-  };
-  entryDemo.append(element('summary','競技記録の登録と通信切断'),entryStatus,simulate,verifyEntry);
+  simulate.type=verifyEntry.type='button';
+  const states=new Map();
+  function drawEntry(){
+   const state=states.get(athleteChoice.value);
+   simulate.disabled=Boolean(state);verifyEntry.hidden=state!=='unknown';
+   entryStatus.textContent=state==='unknown'?'登録結果を確認できません。再送せず、登録状況を確認してください。':
+    state==='confirmed'?'競技記録の登録を確認しました。架空の記録は1件です。':'架空の記録：1500m 4:51.94（確認待ちなし）';
+  }
+  simulate.onclick=()=>{if(!states.has(athleteChoice.value)){states.set(athleteChoice.value,'unknown');drawEntry();}};
+  verifyEntry.onclick=()=>{if(states.get(athleteChoice.value)==='unknown'){states.set(athleteChoice.value,'confirmed');drawEntry();}};
+  athleteChoice.onchange=drawEntry;drawEntry();
+  entryDemo.append(element('summary','競技記録の登録と通信切断'),athleteLabel,entryStatus,simulate,verifyEntry);
   decisionPanel.append(entryDemo);
   scenario.onchange=seedDecision;seedDecision();
  }

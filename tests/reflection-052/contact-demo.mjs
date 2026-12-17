@@ -50,6 +50,11 @@ try{
    await entryDemo.getByRole('button',{name:'競技記録の登録後に通信を切る（デモ）'}).click();
    await entryDemo.getByText(/再送せず、登録状況を確認/).waitFor();
    assert.equal(await entryDemo.getByRole('button',{name:'競技記録の登録後に通信を切る（デモ）'}).isEnabled(),false);
+   const entryAthlete=entryDemo.getByLabel('登録する選手の切替（デモ）');
+   await entryAthlete.selectOption('選手B');
+   await entryDemo.getByText(/確認待ちなし/).waitFor();
+   assert.equal(await entryDemo.getByRole('button',{name:'登録状況を確認する（デモ）'}).count(),0);
+   await entryAthlete.selectOption('選手A');
    await entryDemo.getByRole('button',{name:'登録状況を確認する（デモ）'}).click();
    await entryDemo.getByText('競技記録の登録を確認しました。架空の記録は1件です。',{exact:true}).waitFor();
    await role.getByRole('button',{name:'保護者',exact:true}).click();
