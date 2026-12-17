@@ -141,8 +141,13 @@ expected=$(fingerprint "$source_db" postgres)
 dump_roles "$source_db" "$work/roles.sql"
 sed '/^CREATE ROLE postgres;$/d' "$work/roles.sql" | sql "$restore_db" postgres
 archive "$source_db" postgres "$work/legacy.dump"
+check_stage() {
+  sql "$restore_db" "$1" -At -f - < scripts/check_beta_schema_052.sql |
+    python3 tests/check_recovery_stage.py "$2"
+}
 restore legacy_restore "$work/legacy.dump"
 if [[ "${1:-synthetic}" == catalog ]]; then
+  check_stage legacy_restore legacy
   test "$(sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
   # Each controlled change must affect its own category, then roll back.
   check_metadata_change() {
@@ -188,6 +193,7 @@ python3 tests/build_release_035_sql.py >"$work/035.sql"
 sql "$restore_db" legacy_restore <"$work/035.sql"
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 if [[ "${1:-synthetic}" == catalog ]]; then
+  check_stage legacy_restore 035
   # The original catalog must agree with the fixture.
   # The upgraded database must no longer be mistaken for that starting point.
   python3 scripts/check_v1_legacy.py >"$work/legacy-check.sql"
@@ -201,6 +207,9 @@ for migration in training_diary_environment season_schedule_037 athlete_developm
   sql "$restore_db" legacy_restore <"drafts/$migration.sql"
 done
 
+if [[ "${1:-synthetic}" == catalog ]]; then
+  check_stage legacy_restore 039
+fi
 # Exercise transaction rollback on the real 0.40 migration text.
 { sed '$d' drafts/staff_dashboard_040.sql; printf '%s\n' 'select 1/0;' 'commit;'; } >"$work/040-failure.sql"
 if sql "$restore_db" legacy_restore <"$work/040-failure.sql" >"$work/040-error.log" 2>&1; then
@@ -210,8 +219,12 @@ fi
 grep -q 'division by zero' "$work/040-error.log" || { cat "$work/040-error.log" >&2; exit 1; }
 test "$(sql "$restore_db" legacy_restore -At -c "select to_regclass('public.health_access_history_040') is null and has_column_privilege('authenticated','public.training_logs','condition','SELECT')")" = t
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
+if [[ "${1:-synthetic}" == catalog ]]; then
+  check_stage legacy_restore 039
+fi
 sql "$restore_db" legacy_restore < drafts/staff_dashboard_040.sql
 if [[ "${1:-synthetic}" == catalog ]]; then
+  check_stage legacy_restore 040
   sql "$restore_db" legacy_restore < tests/recovery_v1_health_grants.sql
 fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
@@ -325,8 +338,27 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(fingerprint "$restore_db" reflection_restore)" = "$base_original"
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_040_fingerprint.sql)" = "$before_health"
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_050_fingerprint.sql)" = "$org_original"
-  sql "$restore_db" reflection_restore -At -f - < scripts/check_beta_access_052.sql |
-    python3 -c 'import json,sys; result=json.load(sys.stdin); assert result=={"state":"candidate_access_expected","issues":[]}, result'
+  check_stage reflection_restore 052
+  # Reproduce the legacy table-wide grant only in the disposable restore.
+  # A table grant overrides individual column revocations. Roll it back before
+  # checking the clean database again, including the full candidate ACL.
+  {
+    echo 'begin; grant select on public.training_logs to authenticated;'
+    cat scripts/check_beta_access_052.sql
+    echo 'rollback;'
+    cat scripts/check_beta_access_052.sql
+  } | sql "$restore_db" reflection_restore -At -f - | python3 -c '
+import json, sys
+blocked, clean = map(json.loads, sys.stdin)
+fields = ["condition", "fatigue", "sleep_hours", "weight_kg"]
+expected = [{"name": "public.training_logs." + field,
+             "issue": "unexpected_client_fatigue_read_grant" if field == "fatigue"
+                      else "unexpected_client_health_read_grant"} for field in fields]
+if blocked != {"state": "blocked", "issues": expected}:
+    sys.exit("Legacy health grant was not detected: " + str(blocked))
+if clean != {"state": "candidate_access_expected", "issues": []}:
+    sys.exit("Candidate privileges not restored: " + str(clean))
+print("PASS legacy table grant blocked for all four health fields and rolled back")'
   test "$(sql "$restore_db" reflection_restore -At -c "$invite_rows")" = "$invited"
   sql "$restore_db" reflection_restore < tests/recovery_v1_health_grants.sql
   sql "$restore_db" reflection_restore < tests/recovery_v1_notification_hooks.sql

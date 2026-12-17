@@ -125,11 +125,16 @@ with protected_tables(name,mode) as (values
         =array['reason','status']
   )
   union all
-  select 'public.training_logs.fatigue','unexpected_client_fatigue_read_grant'
-  from pg_catalog.pg_attribute a
-  where a.attrelid=to_regclass('public.training_logs') and a.attname='fatigue' and not a.attisdropped
-    and (has_column_privilege('anon',a.attrelid,a.attnum,'SELECT')
-      or has_column_privilege('authenticated',a.attrelid,a.attnum,'SELECT'))
+  select 'public.training_logs.' || field,
+    case when a.attnum is null then 'missing_health_column'
+         when field='fatigue' then 'unexpected_client_fatigue_read_grant'
+         else 'unexpected_client_health_read_grant' end
+  from (values ('condition'),('fatigue'),('sleep_hours'),('weight_kg')) protected(field)
+  left join pg_catalog.pg_attribute a
+    on a.attrelid=to_regclass('public.training_logs') and a.attname=field and not a.attisdropped
+  where a.attnum is null
+     or has_column_privilege('anon',a.attrelid,a.attnum,'SELECT')
+     or has_column_privilege('authenticated',a.attrelid,a.attnum,'SELECT')
   union all
   select name,issue from table_evidence where issue is not null
   union all

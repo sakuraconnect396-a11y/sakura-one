@@ -192,3 +192,35 @@ test('builder refuses unsafe files and never overwrites an existing output',t=>{
  assert.equal(h.make(p,'too-large.json').status,2);
  assert.equal(existsSync(join(h.dir,'too-large.json')),false);
 });
+
+test('ambiguous evidence cannot conceal failed verification or changed private fields', t => {
+ const h=builderHarness(t);
+ const good=h.make(projectionFixture());
+ assert.equal(good.status,0);
+ const run=()=>spawnSync(process.execPath,[cli,good.out,h.input],{encoding:'utf8'});
+ const valid=readFileSync(good.out,'utf8');
+ writeFileSync(h.input,'{"restore\\u0056erified":false,'+valid.slice(1));
+ assert.equal(run().status,2);
+ writeFileSync(h.input,valid.replace('"count":2','"count":2.00000000000000001'));
+ assert.equal(run().status,2);
+ const alias=join(h.dir,'alias');
+ writeFileSync(h.input,valid);
+ symlinkSync(h.input,alias);
+ assert.equal(spawnSync(process.execPath,[cli,good.out,alias]).status,2);
+ const raw=Buffer.from(valid.replace('auth.example','authXexample'));
+ raw[raw.indexOf('X')]=0xff;
+ writeFileSync(h.input,raw);
+ assert.equal(run().status,2);
+ const output=join(h.dir,'new.json');
+ writeFileSync(h.input,JSON.stringify(projectionFixture()).replace('"z":','"z":"private","\\u007a":'));
+ const result=spawnSync(process.execPath,[builder,h.input,h.key,output],{encoding:'utf8'});
+ assert.equal(result.status,2);
+ assert.equal(existsSync(output),false);
+});
+
+test('matching malformed or normalized issuer strings fail',()=>{
+ for(const authIssuer of ['https:///auth.example','https://@auth.example','https://auth.example/a/../b']){
+  const input={...fixture(),authIssuer};
+  assert.deepEqual(verifyPromotionManifest(input,input).failures,['authIssuer']);
+ }
+});

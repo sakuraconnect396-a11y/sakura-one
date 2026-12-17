@@ -129,6 +129,9 @@ run '通知配信キューDB' node tests/reflection-052/push-worker-db.mjs
 # --- 実PostgreSQLでの競合・権限テスト ---
 run '月謝の競合・取消・復元' python3 -B tests/fee_concurrency_v1.py
 run '招待コードの競合・再利用防止' python3 -B tests/invite_concurrency_v1.py
+run '兄弟姉妹の同時退会と所属権限' python3 -B tests/former_athlete_exit_concurrency_v1.py
+run 'チャット・アルバムと健康情報の権限失効' bash tests/run_beta_chat_album_isolated.sh
+run 'カタログ比較の差分検知' bash tests/test_v1_catalog_compare.sh
 run '振替申請の競合・二重登録防止' python3 -B tests/makeup_concurrency_v1.py
 run '投票・チャット・ノートの権限と競合' python3 -B tests/poll_concurrency_v1.py
 run '通知チケットの一回限り許可' python3 -B tests/push_concurrency_v1.py

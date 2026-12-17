@@ -1049,7 +1049,13 @@ try{
       ['grant execute on function public.confirm_monthly_fees(uuid,uuid[]) to authenticated with grant option','public.confirm_monthly_fees(uuid,uuid[])','unexpected_client_grant_option'],
       ['grant update(payment_status) on public.monthly_fees to authenticated','public.monthly_fees','unexpected_client_table_grant'],
       ['grant select(amount) on public.monthly_fees to anon','public.monthly_fees','anonymous_table_grant'],
-      ['grant select(fatigue) on public.training_logs to authenticated','public.training_logs.fatigue','unexpected_client_fatigue_read_grant'],
+      ...['condition','fatigue','sleep_hours','weight_kg'].flatMap(field =>
+        ['anon','authenticated','public'].map(role => [
+          `grant select(${field}) on public.training_logs to ${role}`,
+          `public.training_logs.${field}`,
+          field==='fatigue'?'unexpected_client_fatigue_read_grant':'unexpected_client_health_read_grant'
+        ])),
+      ['alter table public.training_logs rename column weight_kg to old_weight','public.training_logs.weight_kg','missing_health_column'],
       ['grant execute on function private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean) to anon','private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)','anonymous_function_grant'],
       ['revoke select(amount) on public.monthly_fees from authenticated','public.monthly_fees','missing_client_read_grant'],
       ['alter table public.monthly_fees disable row level security','public.monthly_fees','row_security_disabled'],

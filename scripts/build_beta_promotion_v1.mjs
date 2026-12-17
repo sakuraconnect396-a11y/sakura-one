@@ -1,4 +1,5 @@
 // Offline only: turn explicitly captured projections into a private, keyed manifest.
+import {parseEvidence} from './promotion_json_v1.mjs';
 import {createHmac} from 'node:crypto';
 import {constants} from 'node:fs';
 import {link, mkdtemp, open, rm, writeFile} from 'node:fs/promises';
@@ -76,13 +77,12 @@ async function main(args) {
     return 2;
   }
   const [input, keyPath, output] = args;
-  const decoder = new TextDecoder('utf-8', {fatal: true});
   let key;
   let temp;
   try {
     key = await readPrivate(keyPath, 32);
     if (key.length !== 32) invalid();
-    const projection = JSON.parse(decoder.decode(await readPrivate(input, projectionLimit)));
+    const projection = parseEvidence(await readPrivate(input, projectionLimit));
     const manifest = build(projection, key);
     temp = await mkdtemp(join(dirname(output), '.sakura-promotion-'));
     const staged = join(temp, 'manifest');
