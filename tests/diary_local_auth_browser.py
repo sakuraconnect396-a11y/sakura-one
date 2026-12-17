@@ -140,16 +140,61 @@ def run_browser(browser, base, *, exit_only=False):
     page.goto(base + "/")
     page.set_default_timeout(9000)
 
-    def login(role, tab="#homeTab45"):
-        page.locator("#email20").fill(f"diary-role-{role}@example.invalid")
-        page.locator("#password20").fill("diary-fixture-password")
-        page.locator("#login20 button[type=submit]").click()
-        expect(page.locator(tab)).to_have_attribute("aria-pressed", "true", timeout=12000)
+    def login(role, tab="#homeTab45", *, target=page):
+        target.locator("#email20").fill(f"diary-role-{role}@example.invalid")
+        target.locator("#password20").fill("diary-fixture-password")
+        target.locator("#login20 button[type=submit]").click()
+        expect(target.locator(tab)).to_have_attribute("aria-pressed", "true", timeout=12000)
 
     def logout():
         page.locator("#logout20").click()
         expect(page.locator("#login20")).to_be_visible()
         expect(page.locator("#member22")).to_be_empty()
+
+    def verify_attendance_race(parent_form):
+        # Independent cookies/storage and a real athlete Auth session. The
+        # parent form has a previously confirmed DB timestamp from this page.
+        athlete_page = browser.new_page(
+            viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True,
+            timezone_id="Asia/Tokyo", service_workers="block",
+        )
+        try:
+            athlete_page.clock.set_fixed_time(TEST_TIME)
+            athlete_page.route("**/*", route_request)
+            athlete_page.goto(base + "/")
+            athlete_page.set_default_timeout(9000)
+            login(2, target=athlete_page)
+            athlete_page.locator("#scheduleTab49").click()
+            section = athlete_page.locator("#member22 details").filter(
+                has=athlete_page.get_by_text("Synthetic A：練習・大会の出欠", exact=True))
+            section.locator("summary").click()
+            form = section.locator("form").filter(has_text="Fixture East")
+            choice = form.get_by_label("出欠", exact=True)
+            expect(choice).to_have_value("undecided")
+            choice.select_option("absent")
+            form.get_by_label("欠席理由", exact=True).select_option("学校行事")
+            form.get_by_label("欠席理由の補足").fill("架空の選手本人の回答")
+            form.get_by_role("button", name="出欠を保存").click()
+            expect(form).to_contain_text("保存しました。")
+
+            parent_choice = parent_form.get_by_label("出欠", exact=True)
+            parent_choice.select_option("attending")
+            parent_save = parent_form.get_by_role("button", name="出欠を保存")
+            parent_save.click()
+            expect(parent_form).to_contain_text("上書きせず、最新の回答を読み直してください。")
+            expect(parent_choice).to_have_value("attending")
+            expect(parent_save).to_be_disabled()
+            parent_form.get_by_role("button", name="最新の回答を読み直す").click()
+            expect(parent_choice).to_have_value("absent")
+            expect(parent_form.get_by_label("欠席理由の補足")).to_have_value("架空の選手本人の回答")
+
+            # After reviewing the fresh answer, the parent can intentionally
+            # change it back. Preserve the existing fixture's total of five.
+            parent_choice.select_option("undecided")
+            parent_save.click()
+            expect(parent_form).to_contain_text("保存しました。")
+        finally:
+            athlete_page.context.close()
 
     page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")
     if exit_only:
@@ -585,6 +630,8 @@ def run_browser(browser, base, *, exit_only=False):
             response.locator("select").first.select_option("undecided")
             response.get_by_role("button", name="出欠を保存").click()
             expect(response).to_contain_text("保存しました。")
+            if index == 1 and location == "Fixture East":
+                verify_attendance_race(response)
         page.locator("#recordsTab49").click()
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()
@@ -621,7 +668,11 @@ def run_browser(browser, base, *, exit_only=False):
     expect(practice).to_contain_text("終了済み：出欠履歴のみ表示")
     practice.get_by_text("変更履歴", exact=True).click()
     expect(practice).to_contain_text("保護者（ID ")
-    expect(practice).to_contain_text("参加予定 → 未定")
+    expect(practice.locator("ol li")).to_have_count(3)
+    expect(practice.locator("ol li").nth(0)).to_contain_text("欠席 → 未定")
+    expect(practice.locator("ol li").nth(1)).to_contain_text("選手本人 ／ 未定 → 欠席 ／ 架空の選手本人の回答")
+    expect(practice.locator("ol li").nth(2)).to_contain_text("参加予定 → 未定")
+    expect(practice).not_to_contain_text("未定 → 参加予定")
     expect(practice.get_by_role("button", name="予定を中止")).to_have_count(0)
     logout()
     if not exit_only:

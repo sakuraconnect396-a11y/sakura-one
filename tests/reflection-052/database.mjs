@@ -453,6 +453,8 @@ try{
     const [athleteAnswer]=await save(self,guardian.updated_at,'undecided',null);
     assert.equal(athleteAnswer.updated_by,self);
     assert.equal(athleteAnswer.status,'undecided');
+    assert.deepEqual(await save(parent,guardian.updated_at,'attending',null),[],
+      'The guardian must reload after the athlete changes the answer');
     assert.deepEqual(await query(db,'select status,reason from public.event_attendance where event_id=$1',[event]),[{status:'undecided',reason:null}]);
     const audit=(actor,instance=db,before=null)=>runAs(instance,actor,tx=>query(tx,
       'select id,actor_role,actor_ref,previous_status,status,reason from public.read_attendance_history_v1($1,$2,$3,$4)',[team,event,athlete,before]));
