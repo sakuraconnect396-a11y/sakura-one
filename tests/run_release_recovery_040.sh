@@ -333,6 +333,10 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   sql "$source_db" organization_restore < tests/recovery_052_contact_seed.sql
   reflection_original=$(sql "$source_db" organization_restore -At -f - < tests/recovery_052_fingerprint.sql)
   archive "$source_db" organization_restore "$work/reflection.dump"
+  if [[ ${SAKURA_CHECK_PRIVATE_RESTORE:-0} == 1 ]]; then
+    chmod 600 "$work/reflection.dump"
+    bash scripts/rehearse_backup_v1.sh "$work/reflection.dump"
+  fi
   restore reflection_restore "$work/reflection.dump"
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_052_fingerprint.sql)" = "$reflection_original"
   test "$(fingerprint "$restore_db" reflection_restore)" = "$base_original"
