@@ -821,6 +821,10 @@ $('login20').onsubmit=async event=>{
   }
 };
 
+function attendanceOnOrAfterV1(date){
+ return '(end_date.gte.'+date+',and(end_date.is.null,event_date.gte.'+date+'))';
+}
+
 async function appendAttendance44(panel,team,athlete,session){
  const section=document.createElement('details'), heading=document.createElement('summary'), root=document.createElement('div');
  heading.textContent=athlete.name+'：練習・大会の出欠';section.append(heading,root);panel.append(section);
@@ -834,7 +838,13 @@ async function appendAttendance44(panel,team,athlete,session){
   try{
    if(saving.size)await Promise.allSettled([...saving]);
    if(!current())return;
-   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,event_type,location,cancelled,attendance_required,calendar_location_id)', 'team_events.event_date':'gte.'+plannerIso26(new Date()),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'}));
+   const today=trainingToday039();
+   const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({
+    team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,
+    select:'event_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,end_date,event_type,location,cancelled,attendance_required,calendar_location_id)',
+    'team_events.or':attendanceOnOrAfterV1(today),
+    'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true',
+   }));
    if(!current())return;
    root.replaceChildren();
    rows.sort((a,b)=>a.team_events.event_date.localeCompare(b.team_events.event_date));
@@ -854,7 +864,9 @@ async function appendAttendance44(panel,team,athlete,session){
    for(const row of rows){
     const form=document.createElement('form'),title=document.createElement('p'),reason=document.createElement('input'),status=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
     status.setAttribute('aria-label','出欠');msg.setAttribute('role','status');
-    title.textContent=[row.team_events.event_date,row.team_events.title,row.team_events.location].filter(Boolean).join(' ／ ');
+    const event=row.team_events;
+    const dateRange=event.end_date&&event.end_date>event.event_date?event.event_date+'〜'+event.end_date:event.event_date;
+    title.textContent=[dateRange,event.title,event.location].filter(Boolean).join(' ／ ');
     for(const [v,l] of [['attending','参加'],['absent','不参加'],['undecided','未定']])status.add(new Option(l,v));
     status.value=row.status;
     let savedAt=row.updated_at, stale=false;
@@ -3510,7 +3522,7 @@ async function loadEvents46(keepMakeup=false){
   const list=document.createElement('div');list.textContent='取得中…';root.replaceChildren(label,todayButton,list);
   const parameters=new URLSearchParams({team_id:'eq.'+team,select:'id,title,event_date,end_date,event_type,location,start_time,notes,cancelled,calendar_location_id',attendance_required:'eq.true',order:'event_date.asc,id.asc',limit:'100'});
   const firstDay=month?month+'-01':today;
-  parameters.set('or','(end_date.gte.'+firstDay+',and(end_date.is.null,event_date.gte.'+firstDay+'))');
+  parameters.set('or',attendanceOnOrAfterV1(firstDay));
   if(month){const [y,m]=month.split('-').map(Number);parameters.append('event_date','lt.'+plannerIso26(new Date(y,m,1)));}
   const events=await request('/rest/v1/team_events?'+parameters);
   if(!current())return;list.replaceChildren();

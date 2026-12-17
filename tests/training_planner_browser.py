@@ -114,6 +114,26 @@ class TrainingApi:
                      event_type="camp" if end else "practice", cancelled=False)
                 for i, title, start, end in events if (end or start) >= first
             ])
+        elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"] and self.role in ("athlete", "parent"):
+            query = parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and query["athlete_id"] == ["eq.a"]
+            assert query["team_events.cancelled"] == ["eq.false"] and request.method == "GET"
+            if query.get("team_events.or") != ["(end_date.gte.2026-12-11,and(end_date.is.null,event_date.gte.2026-12-11))"]:
+                route.fulfill(json=[])
+                return
+            events = [
+                ("camp", "開催中の架空合宿", "2026-12-09", "2026-12-11", "camp", False),
+                ("practice", "今日の架空練習", "2026-12-11", None, "practice", False),
+                ("competition", "明日の架空大会", "2026-12-12", None, "competition", False),
+                ("old", "終了済みの架空合宿", "2026-12-08", "2026-12-10", "camp", False),
+                ("cancelled", "中止の架空大会", "2026-12-12", None, "competition", True),
+            ]
+            route.fulfill(json=[
+                dict(event_id=i, status="attending", reason=None, updated_at="2026-12-09T09:00:00Z",
+                     team_events=dict(title=title, event_date=start, end_date=end, event_type=kind))
+                for i, title, start, end, kind, cancelled in events
+                if (end or start) >= "2026-12-11" and not cancelled
+            ])
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -432,10 +452,28 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
+def check_member_attendance_dates(page):
+    # Dec 10 in UTC, but already Dec 11 in Japan.
+    page.clock.set_fixed_time(datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
+    page.locator("#scheduleTab49").click()
+    panel = page.locator("#member22 details").filter(
+        has=page.get_by_text("架空 Ａ：練習・大会の出欠", exact=True))
+    panel.locator("summary").click()
+    camp = panel.locator("form").filter(has_text="開催中の架空合宿")
+    expect(camp).to_contain_text("2026-12-09〜2026-12-11")
+    expect(camp.get_by_role("button", name="出欠を保存")).to_be_enabled()
+    expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
+    expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
+    expect(panel.get_by_text("終了済みの架空合宿", exact=False)).to_have_count(0)
+    expect(panel.get_by_text("中止の架空大会", exact=False)).to_have_count(0)
+    page.clock.set_fixed_time(TEST_TIME)
+
+
 def check_diary_roles(page, api):
     api.role = "athlete"
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+    check_member_attendance_dates(page)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
     diary.locator("summary").click()
@@ -459,6 +497,7 @@ def check_diary_roles(page, api):
     api.role = "parent"
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+    check_member_attendance_dates(page)
     page.locator("#recordsTab49").click()
     diary.locator("summary").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
@@ -500,6 +539,10 @@ def check_attendance_demo(page, base):
         expect(overview.get_by_text("11/30〜12/1 ／ 月をまたぐ架空の合宿")).to_be_visible()
     overview.get_by_role("button", name="選手登録を開く").click()
     expect(overview.get_by_text("氏名・競技区分・学年を入力します。", exact=False)).to_be_visible()
+    for role in ("選手", "保護者"):
+        page.get_by_role("button", name=role, exact=True).click()
+        overview.get_by_text("開催中の合宿の表示例", exact=True).click()
+        expect(overview.get_by_text("12/1も回答一覧に表示されます。", exact=False)).to_be_visible()
 
 
 def main():

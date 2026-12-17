@@ -52,7 +52,10 @@ export function createAttendanceDemo(panel){
   const capturedRole=role;
   const draft=drafts.get(role)||{...current};
   drafts.set(role,draft);
-  panel.append(node('p','12月の練習 ／ 選手A'));
+  const example=node('details');
+  example.append(node('summary','開催中の合宿の表示例'),
+   node('p','11/30〜12/1 ／ 月をまたぐ架空の合宿。12/1も回答一覧に表示されます。'));
+  panel.append(example,node('p','12月の練習 ／ 選手A'));
   if(draft.saved)panel.append(node('p','回答を保存しました。'));
   const form=node('form'),statusLabel=node('label','練習の出欠'),select=node('select');
   for(const [value,title] of Object.entries(labels))select.add(new Option(title,value));

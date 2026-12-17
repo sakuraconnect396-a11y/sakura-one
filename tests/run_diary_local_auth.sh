@@ -93,6 +93,7 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/training_diary_environment.sql
   psql_fixture < tests/season_schedule_fixture.sql
   psql_fixture < drafts/season_schedule_037.sql
+  psql_fixture -c "update public.team_events set end_date='2026-12-13' where title='Additional practice' and location='Fixture Central';"
   psql_fixture < drafts/athlete_development_038.sql
   psql_fixture < drafts/training_management_039.sql
   psql_fixture < drafts/staff_dashboard_040.sql
