@@ -87,6 +87,13 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
     # The stand-alone owner demo is deliberately not packaged with a beta build.
     page = replace_once(page, r'(?m)^<a id="contactDemoEntryV1"[^>]*>[^<]*</a>$', "")
 
+    # The private student build must never offer device-only recording.
+    page = replace_once(page, r'(?m)^<p>デモは架空データのテスト環境です。</p>$', "")
+    page = replace_once(page, r'(?m)^<button class="soft" id="demo20" [^\n]+</button>$', "")
+    page = replace_once(page, r"(?m)^\$\('demo20'\)\.onclick=.*?;\$\('back20'\)\.onclick=.*?;$", "")
+    if 'id="demo20"' in page or "classList.add('demo20')" in page:
+        raise ValueError("Unexpected demo entry in the student build.")
+
     if scoped_chat_rehearsal:
         room_flag = ' data-legacy-room-rehearsal="enabled"' if legacy_room_rehearsal else ''
         page = replace_once(page, r'\A<!doctype html>\n<html lang="ja">',
