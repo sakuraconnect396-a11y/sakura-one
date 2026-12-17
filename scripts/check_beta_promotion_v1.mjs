@@ -1,5 +1,6 @@
 // Compare two independently produced manifests without logging their contents.
 import {parseEvidence} from './promotion_json_v1.mjs';
+import {readEvidenceFile} from './promotion_file_v1.mjs';
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {verifyPromotionManifest} from '../drafts/beta-promotion-manifest-v1.mjs';
@@ -18,7 +19,8 @@ async function main(paths) {
       console.error('Invalid inputs: use two separate manifest files (up to 64 KiB each).');
       return 2;
     }
-    const manifests = await Promise.all(files.map(async file => parseEvidence(await file.readFile())));
+    const manifests = await Promise.all(files.map(async (file, index) =>
+      parseEvidence(await readEvidenceFile(file, stats[index], 65_536))));
     if (manifests.some(v => !v || typeof v !== 'object' || Array.isArray(v))) {
       console.error('Invalid inputs: both manifests must be JSON objects.');
       return 2;
