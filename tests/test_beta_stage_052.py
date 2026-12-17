@@ -1,4 +1,5 @@
 """Isolated release packaging tests. No keys, accounts or database are needed."""
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -7,7 +8,7 @@ import unittest
 
 from test_beta_build_052 import FIXTURE_SITE, FIXTURE_URL, fixture_key
 from build_beta_052 import BETA_APP_MODULES
-from stage_beta_052 import BLOCKERS, DRAFTS, ROOT, stage, verify
+from stage_beta_052 import BLOCKERS, DRAFTS, ROOT, stage, static_inventory, verify as verify_candidate
 
 
 def run(root, *args):
@@ -44,6 +45,9 @@ class BetaStage(unittest.TestCase):
                 make(out,origin="http://127.0.0.1:18766")
             self.assertFalse(out.exists())
 
+            def verify(path):
+                return verify_candidate(path, root=root, beta_url=FIXTURE_URL)
+
             first = make(out)
             self.assertEqual(first, make(second, origin="HTTPS://Beta.Example.Invalid:443/"))
             self.assertEqual(first, verify(out))
@@ -70,6 +74,21 @@ class BetaStage(unittest.TestCase):
             with self.assertRaises(ValueError): verify(out)
             extra.unlink()
             self.assertEqual(first, verify(out))
+            audit = out / "audit/candidate.json"
+            for change in ({"orderedSql": first["orderedSql"][::-1]}, {"readOnlyChecks": []},
+                           {"sourceCommit": "0"*40}, {"betaProject": "https://other.example.invalid"},
+                           {"siteOrigin": "https://other.example.invalid"}):
+                with self.subTest(field=next(iter(change))):
+                    audit.write_text(json.dumps({**first, **change}))
+                    with self.assertRaises(ValueError):
+                        verify(out)
+            # Rewriting the audit inventory must not bless an unreviewed asset.
+            extra.write_text("Unreviewed file")
+            audit.write_text(json.dumps({**first, "siteFiles": static_inventory(out/"site")}))
+            with self.assertRaises(ValueError):
+                verify(out)
+            extra.unlink()
+            audit.write_text(json.dumps(first))
             approval = out / "site" / "competition-decision-v1.mjs"
             self.assertIn(approval.name, first["siteFiles"])
             self.assertEqual(approval.read_bytes(), (root/approval.name).read_bytes())

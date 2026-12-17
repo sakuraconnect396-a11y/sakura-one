@@ -87,8 +87,16 @@ def stage(commit, site_origin, anon_key, output, *, root=ROOT, beta_url=BETA_URL
     return manifest
 
 
-def verify(output):
-    manifest = json.loads((output / "audit/candidate.json").read_text(encoding="utf-8"))
+def verify(output, *, root=ROOT, beta_url=BETA_URL):
+    audit = output / "audit/candidate.json"
+    if any(path.is_symlink() for path in (output, output / "site", audit.parent, audit)):
+        raise ValueError("Package paths must not be symbolic links.")
+    manifest = json.loads(audit.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or manifest.get("betaProject") != beta_url:
+        raise ValueError("Unexpected beta project.")
+    commit = manifest.get("sourceCommit")
+    if not isinstance(commit, str) or not SHA.fullmatch(commit):
+        raise ValueError("Missing or invalid source revision.")
     if manifest.get("published") is not False or manifest.get("gatesNotVerifiedByStaging") != BLOCKERS:
         raise ValueError("Expected an unpublished candidate; review the source independently.")
     origin = manifest.get("siteOrigin")
@@ -96,6 +104,17 @@ def verify(output):
         raise ValueError("Staged beta hostname does not match the browser origin format.")
     if manifest.get("siteFiles") != static_inventory(output / "site"):
         raise ValueError("Staged assets changed; regenerate from the reviewed source.")
+    # The manifest and site are writable together. Independently rebuild from
+    # the reviewed checkout, including the SQL order and both catalog checks.
+    page = (output / "site/index.html").read_text(encoding="utf-8")
+    keys = re.findall(r"^const key='([^']+)';$", page, re.MULTILINE)
+    if len(keys) != 1:
+        raise ValueError("Expected one beta browser key.")
+    with TemporaryDirectory() as directory:
+        expected = stage(commit, origin, keys[0], Path(directory) / "candidate",
+                         root=root, beta_url=beta_url)
+    if expected != manifest:
+        raise ValueError("Staged candidate differs from the reviewed checkout.")
     return manifest
 
 
