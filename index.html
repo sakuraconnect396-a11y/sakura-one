@@ -3805,12 +3805,14 @@ function competitionEntry66(root,team,athlete,coach,current,reload){const form=d
  let attempt=competitionPending66.get(scope),pending=attempt?.payload??null,phase=pending?'check':'edit',busy=false;
  const active=()=>current()&&form.isConnected;
  const unknown='登録結果を確認できません。再送せず、登録状況を確認してください。';
+ const conflictCheck='重複の可能性があります。再送せず、登録状況を確認してください。';
+ const conflictNotice=()=>attempt?.uniqueConflict?conflictCheck:unknown;
  if(pending){
   date.value=pending.competition_date;name.value=pending.competition_name;event.value=pending.event;
   unit.value=pending.result_unit;value.value=attempt.displayValue;unit.onchange();
   wind.value=pending.wind??'';official.value=pending.official?'yes':'no';note.value=pending.notes??'';
-  status.textContent=attempt.writing?'登録中…':unknown;
-  if(attempt.writing)attempt.onSettled=()=>{if(active()){status.textContent=unknown;draw();}};
+  status.textContent=attempt.writing?'登録中…':conflictNotice();
+  if(attempt.writing)attempt.onSettled=()=>{if(active()){status.textContent=conflictNotice();draw();}};
  }
  function forget(){
   if(attempt&&competitionPending66.get(scope)===attempt)competitionPending66.delete(scope);
@@ -3845,6 +3847,10 @@ function competitionEntry66(root,team,athlete,coach,current,reload){const form=d
   try{
    const found=await read(pending.id);if(!active())return;
    if(found){confirmed=true;finish();}
+   else if(onlyRead&&attempt?.uniqueConflict){
+    forget();pending=null;phase='edit';
+    status.textContent='重複防止のため新しく登録されませんでした。既存の記録を確認するか、入力を見直してください。';
+   }
    else if(onlyRead){phase='retry';status.textContent='まだ登録を確認できません。同じ内容で登録する場合だけ、登録ボタンを押してください。';}
    else{
     // Check again after the asynchronous read. Do not replace another view's attempt.
@@ -3859,11 +3865,12 @@ function competitionEntry66(root,team,athlete,coach,current,reload){const form=d
     confirmed=true;finish();
    }
   }catch(e){
+   if(sent&&e.code==='23505')sent.uniqueConflict=true;
    if(!active())return;
    if(wasNew&&(!sent||e.isAccessError)){
     forget();pending=null;phase='edit';status.textContent=e.isAccessError?'登録できません。所属と登録権限を確認してください。':'競技記録を登録できませんでした。通信を確認して再度お試しください。';
    }else{
-    phase='check';status.textContent=unknown;
+    phase='check';status.textContent=conflictNotice();
    }
   }finally{
    busy=false;

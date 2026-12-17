@@ -61,7 +61,7 @@ const setup=async(browser,device)=>{
   id:'50000000-0000-0000-0000-00000000000'+(i+1),competition_name:'架空の'+name+'記録会',
   competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
  }));
- let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord,secondCompetitionRecord,emptyAttempt;const competitionWrites=[];const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord,secondCompetitionRecord,emptyAttempt,duplicateAttempt,duplicateReads=0;const competitionWrites=[];const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  let coachCompetitionRecord,coachCompetitionPostCount=0,releaseCoachPost,observeCoachPost;
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -191,6 +191,11 @@ const setup=async(browser,device)=>{
      assert.ok(!marathonRecord,'Do not register a second competition record');
      marathonRecord=args;return loseResponse();
     }
+    if(args.competition_name==='架空の冬のマラソン（重複テスト）'){
+     assert.ok(!duplicateAttempt);
+     duplicateAttempt=args.id;
+     return route.fulfill({status:409,json:{code:'23505'},headers:{'access-control-allow-origin':'*'}});
+    }
     assert.equal(args.competition_name,'架空の春のマラソン');
     if(!emptyAttempt){emptyAttempt=args.id;return loseResponse();}
     assert.equal(args.id,emptyAttempt);assert.ok(!secondCompetitionRecord);
@@ -198,6 +203,9 @@ const setup=async(browser,device)=>{
    }else if(url.searchParams.get('athlete_id')==='eq.'+athlete.id){
     const id=url.searchParams.get('id');
     assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+    if(duplicateAttempt&&id==='eq.'+duplicateAttempt&&++duplicateReads===1){
+     return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    }
     data=[marathonRecord,secondCompetitionRecord].filter(row=>row&&(!id||id==='eq.'+row.id));
    }
   }
@@ -516,6 +524,22 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(competitionWrites()[1],competitionWrites()[2]);
   assert.notEqual(competitionWrites()[0],competitionWrites()[1]);
   console.log('PASS '+label+' competition registration: committed response loss rechecks without writing, empty recheck allows same-ID explicit retry');
+  await competitionForm.getByLabel('大会名',{exact:true}).fill('架空の冬のマラソン（重複テスト）');
+  await competitionForm.locator('[name=event]').fill('マラソン');
+  await competitionForm.getByLabel('記録',{exact:true}).fill('2:35:08.125');
+  await competitionForm.getByRole('button',{name:'記録を登録',exact:true}).click();
+  await competitionForm.getByText(/重複の可能性があります/).waitFor();
+  await verifyCompetition.click();
+  await competitionForm.getByText(/重複の可能性があります/).waitFor();
+  assert.equal(await competitionForm.getByLabel('大会名',{exact:true}).isEnabled(),false);
+  await verifyCompetition.click();
+  await competitionForm.getByText(/重複防止のため新しく登録されませんでした/).waitFor();
+  assert.equal(await competitionForm.getByLabel('大会名',{exact:true}).inputValue(),'架空の冬のマラソン（重複テスト）');
+  assert.equal(await competitionForm.getByLabel('大会名',{exact:true}).isEnabled(),true);
+  assert.equal(await competitionForm.getByRole('button',{name:'同じ内容で登録する',exact:true}).count(),0);
+  assert.equal(competitionWrites().length,4);
+  console.log('PASS '+label+' competition registration: uniqueness rejection and delayed read preserve editable input without resending');
+
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
   // not persist into the independent attendance, poll and logout flows.

@@ -133,7 +133,10 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
         events.append((path, status))
         if path == "/rest/v1/team_members" and status == 200:
             membership_responses.append(json.loads(body))
-        if status >= 400 and not (path.endswith("/accept_invite") and status == 400):
+        duplicate_fixture = (registration_only and path == "/rest/v1/competition_records"
+                             and request.method == "POST" and status == 409
+                             and json.loads(body).get("code") == "23505")
+        if status >= 400 and not duplicate_fixture and not (path.endswith("/accept_invite") and status == 400):
             failure = json.loads(body) if body else {}
             failures.append((path, status, failure.get("code") or failure.get("error_code"), failure.get("message")))
             print(failures[-1], flush=True)
@@ -315,6 +318,29 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             has=page.get_by_text("Synthetic Aの競技記録", exact=True))
         own_section.locator("summary").click()
         register_competition(own_section, "隔離選手の架空マラソン", "記録を登録", "承認待ち", "2:36:09.125")
+        form = own_section.locator("form").filter(has=page.get_by_role("heading", name="競技記録を登録"))
+        form.get_by_label("大会名", exact=True).fill("隔離選手の架空マラソン")
+        form.get_by_label(re.compile(r"^種目")).fill("マラソン")
+        form.get_by_label("記録", exact=True).fill("2:36:09.125")
+        before_duplicate_checks = len(competition_checks)
+        form.get_by_role("button", name="記録を登録", exact=True).click()
+        expect(form.get_by_text(re.compile("重複の可能性があります"))).to_be_visible()
+        form.get_by_role("button", name="登録状況を確認する", exact=True).click()
+        expect(form.get_by_text(re.compile("重複防止のため新しく登録されませんでした"))).to_be_visible()
+        expect(form.get_by_label("大会名", exact=True)).to_have_value("隔離選手の架空マラソン")
+        expect(form.get_by_label("大会名", exact=True)).to_be_enabled()
+        expect(form.get_by_role("button", name="同じ内容で登録する", exact=True)).to_have_count(0)
+        sent, code, error = competition_attempts[-1]
+        assert code == 409 and error["code"] == "23505" and "competition_unique_record" in error["message"], error
+        original = competition_attempts[1][0]
+        assert sent["id"] != original["id"] and {
+            key: value for key, value in sent.items() if key != "id"
+        } == {key: value for key, value in original.items() if key != "id"}
+        duplicate_query = {"id": ["eq." + sent["id"]], "team_id": ["eq." + sent["team_id"]],
+                           "athlete_id": ["eq." + sent["athlete_id"]], "select": ["id"]}
+        assert competition_checks[before_duplicate_checks:] == [(duplicate_query, 200, [])] * 2
+        print("Real Auth/PostgREST competition duplicate: database 23505 preserved existing row, unlocked draft and sent one POST.")
+
         logout()
         login(3)
         page.locator("#recordsTab49").click()
@@ -323,7 +349,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
         parent_section.locator("summary").click()
         expect(parent_section.get_by_text(re.compile("隔離選手の架空マラソン.*承認待ち"))).to_have_count(1)
         expect(parent_section.locator("form")).to_have_count(0)
-        assert len(competition_attempts) == 2 and not failures, (competition_attempts, failures)
+        assert len(competition_attempts) == 3 and not failures, (competition_attempts, failures)
         print("Real Auth/PostgREST competition browser: coach and athlete lost committed responses, recovered exact IDs without duplicate posts, parent stayed read-only.")
         return
 

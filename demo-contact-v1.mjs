@@ -352,19 +352,29 @@ if(enabled){
   for(const name of ['選手A','選手B'])athleteChoice.add(new Option(name));
   athleteLabel.append(athleteChoice);
   const simulate=element('button','競技記録の登録後に通信を切る（デモ）');
+  const duplicate=element('button','同じ競技記録を登録してみる（デモ）');
   const verifyEntry=element('button','登録状況を確認する（デモ）');
-  simulate.type=verifyEntry.type='button';
+  simulate.type=duplicate.type=verifyEntry.type='button';
   const states=new Map();
   function drawEntry(){
    const state=states.get(athleteChoice.value);
-   simulate.disabled=Boolean(state);verifyEntry.hidden=state!=='unknown';
+   simulate.disabled=duplicate.disabled=Boolean(state)&&state!=='duplicateConfirmed';
+   verifyEntry.hidden=!['unknown','duplicate'].includes(state);
    entryStatus.textContent=state==='unknown'?'登録結果を確認できません。再送せず、登録状況を確認してください。':
+    state==='duplicate'?'重複の可能性があります。再送せず、登録状況を確認してください。':
+    state==='duplicateConfirmed'?'重複防止のため新しく登録されませんでした。架空の記録は1件のままです。':
     state==='confirmed'?'競技記録の登録を確認しました。架空の記録は1件です。':'架空の記録：1500m 4:51.94（確認待ちなし）';
   }
-  simulate.onclick=()=>{if(!states.has(athleteChoice.value)){states.set(athleteChoice.value,'unknown');drawEntry();}};
-  verifyEntry.onclick=()=>{if(states.get(athleteChoice.value)==='unknown'){states.set(athleteChoice.value,'confirmed');drawEntry();}};
+  simulate.onclick=()=>{if(!simulate.disabled){states.set(athleteChoice.value,'unknown');drawEntry();}};
+  duplicate.onclick=()=>{if(!duplicate.disabled){states.set(athleteChoice.value,'duplicate');drawEntry();}};
+  verifyEntry.onclick=()=>{
+   const state=states.get(athleteChoice.value);
+   if(state==='unknown'||state==='duplicate'){
+    states.set(athleteChoice.value,state==='unknown'?'confirmed':'duplicateConfirmed');drawEntry();
+   }
+  };
   athleteChoice.onchange=drawEntry;drawEntry();
-  entryDemo.append(element('summary','競技記録の登録と通信切断'),athleteLabel,entryStatus,simulate,verifyEntry);
+  entryDemo.append(element('summary','競技記録の登録と通信切断'),athleteLabel,entryStatus,simulate,duplicate,verifyEntry);
   decisionPanel.append(entryDemo);
   scenario.onchange=seedDecision;seedDecision();
  }

@@ -47,6 +47,11 @@ try{
    assert.equal(await longHistory.locator('section').evaluate(el=>el===document.activeElement),true);
    const entryDemo=decisions.locator('details').filter({hasText:'競技記録の登録と通信切断'});
    await entryDemo.locator('summary').click();
+   await entryDemo.getByRole('button',{name:'同じ競技記録を登録してみる（デモ）'}).click();
+   await entryDemo.getByText(/重複の可能性があります/).waitFor();
+   await entryDemo.getByRole('button',{name:'登録状況を確認する（デモ）'}).click();
+   await entryDemo.getByText('重複防止のため新しく登録されませんでした。架空の記録は1件のままです。',{exact:true}).waitFor();
+
    await entryDemo.getByRole('button',{name:'競技記録の登録後に通信を切る（デモ）'}).click();
    await entryDemo.getByText(/再送せず、登録状況を確認/).waitFor();
    assert.equal(await entryDemo.getByRole('button',{name:'競技記録の登録後に通信を切る（デモ）'}).isEnabled(),false);
