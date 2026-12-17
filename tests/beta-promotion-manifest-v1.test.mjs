@@ -7,6 +7,22 @@ const additionalNames=['athlete_roster','fee_settings','fee_receipts','reflectio
 const names=[...originalNames,...additionalNames];
 function fixture(){return {formatVersion:2,datasets:Object.fromEntries(names.map(n=>[n,{count:2,sha256:'a'.repeat(64)}])),authIssuer:'https://auth.example.invalid',publicOrigin:'https://app.example.invalid',restoreVerified:true,roleAccessVerified:true}}
 test('matching manifests pass',()=>assert.deepEqual(verifyPromotionManifest(fixture(),fixture()),{ok:true,failures:[]}));
+test('uncompared fields cannot silently pass promotion or leak their names',()=>{
+ for(const change of [
+  m=>{m.privateField=true},
+  m=>{m.datasets.privateField={count:1,sha256:'b'.repeat(64)}},
+  m=>{m.datasets.accounts.privateField='changed'}
+ ]){
+  const changed=fixture();
+  change(changed);
+  for(const pair of [[fixture(),changed],[changed,fixture()],[changed,changed]]){
+   const result=verifyPromotionManifest(...pair);
+   assert.equal(result.ok,false);
+   assert.doesNotMatch(JSON.stringify(result),/privateField/);
+  }
+ }
+});
+
 test('missing dataset fails',()=>{const b=fixture();delete b.datasets.media;assert.deepEqual(verifyPromotionManifest(fixture(),b).failures,['media'])});
 test('equal counts do not hide changed data',()=>{const b=fixture();b.datasets.diaries.sha256='b'.repeat(64);assert.deepEqual(verifyPromotionManifest(fixture(),b).failures,['diaries'])});
 test('lost accounts or guardian links fail',()=>{const b=fixture();b.datasets.accounts.count=1;b.datasets.guardian_links.count=0;assert.deepEqual(verifyPromotionManifest(fixture(),b).failures,['accounts','guardian_links'])});

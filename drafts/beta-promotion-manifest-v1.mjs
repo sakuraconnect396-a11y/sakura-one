@@ -7,9 +7,11 @@ export const required=Object.freeze([
 ]);
 const own=(value,key)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,key)
  ?value[key]:undefined;
+const manifestFields=['formatVersion','datasets','authIssuer','publicOrigin','restoreVerified','roleAccessVerified'];
+const hasUnknown=(value,allowed)=>Object.keys(value??{}).some(key=>!allowed.includes(key));
 const countAndDigest=value=>{
  const count=own(value,'count'),digest=own(value,'sha256');
- return Number.isSafeInteger(count)&&count>=0&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest);
+ return !hasUnknown(value,['count','sha256'])&&Number.isSafeInteger(count)&&count>=0&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest);
 };
 export function validEndpoint(value, originOnly) {
  if(typeof value!=='string'||!value.startsWith('https://')||/[\s\\?#]/u.test(value)) return false;
@@ -23,6 +25,10 @@ export function verifyPromotionManifest(before,after){
  const failures=[];
  if(own(before,'formatVersion')!==formatVersion||own(after,'formatVersion')!==formatVersion){
   return {ok:false,failures:['formatVersion']};
+ }
+ // Reject evidence that would otherwise be silently ignored. Never echo input keys.
+ if([before,after].some(m=>hasUnknown(m,manifestFields)||hasUnknown(own(m,'datasets'),required))){
+  failures.push('schema');
  }
  for(const name of required){
   const a=own(own(before,'datasets'),name),b=own(own(after,'datasets'),name);
