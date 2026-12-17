@@ -1,5 +1,6 @@
 // Offline only: turn explicitly captured projections into a private, keyed manifest.
 import {parseEvidence} from './promotion_json_v1.mjs';
+import {readEvidenceFile} from './promotion_file_v1.mjs';
 import {createHmac} from 'node:crypto';
 import {constants} from 'node:fs';
 import {link, mkdtemp, open, rm, writeFile} from 'node:fs/promises';
@@ -55,17 +56,9 @@ function build(projection, key) {
 async function readPrivate(path, limit) {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
-    const stat = await file.stat();
-    if (!stat.isFile() || (stat.mode & 0o077) !== 0 || stat.size > limit) invalid();
-    const bytes = Buffer.alloc(limit + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const {bytesRead} = await file.read(bytes, offset, bytes.length - offset, null);
-      if (!bytesRead) break;
-      offset += bytesRead;
-    }
-    if (offset !== stat.size) invalid();
-    return bytes.subarray(0, offset);
+    const stat = await file.stat({bigint: true});
+    if ((stat.mode & 0o077n) !== 0n) invalid();
+    return await readEvidenceFile(file, stat, limit);
   } finally {
     await file.close();
   }

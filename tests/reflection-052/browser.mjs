@@ -213,8 +213,9 @@ const setup=async(browser,device)=>{
    ];
   }
   if(path==='/rest/v1/team_events'&&auth==='coach'&&url.searchParams.get('select')?.includes('calendar_location_id')&&url.searchParams.get('order')==='event_date.asc,id.asc'){
-   if(url.searchParams.getAll('event_date').includes('gte.2026-11-01')){
-    assert.deepEqual(url.searchParams.getAll('event_date'),['gte.2026-11-01','lt.2026-12-01']);
+   if(url.searchParams.has('event_date')){
+    assert.deepEqual(url.searchParams.getAll('event_date'),['lt.2026-12-01']);
+    assert.equal(url.searchParams.get('or'),'(end_date.gte.2026-11-01,and(end_date.is.null,event_date.gte.2026-11-01))');
     data=[{...meet,title:'過去の架空練習',event_type:'practice'}];
    }
   }

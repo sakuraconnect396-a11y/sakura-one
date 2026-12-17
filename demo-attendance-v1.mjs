@@ -39,13 +39,62 @@ export function createAttendanceDemo(panel){
    list.append(node('li',[fmt(row.at),actors[row.actor],labels[row.from]+' → '+labels[row.to],row.reason].filter(Boolean).join(' ／ ')));
   }
   details.append(rows.length?list:node('p','まだ変更履歴はありません。'));
-  panel.append(label,heading,details);
+  const schedule=node('p','対象月に開催日が重なる予定も表示します。');
+  const camp=node('p','11/30〜12/1 ／ 月をまたぐ架空の合宿');
+  const detailExample=node('details');
+  detailExample.append(node('summary','大人数の出欠詳細の表示例'),
+   node('p','開催期間：11/30〜12/1'),
+   node('p','参加予定1000名 ／ 欠席1名 ／ 未定0名'),
+   node('p','1,001人目の回答まで取得する例です。人数と選手は架空です。'));
+  const candidates=node('div'),candidateRetry=button('追加候補を再取得（デモ）');
+  candidates.append(node('p','追加候補を取得できませんでした。上の出欠は確認できます。'),candidateRetry);
+  detailExample.append(candidates);
+  candidateRetry.onclick=()=>{
+   const label=node('label','追加する選手を氏名で検索（デモ）'),search=node('input'),count=node('p');
+   search.type='search';label.append(search);count.setAttribute('role','status');
+   const entries=['架空選手A','架空選手B'].map(name=>{
+    const row=node('label'),cb=node('input');cb.type='checkbox';row.append(cb,document.createTextNode(name));
+    return {row,name,cb};
+   });
+   const update=()=>{
+    for(const entry of entries)entry.row.hidden=!entry.name.toLowerCase().includes(search.value.trim().toLowerCase());
+    count.textContent='表示 '+entries.filter(x=>!x.row.hidden).length+'名 ／ 選択 '+entries.filter(x=>x.cb.checked).length+'名';
+   };
+   search.oninput=update;for(const entry of entries)entry.cb.onchange=update;
+   candidates.replaceChildren(label,count,...entries.map(x=>x.row));update();search.focus();
+  };
+  const registration=button('選手登録を開く');
+  const sample=node('details');
+  sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
+  sample.hidden=true;
+  registration.onclick=()=>{sample.hidden=false;sample.open=true;sample.querySelector('summary').focus();};
+  const home=node('details'), location=node('select'), totals=node('div');
+  location.setAttribute('aria-label','本日の出欠の拠点（デモ）');
+  for(const name of ['全拠点','横浜','世田谷'])location.add(new Option(name,name));
+  const events=[
+   ['横浜','月をまたぐ架空の合宿 ／ 11/30〜12/1','参加予定2名 ／ 欠席1名 ／ 未定0名'],
+   ['世田谷','架空の通常練習 ／ 12/1','参加予定3名 ／ 欠席0名 ／ 未定1名'],
+  ];
+  function draw(){totals.replaceChildren();for(const [venue,title,count] of events){
+   if(location.value==='全拠点'||location.value===venue)totals.append(node('p',venue+' ／ '+title+' ／ '+count));
+  }}
+  location.onchange=draw;draw();
+  home.append(node('summary','本日の出欠状況の表示例'),node('p','12/1（日本時間）'),location,totals);
+  const menus=node('div'), retry=button('練習メニューを再取得（デモ）');
+  menus.setAttribute('role','status');
+  menus.append(node('p','通信エラーの例：練習メニューだけ取得できませんでした。'),retry);
+  retry.onclick=()=>{menus.replaceChildren(node('p','架空の練習メニュー：ジョグ30分'));};
+  home.append(menus);
+  panel.append(home,label,schedule,camp,detailExample,heading,details,registration,sample);
  }
  function respond(){
   const capturedRole=role;
   const draft=drafts.get(role)||{...current};
   drafts.set(role,draft);
-  panel.append(node('p','12月の練習 ／ 選手A'));
+  const example=node('details');
+  example.append(node('summary','開催中の合宿の表示例'),
+   node('p','11/30〜12/1 ／ 月をまたぐ架空の合宿。12/1も回答一覧に表示されます。'));
+  panel.append(example,node('p','12月の練習 ／ 選手A'));
   if(draft.saved)panel.append(node('p','回答を保存しました。'));
   const form=node('form'),statusLabel=node('label','練習の出欠'),select=node('select');
   for(const [value,title] of Object.entries(labels))select.add(new Option(title,value));

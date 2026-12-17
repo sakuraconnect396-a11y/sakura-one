@@ -10,7 +10,7 @@ on:
       - 'drafts/album-server-signature-v1.mjs'
       - 'drafts/album-server-finalize-v1.mjs'
       - 'drafts/beta-promotion-manifest-v1.mjs'
-      - 'scripts/promotion_json_v1.mjs'
+      - 'scripts/promotion_*_v1.mjs'
       - 'scripts/*_beta_promotion_v1.mjs'
       - 'drafts/chat-transport-v1.mjs'
       - 'tests/**'

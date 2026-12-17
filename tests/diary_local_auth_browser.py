@@ -245,6 +245,13 @@ def run_browser(browser, base, *, exit_only=False):
         return
     login(1)
     expect(page.locator("#adminTab51")).to_be_visible()
+    page.clock.set_fixed_time(TEST_TIME.replace(day=13))
+    page.locator("#homeTab45").click()
+    home = page.locator("#homeMenus45")
+    expect(home.get_by_role("heading", name=re.compile(r"Additional practice ／ Fixture Central"))).to_contain_text(
+        "2026-12-12〜2026-12-13")
+    expect(home.get_by_role("heading", name=re.compile(r"Additional practice ／ Fixture West"))).to_have_count(0)
+    page.clock.set_fixed_time(TEST_TIME)
     page.locator("#adminTab51").click()
     expect(page.locator("#list21")).to_contain_text("Synthetic A")
     roster = page.locator("#list21")
@@ -635,6 +642,17 @@ def run_browser(browser, base, *, exit_only=False):
             expect(response).to_contain_text("保存しました。")
             if index == 1 and location == "Fixture East":
                 verify_attendance_race(response)
+        if index == 1:
+            # On the last day the multiday event remains visible; the two
+            # single-day responses are no longer editable through this screen.
+            attendance.locator("summary").click()
+            page.clock.set_fixed_time(TEST_TIME.replace(day=13))
+            attendance.locator("summary").click()
+            expect(attendance.locator("form")).to_have_count(1)
+            ongoing = attendance.locator("form").filter(has_text="Fixture Central")
+            expect(ongoing).to_contain_text("2026-12-12〜2026-12-13")
+            expect(ongoing.get_by_role("button", name="出欠を保存")).to_be_enabled()
+            page.clock.set_fixed_time(TEST_TIME)
         page.locator("#recordsTab49").click()
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()

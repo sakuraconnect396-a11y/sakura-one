@@ -224,3 +224,25 @@ test('matching malformed or normalized issuer strings fail',()=>{
   assert.deepEqual(verifyPromotionManifest(input,input).failures,['authIssuer']);
  }
 });
+
+import {open} from 'node:fs/promises';
+import {readEvidenceFile} from '../scripts/promotion_file_v1.mjs';
+
+test('an evidence snapshot fails closed if it grows, shrinks or changes at the same size',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'sakura-evidence-file-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const path=join(dir,'evidence.json');
+ for (const next of ['fixture-grown','x','fixture-2']) {
+  writeFileSync(path,'fixture-1',{mode:0o600});
+  const file=await open(path,'r');
+  try{
+   const before=await file.stat({bigint:true});
+   assert.equal((await readEvidenceFile(file,before,9)).toString(),'fixture-1');
+   writeFileSync(path,next);
+   await assert.rejects(readEvidenceFile(file,before,9),/Evidence changed/);
+   await assert.rejects(readEvidenceFile(file,await file.stat({bigint:true}),0),/Invalid evidence/);
+  }finally{
+   await file.close();
+  }
+ }
+});
