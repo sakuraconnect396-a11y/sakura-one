@@ -46,7 +46,19 @@ export function createAttendanceDemo(panel){
   sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
   sample.hidden=true;
   registration.onclick=()=>{sample.hidden=false;sample.open=true;sample.querySelector('summary').focus();};
-  panel.append(label,schedule,camp,heading,details,registration,sample);
+  const home=node('details'), location=node('select'), totals=node('div');
+  location.setAttribute('aria-label','本日の出欠の拠点（デモ）');
+  for(const name of ['全拠点','横浜','世田谷'])location.add(new Option(name,name));
+  const events=[
+   ['横浜','月をまたぐ架空の合宿 ／ 11/30〜12/1','参加予定2名 ／ 欠席1名 ／ 未定0名'],
+   ['世田谷','架空の通常練習 ／ 12/1','参加予定3名 ／ 欠席0名 ／ 未定1名'],
+  ];
+  function draw(){totals.replaceChildren();for(const [venue,title,count] of events){
+   if(location.value==='全拠点'||location.value===venue)totals.append(node('p',venue+' ／ '+title+' ／ '+count));
+  }}
+  location.onchange=draw;draw();
+  home.append(node('summary','本日の出欠状況の表示例'),node('p','12/1（日本時間）'),location,totals);
+  panel.append(home,label,schedule,camp,heading,details,registration,sample);
  }
  function respond(){
   const capturedRole=role;

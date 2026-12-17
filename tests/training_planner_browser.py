@@ -134,6 +134,42 @@ class TrainingApi:
                 for i, title, start, end, kind, cancelled in events
                 if (end or start) >= "2026-12-11" and not cancelled
             ])
+        elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"]:
+            query = parse_qs(url.query)
+            assert self.role == "coach" and request.method == "GET"
+            today = "2026-12-11"
+            if (query.get("team_events.event_date") != [f"lte.{today}"]
+                    or query.get("team_events.or") != [f"(end_date.gte.{today},and(end_date.is.null,event_date.gte.{today}))"]):
+                route.fulfill(json=[])
+                return
+            assert query["team_events.cancelled"] == ["eq.false"]
+            assert query["order"] == ["event_id,athlete_id"] and query["limit"] == ["200"]
+            if query["team_id"] == ["eq.fixture-other-team"]:
+                route.fulfill(json=[])
+                return
+            assert query["team_id"] == ["eq.fixture-team"]
+            events = [
+                ("camp", "ホームの架空合宿", "2026-12-09", today, "横浜", False, 201),
+                ("cancel", "ホームの中止済み", today, None, "横浜", True, 1),
+                ("next", "ホームの明日", "2026-12-12", None, "世田谷", False, 1),
+                ("old", "ホームの終了済み", "2026-12-08", "2026-12-10", "世田谷", False, 1),
+                ("practice", "ホームの通常練習", today, None, "世田谷", False, 1),
+            ]
+            rows = [
+                dict(event_id=key, athlete_id=f"fixture-{i:04d}",
+                     status="absent" if key == "camp" and i == 200 else "attending",
+                     reason="架空の欠席理由" if key == "camp" and i == 200 else None,
+                     athletes=dict(name="架空選手"),
+                     team_events=dict(title=title, event_date=start, end_date=end,
+                                      location=location, calendar_location_id=location))
+                for key, title, start, end, location, cancelled, count in events
+                if start <= today <= (end or start) and not cancelled
+                for i in range(count)
+            ]
+            offset = int(query["offset"][0])
+            route.fulfill(json=rows[offset:offset + 200])
+        elif url.path == "/rest/v1/team_locations" and parse_qs(url.query).get("select") == ["id,name"] and parse_qs(url.query).get("order") == ["name,id"]:
+            route.fulfill(json=[dict(id=name, name=name) for name in ("横浜", "世田谷")])
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -505,6 +541,34 @@ def check_diary_roles(page, api):
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
 
 
+def check_coach_home_attendance(page):
+    page.clock.set_fixed_time(datetime(2026, 12, 10, 17, tzinfo=timezone.utc))
+    page.locator("#homeTab45").click()
+    home = page.locator("#homeMenus45")
+    expect(home.locator(".homeHead52")).to_contain_text("12/11")
+    expect(home.get_by_role("heading", name="ホームの架空合宿", exact=False)).to_have_text(
+        "ホームの架空合宿 ／ 横浜 ／ 2026-12-09〜2026-12-11")
+    expect(home.get_by_text("200名", exact=True)).to_be_visible()
+    expect(home.get_by_text("架空選手：架空の欠席理由")).to_be_visible()
+    expect(home.get_by_role("heading", name="ホームの通常練習", exact=False)).to_be_visible()
+    for excluded in ("中止済み", "終了済み", "明日"):
+        expect(home.get_by_text("ホームの" + excluded, exact=False)).to_have_count(0)
+    venue = home.get_by_label("本日の出欠の拠点")
+    venue.select_option(label="世田谷")
+    expect(home.get_by_role("heading", name="ホームの架空合宿", exact=False)).to_have_count(0)
+    expect(home.get_by_role("heading", name="ホームの通常練習", exact=False)).to_be_visible()
+    venue.select_option(label="全拠点")
+    expect(home.get_by_text("200名", exact=True)).to_be_visible()
+    page.locator("#adminTab51").click()
+    page.locator("#team21").select_option("fixture-other-team")
+    page.locator("#homeTab45").click()
+    expect(home.get_by_text("本日の出欠対象予定はありません。")).to_be_visible()
+    expect(home.get_by_text("架空の欠席理由", exact=False)).to_have_count(0)
+    page.locator("#adminTab51").click()
+    page.locator("#team21").select_option("fixture-team")
+    page.clock.set_fixed_time(TEST_TIME)
+
+
 def check_coach_attendance_navigation(page):
     root = page.locator("#events46")
     expect(root.get_by_text("開催中の合宿", exact=False)).to_be_visible()
@@ -533,6 +597,11 @@ def check_attendance_demo(page, base):
     page.goto(base + "/demo-contact-v1.html")
     overview = page.locator("#demo-attendance")
     overview.locator(":scope > summary").click()
+    overview.get_by_text("本日の出欠状況の表示例", exact=True).click()
+    expect(overview.get_by_text("参加予定2名 ／ 欠席1名", exact=False)).to_be_visible()
+    overview.get_by_label("本日の出欠の拠点（デモ）").select_option(label="世田谷")
+    expect(overview.get_by_text("参加予定2名 ／ 欠席1名", exact=False)).to_have_count(0)
+    expect(overview.get_by_text("架空の通常練習", exact=False)).to_be_visible()
     month = overview.get_by_label("対象月")
     for period in ("2026-11", "2026-12"):
         month.select_option(period)
@@ -577,6 +646,7 @@ def main():
             check_signup_invite(page, api)
             login(page)
             expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+            check_coach_home_attendance(page)
             page.locator("#adminTab51").click()
             check_athlete_filters(page)
             check_invites(page, api)
