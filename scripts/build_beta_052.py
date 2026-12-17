@@ -11,6 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = re.compile(r"https://([a-z0-9]{20})\.supabase\.co")
 TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 ASSETS = ("icon-180.png", "icon-192.png", "icon-512.png", "sakura-one-logo.png", "sakura-one-logo-transparent.png")
+BETA_APP_MODULES = ("reflection-app-052.mjs", "team-notes-052.js", "competition-decision-v1.mjs")
+# These optional entry points already have gates in the app. A normal package
+# must not include them just because index.html mentions them.
+OPTIONAL_PAGE_MODULES = frozenset({
+    "former-athlete-archive-v1.mjs", "chat-scoped-rehearsal-v1.mjs", "drafts/chat-contact-integration-v1.mjs",
+})
+PAGE_MODULE_IMPORT = re.compile(r"""\bimport\(\s*['"]\./([a-zA-Z0-9_./-]+\.mjs)['"]\s*\)""")
 LEGACY_ROOM_MODULES = (
     "chat-contact-integration-v1.mjs", "chat-beta-mount-v1.mjs", "chat-room-view-v1.mjs",
     "chat-room-controller-v1.mjs", "chat-rest-v1.mjs",
@@ -171,8 +178,11 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
     ):
         worker = replace_once(worker, marker, json.dumps(value))
 
+    unknown_modules = set(PAGE_MODULE_IMPORT.findall(page)) - set(BETA_APP_MODULES) - OPTIONAL_PAGE_MODULES
+    if unknown_modules:
+        raise ValueError("Inspect new app modules before staging: " + ", ".join(sorted(unknown_modules)))
     names = [*ASSETS]
-    pending = ["reflection-app-052.mjs", "team-notes-052.js", "competition-decision-v1.mjs"]
+    pending = list(BETA_APP_MODULES)
     if scoped_chat_rehearsal:
         pending.append("chat-scoped-rehearsal-v1.mjs")
     if legacy_room_rehearsal:

@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -96,6 +97,20 @@ class BetaBuild(unittest.TestCase):
                 self.assertFalse((parent/folder/"demo-contact-v1.mjs").exists())
                 self.assertFalse((parent/folder/"demo-attendance-v1.mjs").exists())
                 self.assertNotIn('data-legacy-room-rehearsal="enabled"', (parent/folder/"index.html").read_text())
+
+    def test_new_entry_point_requires_review_before_any_output(self):
+        with TemporaryDirectory() as d:
+            parent = Path(d)
+            root = parent / "review"
+            root.mkdir()
+            page = (ROOT / "index.html").read_text().replace(
+                "import('./competition-decision-v1.mjs')", "import('./unreviewed-workflow-v1.mjs')")
+            (root / "index.html").write_text(page)
+            shutil.copyfile(ROOT / "manifest.webmanifest", root / "manifest.webmanifest")
+            shutil.copytree(ROOT / "scripts", root / "scripts")
+            with self.assertRaisesRegex(ValueError, "Inspect new app modules.*unreviewed-workflow-v1"):
+                build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, parent / "out", root=root)
+            self.assertFalse((parent / "out").exists())
 
     def test_copied_root_uses_the_exact_browser_origin(self):
         with TemporaryDirectory() as d:
