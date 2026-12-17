@@ -155,6 +155,43 @@ CHAT_FIXTURE
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  # Use the captured legacy RPC, not a browser stub or a new production migration.
+  sed -n '/^CREATE OR REPLACE FUNCTION public.register_event_athletes(/,/^grant execute on function public.register_event_athletes(/p' \
+    tests/fixtures/legacy_catalog_schema.sql | psql_fixture
+  psql_fixture <<'ATTENDANCE_REGISTRATION_FIXTURE'
+insert into public.team_events(team_id,id,title,event_date,event_type,cancelled,attendance_required)
+values ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000074',
+        '隔離ブラウザーの参加対象登録','2026-12-18','competition',false,true);
+insert into public.event_attendance(team_id,event_id,athlete_id,status,reason)
+select team_id,'70000000-0000-0000-0000-000000000074',id,'absent','元の架空の欠席理由'
+from public.athletes where team_id='00000000-0000-0000-0000-000000000001' and name='Synthetic A';
+ATTENDANCE_REGISTRATION_FIXTURE
+  docker kill --signal=SIGUSR1 "$api" >/dev/null
+  docker rm -f "$bridge" >/dev/null 2>&1 || true
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
+  SAKURA_AUTH_BRIDGE="$bridge" SAKURA_REGISTRATION_BROWSER_ONLY=1 python -B tests/diary_local_auth_browser.py
+  psql_fixture <<'ATTENDANCE_REGISTRATION_ASSERT'
+begin;
+do $$
+declare event_id_fixture uuid := '70000000-0000-0000-0000-000000000074';
+begin
+  if (select count(*) from public.event_attendance where event_id=event_id_fixture) <> 2
+  or not exists (select 1 from public.event_attendance ea join public.athletes a
+                on a.team_id=ea.team_id and a.id=ea.athlete_id
+                where ea.event_id=event_id_fixture and a.name='Synthetic B' and ea.status='attending'
+                and ea.updated_by='10000000-0000-0000-0000-000000000001')
+  or not exists (select 1 from public.event_attendance ea join public.athletes a
+                on a.team_id=ea.team_id and a.id=ea.athlete_id
+                where ea.event_id=event_id_fixture and a.name='Synthetic A' and ea.status='absent'
+                and ea.reason='元の架空の欠席理由') then
+    raise exception 'Attendance registration changed an existing response or did not record the coach';
+  end if;
+end $$;
+delete from public.event_attendance where event_id='70000000-0000-0000-0000-000000000074';
+delete from public.notifications where reference_id='70000000-0000-0000-0000-000000000074';
+delete from public.team_events where id='70000000-0000-0000-0000-000000000074';
+commit;
+ATTENDANCE_REGISTRATION_ASSERT
   # The next REST regression exercises the pre-cutover contract independently.
   # Roll back the fixture flag and withdraw the isolated history seed.
   psql_fixture <<'CHAT_FIXTURE_RESET'

@@ -52,6 +52,7 @@ REST_PATHS = {
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
     "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
+    "rpc/register_event_athletes",
     "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
     "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
     "rpc/preview_chat_group_v1", "rpc/reply_chat_group_v1", "rpc/withdraw_chat_group_reply_v1",
@@ -70,7 +71,11 @@ EXIT_RPC = {
 EXIT_TEAM = "00000000-0000-0000-0000-000000000098"
 
 
-def run_browser(browser, base, *, exit_only=False):
+REGISTRATION_RPC = "/rest/v1/rpc/register_event_athletes"
+REGISTRATION_TITLE = "隔離ブラウザーの参加対象登録"
+
+
+def run_browser(browser, base, *, exit_only=False, registration_only=False):
     page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo", service_workers="block")
     if not exit_only:
         page.clock.set_fixed_time(TEST_TIME)
@@ -79,6 +84,7 @@ def run_browser(browser, base, *, exit_only=False):
     failures = []
     membership_responses = []
     exit_attempts = []
+    registration_attempts = []
 
     def route_request(route):
         request = route.request
@@ -132,6 +138,12 @@ def run_browser(browser, base, *, exit_only=False):
             exit_attempts.append((request.post_data_json, status, json.loads(body)))
             if len(exit_attempts) == 1 and status == 200:
                 # DB has committed; simulate losing the first response on the way back.
+                route.abort()
+                return
+        if registration_only and path == REGISTRATION_RPC:
+            registration_attempts.append((request.post_data_json, status, json.loads(body)))
+            if len(registration_attempts) == 1 and status == 200:
+                # The real isolated database committed before the response was lost.
                 route.abort()
                 return
         route.fulfill(status=status, body=body, content_type="application/json")
@@ -198,6 +210,41 @@ def run_browser(browser, base, *, exit_only=False):
             expect(parent_form).to_contain_text("保存しました。")
         finally:
             athlete_page.context.close()
+
+    if registration_only:
+        login(1)
+        page.locator("#scheduleTab49").click()
+        card = page.locator("#eventsList46 > div > details").filter(
+            has=page.locator("summary").filter(has_text=REGISTRATION_TITLE))
+        card.locator(":scope > summary").tap()
+        original = "Synthetic A ／ 欠席 ／ 元の架空の欠席理由"
+        expect(card.get_by_text(original, exact=True)).to_be_visible()
+        expect(card.get_by_role("checkbox", name="Synthetic A", exact=True)).to_have_count(0)
+        card.get_by_role("checkbox", name="Synthetic B", exact=True).check()
+        submit = card.get_by_role("button", name="選択した選手を参加予定に追加")
+        submit.tap()
+        verify = card.get_by_role("button", name="登録状況を確認する")
+        expect(verify).to_be_visible()
+        expect(submit).to_be_disabled()
+        expect(card.get_by_text("Synthetic B ／ 参加予定", exact=True)).to_have_count(0)
+        verify.tap()
+        expect(card.get_by_text("選択した 1名の登録を確認しました。", exact=True)).to_be_visible()
+        expect(card.get_by_text("Synthetic B ／ 参加予定", exact=True)).to_be_visible()
+        expect(card.get_by_text(original, exact=True)).to_be_visible()
+        assert len(registration_attempts) == 1, registration_attempts
+        payload, status, result = registration_attempts[0]
+        assert payload["p_event_id"] == "70000000-0000-0000-0000-000000000074"
+        assert len(payload["p_athlete_ids"]) == 1 and (status, result) == (200, 1)
+        logout()
+        login(1)
+        page.locator("#scheduleTab49").click()
+        card.locator(":scope > summary").tap()
+        expect(card.get_by_text("Synthetic B ／ 参加予定", exact=True)).to_be_visible()
+        expect(card.get_by_text(original, exact=True)).to_be_visible()
+        expect(card.get_by_role("checkbox", name="Synthetic B", exact=True)).to_have_count(0)
+        assert len(registration_attempts) == 1 and not failures, (registration_attempts, failures)
+        print("Real Auth browser: lost attendance registration response, read-only confirmation, existing absence and relogin passed.")
+        return
 
     page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")
     if exit_only:
@@ -852,6 +899,7 @@ if __name__ == "__main__":
         try:
             browser = pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
             run_browser(browser, f"http://127.0.0.1:{server.server_port}",
-                        exit_only=os.environ.get("SAKURA_EXIT_BROWSER_ONLY") == "1")
+                        exit_only=os.environ.get("SAKURA_EXIT_BROWSER_ONLY") == "1",
+                        registration_only=os.environ.get("SAKURA_REGISTRATION_BROWSER_ONLY") == "1")
         finally:
             server.shutdown()
