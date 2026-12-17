@@ -90,6 +90,30 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path == "/rest/v1/team_events" and "calendar_location_id" in parse_qs(url.query).get("select", [""])[0] and parse_qs(url.query).get("attendance_required") == ["eq.true"]:
+            query = parse_qs(url.query)
+            assert query["team_id"] in (["eq.fixture-team"], ["eq.fixture-other-team"])
+            assert request.method == "GET"
+            if query["team_id"] != ["eq.fixture-team"]:
+                route.fulfill(json=[])
+                return
+            first = "2026-12-01" if "event_date" in query else "2026-12-11"
+            assert query.get("event_date") == (["lt.2027-01-01"] if first.endswith("01") else None)
+            # Match the API's inclusive-overlap contract before returning fixtures.
+            if query.get("or") != [f"(end_date.gte.{first},and(end_date.is.null,event_date.gte.{first}))"]:
+                route.fulfill(json=[])
+                return
+            events = [
+                ("early", "前月から続く合宿", "2026-11-29", "2026-12-02"),
+                ("old", "終了した練習", "2026-12-03", None),
+                ("ongoing", "開催中の合宿", "2026-12-10", "2026-12-11"),
+                ("today", "今日の練習", "2026-12-11", None),
+            ]
+            route.fulfill(json=[
+                dict(id=i, title=title, event_date=start, end_date=end,
+                     event_type="camp" if end else "practice", cancelled=False)
+                for i, title, start, end in events if (end or start) >= first
+            ])
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -442,6 +466,42 @@ def check_diary_roles(page, api):
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
 
 
+def check_coach_attendance_navigation(page):
+    root = page.locator("#events46")
+    expect(root.get_by_text("開催中の合宿", exact=False)).to_be_visible()
+    expect(root.get_by_text("今日の練習", exact=False)).to_be_visible()
+    expect(root.get_by_text("終了した練習", exact=False)).to_have_count(0)
+    month = root.get_by_label("出欠管理の対象月")
+    month.fill("2026-12")
+    expect(root.get_by_text("前月から続く合宿", exact=False)).to_be_visible()
+    old = root.locator("details").filter(has_text="終了した練習")
+    old.locator("summary").click()
+    expect(old).to_contain_text("終了済み：出欠履歴のみ表示")
+    expect(old.get_by_role("button", name="選択した選手を参加予定に追加")).to_have_count(0)
+    root.get_by_role("button", name="今日以降に戻す").click()
+    expect(root.get_by_text("前月から続く合宿", exact=False)).to_have_count(0)
+    active = root.locator("details").filter(has_text="開催中の合宿")
+    active.locator("summary").click()
+    expect(active.get_by_role("button", name="選択した選手を参加予定に追加")).to_be_visible()
+    root.get_by_role("button", name="選手登録を開く").click()
+    expect(page.locator("#adminTab51")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#form21 #name21")).to_be_visible()
+    expect(page.locator("#form21")).to_be_focused()
+    page.locator("#scheduleTab49").click()
+
+
+def check_attendance_demo(page, base):
+    page.goto(base + "/demo-contact-v1.html")
+    overview = page.locator("#demo-attendance")
+    overview.locator(":scope > summary").click()
+    month = overview.get_by_label("対象月")
+    for period in ("2026-11", "2026-12"):
+        month.select_option(period)
+        expect(overview.get_by_text("11/30〜12/1 ／ 月をまたぐ架空の合宿")).to_be_visible()
+    overview.get_by_role("button", name="選手登録を開く").click()
+    expect(overview.get_by_text("氏名・競技区分・学年を入力します。", exact=False)).to_be_visible()
+
+
 def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
@@ -450,7 +510,8 @@ def main():
         try:
             base = f"http://127.0.0.1:{server.server_port}"
             api = TrainingApi()
-            browser = pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
+            browser = (pw.webkit.launch() if os.environ.get("SAKURA_TEST_WEBKIT") == "1"
+                       else pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM")))
             page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id="Asia/Tokyo")
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -477,6 +538,7 @@ def main():
             check_athlete_filters(page)
             check_invites(page, api)
             page.locator("#scheduleTab49").click()
+            check_coach_attendance_navigation(page)
             check_views(page)
             check_copy_and_bulk_edit(page, api)
             page.locator("#logout20").click()
@@ -502,6 +564,8 @@ def main():
             page.reload()
             expect(page.locator("footer")).to_have_text(version)
             page.wait_for_function("document.querySelector('.login-brand31 img').naturalWidth === 1536")
+            page.context.set_offline(False)
+            check_attendance_demo(page, base)
             assert not errors, errors
         finally:
             server.shutdown()

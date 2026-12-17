@@ -39,7 +39,14 @@ export function createAttendanceDemo(panel){
    list.append(node('li',[fmt(row.at),actors[row.actor],labels[row.from]+' → '+labels[row.to],row.reason].filter(Boolean).join(' ／ ')));
   }
   details.append(rows.length?list:node('p','まだ変更履歴はありません。'));
-  panel.append(label,heading,details);
+  const schedule=node('p','対象月に開催日が重なる予定も表示します。');
+  const camp=node('p','11/30〜12/1 ／ 月をまたぐ架空の合宿');
+  const registration=button('選手登録を開く');
+  const sample=node('details');
+  sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
+  sample.hidden=true;
+  registration.onclick=()=>{sample.hidden=false;sample.open=true;sample.querySelector('summary').focus();};
+  panel.append(label,schedule,camp,heading,details,registration,sample);
  }
  function respond(){
   const capturedRole=role;
