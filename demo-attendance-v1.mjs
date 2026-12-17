@@ -55,7 +55,7 @@ export function createAttendanceDemo(panel){
   reason.value=draft.reason;
   reason.maxLength=160;
   reasonLabel.append(reason);
-  const save=button('回答を保存','submit'),review=button('最新の回答を確認する'),notice=node('p','');
+  const save=button('回答を保存','submit'),review=button('最新の回答を確認する'),restore=button('送信前の入力に戻す'),notice=node('p','');
   notice.setAttribute('role','status');
   const update=()=>{
    reasonLabel.hidden=select.value!=='absent';
@@ -66,19 +66,31 @@ export function createAttendanceDemo(panel){
     review.hidden=false;save.disabled=true;
    }
   };
-  review.hidden=true;
+  review.hidden=true;restore.hidden=true;
   select.onchange=()=>{draft.status=select.value;draft.saved=false;update();};
   reason.oninput=()=>{draft.reason=reason.value;draft.saved=false;};
+  let previousInput=null;
   review.onclick=()=>{
+   previousInput={status:draft.status,reason:draft.reason};
    draft.version=current.version;draft.conflict=false;
-   notice.textContent='最新の回答：'+labels[current.status]+(current.reason?' ／ '+current.reason:'')+'。入力した内容はそのままです。';
+   draft.status=select.value=current.status;draft.reason=reason.value=current.reason;
+   notice.textContent='最新の回答：'+labels[current.status]+(current.reason?' ／ '+current.reason:'')+'。必要であれば送信前の入力に戻せます。';
+   restore.hidden=false;
    update();
-   save.focus();
+   restore.focus();
+  };
+  restore.onclick=()=>{
+   if(!previousInput||draft.version!==current.version)return;
+   draft.status=select.value=previousInput.status;draft.reason=reason.value=previousInput.reason;
+   previousInput=null;restore.hidden=true;
+   notice.textContent='送信前の入力に戻しました。まだ保存されていません。';
+   update();
+   select.focus();
   };
   form.onsubmit=(event)=>{
    event.preventDefault();
    if(capturedRole!==role||!form.isConnected)return;
-   if(draft.version!==current.version){draft.conflict=true;update();return;}
+   if(draft.version!==current.version){draft.conflict=true;restore.hidden=true;update();return;}
    const nextReason=select.value==='absent'?reason.value.trim():'';
    if(select.value!==current.status||nextReason!==current.reason){
     history.push({actor:role,from:current.status,to:select.value,reason:nextReason,at:Date.UTC(2026,11,16,10,30+history.length)});
@@ -87,7 +99,7 @@ export function createAttendanceDemo(panel){
    drafts.set(role,{...current,saved:true});
    render(role);
   };
-  form.append(statusLabel,reasonLabel,save,review,notice);
+  form.append(statusLabel,reasonLabel,save,review,restore,notice);
   panel.append(form);
   update();
  }

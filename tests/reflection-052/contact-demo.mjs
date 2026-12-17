@@ -309,6 +309,10 @@ try{
    assert.equal(await attendance.getByRole('button',{name:'回答を保存'}).isDisabled(),true);
    await attendance.getByRole('button',{name:'最新の回答を確認する'}).click();
    await attendance.getByText(/最新の回答：未定/).waitFor();
+   assert.equal(await attendance.getByLabel('練習の出欠').inputValue(),'undecided');
+   await attendance.getByRole('button',{name:'送信前の入力に戻す'}).click();
+   await attendance.getByText(/まだ保存されていません/).waitFor();
+   assert.equal(await attendance.getByLabel('欠席理由（任意）').inputValue(),'架空の学校行事');
    await attendance.getByRole('button',{name:'回答を保存'}).click();
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
    await attendance.getByText('変更履歴',{exact:true}).click();

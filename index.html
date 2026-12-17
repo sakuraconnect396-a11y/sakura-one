@@ -824,9 +824,9 @@ $('login20').onsubmit=async event=>{
 async function appendAttendance44(panel,team,athlete,session){
  const section=document.createElement('details'), heading=document.createElement('summary'), root=document.createElement('div');
  heading.textContent=athlete.name+'：練習・大会の出欠';section.append(heading,root);panel.append(section);
- let generation=0;
+ let generation=0, venueFilter='';
  const saving=new Set();
- async function load(){
+ async function load(previousDraft=null){
   const g=++generation, current=()=>session===token&&section.isConnected&&section.open&&g===generation;
   root.replaceChildren();
   if(!current())return;
@@ -847,7 +847,10 @@ async function appendAttendance44(panel,team,athlete,session){
    if(rows.some(r=>!r.team_events.calendar_location_id))scope.add(new Option('拠点指定なし','unassigned'));
    root.append(scope);
    const forms=[];
-   scope.onchange=()=>{for(const [form,id] of forms)form.hidden=!!scope.value&&scope.value!==id;};
+   const filter=()=>{for(const [form,id] of forms)form.hidden=!!venueFilter&&venueFilter!==id;};
+   if(!Array.from(scope.options).some(option=>option.value===venueFilter))venueFilter='';
+   scope.value=venueFilter;
+   scope.onchange=()=>{venueFilter=scope.value;filter();};
    for(const row of rows){
     const form=document.createElement('form'),title=document.createElement('p'),reason=document.createElement('input'),status=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
     status.setAttribute('aria-label','出欠');msg.setAttribute('role','status');
@@ -863,8 +866,20 @@ async function appendAttendance44(panel,team,athlete,session){
     reason.placeholder='補足コメント（任意）';reason.setAttribute('aria-label','欠席理由の補足');
     save.textContent='出欠を保存';save.type='submit';
     const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=()=>{if(!stale)msg.textContent='';sync();};category.onchange=reason.oninput=()=>{if(!stale)msg.textContent='';};sync();
-    const reload=document.createElement('button');reload.type='button';reload.textContent='最新の回答を読み直す';reload.hidden=true;reload.onclick=load;
+    const reload=document.createElement('button');reload.type='button';reload.textContent='最新の回答を読み直す';reload.hidden=true;
+    reload.onclick=()=>load({eventId:row.event_id,status:status.value,category:category.value,reason:reason.value});
     form.append(title,status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned']);
+    let restore;
+    if(previousDraft?.eventId===row.event_id&&athlete.status==='active'){
+     restore=document.createElement('button');restore.type='button';restore.textContent='送信前の入力に戻す';
+     msg.textContent='最新の回答を表示しています。送信前の入力は、必要なときだけ戻せます。';
+     restore.onclick=()=>{
+      if(!current()||!form.isConnected||save.disabled||stale)return;
+      status.value=previousDraft.status;category.value=previousDraft.category;reason.value=previousDraft.reason;
+      sync();restore.remove();msg.textContent='送信前の入力に戻しました。まだ保存されていません。';status.focus();
+     };
+     form.append(restore);
+    }
     if(athlete.status!=='active'){status.disabled=true;category.disabled=true;reason.disabled=true;save.disabled=true;}
     form.onsubmit=async e=>{
      e.preventDefault();if(!current()||save.disabled||stale)return;
@@ -880,22 +895,23 @@ async function appendAttendance44(panel,team,athlete,session){
       const result=await write, saved=Array.isArray(result)&&result.length===1?result[0]:null;
       if(!current()||!form.isConnected)return;
       if(saved?.event_id===row.event_id&&saved?.athlete_id===athlete.id&&saved.status===payload.status&&saved.reason===payload.reason&&typeof saved.updated_at==='string'&&saved.updated_at){
-       savedAt=saved.updated_at;msg.textContent='保存しました。';
+       savedAt=saved.updated_at;restore?.remove();msg.textContent='保存しました。';
       }else{
-       stale=true;reload.hidden=false;
+       stale=true;restore?.remove();reload.hidden=false;
        msg.textContent='別の端末や保護者・選手が回答を変更したか、予定や所属が変わりました。上書きせず、最新の回答を読み直してください。';
       }
      }catch{if(current()&&form.isConnected)msg.textContent='保存結果を確認できませんでした。通信状態を確認し、もう一度お試しください。';}
      finally{saving.delete(write);if(current()&&form.isConnected)controls.forEach(el=>el.disabled=false);if(current()&&form.isConnected&&stale)save.disabled=true;}
     };
    }
+   filter();
   }catch{if(current()){
    const failure=document.createElement('p'),retry=document.createElement('button');
    failure.textContent='出欠を取得できませんでした。';failure.setAttribute('role','status');
-   retry.type='button';retry.textContent='出欠を再取得';retry.onclick=load;root.replaceChildren(failure,retry);
+   retry.type='button';retry.textContent='出欠を再取得';retry.onclick=()=>load(previousDraft);root.replaceChildren(failure,retry);
   }}
  }
- section.addEventListener('toggle',load);
+ section.addEventListener('toggle',()=>load());
 }
 const pendingMakeup50=new Map();
 function appendMakeup50(panel,team,athlete,session){

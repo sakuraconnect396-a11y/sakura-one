@@ -187,6 +187,9 @@ def run_browser(browser, base, *, exit_only=False):
             parent_form.get_by_role("button", name="最新の回答を読み直す").click()
             expect(parent_choice).to_have_value("absent")
             expect(parent_form.get_by_label("欠席理由の補足")).to_have_value("架空の選手本人の回答")
+            parent_form.get_by_role("button", name="送信前の入力に戻す").click()
+            expect(parent_choice).to_have_value("attending")
+            expect(parent_form).to_contain_text("まだ保存されていません")
 
             # After reviewing the fresh answer, the parent can intentionally
             # change it back. Preserve the existing fixture's total of five.
@@ -670,7 +673,7 @@ def run_browser(browser, base, *, exit_only=False):
     expect(practice).to_contain_text("保護者（ID ")
     expect(practice.locator("ol li")).to_have_count(3)
     expect(practice.locator("ol li").nth(0)).to_contain_text("欠席 → 未定")
-    expect(practice.locator("ol li").nth(1)).to_contain_text("選手本人 ／ 未定 → 欠席 ／ 架空の選手本人の回答")
+    expect(practice.locator("ol li").nth(1)).to_contain_text("選手本人 ／ 未定 → 欠席 ／ 学校行事：架空の選手本人の回答")
     expect(practice.locator("ol li").nth(2)).to_contain_text("参加予定 → 未定")
     expect(practice).not_to_contain_text("未定 → 参加予定")
     expect(practice.get_by_role("button", name="予定を中止")).to_have_count(0)

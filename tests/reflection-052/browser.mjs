@@ -168,7 +168,10 @@ const setup=async(browser,device)=>{
    data=match?[absence]:[];
   }else if(path==='/rest/v1/event_attendance'&&url.searchParams.get('team_events.attendance_required')==='eq.true'&&auth==='athlete'){
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
-   data=[{...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点'}}];
+   data=[
+    {...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点',calendar_location_id:'fixture-east'}},
+    {...absence,event_id:'fixture-second-practice',status:'attending',reason:null,team_events:{title:'別拠点の予定',event_date:'2035-11-24',location:'架空の西拠点',calendar_location_id:'fixture-west'}},
+   ];
   }
   if(path==='/rest/v1/team_events'&&auth==='coach'&&url.searchParams.get('select')?.includes('calendar_location_id')&&url.searchParams.get('order')==='event_date.asc,id.asc'){
    if(url.searchParams.getAll('event_date').includes('gte.2026-11-01')){
@@ -376,6 +379,11 @@ for(const [label,engine,descriptor] of targets){
   const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
   await attendance.locator('summary').click();
   const practice=attendance.locator('form').filter({hasText:'架空の練習'});
+  const scope=attendance.getByLabel('出欠の拠点');
+  const otherVenue=attendance.locator('form').filter({hasText:'別拠点の予定'});
+  await otherVenue.waitFor({state:'visible'});
+  await scope.selectOption('fixture-east');
+  await otherVenue.waitFor({state:'hidden'});
   await practice.getByLabel('出欠',{exact:true}).selectOption('absent');
   await practice.getByLabel('欠席理由',{exact:true}).selectOption('学校行事');
   await practice.getByLabel('欠席理由の補足').fill('架空の補足');
@@ -393,12 +401,16 @@ for(const [label,engine,descriptor] of targets){
   await practice.getByRole('button',{name:'最新の回答を読み直す'}).click();
   await practice.getByLabel('欠席理由の補足').waitFor();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'保護者が回答');
-  await practice.getByLabel('欠席理由',{exact:true}).selectOption('学校行事');
-  await practice.getByLabel('欠席理由の補足').fill('架空の補足');
+  assert.equal(await scope.inputValue(),'fixture-east');
+  await otherVenue.waitFor({state:'hidden'});
+  await practice.getByRole('button',{name:'送信前の入力に戻す'}).click();
+  await practice.getByText(/まだ保存されていません/).waitFor();
+  assert.equal(await practice.getByLabel('欠席理由',{exact:true}).inputValue(),'学校行事');
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   await saveAttendance.click();
   await practice.getByText('保存しました。',{exact:true}).waitFor();
   await attendance.locator('summary').click();
-  await attendance.locator('form').waitFor({state:'detached'});
+  await practice.waitFor({state:'detached'});
   await attendance.locator('summary').click();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   await page.locator('#recordsTab49').click();
