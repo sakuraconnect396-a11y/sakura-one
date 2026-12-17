@@ -6,27 +6,16 @@ permissions:
   contents: read
 jobs:
   database:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: fixture
-          POSTGRES_DB: diary_fixture
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Run fixture against disposable PostgreSQL 16
+        shell: bash tests/with_fixture_postgres.sh {0}
+        run: |
           psql -v ON_ERROR_STOP=1 -f tests/diary_fixture.sql
           for migration in supabase/migrations/20261211*.sql; do
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql -v ON_ERROR_STOP=1 -f drafts/training_diary_scores.sql -f tests/diary_checks.sql
           psql -v ON_ERROR_STOP=1 -f drafts/training_log_corrections.sql -f tests/correction_checks.sql
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: fixture
-          PGDATABASE: diary_fixture

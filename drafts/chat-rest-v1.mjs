@@ -19,6 +19,11 @@ export function createChatRest(call,isCurrent){
   return [...new Set(rows.map(row=>id(row.message_id)).filter(value=>allowed.has(value)))];
  },
  async rooms(team){const rows=await run('chat_rooms',{team_id:'eq.'+id(team),archived:'eq.false',select:'id,name,room_type',order:'name.asc,id.asc'});if(!Array.isArray(rows))throw Error('Invalid response');return rows},
+ async history(team,room){
+  const state=await run('rpc/list_legacy_room_chat_v1',null,{method:'POST',body:JSON.stringify({p_team:id(team),p_room:id(room)})});
+  if(typeof state?.read_only!=='boolean'||!Array.isArray(state.messages))throw Error('Invalid room history');
+  return {readOnly:state.read_only,messages:state.messages};
+ },
  async messages(team,room){const rows=await run('chat_messages',{team_id:'eq.'+id(team),room_id:'eq.'+id(room),deleted_at:'is.null',select:'id,sender_id,body,created_at',order:'created_at.desc,id.desc',limit:'100'});if(!Array.isArray(rows))throw Error('Invalid response');return rows.slice().reverse()},
  async send(team,room,body){id(team);id(room);if(typeof body!=='string'||!body.trim()||[...body.trim()].length>10000)throw new TypeError('Invalid message');await run('chat_messages',null,{method:'POST',prefer:'return=minimal',body:JSON.stringify({team_id:team,room_id:room,body:body.trim()})})}
  };

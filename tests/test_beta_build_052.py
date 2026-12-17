@@ -3,12 +3,13 @@ import base64
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from build_beta_052 import build, ROOT, canonical_site_origin
+from build_beta_052 import build, ROOT, canonical_site_origin, LEGACY_ROOM_MODULES
 
 FIXTURE_REF = "f" * 20
 FIXTURE_URL = f"https://{FIXTURE_REF}.supabase.co"
@@ -32,12 +33,15 @@ class BetaBuild(unittest.TestCase):
             self.assertIn("全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です", page)
             self.assertNotIn("本番にコピーされません", page)
             self.assertNotIn(PROD, page)
+            self.assertNotIn('href="./demo-contact-v1.html"', page)
             self.assertRegex(page, r'id="registerInvite34"[^>]* required>')
             self.assertNotIn("招待コード（任意）",page)
             self.assertIn("/auth/v1/signup?'+new URLSearchParams({redirect_to:" + json.dumps(FIXTURE_SITE + '/'), page)
             self.assertIn('name="referrer" content="no-referrer"', page)
             self.assertEqual(page.count("const hasAuthReturn"), 1)
             self.assertNotIn("docs", {p.name for p in out.iterdir()})
+            self.assertIn("competition-decision-v1.mjs", page)
+            self.assertTrue((out / "competition-decision-v1.mjs").is_file())
             self.assertIn("確認版", json.loads((out / "manifest.webmanifest").read_text())["name"])
             worker = (out / "sw.js").read_text()
             self.assertIn("sakura-beta-" + FIXTURE_REF, worker)
@@ -51,6 +55,62 @@ class BetaBuild(unittest.TestCase):
                     self.assertTrue((out / dep).exists(), dep)
             with self.assertRaises(FileExistsError):
                 build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, out)
+
+    def test_scoped_chat_requires_synthetic_loopback_opt_in(self):
+        with TemporaryDirectory() as d:
+            parent = Path(d)
+            local = "http://127.0.0.1:18881"
+            build(FIXTURE_URL, fixture_key(), local, parent/"regular")
+            self.assertNotIn('data-scoped-chat-rehearsal="enabled"', (parent/"regular"/"index.html").read_text())
+            self.assertFalse((parent/"regular"/"chat-scoped-rehearsal-v1.mjs").exists())
+            with self.assertRaises(ValueError):
+                build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, parent/"remote", scoped_chat_rehearsal=True)
+            with self.assertRaises(ValueError):
+                build("https://" + "b"*20 + ".supabase.co", fixture_key("b"*20), local, parent/"wrong", scoped_chat_rehearsal=True)
+            build(FIXTURE_URL, fixture_key(), local, parent/"fixture", scoped_chat_rehearsal=True)
+            self.assertIn('data-scoped-chat-rehearsal="enabled"', (parent/"fixture"/"index.html").read_text())
+            self.assertTrue((parent/"fixture"/"chat-scoped-rehearsal-v1.mjs").is_file())
+
+    def test_combined_chat_candidate_never_leaks_into_normal_build(self):
+        with TemporaryDirectory() as d:
+            parent = Path(d)
+            local = "http://127.0.0.1:18881"
+            options = dict(scoped_chat_rehearsal=True, legacy_room_rehearsal=True)
+            for url, key, site, flags in (
+                (FIXTURE_URL, fixture_key(), local, dict(legacy_room_rehearsal=True)),
+                (FIXTURE_URL, fixture_key(), FIXTURE_SITE, options),
+                ("https://" + "b"*20 + ".supabase.co", fixture_key("b"*20), local, options),
+            ):
+                with self.assertRaises(ValueError):
+                    build(url, key, site, parent/"rejected", **flags)
+                self.assertFalse((parent/"rejected").exists())
+            build(FIXTURE_URL, fixture_key(), local, parent/"combined", **options)
+            page = (parent/"combined"/"index.html").read_text()
+            tag = page.splitlines()[1]
+            self.assertIn('data-scoped-chat-rehearsal="enabled" data-legacy-room-rehearsal="enabled"', tag)
+            self.assertNotIn('data-beta-chat-v1="enabled"', tag, "Combined package must not enable non-loopback beta gate")
+            self.assertEqual(set(p.name for p in (parent/"combined"/"drafts").iterdir()), set(LEGACY_ROOM_MODULES))
+            for folder, flags in (("regular", {}), ("scoped_only", dict(scoped_chat_rehearsal=True))):
+                build(FIXTURE_URL, fixture_key(), local, parent/folder, **flags)
+                self.assertFalse((parent/folder/"drafts").exists())
+                self.assertFalse((parent/folder/"demo-contact-v1.html").exists())
+                self.assertFalse((parent/folder/"demo-contact-v1.mjs").exists())
+                self.assertFalse((parent/folder/"demo-attendance-v1.mjs").exists())
+                self.assertNotIn('data-legacy-room-rehearsal="enabled"', (parent/folder/"index.html").read_text())
+
+    def test_new_entry_point_requires_review_before_any_output(self):
+        with TemporaryDirectory() as d:
+            parent = Path(d)
+            root = parent / "review"
+            root.mkdir()
+            page = (ROOT / "index.html").read_text().replace(
+                "import('./competition-decision-v1.mjs')", "import('./unreviewed-workflow-v1.mjs')")
+            (root / "index.html").write_text(page)
+            shutil.copyfile(ROOT / "manifest.webmanifest", root / "manifest.webmanifest")
+            shutil.copytree(ROOT / "scripts", root / "scripts")
+            with self.assertRaisesRegex(ValueError, "Inspect new app modules.*unreviewed-workflow-v1"):
+                build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, parent / "out", root=root)
+            self.assertFalse((parent / "out").exists())
 
     def test_copied_root_uses_the_exact_browser_origin(self):
         with TemporaryDirectory() as d:
@@ -67,6 +127,7 @@ class BetaBuild(unittest.TestCase):
         for value in (
             "https://sakuraconnect396-a11y.GitHub.io:443/",
             "https://sakuraconnect396-a11y.github.io./",
+            "https://sakura-one.pages.dev",
             "https://beta.example.invalid:65536",
             "https://beta.example.invalid:0",
             "https://-beta.example.invalid",

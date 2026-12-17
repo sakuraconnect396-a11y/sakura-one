@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SAKURA ONE｜連絡デモ</title>
+<style>
+:root{color-scheme:light;--ink:#251521;--muted:#614c5a;--accent:#a90950;--line:#ebd9e3}
+*{box-sizing:border-box}
+body{margin:0;background:#fff7fa;color:var(--ink);font:1rem/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:#211820;color:white;padding:1rem} header div{display:flex;align-items:center;gap:.8rem;max-width:42rem;margin:auto}header img{border-radius:.65rem;background:white}
+header strong{font-size:1.15rem;letter-spacing:.08em}
+main{max-width:42rem;margin:auto;padding:1rem 1rem max(2rem,env(safe-area-inset-bottom))}
+h1{margin:.2rem 0;font-size:1.75rem}h2,h3{font-size:1.22rem;margin:0}h4{margin:0;font-size:1.03rem}p{margin:.45rem 0}
+.card,article{background:#fff;border:1px solid var(--line);border-radius:.9rem;padding:.9rem;margin-top:.85rem}
+article p:nth-of-type(1),.muted{color:var(--muted);font-size:.92rem}
+.note{background:#fae7f0;border-radius:.65rem;padding:.65rem .8rem}
+.row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.55rem 0}
+button,select,textarea{font:inherit;max-width:100%;min-height:44px}
+button,select{border:1px solid #ccb7c3;border-radius:.6rem;background:white;color:var(--accent);padding:.45rem .7rem;cursor:pointer}
+button[type=submit],button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #ad0d54;outline-offset:2px}
+form{margin:.55rem 0}form button{margin:.16rem .35rem .16rem 0}
+select,textarea{width:100%;margin:.32rem 0;background:#fff}textarea{display:block;min-height:90px;border:1px solid #ccb7c3;border-radius:.6rem;padding:.6rem;color:var(--ink)}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:650;margin-top:.4rem}
+summary{color:var(--accent);font-weight:650;padding:.45rem 0;cursor:pointer}
+label input{margin-right:.5em}
+p[role=status]:empty,[hidden]{display:none!important}
+</style>
+<script type="module" src="./demo-contact-v1.mjs"></script>
+</head>
+<body>
+<header><div><img src="./icon-192.png" width="38" height="38" alt=""><strong>SAKURA ONE</strong></div></header>
+<main>
+<h1>連絡デモ</h1>
+<a href="./" class="back">SAKURA ONEに戻る</a>
+<p class="note"><strong>ログイン不要・架空データのみ。</strong> 送信や返信はこのタブの中だけ。本番には届かず、再読み込みすると元に戻ります。</p>
+<p id="demo-unavailable" role="status">開発プレビューでお試しください。</p>
+<div id="demo-contact" hidden>
+<section class="card" aria-labelledby="role-title">
+<h2 id="role-title">見る立場を切り替え</h2>
+<div class="row" id="demo-role">
+<button type="button" data-role="coach" aria-pressed="true">コーチ</button>
+<button type="button" data-role="athlete" aria-pressed="false">選手</button>
+<button type="button" data-role="parent" aria-pressed="false">保護者</button>
+</div>
+<p id="demo-role-help" class="muted"></p>
+<button type="button" id="demo-reset">デモをリセット</button>
+</section>
+<details class="card" id="demo-attendance">
+<summary>出欠回答・変更履歴のデモ</summary>
+<p class="muted">選手と保護者は同じ選手の出欠を回答できます。変更履歴はコーチだけに表示します。</p>
+<div id="demo-attendance-panel"></div>
+</details>
+<details class="card" id="demo-competition-decision">
+<summary>競技記録の承認デモ</summary>
+<div id="demo-competition-decision-panel"></div>
+</details>
+<details class="card" id="demo-former">
+<summary>卒業・退会後の記録デモ</summary>
+<p class="muted">「選手」に切り替えて、卒業・退会したチームの記録を見られます。</p>
+<section id="demo-former-navigation" hidden aria-labelledby="demo-former-navigation-title">
+<h3 id="demo-former-navigation-title">卒業・退会後のログイン画面イメージ</h3>
+<div class="row" role="group" aria-label="現在の所属のサンプル">
+<button type="button" data-current-club="no" aria-pressed="true">現在の所属なし</button>
+<button type="button" data-current-club="yes" aria-pressed="false">別の所属あり</button>
+</div>
+<p id="demo-former-landing" role="status"></p>
+<p class="muted">過去の所属は現在のチーム一覧に出ません。自分の記録は下の履歴から確認できます。</p>
+</section>
+<section id="demo-graduate-benefit" hidden aria-labelledby="demo-graduate-benefit-title">
+<h3 id="demo-graduate-benefit-title">SAKURA GROW UP 卒業生特典（デモ）</h3>
+<p id="demo-graduate-benefit-status" role="status"></p>
+<p class="muted">全国展開後の有料コンテンツを卒業生は永年無料で利用できる想定です。退会や他クラブの卒業は対象外です。実際の利用権や料金は変わりません。</p>
+</section>
+<div id="demo-former-panel"></div>
+</details>
+<details class="card" id="demo-exit">
+<summary>卒業・退会前の確認デモ</summary>
+<p id="demo-exit-denied">この確認はコーチだけが使えます。</p>
+<p id="demo-exit-parent" class="muted" hidden></p>
+<div id="demo-exit-coach" hidden>
+<p>架空の東クラブを SAKURA GROW UP と仮定し、選手Aの卒業・退会を試せます。このページの中だけで変わり、実際のアカウントや記録には反映されません。</p>
+<div class="row">
+<button type="button" data-exit="graduated" aria-pressed="false">卒業として確認</button>
+<button type="button" data-exit="withdrawn" aria-pressed="false">退会として確認</button>
+</div>
+<div id="demo-exit-preview" aria-live="polite"></div>
+<div id="demo-exit-result" aria-live="polite"></div>
+<section id="demo-exit-roster" aria-label="選手一覧（デモ）"></section>
+</div>
+</details>
+<section class="card" id="demo-scoped"></section>
+<section class="card">
+<h2>旧チャットの履歴</h2>
+<p class="muted">切り替え後のイメージです。古い連絡は読めますが、ここから新しく送信・編集はできません。</p>
+<details><summary>旧全体チャット</summary><p>コーチ：練習当日は、水分とタオルを忘れずに持ってきてください。</p></details>
+<details><summary>旧チャットルーム</summary><p>コーチ：集合場所は競技場の正面入口です。</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>

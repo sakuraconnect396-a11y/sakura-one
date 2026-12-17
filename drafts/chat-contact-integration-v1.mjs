@@ -1,5 +1,5 @@
 import {createBetaChatMount} from './chat-beta-mount-v1.mjs';
-export function mountBetaContactPanel(root,{request,getSession,getMemberships,betaEnabled=false}){
+export function mountBetaContactPanel(root,{request,getSession,getMemberships,getUserId=()=>null,betaEnabled=false}){
  root.replaceChildren();
  if(betaEnabled!==true)return ()=>{};
  const doc=root.ownerDocument,select=doc.createElement('select'),panel=doc.createElement('section');
@@ -10,9 +10,9 @@ export function mountBetaContactPanel(root,{request,getSession,getMemberships,be
  const getScope=()=>{
   if(!session||getSession()!==session)return null;
   const m=getMemberships().find(m=>m.teams?.id===select.value);
-  return m?{session,team:m.teams.id,membership:JSON.stringify([m.teams.id,m.role,m.id??null])}:null;
+  return m?{session,userId:getUserId(),team:m.teams.id,membership:JSON.stringify([m.teams.id,m.role,m.id??null])}:null;
  };
- const mount=createBetaChatMount(panel,{request,getScope,betaEnabled});
+ const mount=createBetaChatMount(panel,{request,getScope,betaEnabled,checkCutover:true});
  root.append(select,panel);
  select.onchange=()=>mount.open();
  if(memberships.length)mount.open();

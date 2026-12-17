@@ -79,6 +79,83 @@ def race(first, second, role, action, rollback):
     print('PASS', role, action, 'rollback' if rollback else 'commit')
 
 
+def issuance_after_status_change(first, second, status, rollback):
+    athlete = uuid4()
+    first.execute("insert into public.athletes(id,team_id,status,name) values (%s,%s,'active','Fixture')",
+                  (athlete, team))
+    first.execute('begin')
+    first.execute('update public.athletes set status=%s where id=%s', (status, athlete))
+
+    def issue():
+        authenticate(second, coach)
+        return second.execute("select public.create_invite(%s,%s,'parent')", (team, athlete)).fetchone()[0]
+
+    if rollback:
+        check.assertIsNotNone(wait_for_lock(first, second, True, issue))
+        second.execute('commit')
+    else:
+        with check.assertRaisesRegex(psycopg.errors.RaiseException, 'Invalid athlete'):
+            wait_for_lock(first, second, False, issue)
+        second.execute('rollback')
+    check.assertEqual(first.execute('select count(*) from public.team_invites where athlete_id=%s',
+                                    (athlete,)).fetchone()[0], int(rollback))
+    print('PASS issuing during', status, 'rollback' if rollback else 'commit')
+
+
+def status_and_invite_lock_order(first, second, role, rollback):
+    athlete, receiver = uuid4(), uuid4()
+    first.execute('insert into auth.users(id) values (%s)', (receiver,))
+    first.execute("insert into public.athletes(id,team_id,status,name) values (%s,%s,'active','Fixture')",
+                  (athlete, team))
+    authenticate(first, coach)
+    code = first.execute('select public.create_invite(%s,%s,%s)', (team, athlete, role)).fetchone()[0]
+    first.execute('commit')
+    first.execute('begin')
+    first.execute("update public.athletes set status='graduated' where id=%s", (athlete,))
+
+    def retire_invite():
+        # Athlete and invite can be changed together, even with a redemption already queued.
+        changed = first.execute("update public.team_invites set revoked_at=now() where code=%s", (code,))
+        check.assertEqual(changed.rowcount, 1)
+
+    def compete():
+        return wait_for_lock(first, second, rollback, lambda: accept(second, receiver, code),
+                             while_blocked=retire_invite)
+
+    if rollback:
+        check.assertEqual(compete(), team)
+        second.execute('commit')
+    else:
+        with check.assertRaisesRegex(psycopg.errors.RaiseException, 'Athlete unavailable'):
+            compete()
+        second.execute('rollback')
+    check.assertEqual(first.execute('select used_by, revoked_at is not null from public.team_invites where code=%s',
+                                    (code,)).fetchone(), (receiver if rollback else None, not rollback))
+    check.assertEqual(first.execute('select role from public.team_members where team_id=%s and user_id=%s',
+                                    (team, receiver)).fetchall(), [(role,)] if rollback else [])
+    print('PASS athlete then invite lock order', role, 'rollback' if rollback else 'commit')
+
+
+def issuance_after_coach_removal(first, second):
+    athlete = uuid4()
+    first.execute("insert into public.athletes(id,team_id,status,name) values (%s,%s,'active','Fixture')",
+                  (athlete, team))
+    first.execute('begin')
+    first.execute('select id from public.athletes where id=%s for update', (athlete,))
+    first.execute('delete from public.team_members where team_id=%s and user_id=%s', (team, coach))
+
+    def issue():
+        authenticate(second, coach)
+        return second.execute("select public.create_invite(%s,%s,'parent')", (team, athlete)).fetchone()
+
+    with check.assertRaisesRegex(psycopg.errors.RaiseException, 'Access denied'):
+        wait_for_lock(first, second, False, issue)
+    second.execute('rollback')
+    check.assertEqual(first.execute('select count(*) from public.team_invites where athlete_id=%s',
+                                    (athlete,)).fetchone()[0], 0)
+    print('PASS no invite from removed coach after waiting')
+
+
 def rehearse(directory):
     def connect():
         return psycopg.connect(host=directory, port=5432, user='postgres', dbname='postgres',
@@ -93,6 +170,12 @@ def rehearse(directory):
             for action in actions:
                 for rollback in (False, True):
                     race(first, second, role, action, rollback)
+            for rollback in (False, True):
+                status_and_invite_lock_order(first, second, role, rollback)
+        for status in ('paused', 'graduated', 'withdrawn'):
+            for rollback in (False, True):
+                issuance_after_status_change(first, second, status, rollback)
+        issuance_after_coach_removal(first, second)
 
 
 if __name__ == '__main__':

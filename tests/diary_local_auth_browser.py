@@ -30,6 +30,7 @@ with response:
 """
 REST_PATHS = {
     "team_members", "athletes", "training_logs", "training_metric_definitions",
+    "rpc/former_athlete_archive_v1", "rpc/former_athlete_exit_preview_v1",
     "rpc/get_training_metric_totals", "rpc/get_training_metric_series",
     "rpc/create_training_diary_once_with_scores", "rpc/create_training_diary_with_venue",
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
@@ -50,7 +51,11 @@ REST_PATHS = {
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
-    "event_attendance", "team_events", "athlete_locations", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
+    "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
+    "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
+    "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
+    "rpc/preview_chat_group_v1", "rpc/reply_chat_group_v1", "rpc/withdraw_chat_group_reply_v1",
+    "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
     "notifications", "training_menus", "training_categories",
@@ -58,26 +63,45 @@ EMPTY_READS = {
 }
 
 
-def run_browser(browser, base):
-    page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo")
-    page.clock.set_fixed_time(TEST_TIME)
+EXIT_RPC = {
+    "prepare": "rpc/fixture_prepare_exit_v1",
+    "confirm": "rpc/fixture_confirm_exit_v1",
+}
+EXIT_TEAM = "00000000-0000-0000-0000-000000000098"
+
+
+def run_browser(browser, base, *, exit_only=False):
+    page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo", service_workers="block")
+    if not exit_only:
+        page.clock.set_fixed_time(TEST_TIME)
     page.on("pageerror", lambda error: print(error, flush=True))
     events = []
     failures = []
+    membership_responses = []
+    exit_attempts = []
 
     def route_request(route):
         request = route.request
         url = urlsplit(request.url)
         if f"{url.scheme}://{url.netloc}" == base:
-            route.continue_()
+            if url.path in {"/", "/index.html"}:
+                html = (ROOT / "index.html").read_text(encoding="utf-8")
+                html, count = re.subn(r"(?m)^const base='[^']+';$",
+                                      "const base='https://ffffffffffffffffffff.supabase.co';", html)
+                assert count == 1
+                route.fulfill(content_type="text/html; charset=utf-8", body=html)
+            else:
+                route.continue_()
             return
-        if url.hostname != "svpuclllwqcyqyvfsrse.supabase.co":
+        if url.hostname != "ffffffffffffffffffff.supabase.co":
             route.abort()
             return
         path = url.path
         if path in {"/auth/v1/token", "/auth/v1/logout"}:
             uri = "http://127.0.0.1:9999/" + path.removeprefix("/auth/v1/")
-        elif path.removeprefix("/rest/v1/") in REST_PATHS:
+        elif path.removeprefix("/rest/v1/") in REST_PATHS or (
+            exit_only and request.method == "POST" and path.removeprefix("/rest/v1/") in EXIT_RPC.values()
+        ):
             uri = "http://127.0.0.1:3000/" + path.removeprefix("/rest/v1/")
         elif path.removeprefix("/rest/v1/") in EMPTY_READS and request.method == "GET":
             route.fulfill(json=[])
@@ -98,31 +122,144 @@ def run_browser(browser, base):
         )
         status, body = json.loads(response.stdout)
         events.append((path, status))
+        if path == "/rest/v1/team_members" and status == 200:
+            membership_responses.append(json.loads(body))
         if status >= 400 and not (path.endswith("/accept_invite") and status == 400):
             failure = json.loads(body) if body else {}
             failures.append((path, status, failure.get("code") or failure.get("error_code"), failure.get("message")))
             print(failures[-1], flush=True)
+        if exit_only and path == "/rest/v1/" + EXIT_RPC["confirm"]:
+            exit_attempts.append((request.post_data_json, status, json.loads(body)))
+            if len(exit_attempts) == 1 and status == 200:
+                # DB has committed; simulate losing the first response on the way back.
+                route.abort()
+                return
         route.fulfill(status=status, body=body, content_type="application/json")
 
     page.route("**/*", route_request)
     page.goto(base + "/")
     page.set_default_timeout(9000)
 
-    def login(role, tab="#homeTab45"):
-        page.locator("#email20").fill(f"diary-role-{role}@example.invalid")
-        page.locator("#password20").fill("diary-fixture-password")
-        page.locator("#login20 button[type=submit]").click()
-        expect(page.locator(tab)).to_have_attribute("aria-pressed", "true", timeout=12000)
+    def login(role, tab="#homeTab45", *, target=page):
+        target.locator("#email20").fill(f"diary-role-{role}@example.invalid")
+        target.locator("#password20").fill("diary-fixture-password")
+        target.locator("#login20 button[type=submit]").click()
+        expect(target.locator(tab)).to_have_attribute("aria-pressed", "true", timeout=12000)
 
     def logout():
         page.locator("#logout20").click()
         expect(page.locator("#login20")).to_be_visible()
         expect(page.locator("#member22")).to_be_empty()
 
+    def verify_attendance_race(parent_form):
+        # Independent cookies/storage and a real athlete Auth session. The
+        # parent form has a previously confirmed DB timestamp from this page.
+        athlete_page = browser.new_page(
+            viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True,
+            timezone_id="Asia/Tokyo", service_workers="block",
+        )
+        try:
+            athlete_page.clock.set_fixed_time(TEST_TIME)
+            athlete_page.route("**/*", route_request)
+            athlete_page.goto(base + "/")
+            athlete_page.set_default_timeout(9000)
+            login(2, target=athlete_page)
+            athlete_page.locator("#scheduleTab49").click()
+            section = athlete_page.locator("#member22 details").filter(
+                has=athlete_page.get_by_text("Synthetic A：練習・大会の出欠", exact=True))
+            section.locator("summary").click()
+            form = section.locator("form").filter(has_text="Fixture East")
+            choice = form.get_by_label("出欠", exact=True)
+            expect(choice).to_have_value("undecided")
+            choice.select_option("absent")
+            form.get_by_label("欠席理由", exact=True).select_option("学校行事")
+            form.get_by_label("欠席理由の補足").fill("架空の選手本人の回答")
+            form.get_by_role("button", name="出欠を保存").click()
+            expect(form).to_contain_text("保存しました。")
+
+            parent_choice = parent_form.get_by_label("出欠", exact=True)
+            parent_choice.select_option("attending")
+            parent_save = parent_form.get_by_role("button", name="出欠を保存")
+            parent_save.click()
+            expect(parent_form).to_contain_text("上書きせず、最新の回答を読み直してください。")
+            expect(parent_choice).to_have_value("attending")
+            expect(parent_save).to_be_disabled()
+            parent_form.get_by_role("button", name="最新の回答を読み直す").click()
+            expect(parent_choice).to_have_value("absent")
+            expect(parent_form.get_by_label("欠席理由の補足")).to_have_value("架空の選手本人の回答")
+            parent_form.get_by_role("button", name="送信前の入力に戻す").click()
+            expect(parent_choice).to_have_value("attending")
+            expect(parent_form).to_contain_text("まだ保存されていません")
+
+            # After reviewing the fresh answer, the parent can intentionally
+            # change it back. Preserve the existing fixture's total of five.
+            parent_choice.select_option("undecided")
+            parent_save.click()
+            expect(parent_form).to_contain_text("保存しました。")
+        finally:
+            athlete_page.context.close()
+
+    page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")
+    if exit_only:
+        page.evaluate("""(routes) => {
+            document.documentElement.dataset.exitWriteRehearsal = 'enabled';
+            window.sakuraExitWriteFixtureV1 = Object.freeze({
+                call(action, data, request) {
+                    if (!Object.hasOwn(routes, action)) throw Error('Unknown fixture operation');
+                    return request('/rest/v1/' + routes[action], {method: 'POST', body: JSON.stringify(data)});
+                }
+            });
+        }""", EXIT_RPC)
+        login(1)
+        page.locator("#adminTab51").tap()
+        page.locator("#team21").select_option(EXIT_TEAM)
+        card = page.locator("#list21 .item").filter(has=page.get_by_text(re.compile(r"^Synthetic Exit Athlete ／")))
+        impact = card.locator("[data-exit-impact]")
+        impact.locator("summary").tap()
+        impact.get_by_role("button", name="卒業の場合を確認").tap()
+        expect(impact.get_by_role("status")).to_contain_text("卒業の場合の事前確認です")
+        expect(impact.get_by_text("解除対象の保護者リンク：1件")).to_be_visible()
+        expect(impact.get_by_text("別の在籍・休会中の選手とのリンクを残す保護者：1件")).to_be_visible()
+        expect(impact.get_by_text("無効化対象の未使用招待：1件")).to_be_visible()
+        expect(impact.locator("li")).to_have_count(4)
+        expect(card.get_by_text(re.compile(r"^Synthetic Exit Athlete ／.+ ／ 在籍$"))).to_be_visible()
+        impact.get_by_role("button", name="卒業を確定（架空データ）").tap()
+        expect(impact.get_by_role("status")).to_contain_text("同じ確認で再試行できます")
+        impact.get_by_role("button", name="同じ確認で再試行（架空データ）").tap()
+        expect(page.locator("#message21")).to_have_text("卒業を確定しました（架空データ）。")
+        expect(card.get_by_text(re.compile(r"^Synthetic Exit Athlete ／.+ ／ 卒業$"))).to_be_visible()
+        expect(card.locator("[data-exit-impact]")).to_have_count(0)
+        expect(page.locator("#list21").get_by_text(re.compile(r"^Synthetic Exit Sibling ／.+ ／ 休会"))).to_be_visible()
+        assert events.count(("/rest/v1/" + EXIT_RPC["prepare"], 200)) == 1
+        assert len(exit_attempts) == 2
+        first, retry = exit_attempts
+        assert first[0] == retry[0] and set(first[0]) == {"p_ticket"}
+        assert first[1:] == (200, {
+            "status": "graduated", "already_applied": False,
+            "guardian_links_removed": 1, "pending_invites_revoked": 1,
+        })
+        assert retry[1:] == (200, {"status": "graduated", "already_applied": True})
+        logout()
+        assert not failures, failures
+        print("Real Auth/REST exit browser: impact, dropped committed response, exact retry and roster reload passed.")
+        return
     login(1)
     expect(page.locator("#adminTab51")).to_be_visible()
     page.locator("#adminTab51").click()
     expect(page.locator("#list21")).to_contain_text("Synthetic A")
+    roster = page.locator("#list21")
+    impact = roster.locator(".item").filter(has=page.get_by_text(re.compile(r"^Synthetic A ／"))).locator("[data-exit-impact]")
+    impact.locator("summary").tap()
+    for exit_kind in ("卒業", "退会"):
+        impact.get_by_role("button", name=f"{exit_kind}の場合を確認").tap()
+        expect(impact.get_by_role("status")).to_contain_text(f"{exit_kind}の場合の事前確認です")
+        expect(impact.get_by_text(re.compile(r"^解除対象の保護者リンク：\d+件$"))).to_be_visible()
+        expect(impact.locator("li")).to_have_count(4)
+    page.locator("#homeTab45").click()
+    expect(impact.locator("li")).to_have_count(0)
+    page.locator("#adminTab51").click()
+    expect(impact).not_to_have_attribute("open", "")
+    assert events.count(("/rest/v1/rpc/former_athlete_exit_preview_v1", 200)) == 2
     finance = page.locator("#clubFinance041")
     finance.locator("summary").tap()
     finance.get_by_role("button", name="経営・収支管理をオン").tap()
@@ -190,7 +327,7 @@ def run_browser(browser, base):
 
     codes = []
     for name in ("Synthetic A", "Synthetic B", "Synthetic C"):
-        card = page.locator("#list21 > .item").filter(has_text=name)
+        card = page.locator("#list21 > section > div > .item").filter(has_text=name)
         card.get_by_role("button", name="保護者用招待コード").click()
         code = card.get_by_label("保護者用招待コード（7日間・1回限り）")
         expect(code).to_be_visible()
@@ -234,7 +371,7 @@ def run_browser(browser, base):
         print(development.inner_text(), events[-20:], flush=True)
         raise
     standards_form.get_by_label("大会名", exact=True).fill("開発版大会")
-    standards_form.get_by_label("種目（大会記録と同じ表記）").fill("100m")
+    standards_form.get_by_label("種目（競技記録と同じ表記）").fill("100m")
     standards_form.get_by_label("目標・標準の数値").fill("16")
     standards_form.get_by_label("有効開始日").fill("2026-12-01")
     standards_form.get_by_label("有効終了日").fill("2026-12-31")
@@ -300,6 +437,9 @@ def run_browser(browser, base):
     logout()
 
     login(2)
+    assert any(row["teams"] is None for row in membership_responses[-1])
+    expect(page.locator("#teams20 > p")).to_have_count(1)
+    expect(page.locator("#teams20")).not_to_contain_text("チーム名取得不可")
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
     diary.locator("summary").click()
@@ -310,6 +450,7 @@ def run_browser(browser, base):
     creator.get_by_label("練習の時間帯").select_option("early")
     creator.get_by_label("練習時間（分）").fill("30")
     creator.get_by_role("group", name="練習強度（任意）").get_by_role("button", name="5", exact=True).tap()
+    creator.get_by_role("group", name="練習前疲労度（任意）").get_by_role("button", name="6", exact=True).tap()
     diary.get_by_label("実際の練習拠点").select_option(label="Fixture East")
     expect(diary.get_by_role("img", name="SAKURA ONE")).to_be_visible()
     weather = diary.get_by_role("group", name="天気")
@@ -324,15 +465,20 @@ def run_browser(browser, base):
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary).to_contain_text("練習前疲労度：6/10")
     expect(diary).to_contain_text("練習拠点：Fixture East")
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
     saved_entry = diary.get_by_text("ブラウザから保存した架空日誌", exact=True).locator("..")
     saved_entry.get_by_role("button", name="編集", exact=True).click()
     editor = diary.locator("form").filter(has=page.get_by_role("button", name="変更を保存"))
     expect(editor.get_by_role("button", name="晴れ", exact=True)).to_have_attribute("aria-pressed", "true")
+    fatigue = editor.get_by_role("group", name="練習前疲労度（任意）")
+    expect(fatigue.get_by_role("button", name="6", exact=True)).to_have_attribute("aria-pressed", "true")
+    fatigue.get_by_role("button", name="8", exact=True).tap()
     editor.get_by_role("button", name="雨", exact=True).tap()
     editor.get_by_label("風速（m/s）").fill("")
     editor.get_by_role("button", name="変更を保存").click()
+    expect(diary).to_contain_text("練習前疲労度：8/10")
     expect(diary).to_contain_text("雨 ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 北西")
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
     for location, distance in (("Fixture West", "4.75"), ("Fixture Central", "3.50")):
@@ -375,7 +521,7 @@ def run_browser(browser, base):
     expect(development.get_by_role("button", name="練習ペース", exact=True)).to_be_visible()
 
     goal = development.locator("form").filter(has=page.get_by_role("button", name="目標を登録"))
-    goal.get_by_label("種目（大会記録と同じ表記）").fill("100m")
+    goal.get_by_label("種目（競技記録と同じ表記）").fill("100m")
     goal.get_by_label("目標・標準の数値").fill("16")
     goal.get_by_label("達成期限").fill("2026-12-31")
     goal.get_by_role("button", name="目標を登録").tap()
@@ -465,7 +611,7 @@ def run_browser(browser, base):
         siblings.select_option(label=name)
         fees = page.locator("#member22 details").filter(has=page.get_by_text(name + "の月謝", exact=True))
         expect(fees).to_be_hidden()
-        for title, expected in (("大会記録", name + " meet"),):
+        for title, expected in (("競技記録", name + " meet"),):
             section = page.locator("#member22 details").filter(has=page.get_by_text(name + "の" + title, exact=True))
             section.locator("summary").first.click()
             expect(section).to_contain_text(expected)
@@ -487,6 +633,8 @@ def run_browser(browser, base):
             response.locator("select").first.select_option("undecided")
             response.get_by_role("button", name="出欠を保存").click()
             expect(response).to_contain_text("保存しました。")
+            if index == 1 and location == "Fixture East":
+                verify_attendance_race(response)
         page.locator("#recordsTab49").click()
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()
@@ -511,6 +659,28 @@ def run_browser(browser, base):
     expect(development.get_by_role("button", name="練習ペース", exact=True)).to_have_count(0)
     logout()
 
+    login(1)
+    page.locator("#scheduleTab49").click()
+    page.clock.set_fixed_time(TEST_TIME.replace(day=15))
+    page.locator("#eventsRefresh46").click()
+    history_month = page.get_by_label("出欠管理の対象月")
+    history_month.fill("2026-12")
+    practice = page.locator("#eventsList46 > div > details").filter(
+        has=page.locator("summary").filter(has_text="Synthetic A practice"))
+    practice.locator(":scope > summary").click()
+    expect(practice).to_contain_text("終了済み：出欠履歴のみ表示")
+    practice.get_by_text("変更履歴", exact=True).click()
+    expect(practice).to_contain_text("保護者（ID ")
+    expect(practice.locator("ol li")).to_have_count(3)
+    expect(practice.locator("ol li").nth(0)).to_contain_text("欠席 → 未定")
+    expect(practice.locator("ol li").nth(1)).to_contain_text("選手本人 ／ 未定 → 欠席 ／ 学校行事：架空の選手本人の回答")
+    expect(practice.locator("ol li").nth(2)).to_contain_text("参加予定 → 未定")
+    expect(practice).not_to_contain_text("未定 → 参加予定")
+    expect(practice.get_by_role("button", name="予定を中止")).to_have_count(0)
+    logout()
+    if not exit_only:
+        page.clock.set_fixed_time(TEST_TIME)
+
     login(2)
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()
@@ -533,8 +703,128 @@ def run_browser(browser, base):
     dashboard.locator(":scope > summary").tap()
     expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
     expect(dashboard.get_by_text("朝の入力：未共有・未入力").first).to_be_visible()
+    logout()
+    # The retained role row is present in real PostgREST, but its team is hidden.
+    login(7, "#manageTab45")
+    expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
+    assert membership_responses[-1] == [{"role": "athlete", "teams": None}]
+    logout()
+    # The private archive is discoverable without a visible team, but disabled by
+    # default, even when the test Auth gateway recognizes the account.
+    former = page.locator("#formerArchiveRehearsalV1")
+    panel = page.locator("#formerArchivePanelV1")
+    login(7, "#manageTab45")
+    expect(former).to_be_hidden()
+    logout()
+    assert not any(path.endswith("/former_athlete_archive_v1") for path, _ in events)
+    page.evaluate("document.documentElement.dataset.formerArchiveRehearsal='enabled'")
+    login(7, "#manageTab45")
+    expect(page.locator("#teams20")).to_have_text("所属チームがありません。")
+    former.locator("summary").click()
+    former.get_by_role("button", name="Synthetic Former Team（卒業）").click()
+    expect(former.get_by_text("卒業前の架空日誌", exact=True)).to_be_visible()
+    page.evaluate("""() => {
+        const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+        window.fixtureCSV = {};
+        URL.createObjectURL = blob => {
+            const url = create(blob);
+            window.fixtureCSV = {url, blob, revoked: false};
+            return url;
+        };
+        URL.revokeObjectURL = url => {
+            if (window.fixtureCSV.url === url) window.fixtureCSV.revoked = true;
+            revoke(url);
+        };
+    }""")
+    former.get_by_role("button", name="練習日誌のCSVを準備", exact=True).click()
+    expect(former.get_by_text("1件のCSVを準備しました。", exact=True)).to_be_visible()
+    csv_link = former.get_by_role("link", name="CSVを端末に保存", exact=True)
+    csv_url = csv_link.get_attribute("href")
+    assert csv_url and csv_url.startswith("blob:")
+    csv_data = page.evaluate("() => window.fixtureCSV.blob.text()")
+    assert '卒業前の架空日誌' in csv_data and '5.25' in csv_data
+    assert 'Synthetic Former Team' not in csv_data
+
+    former.get_by_role("button", name="自己ベスト候補").click()
+    expect(former.get_by_text("4:42.40 ／ 公式", exact=True)).to_be_visible()
+    page.locator("#homeTab45").click()
+    expect(former).to_be_hidden()
+    expect(panel).to_be_empty()
+    assert page.evaluate("() => window.fixtureCSV.revoked")
+    page.locator("#manageTab45").click()
+    former.locator("summary").click()
+    expect(former.get_by_role("button", name="Synthetic Former Team（卒業）")).to_be_visible()
+    logout()
+    expect(panel).to_be_empty()
+    for role in (1, 3):
+        login(role)
+        page.locator("#manageTab45").click()
+        former.locator("summary").click()
+        expect(former.get_by_text("表示できる過去の所属はありません。")).to_be_visible()
+        expect(former.get_by_role("button", name="Synthetic Former Team（卒業）")).to_have_count(0)
+        logout()
+    page.evaluate("delete document.documentElement.dataset.formerArchiveRehearsal")
+    print("Real Auth browser: hidden historical memberships, private archive, PB and cleanup passed.")
+    # Only a disposable loopback fixture with every API request intercepted by
+    # the isolated Auth/REST bridge enables the scoped chat candidate.
+    page.evaluate("document.documentElement.dataset.scopedChatRehearsal='enabled'")
+    login(1)
+    page.locator("#contactTab49").click()
+    scoped = page.locator("#scopedChatV1")
+    archive = page.locator("#teamChat052")
+    archive.locator(":scope > summary").click()
+    expect(archive.get_by_text("切替前の架空の旧チャット", exact=True)).to_be_visible()
+    expect(archive.get_by_text("旧チャットは履歴のみ表示します。", exact=False)).to_be_visible()
+    expect(archive.get_by_role("button", name="チーム全体に送信")).not_to_be_visible()
+    expect(archive.get_by_text("メッセージを編集", exact=True)).to_have_count(0)
+    expect(archive.get_by_role("button", name="メッセージを取り下げ")).to_be_visible()
+    scoped.get_by_label("送信先の種類").select_option("broadcast")
+    scoped.get_by_label("連絡文").fill("隔離ブラウザーの架空の一斉連絡")
+    scoped.get_by_role("button", name="宛先を確認する").click()
+    expect(scoped.get_by_text("宛先：全体一斉連絡", exact=False)).to_be_visible()
+    scoped.get_by_role("button", name="確認した宛先へ送信").click()
+    expect(scoped.get_by_text("送信しました。", exact=True)).to_be_visible()
+    scoped.get_by_label("送信先の種類").select_option("athlete_all")
+    scoped.get_by_label("この連絡にグループ返信を許可する").check()
+    scoped.get_by_label("連絡文").fill("隔離ブラウザーの選手グループ")
+    scoped.get_by_role("button", name="宛先を確認する").click()
+    expect(scoped.get_by_text("宛先：選手全体", exact=False)).to_be_visible()
+    scoped.get_by_role("button", name="確認した宛先へ送信").click()
+    expect(scoped.get_by_text("隔離ブラウザーの選手グループ", exact=True)).to_be_visible()
+    logout()
+    login(3)
+    page.locator("#contactTab49").click()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の一斉連絡", exact=True)).to_be_visible()
+    expect(scoped.get_by_label("送信先の種類")).to_have_count(0)
+    expect(scoped.get_by_text("隔離ブラウザーの選手グループ", exact=True)).to_have_count(0)
+    scoped.get_by_text("送信元コーチに個別返信", exact=True).click()
+    scoped.get_by_label("コーチへの個別返信").fill("隔離ブラウザーの架空の個別返信")
+    scoped.get_by_role("button", name="コーチだけに返信する").click()
+    expect(scoped.get_by_text("コーチだけに返信しました。", exact=True)).to_be_visible()
+    logout()
+    login(2)
+    page.locator("#contactTab49").click()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の一斉連絡", exact=True)).to_be_visible()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の個別返信", exact=True)).to_have_count(0)
+    discussion=scoped.locator("article").filter(has_text="隔離ブラウザーの選手グループ")
+    discussion.get_by_text("このグループに返信", exact=True).click()
+    discussion.get_by_label("グループへの返信").fill("隔離ブラウザーから選手グループに返信")
+    discussion.get_by_role("button", name="グループ返信の宛先を確認").click()
+    expect(discussion.get_by_text("このグループだけに返信します", exact=False)).to_be_visible()
+    discussion.get_by_role("button", name="確認したグループへ返信").click()
+    expect(discussion.get_by_text("グループに返信しました。", exact=True)).to_be_visible()
+    logout()
+    login(1)
+    page.locator("#contactTab49").click()
+    expect(scoped.get_by_text("隔離ブラウザーの架空の個別返信", exact=True)).to_be_visible()
+    expect(scoped.get_by_text("の保護者（ID ", exact=False)).to_be_visible()
+    expect(scoped.get_by_text("隔離ブラウザーから選手グループに返信", exact=True)).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.accept())
+    scoped.get_by_role("button", name="グループの投稿を取り下げる").click()
+    expect(scoped.get_by_text("コーチが投稿を取り下げました。", exact=True)).to_be_visible()
+    expect(scoped.get_by_text("隔離ブラウザーから選手グループに返信", exact=True)).to_have_count(0)
     assert not failures, failures
-    print("Real Auth browser: calendar, sibling invitations, diary, competition, fees and attendance passed.")
+    print("Real Auth browser: calendar, sibling invitations, diary, competition, fees, attendance and scoped chat passed.")
 
 
 if __name__ == "__main__":
@@ -543,6 +833,7 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             browser = pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
-            run_browser(browser, f"http://127.0.0.1:{server.server_port}")
+            run_browser(browser, f"http://127.0.0.1:{server.server_port}",
+                        exit_only=os.environ.get("SAKURA_EXIT_BROWSER_ONLY") == "1")
         finally:
             server.shutdown()

@@ -184,3 +184,45 @@ test('chat view exposes own actions only and ignores detached controls',async()=
  dispose();assert.equal(root.children.length,0);
  root.append(root.ownerDocument.createElement('new'));dispose();assert.equal(root.children.length,1);
 });
+
+test('room archive keeps reading, withdrawing and read receipts but disables writes until rollback',async()=>{
+ const root=fakeChatDom(),calls=[];
+ const own={id:message,sender_id:reader,body:'Existing own message'};
+ const peer={id:team,sender_id:room,body:'Existing peer message'};
+ let read_only=false,denied=false,scope=true;
+ const request=async(url,opts)=>{
+  calls.push({url,opts});
+  if(url.includes('chat_rooms'))return [{id:room,name:'Team'}];
+  if(url.includes('chat_message_reads'))return [];
+  if(url.endsWith('/list_legacy_room_chat_v1')){
+   assert.deepEqual(JSON.parse(opts.body),{p_team:team,p_room:room});
+   if(denied)throw Error('Room access no longer available');
+   return {read_only,messages:[own,peer]};
+  }
+  throw Error('Unexpected action');
+ };
+ const settle=()=>new Promise(r=>setImmediate(r));
+ const dispose=mountChatRoomView(root,request,()=>scope,team,reader,{checkCutover:true});
+ await settle();
+ const [select,refresh,status,list,form,archive]=root.children;
+ const button=(name)=>root.querySelectorAll('button').find(b=>b.textContent===name);
+ select.value=room;select.onchange();await settle();
+ assert.ok(button('編集'));
+ assert.equal(form.hidden,false);
+ read_only=true;refresh.onclick();await settle();
+ assert.equal(form.hidden,true);assert.equal(archive.hidden,false);
+ assert.equal(list.children.length,2);
+ assert.equal(button('編集'),undefined);
+ assert.equal(button('取り下げる').disabled,false);
+ assert.equal(button('既読にする').disabled,false);
+ form.children[0].value='Disallowed';
+ const count=calls.length;
+ await form.onsubmit({preventDefault(){}});
+ assert.equal(calls.length,count);
+ denied=true;refresh.onclick();await settle();
+ assert.equal(form.hidden,true);assert.equal(list.children.length,0);
+ assert.equal(status.textContent,'取得できませんでした。');
+ denied=false;read_only=false;refresh.onclick();await settle();
+ assert.equal(form.hidden,false);assert.ok(button('編集'));
+ scope=false;dispose();assert.equal(root.children.length,0);
+});

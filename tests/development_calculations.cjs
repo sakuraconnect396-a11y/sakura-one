@@ -86,3 +86,41 @@ const rowId = n => '70000000-0000-0000-0000-' + String(n).padStart(12, '0');
   assert.equal(rankUi.filter(divisionRows,'実業団','female').length,0);
   console.log('Team ranking pagination, scope, best marks and ties passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// New diaries no longer collect condition; historical series must remain usable.
+const conditionSource = html.slice(html.indexOf('function conditionDaily65'), html.indexOf('async function loadCondition65'));
+const dailyCondition = vm.runInNewContext(conditionSource + '\nconditionDaily65');
+const history = [
+  {log_date:'2026-12-01',condition:8,intensity:3},
+  {log_date:'2026-12-01',condition:null,intensity:7},
+  {log_date:'2026-12-02',intensity:6},
+];
+assert.deepEqual(JSON.parse(JSON.stringify(dailyCondition(history))),[
+  {date:'2026-12-01',intensity:5,condition:8},
+  {date:'2026-12-02',intensity:6,condition:null},
+]);
+console.log('Historical condition analysis survives new diaries without condition.');
+
+// Test the production entry parser itself, not a second helper with the same name.
+assert.equal((html.match(/function parseCompetition66\(/g) ?? []).length,1);
+const timeParser = html.slice(html.indexOf('function parseCompetition66('),html.indexOf('function competitionEntry66('));
+const timeFormatter = html.slice(html.indexOf('function formatResult56('),html.indexOf('async function loadCompetition56('));
+const scoring = vm.runInNewContext(timeParser+timeFormatter+'\n({parse:parseCompetition66,format:formatResult56})');
+for(const [value,seconds,formatted] of [
+  ['12.34',12.34,'12.34秒'],['4:51.94',291.94,'4:51.94'],['59:59.999',3599.999,'59:59.999'],
+  ['２：３５：０８．１２５',9308.125,'2:35:08.125'],['2:35:08',9308,'2:35:08.00'],
+  ['62:05',3725,'1:02:05.00'],['01:00:00',3600,'1:00:00.00'],
+]){
+  assert.equal(scoring.parse(value,'seconds'),seconds);
+  assert.equal(scoring.format(seconds,'seconds'),formatted);
+  assert.equal(scoring.parse(formatted.replace(/秒$/,''),'seconds'),seconds);
+}
+for(const value of ['2:60:08','2:35:60','2:35:08.1234','4:60','1:2:3:4','1::25','-1','00:00:00','1000001']){
+  assert.equal(scoring.parse(value,'seconds'),null,value);
+}
+assert.equal(scoring.parse('５．２０','meters'),5.2);
+assert.equal(scoring.parse('4500','points'),4500);
+assert.equal(scoring.parse('4500.5','points'),null);
+assert.equal(scoring.parse('2:30','meters'),null);
+assert.equal(scoring.parse('123','unknown'),null);
+console.log('Competition marks: marathon entry, display round-trip and unit validation passed.');

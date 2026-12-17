@@ -54,7 +54,7 @@ def blocked_confirmation(first, second, rollback):
     return wait_for_lock(first, second, rollback, lambda: confirm(second, backup, fees[::-1]))
 
 
-def wait_for_lock(first, second, rollback, action):
+def wait_for_lock(first, second, rollback, action, *, while_blocked=None):
     pid = second.info.backend_pid
     with ThreadPoolExecutor(1) as pool:
         pending = pool.submit(action)
@@ -66,6 +66,8 @@ def wait_for_lock(first, second, rollback, action):
                     raise AssertionError(f'Unexpected early result: {pending.result()}')
                 check.assertLess(monotonic(), deadline, 'No observed lock wait')
                 sleep(.02)
+            if while_blocked is not None:
+                while_blocked()
         finally:
             first.execute('rollback' if rollback else 'commit')
         return pending.result()

@@ -56,8 +56,12 @@ const setup=async(browser,device)=>{
   records.set(campId,{id:campId,period:'camp',target_key:campId,status:'memo',answers:{reflection:'架空の合宿メモ'},snapshot:template});
  };
  const practiceId='51000000-0000-0000-0000-000000000005';
- let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null}, attendanceResult='ok';
- let signupCalls=0,noteRow,pollRow,chatRow,chatOwner;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let absence={event_id:practiceId,athlete_id:athlete.id,status:'attending',reason:null,updated_at:'2035-11-23T10:00:00.123456+09:00'}, attendanceResult='ok';
+ const decisionRows=['競合','切断','未保存'].map((name,i)=>({
+  id:'50000000-0000-0000-0000-00000000000'+(i+1),competition_name:'架空の'+name+'記録会',
+  competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
+ }));
+ let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -137,6 +141,41 @@ const setup=async(browser,device)=>{
     result_value:280+i,competition_date:'2026-12-03',official:true,approval_status:'approved',wind:null
    })));
   }
+  if(path==='/rest/v1/competition_records'&&auth==='coach'&&url.searchParams.get('athlete_id')==='eq.'+athlete.id){
+   assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+   const filter=url.searchParams.get('id');
+   if(filter){
+    const row=decisionRows.find(r=>filter==='eq.'+r.id);assert.ok(row);
+    assert.equal(url.searchParams.get('select'),'id,approval_status');
+    const fail=()=>route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    if(req.method()==='PATCH'){
+     assert.equal(url.searchParams.get('approval_status'),'eq.pending');
+     assert.equal(args.approval_status,'approved');assert.equal(row.approval_status,'pending');
+     row.writes++;
+     if(row===decisionRows[0]){row.approval_status='rejected';data=[];}
+     else if(row===decisionRows[1]){assert.equal(row.writes,1);row.approval_status='approved';return fail();}
+     else if(row.writes===1)return fail();
+     else{assert.equal(row.reads,1);row.approval_status='approved';data=[{id:row.id,approval_status:row.approval_status}];}
+    }else{
+     assert.equal(req.method(),'GET');assert.equal(url.searchParams.has('approval_status'),false);
+     row.reads++;
+     if(row===decisionRows[1]&&row.reads===1)return fail();
+     data=[{id:row.id,approval_status:row.approval_status}];
+    }
+   }else data=[...decisionRows,...(marathonRecord?[marathonRecord]:[])];
+  }
+  if(path==='/rest/v1/competition_records'&&auth==='athlete'){
+   if(req.method()==='POST'){
+    assert.equal(args.athlete_id,athlete.id);assert.equal(args.team_id,team);
+    assert.equal(args.event,'マラソン');assert.equal(args.result_unit,'seconds');
+    assert.equal(args.result_value,9308.125);assert.equal(args.approval_status,'pending');
+    assert.ok(!marathonRecord,'Do not register a second competition record');
+    marathonRecord=args;data=[{id:args.id}];
+   }else if(url.searchParams.get('athlete_id')==='eq.'+athlete.id){
+    const id=url.searchParams.get('id');
+    data=marathonRecord&&(!id||id==='eq.'+marathonRecord.id)?[marathonRecord]:[];
+   }
+  }
   if(path==='/rest/v1/team_locations')data=[
    {id:'fixture-east',name:'架空の東拠点',is_active:true},
    {id:'fixture-west',name:'架空の西拠点',is_active:false}];
@@ -155,13 +194,38 @@ const setup=async(browser,device)=>{
    assert.equal(auth,'athlete');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('event_id'),'eq.'+practiceId);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
-   assert.equal(url.searchParams.get('select'),'event_id,athlete_id,status,reason');
+   assert.equal(url.searchParams.get('select'),'event_id,athlete_id,status,reason,updated_at');
+   const expected=url.searchParams.get('updated_at');
+   assert.ok(expected?.startsWith('eq.'));
    if(attendanceResult==='offline')return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
-   if(attendanceResult==='ok')absence={...absence,...args};
-   data=attendanceResult==='ok'?[absence]:[];
+   if(attendanceResult==='changed'){
+    absence={...absence,status:'absent',reason:'家庭の都合：保護者が回答',updated_at:'2035-11-23T10:00:00.123457+09:00'};
+    attendanceResult='ok';
+   }
+   const match=expected==='eq.'+absence.updated_at;
+   if(match)absence={...absence,...args,updated_at:'2035-11-23T10:00:00.123458+09:00'};
+   data=match?[absence]:[];
   }else if(path==='/rest/v1/event_attendance'&&url.searchParams.get('team_events.attendance_required')==='eq.true'&&auth==='athlete'){
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
-   data=[{...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点'}}];
+   data=[
+    {...absence,team_events:{title:'架空の練習',event_date:'2035-11-24',location:'架空の東拠点',calendar_location_id:'fixture-east'}},
+    {...absence,event_id:'fixture-second-practice',status:'attending',reason:null,team_events:{title:'別拠点の予定',event_date:'2035-11-24',location:'架空の西拠点',calendar_location_id:'fixture-west'}},
+   ];
+  }
+  if(path==='/rest/v1/team_events'&&auth==='coach'&&url.searchParams.get('select')?.includes('calendar_location_id')&&url.searchParams.get('order')==='event_date.asc,id.asc'){
+   if(url.searchParams.getAll('event_date').includes('gte.2026-11-01')){
+    assert.deepEqual(url.searchParams.getAll('event_date'),['gte.2026-11-01','lt.2026-12-01']);
+    data=[{...meet,title:'過去の架空練習',event_type:'practice'}];
+   }
+  }
+  if(path==='/rest/v1/event_attendance'&&auth==='coach'&&url.searchParams.get('event_id')==='eq.'+meetId){
+   data=[{athlete_id:athlete.id,status:'absent',reason:'架空の連絡',athletes:{name:athlete.name,status:'active'}}];
+  }
+  if(path==='/rest/v1/rpc/read_attendance_history_v1'){
+   assert.equal(auth,'coach');assert.equal(args.p_team,team);assert.equal(args.p_event,meetId);assert.equal(args.p_athlete,athlete.id);
+   const base={changed_at:'2026-11-12T15:12:00.000Z',actor_role:'parent',actor_ref:'ABCDEF0123',previous_status:'attending',status:'absent'};
+   if(args.p_before===null)data=Array.from({length:21},(_,i)=>({...base,id:String(22-i),reason:'架空の変更'+(22-i)}));
+   else{assert.equal(args.p_before,'3');data=[{...base,id:'2',reason:'架空の最初の変更'}];}
   }
   const eventForAthlete=path==='/rest/v1/event_attendance'&&url.searchParams.get('order')==='event_id.asc';
   const eventForCoach=path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date';
@@ -288,6 +352,7 @@ async function login(page,role){
  await page.goto(origin);await page.locator('#email20').fill(role+'@example.invalid');
  await page.locator('#password20').fill('local-fixture-only');
  await page.locator('#login20 button[type=submit]').click();
+ await page.waitForFunction(()=>!document.querySelector('#account20').hidden&&!document.querySelector('#login20 button[type=submit]').disabled);
  await page.locator('#recordsTab49').click();
 }
 for(const [label,engine,descriptor] of targets){
@@ -353,6 +418,11 @@ for(const [label,engine,descriptor] of targets){
   const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
   await attendance.locator('summary').click();
   const practice=attendance.locator('form').filter({hasText:'架空の練習'});
+  const scope=attendance.getByLabel('出欠の拠点');
+  const otherVenue=attendance.locator('form').filter({hasText:'別拠点の予定'});
+  await otherVenue.waitFor({state:'visible'});
+  await scope.selectOption('fixture-east');
+  await otherVenue.waitFor({state:'hidden'});
   await practice.getByLabel('出欠',{exact:true}).selectOption('absent');
   await practice.getByLabel('欠席理由',{exact:true}).selectOption('学校行事');
   await practice.getByLabel('欠席理由の補足').fill('架空の補足');
@@ -361,18 +431,39 @@ for(const [label,engine,descriptor] of targets){
   await saveAttendance.click();
   await practice.getByText(/通信状態を確認し/).waitFor();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
-  setAttendanceResult('no-row');
+  setAttendanceResult('changed');
   await saveAttendance.click();
-  await practice.getByText(/予定や所属を確認/).waitFor();
+  await practice.getByText(/上書きせず、最新の回答を読み直して/).waitFor();
+  assert.ok(await saveAttendance.isDisabled());
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   assert.equal(await practice.getByText('保存しました。',{exact:true}).count(),0);
-  setAttendanceResult('ok');
+  await practice.getByRole('button',{name:'最新の回答を読み直す'}).click();
+  await practice.getByLabel('欠席理由の補足').waitFor();
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'保護者が回答');
+  assert.equal(await scope.inputValue(),'fixture-east');
+  await otherVenue.waitFor({state:'hidden'});
+  await practice.getByRole('button',{name:'送信前の入力に戻す'}).click();
+  await practice.getByText(/まだ保存されていません/).waitFor();
+  assert.equal(await practice.getByLabel('欠席理由',{exact:true}).inputValue(),'学校行事');
+  assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   await saveAttendance.click();
   await practice.getByText('保存しました。',{exact:true}).waitFor();
   await attendance.locator('summary').click();
-  await attendance.locator('form').waitFor({state:'detached'});
+  await practice.waitFor({state:'detached'});
   await attendance.locator('summary').click();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
   await page.locator('#recordsTab49').click();
+  const competition=page.locator('#member22 details').filter({has:page.getByText('架空の選手の競技記録',{exact:true})});
+  await competition.locator('summary').click();
+  const competitionForm=competition.locator('form');
+  await competitionForm.getByLabel('大会名',{exact:true}).fill('架空の冬のマラソン');
+  await competitionForm.locator('[name=event]').fill('マラソン');
+  await competitionForm.getByLabel('記録',{exact:true}).fill('2:60:08');
+  await competitionForm.getByRole('button',{name:'記録を登録',exact:true}).click();
+  await competitionForm.getByText('大会日・大会名・種目・記録を確認してください。',{exact:true}).waitFor();
+  await competitionForm.getByLabel('記録',{exact:true}).fill('２：３５：０８．１２５');
+  await competitionForm.getByRole('button',{name:'記録を登録',exact:true}).click();
+  await competition.getByText(/マラソン 2:35:08\.125.*承認待ち/).waitFor();
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
   // not persist into the independent attendance, poll and logout flows.
@@ -438,6 +529,44 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await parent.getByRole('button',{name:'提出する'}).count(),0);
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');
+  await page.locator('#scheduleTab49').click();
+  const month=page.getByLabel('出欠管理の対象月');
+  await month.fill('2026-11');
+  const past=page.locator('#eventsList46 > div > details').filter({hasText:'過去の架空練習'});
+  await past.locator(':scope > summary').click();
+  await past.getByText('終了済み：出欠履歴のみ表示').waitFor();
+  const audit=past.locator('details').filter({hasText:'変更履歴'});
+  await audit.locator('summary').click();
+  await audit.getByText(/保護者（ID ABCDEF0123）.*架空の変更22/).waitFor();
+  assert.equal(await audit.locator('li').count(),20);
+  await audit.getByRole('button',{name:'以前の変更を表示'}).click();
+  await audit.getByText(/架空の最初の変更/).waitFor();
+  await page.locator('#recordsTab49').click();
+  const review=page.locator('#competition56'),picker=review.locator('#competitionAthlete56');
+  await review.locator(':scope > summary').click();
+  const [selectedAthlete]=await picker.selectOption({label:'架空の選手'});
+  const reviewCard=(name)=>review.locator('#competitionRows56 > .item').filter({hasText:'架空の'+name+'記録会'});
+  const decide=(name)=>reviewCard(name).getByRole('button',{name:'承認',exact:true});
+  await decide('競合').click();
+  await review.getByText('最新の状態：未承認。',{exact:true}).waitFor();
+  await reviewCard('競合').getByText(/未承認/).waitFor();
+  assert.equal(await decide('競合').count(),0);
+  await decide('切断').click();
+  const offlineReview=reviewCard('切断');
+  await offlineReview.getByText(/再送せず、結果を再確認/).waitFor();
+  assert.equal(await decide('切断').isEnabled(),false);
+  assert.equal(await offlineReview.getByRole('button',{name:'差し戻し',exact:true}).isEnabled(),false);
+  await offlineReview.getByRole('button',{name:'結果を再確認',exact:true}).click();
+  await review.getByText('最新の状態：承認済。',{exact:true}).waitFor();
+  await offlineReview.getByText(/承認済/).waitFor();
+  assert.equal(await decide('切断').count(),0);
+  await decide('未保存').click();
+  await reviewCard('未保存').getByText(/まだ承認待ちです。必要なら/).waitFor();
+  assert.equal(await decide('未保存').isEnabled(),true);
+  await decide('未保存').click();
+  await reviewCard('未保存').getByText(/承認済/).waitFor();
+  assert.equal(await picker.inputValue(),selectedAthlete);
+  console.log('PASS '+label+' competition review: concurrent decision, lost write response, read-only retry and unchanged pending');
   const ranking=page.locator('#teamRanking68');
   await ranking.locator('summary').click();
   await ranking.getByLabel('現在の所属区分').selectOption('中学生');

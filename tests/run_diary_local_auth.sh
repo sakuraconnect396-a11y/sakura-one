@@ -71,7 +71,7 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 select ('10000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid,
        '00000000-0000-0000-0000-000000000000'::uuid,'authenticated','authenticated','diary-role-'||i||'@example.invalid',
        public.crypt('diary-fixture-password',public.gen_salt('bf')),now(),'{"provider":"email","providers":["email"]}'::jsonb,'','','','',now(),now()
-from generate_series(1,6) i;
+from generate_series(1,7) i;
 insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
 select id::text, id, jsonb_build_object('sub',id,'email',email,'email_verified',true),'email',now(),now()
 from auth.users where email like 'diary-role-%@example.invalid';
@@ -96,6 +96,8 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/athlete_development_038.sql
   psql_fixture < drafts/training_management_039.sql
   psql_fixture < drafts/staff_dashboard_040.sql
+  psql_fixture < drafts/diary_pre_fatigue_v1.sql
+  psql_fixture < drafts/attendance_history_v1.sql
   psql_fixture -c "alter table public.monthly_fees add column paid_at timestamptz;"
   psql_fixture < drafts/organization_finance_041.sql
   psql_fixture < drafts/club_membership_042.sql
@@ -106,9 +108,67 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/school_activity_047.sql
   psql_fixture < drafts/competitive_team_report_048.sql
   psql_fixture < drafts/trip_plans_049.sql
+  psql_fixture -c "alter table public.teams add column if not exists direct_chat_enabled boolean default false not null; update public.teams set direct_chat_enabled=true where id='00000000-0000-0000-0000-000000000001';"
+  psql_fixture < drafts/team_notes_052.sql
+  psql_fixture < drafts/team_polls_052.sql
+  psql_fixture < drafts/team_messages_052.sql
+  psql_fixture < drafts/chat_scoped_dispatch_v1.sql
+  psql_fixture < drafts/chat_legacy_cutover_state_v1.sql
+  psql_fixture < drafts/chat_team_readonly_v1.sql
+
+  psql_fixture < drafts/former_athlete_exit_preview_v1.sql
+  psql_fixture < drafts/former_athlete_archive_v1.sql
+  psql_fixture <<'ARCHIVE_FIXTURE'
+insert into public.teams(id,name) values ('00000000-0000-0000-0000-000000000096','Synthetic Former Team');
+insert into public.athletes (id,team_id,user_id,status,name,event)
+values ('11000000-0000-0000-0000-000000000096','00000000-0000-0000-0000-000000000096',
+        '10000000-0000-0000-0000-000000000007','graduated','Synthetic archive athlete','1500m');
+insert into public.training_logs(team_id,athlete_id,log_date,detail,distance_km)
+values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
+        '2026-11-01','卒業前の架空日誌',5.25);
+insert into public.competition_records(team_id,athlete_id,competition_date,competition_name,event,result_value,result_unit,approval_status,official)
+values ('00000000-0000-0000-0000-000000000096','11000000-0000-0000-0000-000000000096',
+        '2026-11-01','過去の架空大会','1500m',282.4,'seconds','approved',true);
+-- Account 7 is archive-only; 6 must stay independent for the staff checks.
+-- Model the app's observable REST contract for a restricted, retained legacy
+-- membership without changing the borrowed fixture rules for the other teams.
+insert into public.team_members(team_id,user_id,role) values
+ ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000007','athlete'),
+ ('00000000-0000-0000-0000-000000000096','10000000-0000-0000-0000-000000000002','athlete');
+alter table public.teams enable row level security;
+create policy fixture_team_visibility on public.teams for select to authenticated
+ using (id<>'00000000-0000-0000-0000-000000000096');
+ARCHIVE_FIXTURE
+  psql_fixture <<'CHAT_FIXTURE'
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
+select public.team_messages_write_052(
+ '00000000-0000-0000-0000-000000000001','89000000-0000-0000-0000-000000000080',
+ 'send','切替前の架空の旧チャット','架空',null);
+reset role;
+select private.set_legacy_chat_readonly_v1('00000000-0000-0000-0000-000000000001',true);
+commit;
+CHAT_FIXTURE
+
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  # The next REST regression exercises the pre-cutover contract independently.
+  # Roll back the fixture flag and withdraw the isolated history seed.
+  psql_fixture <<'CHAT_FIXTURE_RESET'
+begin;
+select private.set_legacy_chat_readonly_v1('00000000-0000-0000-0000-000000000001',false);
+set local role authenticated;
+set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000001';
+do $$ begin
+ if public.team_messages_write_052(
+  '00000000-0000-0000-0000-000000000001','89000000-0000-0000-0000-000000000080',
+  'archive',null,null,1) is distinct from true
+ then raise exception 'Cutover fixture was not restored'; end if;
+end $$;
+commit;
+CHAT_FIXTURE_RESET
   psql_fixture < tests/season_schedule_checks.sql
   psql_fixture < tests/athlete_development_checks.sql
   psql_fixture < tests/training_management_checks.sql
@@ -177,9 +237,6 @@ SQL
   done
   psql_fixture -c "insert into public.reflection_coach_assignments_052(team_id,athlete_id,coach_id) values ('00000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');"
   psql_fixture -c "insert into private.reflection_assignment_managers_052(team_id,user_id) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001'); insert into public.team_members(team_id,user_id,role) values ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000005','coach');"
-  psql_fixture < drafts/team_notes_052.sql
-  psql_fixture < drafts/team_polls_052.sql
-  psql_fixture < drafts/team_messages_052.sql
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/reflection_real_auth.py
   psql_fixture <<'SQL'
@@ -193,4 +250,16 @@ insert into public.event_attendance(team_id,event_id,athlete_id,status) values
  ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000052','20000000-0000-0000-0000-000000000001','attending');
 SQL
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/beta_email_invite_052.py
+
+  # Last: run the reviewed write path only inside this disposable container.
+  # The test-only endpoints never enter a migration or the staged website.
+  psql_fixture < drafts/former_athlete_exit_rehearsal_v1.sql
+  psql_fixture < drafts/former_athlete_exit_ticket_rehearsal_v1.sql
+  psql_fixture -c "set sakura.fixture_exit_rest_v1='enabled'" -f - < tests/fixtures/former_exit_rest_v1.sql
+  docker kill --signal=SIGUSR1 "$api" >/dev/null
+  docker run --rm -i --network "container:$db" python:3.12-alpine python - before-browser < tests/former_exit_real_auth_v1.py
+  docker rm -f "$bridge" >/dev/null 2>&1 || true
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
+  SAKURA_AUTH_BRIDGE="$bridge" SAKURA_EXIT_BROWSER_ONLY=1 python -B tests/diary_local_auth_browser.py
+  docker run --rm -i --network "container:$db" python:3.12-alpine python - after-browser < tests/former_exit_real_auth_v1.py
 fi

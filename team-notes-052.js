@@ -22,7 +22,7 @@ function createTeamNotes052(root, request) {
       chatWrites = new Map();
     }
   }
-  function open(memberships, isSession) {
+  function open(memberships, isSession, checkChatCutover = false) {
     clear();
     const current = generation, valid = () => current === generation && isSession();
     const heading = el('h2', 'チームノート');
@@ -38,7 +38,7 @@ function createTeamNotes052(root, request) {
     const rerender = () => {
       if (!valid()) return;
       selected = select.value;
-      open(memberships, isSession);
+      open(memberships, isSession, checkChatCutover);
     };
     select.onchange = rerender;
     refresh.onclick = rerender;
@@ -60,7 +60,7 @@ function createTeamNotes052(root, request) {
     chat.append(el('summary','全体チャット'),chatArea);
     root.append(chat);
     chat.addEventListener('toggle',() => {
-      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites});
+      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites,checkChatCutover});
     });
     let invalidated = false;
     const notesValid = () => !invalidated && valid();
@@ -373,7 +373,7 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
   load();
 }
 
-function renderTeamChat052(root, {request, team, coach, valid, el, button, chatWrites}) {
+function renderTeamChat052(root, {request, team, coach, valid, el, button, chatWrites, checkChatCutover}) {
   const rpc = (method,payload={}) => request('/rest/v1/rpc/team_messages_'+method+'_052',{
     method:'POST',body:JSON.stringify({p_team:team,...payload})
   });
@@ -389,13 +389,17 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
   send.type='submit';feedback.setAttribute('role','status');
   form.append(el('p','在籍中の選手と紐付け済みの保護者を含む、チーム全体に表示されます。連絡先などの個人情報は書かないでください。'),
     nameLabel,bodyLabel,send,feedback);
-  root.append(form,refresh,status,list);
+  const archiveNote=el('p','旧チャットは履歴のみ表示します。新規投稿は「新しい連絡」をお使いください。');
+  let readOnly=checkChatCutover?null:false;
+  archiveNote.hidden=true;
+  form.hidden=readOnly!==false;
+  root.append(archiveNote,form,refresh,status,list);
   let generation=0;
   refresh.onclick=()=>{if(valid())load();};
   const changing=new Map();
   async function write(args,controls) {
     const id=args.p_id;
-    if(!valid()||changing.has(id))return;
+    if(!valid()||changing.has(id)||(args.p_action==='edit'&&readOnly!==false))return;
     changing.set(id,controls);
     controls.buttons.forEach(b=>b.disabled=true);
     controls.msg.textContent='保存中…';
@@ -415,6 +419,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
       if(error?.isAccessError||error?.code==='42501'){
         ++generation;
         list.replaceChildren();
+        if(checkChatCutover)return load();
         status.textContent='チャットの閲覧権限を確認できません。「チャットを更新」で再確認してください。';
         return;
       }
@@ -441,7 +446,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
     const message=body.value.trim(),label=name.value.trim();
     if(!message){feedback.textContent='メッセージを入力してください。';return;}
     const previous=chatWrites.get(team);
-    if(!valid()||send.disabled||previous?.operation)return;
+    if(!valid()||readOnly!==false||send.disabled||previous?.operation)return;
     // Reuse the server's idempotency key after a lost response, even on re-entry.
     const entry=previous&&previous.message===message&&previous.label===label
       ? previous : {message,label,id:crypto.randomUUID()};
@@ -465,7 +470,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
     head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
     box.append(head,message);
     const controls={buttons:[],msg};
-    if(row.mine){
+    if(row.mine&&readOnly===false){
       const editor=el('details'),editForm=el('form');
       const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:row.body});
       const save=button('編集を保存');save.type='submit';
@@ -497,9 +502,21 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
     const step=++generation;
     status.textContent='チャットを取得中…';
     try{
-      const rows=await rpc('list',cursor?{p_before:cursor.sentAt,p_cursor:cursor.id}:{});
+      const page=cursor?{p_before:cursor.sentAt,p_cursor:cursor.id}:{};
+      const state=checkChatCutover
+        ?await request('/rest/v1/rpc/list_legacy_team_chat_v1',{method:'POST',body:JSON.stringify({p_team:team,...page})})
+        :{read_only:false,messages:await rpc('list',page)};
       if(!valid()||step!==generation)return;
-      if(!Array.isArray(rows))throw Error('Unexpected messages');
+      if(typeof state?.read_only!=='boolean'||!Array.isArray(state.messages))throw Error('Unexpected legacy history');
+      const {messages:rows,read_only:flag}=state;
+      const changed=readOnly!==null&&readOnly!==flag;
+      readOnly=flag;
+      form.hidden=flag;
+      archiveNote.hidden=!flag;
+      if(cursor&&changed){
+        list.replaceChildren();
+        return load();
+      }
       if(cursor&&!rows.length){
         list.replaceChildren();
         return load();
@@ -515,7 +532,8 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
       status.textContent=rows.length||cursor?'':'メッセージはまだありません。';
     }catch{
       if(valid()&&step===generation){
-        // Do not leave older private content on the screen when refresh fails.
+        // Do not leave older private content or an unverified editor on refresh failure.
+        if(checkChatCutover){readOnly=null;form.hidden=true;archiveNote.hidden=true;}
         list.replaceChildren();
         status.textContent='チャットを取得できません。「チャットを更新」でご確認ください。';
       }

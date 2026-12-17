@@ -39,6 +39,16 @@ set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000002';
 do $$
 begin
  if jsonb_array_length(pg_temp.protected_health())<>4 then raise exception 'Athlete lost original diary health values'; end if;
+ perform public.save_training_session_039(
+  '70000000-0000-0000-0000-000000000040','00000000-0000-0000-0000-000000000001',
+  '20000000-0000-0000-0000-000000000001','2026-12-09','Synthetic historical diary edited',
+  '{}','{"intensity":7,"distance_km":3}',null,null,null,null,true);
+ if not exists(select 1 from jsonb_array_elements(pg_temp.protected_health()) v
+  where v->>'field'='diary_condition' and (v->>'numeric_value')::numeric=8)
+ then raise exception 'Editing a diary without a condition field changed the legacy condition'; end if;
+ if not exists(select 1 from public.training_logs where id='70000000-0000-0000-0000-000000000040'
+  and detail='Synthetic historical diary edited' and intensity=7 and distance_km=3)
+ then raise exception 'Editing a legacy diary did not save the visible fields'; end if;
  begin
   perform condition from public.training_logs;
   raise exception 'Raw private column was readable';

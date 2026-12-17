@@ -11,7 +11,18 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = re.compile(r"https://([a-z0-9]{20})\.supabase\.co")
 TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 ASSETS = ("icon-180.png", "icon-192.png", "icon-512.png", "sakura-one-logo.png", "sakura-one-logo-transparent.png")
-PUBLIC_SITE_HOST = "sakuraconnect396-a11y.github.io"
+BETA_APP_MODULES = ("reflection-app-052.mjs", "team-notes-052.js", "competition-decision-v1.mjs")
+# These optional entry points already have gates in the app. A normal package
+# must not include them just because index.html mentions them.
+OPTIONAL_PAGE_MODULES = frozenset({
+    "former-athlete-archive-v1.mjs", "chat-scoped-rehearsal-v1.mjs", "drafts/chat-contact-integration-v1.mjs",
+})
+PAGE_MODULE_IMPORT = re.compile(r"""\bimport\(\s*['"]\./([a-zA-Z0-9_./-]+\.mjs)['"]\s*\)""")
+LEGACY_ROOM_MODULES = (
+    "chat-contact-integration-v1.mjs", "chat-beta-mount-v1.mjs", "chat-room-view-v1.mjs",
+    "chat-room-controller-v1.mjs", "chat-rest-v1.mjs",
+)
+PUBLIC_SITE_HOSTS = {"sakuraconnect396-a11y.github.io", "sakura-one.pages.dev"}
 SITE_ROOT = re.compile(r"(https?)://([a-z0-9.-]+)(?::([0-9]{1,5}))?/?", re.ASCII | re.IGNORECASE)
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 DNS_TLD = re.compile(r"[a-z][a-z0-9-]*")
@@ -35,7 +46,7 @@ def canonical_site_origin(value, *, allow_local=False):
         labels = host.split(".")
         if len(host) > 253 or len(labels) < 2 or not all(DNS_LABEL.fullmatch(label) for label in labels) or not DNS_TLD.fullmatch(labels[-1]):
             raise ValueError("Use a valid HTTPS hostname for the separate beta site.")
-        if host == PUBLIC_SITE_HOST or host.endswith(".supabase.co"):
+        if host in PUBLIC_SITE_HOSTS or host.endswith(".supabase.co"):
             raise ValueError("The beta site must be separate from the existing site and database.")
     return scheme + "://" + host + ("" if port == (443 if scheme == "https" else 80) else f":{port}")
 
@@ -47,11 +58,15 @@ def replace_once(text, pattern, value):
     return changed
 
 
-def build(beta_url, anon_key, site_origin, output, root=ROOT):
+def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_rehearsal=False, legacy_room_rehearsal=False):
     target = DB.fullmatch(beta_url)
     if not target:
         raise ValueError("Use the exact HTTPS Supabase project origin, with no path.")
     site_origin = canonical_site_origin(site_origin, allow_local=True)
+    if legacy_room_rehearsal and not scoped_chat_rehearsal:
+        raise ValueError("Legacy rooms can only be packaged alongside the scoped chat rehearsal.")
+    if scoped_chat_rehearsal and (not site_origin.startswith("http://127.0.0.1:") or target[1] != "f" * 20):
+        raise ValueError("Scoped chat rehearsal requires a loopback site and the synthetic project.")
 
     source = (root / "index.html").read_text(encoding="utf-8")
     prod = re.findall(r"^const base='(https://[a-z0-9]{20}\.supabase\.co)';$", source, re.MULTILINE)
@@ -68,6 +83,13 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
         raise ValueError("Expected the matching beta project's anon key.")
 
     page = replace_once(source, r"(?m)^const base='[^']+';$", f"const base='{beta_url}';")
+    # The stand-alone owner demo is deliberately not packaged with a beta build.
+    page = replace_once(page, r'(?m)^<a id="contactDemoEntryV1"[^>]*>[^<]*</a>$', "")
+
+    if scoped_chat_rehearsal:
+        room_flag = ' data-legacy-room-rehearsal="enabled"' if legacy_room_rehearsal else ''
+        page = replace_once(page, r'\A<!doctype html>\n<html lang="ja">',
+                            '<!doctype html>\n<html lang="ja" data-scoped-chat-rehearsal="enabled"' + room_flag + '>')
     page = replace_once(page, r"(?m)^const key='[^']+';$", f"const key='{anon_key}';")
     # Enrollment in this private pilot requires an invite. The app requests
     # only email/password from Auth; the database still validates membership.
@@ -156,8 +178,15 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
     ):
         worker = replace_once(worker, marker, json.dumps(value))
 
+    unknown_modules = set(PAGE_MODULE_IMPORT.findall(page)) - set(BETA_APP_MODULES) - OPTIONAL_PAGE_MODULES
+    if unknown_modules:
+        raise ValueError("Inspect new app modules before staging: " + ", ".join(sorted(unknown_modules)))
     names = [*ASSETS]
-    pending = ["reflection-app-052.mjs", "team-notes-052.js"]
+    pending = list(BETA_APP_MODULES)
+    if scoped_chat_rehearsal:
+        pending.append("chat-scoped-rehearsal-v1.mjs")
+    if legacy_room_rehearsal:
+        pending.extend("drafts/" + name for name in LEGACY_ROOM_MODULES)
     while pending:
         module = pending.pop()
         if module in names:
@@ -172,7 +201,9 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT):
         "manifest.webmanifest": (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()})
     output.mkdir(exist_ok=False)
     for name, data in contents.items():
-        (output / name).write_bytes(data)
+        destination = output / name
+        destination.parent.mkdir(exist_ok=True)
+        destination.write_bytes(data)
 
 
 def main():
@@ -181,9 +212,13 @@ def main():
     parser.add_argument("--anon-key-file", required=True, type=Path)
     parser.add_argument("--site-origin", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--scoped-chat-rehearsal", action="store_true", help="Synthetic loopback testing only")
+    parser.add_argument("--legacy-room-rehearsal", action="store_true",
+                        help="Include optional legacy rooms in the synthetic scoped-chat rehearsal")
     args = parser.parse_args()
     try:
-        build(args.beta_url, args.anon_key_file.read_text(encoding="utf-8").strip(), args.site_origin, args.output)
+        build(args.beta_url, args.anon_key_file.read_text(encoding="utf-8").strip(), args.site_origin, args.output,
+              scoped_chat_rehearsal=args.scoped_chat_rehearsal, legacy_room_rehearsal=args.legacy_room_rehearsal)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

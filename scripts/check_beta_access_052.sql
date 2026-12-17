@@ -4,6 +4,10 @@ with protected_tables(name,mode) as (values
   ('private.team_polls_052','private'),
   ('private.team_ballots_052','private'),
   ('private.team_messages_052','private'),
+  ('private.chat_dispatch_v1','private'),
+  ('private.legacy_chat_readonly_v1','private'),
+  ('private.chat_dispatch_recipients_v1','private'),
+  ('private.attendance_history_v1','private'),
   ('private.reflection_assignment_managers_052','private'),
   ('private.reflection_deadlines_052','private'),
   ('private.reflection_reminder_history_052','private'),
@@ -13,7 +17,11 @@ with protected_tables(name,mode) as (values
   ('public.team_notes_052','notes')
 ), protected_functions(name,client_callable) as (values
   ('public.confirm_monthly_fees(uuid,uuid[])',true),
+  ('public.save_training_session_039(uuid,uuid,uuid,date,text,jsonb,jsonb,uuid,jsonb,text,integer,boolean)',true),
+  ('private.save_diary_fatigue_v1(uuid,uuid,uuid,integer,boolean)',true),
   ('public.cancel_fee_confirmation(uuid,uuid)',true),
+  ('public.read_attendance_history_v1(uuid,uuid,uuid,bigint)',true),
+  ('private.log_attendance_history_v1()',false),
   ('public.reflection_load_052(uuid,uuid,text,text)',true),
   ('public.reflection_save_052(uuid,uuid,text,text,jsonb,boolean,bigint)',true),
   ('public.reflection_history_052(uuid,uuid)',true),
@@ -27,6 +35,23 @@ with protected_tables(name,mode) as (values
   ('public.team_poll_close_052(uuid,uuid)',true),
   ('public.team_messages_list_052(uuid,timestamptz,uuid)',true),
   ('public.team_messages_write_052(uuid,uuid,text,text,text,integer)',true),
+  ('public.preview_chat_dispatch_v1(uuid,text,uuid)',true),
+  ('public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean)',true),
+  ('public.reply_chat_dispatch_v1(uuid,uuid,uuid,text)',true),
+  ('public.list_chat_targets_v1(uuid,text,uuid)',true),
+  ('public.preview_chat_group_v1(uuid,uuid)',true),
+  ('public.reply_chat_group_v1(uuid,uuid,uuid,text,text)',true),
+  ('public.withdraw_chat_group_reply_v1(uuid,uuid)',true),
+  ('private.chat_group_scope_v1(uuid,uuid,uuid)',false),
+  ('private.guard_legacy_team_chat_v1()',false),
+  ('private.assert_legacy_chat_writable_v1(uuid)',false),
+  ('private.set_legacy_chat_readonly_v1(uuid,boolean)',false),
+  ('private.chat_group_recipients_v1(uuid,uuid,uuid)',false),
+  ('public.list_chat_dispatch_v1(uuid,timestamptz,uuid)',true),
+  ('private.chat_dispatch_target_v1(uuid,text,uuid,uuid)',false),
+  ('private.chat_dispatch_recipients_v1(uuid,text,uuid,uuid)',false),
+  ('private.check_chat_dispatch_scope_v1(uuid,text,uuid)',false),
+  ('private.chat_dispatch_contact_label_v1(uuid,uuid,text)',false),
   ('private.generate_reflection_reminders_052(date)',false),
   ('private.reflection_assignment_manager_052(uuid)',false),
   ('private.team_message_role_052(uuid,uuid)',false),
@@ -82,6 +107,29 @@ with protected_tables(name,mode) as (values
       and t.tgenabled in ('O','A') and t.tgtype=n.kind
       and t.tgqual is null and t.tgattr::text='' and not t.tgdeferrable
   )
+  union all
+  select 'legacy_team_readonly_v1','missing_or_inactive_legacy_chat_trigger'
+  where not exists (
+    select 1 from pg_catalog.pg_trigger g where g.tgrelid=to_regclass('private.team_messages_052')
+     and g.tgfoid=to_regprocedure('private.guard_legacy_team_chat_v1()') and g.tgname='legacy_team_readonly_v1'
+     and g.tgenabled in ('O','A') and g.tgtype=31 and g.tgqual is null and g.tgattr::text=''
+  )
+  union all
+  select 'attendance_history_v1','missing_or_inactive_attendance_trigger'
+  where not exists (
+    select 1 from pg_catalog.pg_trigger t where t.tgrelid=to_regclass('public.event_attendance')
+      and t.tgname='attendance_history_v1' and t.tgfoid=to_regprocedure('private.log_attendance_history_v1()')
+      and t.tgenabled in ('O','A') and t.tgtype=17 and t.tgqual is null and not t.tgdeferrable
+      and (select array_agg(a.attname::text order by a.attname)
+        from pg_catalog.pg_attribute a where a.attrelid=t.tgrelid and a.attnum=any(t.tgattr))
+        =array['reason','status']
+  )
+  union all
+  select 'public.training_logs.fatigue','unexpected_client_fatigue_read_grant'
+  from pg_catalog.pg_attribute a
+  where a.attrelid=to_regclass('public.training_logs') and a.attname='fatigue' and not a.attisdropped
+    and (has_column_privilege('anon',a.attrelid,a.attnum,'SELECT')
+      or has_column_privilege('authenticated',a.attrelid,a.attnum,'SELECT'))
   union all
   select name,issue from table_evidence where issue is not null
   union all

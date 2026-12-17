@@ -9,11 +9,18 @@ on:
       - 'tests/reflection-052/**'
       - 'drafts/push-worker-v1.mjs'
       - 'drafts/legacy_push_guard_v1.sql'
+      - 'drafts/former_athlete_archive_v1.sql'
+      - 'drafts/former_athlete_exit_preview_v1.sql'
       - 'tests/push-worker-v1.test.mjs'
       - 'tests/fixtures/legacy_push_v1.sql'
       - 'index.html'
       - 'sw.js'
       - 'team-notes-052.js'
+      - 'chat-scoped-rehearsal-v1.mjs'
+      - 'demo-contact-v1.*'
+      - 'demo-attendance-v1.mjs'
+      - 'competition-decision-v1.mjs'
+      - 'former-athlete-archive-v1.mjs'
       - 'scripts/build_beta_052.py'
       - 'scripts/stage_beta_052.py'
       - 'scripts/beta_*_052.*'
@@ -43,13 +50,18 @@ jobs:
   reflection-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Keep matched browsers and dependencies out of third-party runner APT feeds.
+    # Match the playwright version in tests/reflection-052/package-lock.json.
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
-      - run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: node tests/reflection-052/invite-identity.mjs
       - run: node tests/reflection-052/invite-revoke.mjs
       - run: node tests/reflection-052/membership-race.mjs
@@ -58,5 +70,8 @@ jobs:
       - run: node tests/reflection-052/note-pending.mjs
       - run: node tests/reflection-052/chat-pending.mjs
       - run: node tests/reflection-052/parent-fees.mjs
+      - run: node tests/reflection-052/diary-labels.mjs
       - run: node tests/reflection-052/offline-root.mjs
       - run: node tests/reflection-052/browser.mjs
+      - run: node tests/reflection-052/scoped-chat.mjs
+      - run: node tests/reflection-052/contact-demo.mjs
