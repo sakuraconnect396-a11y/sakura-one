@@ -350,10 +350,20 @@ try{
    const entry=await browser.newPage({...devices[device],serviceWorkers:'block'});
    await entry.route('**/*',async route=>{
     const url=new URL(route.request().url()),filename=url.pathname.slice(1)||'index.html';
-    if(![preview,publicSite].includes(url.origin)||!Object.hasOwn(assets,filename))return route.abort();
+    if(![preview,publicSite,branch].includes(url.origin)||!Object.hasOwn(assets,filename))return route.abort();
     await route.fulfill({contentType:assets[filename],body:await readFile(new URL('../../'+filename,import.meta.url))});
    });
-   await entry.goto(preview);
+   const branch='https://review-73.sakura-one.pages.dev';
+   let probes=0;
+   await entry.route('**/preview-probe',route=>{probes++;return route.fulfill({body:'fixture'})});
+   for(const host of [branch,preview]){
+    await entry.goto(host);
+    assert.ok(await entry.locator('#login20').isHidden());
+    assert.ok(await entry.locator('#signup23').isHidden());
+    assert.ok(await entry.locator('#email20').isDisabled());
+    assert.equal(await entry.evaluate(()=>fetch('/preview-probe').then(()=>true,()=>false)),false);
+    assert.equal(probes,0);
+   }
    const link=entry.getByRole('link',{name:'新しい連絡の端末内デモ'});
    await link.click();
    await entry.getByRole('heading',{name:'連絡デモ',exact:true}).waitFor();
@@ -363,6 +373,8 @@ try{
    await entry.getByRole('button',{name:'クラウド接続画面へ戻る'}).click();
    await link.waitFor();
    await entry.goto(publicSite);
+   assert.ok(await entry.locator('#login20').isVisible());
+   assert.ok(await entry.locator('#email20').isEnabled());
    assert.equal(await link.count(),0);
    assert.ok(await entry.getByRole('button',{name:'従来の端末内デモを開く'}).isVisible());
    await entry.goto(publicSite+'/demo-contact-v1.html');

@@ -380,6 +380,21 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 </section>
 </main><footer>SAKURA ONE · 0.52-dev</footer>
 <script>
+// Only the separately built beta has a pinned, non-production backend.
+const rawPagesPreviewV1=location.hostname.toLowerCase().replace(/\.$/,'').endsWith('.sakura-one.pages.dev');
+if(rawPagesPreviewV1){
+ const policy=document.createElement('meta');
+ policy.httpEquiv='Content-Security-Policy';
+ policy.content="connect-src 'none'; form-action 'none'";
+ document.head.append(policy);
+ const style=document.createElement('style');
+ style.textContent='#cloudCard31 #login20,#cloudCard31 #signup23,#cloudCard31 #account20{display:none!important}';
+ document.head.append(style);
+ document.getElementById('loginHeading31').textContent='端末内デモ専用';
+ for(const form of document.querySelectorAll('#login20,#register23')){
+  for(const field of form.elements)field.disabled=true;
+ }
+}
 const KEY='sakura_one_02'; // 0.2の既存データを引き継ぐ
 // iOSのファイルプレビュー等で保存領域が使えなくても、画面操作は止めない
 const safeStore={getItem(k){try{return window.localStorage.getItem(k)}catch(e){return null}},setItem(k,v){try{window.localStorage.setItem(k,v);return true}catch(e){return false}},removeItem(k){try{window.localStorage.removeItem(k)}catch(e){}}};

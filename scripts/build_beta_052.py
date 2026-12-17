@@ -83,6 +83,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
         raise ValueError("Expected the matching beta project's anon key.")
 
     page = replace_once(source, r"(?m)^const base='[^']+';$", f"const base='{beta_url}';")
+    page = replace_once(page, r"(?m)^const rawPagesPreviewV1=.*;$", "const rawPagesPreviewV1=false;")
     # The stand-alone owner demo is deliberately not packaged with a beta build.
     page = replace_once(page, r'(?m)^<a id="contactDemoEntryV1"[^>]*>[^<]*</a>$', "")
 

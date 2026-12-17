@@ -29,6 +29,7 @@ class BetaBuild(unittest.TestCase):
             build(FIXTURE_URL, fixture_key(), FIXTURE_SITE, out)
             page = (out / "index.html").read_text()
             self.assertIn(f"connect-src {FIXTURE_URL}", page)
+            self.assertIn("const rawPagesPreviewV1=false;", page)
             self.assertEqual(page.count(f'location.origin !== "{FIXTURE_SITE}"'), 3)
             self.assertIn("全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です", page)
             self.assertNotIn("本番にコピーされません", page)
