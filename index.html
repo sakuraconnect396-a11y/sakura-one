@@ -3337,14 +3337,25 @@ function closeExitImpactV1(){
 }
 function appendExitImpactV1(card,team,athlete,generation){
  if(!exitImpactRehearsalEnabledV1()||!['active','paused'].includes(athlete.status))return;
+ const fixture=window.sakuraExitWriteFixtureV1;
+ // Test harness opt-in, in addition to the loopback and non-live API checks.
+ // The linked mutation can only be rehearsed on this one synthetic roster row.
+ const canWrite=()=>fixture&&window.sakuraExitWriteFixtureV1===fixture&&
+  typeof fixture.call==='function'&&document.documentElement.dataset.exitWriteRehearsal==='enabled'&&
+  team==='00000000-0000-0000-0000-000000000098'&&athlete.id==='20000000-0000-0000-0000-000000000098';
  const box=document.createElement('details'),title=document.createElement('summary');
  const notice=document.createElement('p'),output=document.createElement('ul'),buttons=document.createElement('div');
+ const decision=document.createElement('div');
  box.dataset.exitImpact='';title.textContent='卒業・退会の影響を確認（検証用）';
  notice.setAttribute('role','status');
- box.append(title,buttons,notice,output);card.append(box);
+ box.append(title,buttons,notice,output,decision);card.append(box);
  const session=token,revision=authRevision,owner=uid;
- let turn=0;
- const reset=()=>{turn++;output.replaceChildren();notice.textContent='';};
+ const rosterCurrent=()=>exitImpactRehearsalEnabledV1()&&token===session&&uid===owner&&
+  authRevision===revision&&team===$('team21').value&&$('adminTab51').getAttribute('aria-pressed')==='true';
+ const current=()=>rosterCurrent()&&epoch===generation&&box.isConnected&&box.open&&!card.hidden;
+ let turn=0,proof=null,saving=false;
+ const reset=()=>{turn++;proof=null;output.replaceChildren();decision.replaceChildren();notice.textContent='';};
+ const lock=on=>{saving=on;for(const control of buttons.children)control.disabled=on;};
  box.closeExitImpact=()=>{box.open=false;reset();};
  box.addEventListener('toggle',()=>{if(!box.open)reset();});
  const fields=[
@@ -3354,21 +3365,65 @@ function appendExitImpactV1(card,team,athlete,generation){
   ['pending_invites','無効化対象の未使用招待']
  ];
  const valid=value=>Number.isSafeInteger(value)&&value>=0;
+ const requestProof=(action,data)=>fixture.call(action,data,request);
+ const reviewAgain=message=>{reset();notice.textContent=message;};
+ function renderConfirm(selected){
+  const button=inviteButton32(labels21[selected.kind]+'を確定（架空データ）',async()=>{
+   if(!current()||!canWrite()||saving||proof!==selected)return;
+   if(!selected.attempted&&Date.now()>=selected.expiry){
+    reviewAgain('確認の期限が切れました。もう一度、影響を確認してください。');return;
+   }
+   selected.attempted=true;lock(true);button.disabled=true;
+   notice.textContent='確定を確認中…';
+   try{
+    const result=await requestProof('confirm',{p_ticket:selected.ticket});
+    if(!current()||proof!==selected||!canWrite())return;
+    if(!result||!['graduated','withdrawn'].includes(result.status)||typeof result.already_applied!=='boolean'||
+       (result.status!==selected.kind&&!(result.already_applied&&result.superseded===true)))
+     throw Error('Unexpected exit receipt');
+    const confirmation=result.superseded===true
+     ?'すでに訂正されています。現在の区分：'+labels21[result.status]+'。'
+     :labels21[result.status]+'を確定しました（架空データ）。';
+    reset();
+    const next=epoch+1;
+    await load21();
+    if(rosterCurrent()&&epoch===next&&!$('message21').textContent)
+     $('message21').textContent=confirmation;
+   }catch(error){
+    if(!current()||proof!==selected||!canWrite())return;
+    if(error?.isAccessError){
+     reviewAgain('確定できませんでした。ログインとチームの権限を確認してください。');
+    }else if(['40001','55000'].includes(error?.code)){
+     reviewAgain('確認の期限が切れたか、対象が変わりました。もう一度、影響を確認してください。');
+    }else{
+     notice.textContent='結果を確認できませんでした。同じ確認で再試行できます。';
+     button.textContent='同じ確認で再試行（架空データ）';button.disabled=false;
+    }
+   }finally{lock(false);}
+  });
+  decision.append(button);
+ }
  for(const kind of ['graduated','withdrawn']){
   buttons.append(inviteButton32(labels21[kind]+'の場合を確認',async()=>{
-   const current=()=>exitImpactRehearsalEnabledV1()&&token===session&&uid===owner&&
-    authRevision===revision&&epoch===generation&&team===$('team21').value&&
-    $('adminTab51').getAttribute('aria-pressed')==='true'&&box.isConnected&&box.open&&!card.hidden;
-   if(!current())return;
-   reset();const requested=turn;notice.textContent='取得中…';
+   if(!current()||saving)return;
+   reset();const requested=turn;const write=!!canWrite();notice.textContent='取得中…';
    try{
-    const result=await request('/rest/v1/rpc/former_athlete_exit_preview_v1',{method:'POST',
-     body:JSON.stringify({p_team:team,p_athlete:athlete.id,p_status:kind})});
-    if(requested!==turn||!current())return;
+    const payload={p_team:team,p_athlete:athlete.id,p_status:kind};
+    const response=write?await requestProof('prepare',payload):
+     await request('/rest/v1/rpc/former_athlete_exit_preview_v1',{method:'POST',body:JSON.stringify(payload)});
+    if(requested!==turn||!current()||(write&&!canWrite()))return;
+    const result=write?response?.impact:response;
     if(!result||result.requested_status!==kind||result.current_status!==athlete.status||
      typeof result.athlete_has_account!=='boolean'||!fields.every(([key])=>valid(result[key]))||
      result.guardians_with_other_enrolled_athletes+result.parent_team_memberships_without_other_enrolled_athletes>result.guardian_links)
      throw Error('Unexpected exit impact');
+    if(write){
+     const expiry=Date.parse(response.expires_at);
+     if(typeof response.ticket!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(response.ticket)||
+        !Number.isFinite(expiry)||expiry<=Date.now())throw Error('Unexpected exit ticket');
+     proof={ticket:response.ticket,kind,expiry,attempted:false};
+     renderConfirm(proof);
+    }
     for(const [key,label] of fields){
      const row=document.createElement('li');row.textContent=label+'：'+result[key]+'件';output.append(row);
     }

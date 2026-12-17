@@ -301,5 +301,101 @@ for(const [label,engine] of targets){
       console.log('PASS',label,'invite supersedes delayed membership',scenario);
       await page.close();
     }
+    for(const enabled of [false,true]){
+      const page=await browser.newPage({serviceWorkers:'block'});
+      page.setDefaultTimeout(5500);
+      const team='00000000-0000-0000-0000-000000000098', athlete='20000000-0000-0000-0000-000000000098';
+      const mockHtml=html.replace("const base='"+origin+"';","const base='https://ffffffffffffffffffff.supabase.co';")
+        .replace(/<html(?=[ >])/, '<html data-exit-impact-rehearsal="enabled"'+
+          (enabled?' data-exit-write-rehearsal="enabled"':''));
+      const calls=[];
+      const tickets=['401cbaac-0000-4000-8000-000000000001','401cbaac-0000-4000-8000-000000000002',
+        '401cbaac-0000-4000-8000-000000000003'];
+      let status='active',prepares=0,confirms=0;
+      let release;
+      const pending=new Promise(resolve=>{release=resolve;});
+      await page.addInitScript(()=>{
+        window.sakuraExitWriteFixtureV1={call:(action,data,request)=>
+          request('/rest/v1/rpc/mock_'+action,{method:'POST',body:JSON.stringify(data)})};
+      });
+      await page.route('**/*',async route=>{
+        const req=route.request(),{pathname:path,searchParams:q}=new URL(req.url());
+        if(path==='/')return route.fulfill({contentType:'text/html',body:mockHtml});
+        if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'fixture-user'}}});
+        if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'coach',teams:{id:team,name:'架空のチーム'}}]});
+        if(path==='/rest/v1/athletes'&&q.get('select')?.startsWith('id,name,grade,event,status,competition_category')){
+          return route.fulfill({json:[{id:athlete,name:'架空 確定対象',status},
+            {id:'20000000-0000-0000-0000-000000000099',name:'架空 別の選手',status:'active'}]});
+        }
+        if(path.endsWith('/mock_prepare')||path.endsWith('/former_athlete_exit_preview_v1')){
+          const data=req.postDataJSON();
+          const impact={current_status:status,requested_status:data.p_status,athlete_has_account:true,
+            guardian_links:2,guardians_with_other_enrolled_athletes:1,
+            parent_team_memberships_without_other_enrolled_athletes:1,pending_invites:1};
+          if(path.endsWith('/mock_prepare')){
+            calls.push(['prepare',data]);
+            return route.fulfill({json:{ticket:tickets[prepares++],expires_at:new Date(Date.now()+120000).toISOString(),impact}});
+          }
+          return route.fulfill({json:impact});
+        }
+        if(path.endsWith('/mock_confirm')){
+          calls.push(['confirm',req.postDataJSON()]);confirms++;
+          if(confirms===1){
+            await pending;
+            return route.fulfill({status:409,json:{code:'40001'}});
+          }
+          if(confirms===2){
+            status='withdrawn';
+            return route.fulfill({status:503,json:{message:'fixture response lost after commit'}});
+          }
+          return route.fulfill({json:{status:'withdrawn',already_applied:true}});
+        }
+        if(path.startsWith('/rest/')||path==='/auth/v1/logout')return route.fulfill({json:[]});
+        return route.abort();
+      });
+      try{
+        await page.goto('http://127.0.0.1:8765');
+        await page.fill('#email20','coach@example.invalid');
+        await page.fill('#password20','fixture-only');
+        await page.click('#login20 button[type=submit]');
+        await page.click('#adminTab51');
+        const area=page.locator('#list21');
+        const box=area.getByText(/^架空 確定対象 ／/).locator('..').locator('[data-exit-impact]');
+        await box.locator('summary').click();
+        await box.getByRole('button',{name:'卒業の場合を確認'}).click();
+        await box.getByText('無効化対象の未使用招待：1件').waitFor();
+        const graduate=box.getByRole('button',{name:'卒業を確定（架空データ）'});
+        if(!enabled){assert.equal(await graduate.count(),0);assert.deepEqual(calls,[]);continue;}
+        const started=page.waitForRequest(req=>new URL(req.url()).pathname.endsWith('/mock_confirm'));
+        await graduate.click();await started;
+        assert.equal(await graduate.isDisabled(),true);
+        assert.equal(await box.getByRole('button',{name:'退会の場合を確認'}).isDisabled(),true);
+        await graduate.evaluate(el=>el.click());
+        release();
+        await box.getByText(/対象が変わりました/).waitFor();
+        assert.equal(await graduate.count(),0);
+        assert.equal(await box.locator('li').count(),0);
+        assert.equal(confirms,1);
+        await box.getByRole('button',{name:'卒業の場合を確認'}).click();
+        await graduate.waitFor();
+        await page.evaluate(()=>{window.fixtureNow=Date.now;Date.now=()=>window.fixtureNow()+300000;});
+        await graduate.click();
+        await box.getByText(/^確認の期限が切れました/).waitFor();
+        assert.equal(confirms,1);
+        await page.evaluate(()=>{Date.now=window.fixtureNow;delete window.fixtureNow;});
+        await box.getByRole('button',{name:'退会の場合を確認'}).click();
+        await box.getByRole('button',{name:'退会を確定（架空データ）'}).click();
+        await box.getByRole('button',{name:'同じ確認で再試行（架空データ）'}).click();
+        await page.getByText('退会を確定しました（架空データ）。',{exact:true}).waitFor();
+        await area.getByRole('region',{name:'退会者（1名）'}).getByText(/^架空 確定対象 ／/).waitFor();
+        assert.equal(await box.count(),0);
+        assert.deepEqual(calls,[
+          ['prepare',{p_team:team,p_athlete:athlete,p_status:'graduated'}],['confirm',{p_ticket:tickets[0]}],
+          ['prepare',{p_team:team,p_athlete:athlete,p_status:'graduated'}],
+          ['prepare',{p_team:team,p_athlete:athlete,p_status:'withdrawn'}],['confirm',{p_ticket:tickets[2]}],
+          ['confirm',{p_ticket:tickets[2]}]]);
+        console.log('PASS',label,'fixture-only confirmation, stale review, expiry, lost response retry, roster reload');
+      }finally{release();await page.close();}
+    }
   }finally{await browser.close()}
 }
