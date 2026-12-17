@@ -159,6 +159,10 @@ CHAT_FIXTURE
   sed -n '/^CREATE OR REPLACE FUNCTION public.register_event_athletes(/,/^grant execute on function public.register_event_athletes(/p' \
     tests/fixtures/legacy_catalog_schema.sql | psql_fixture
   psql_fixture <<'ATTENDANCE_REGISTRATION_FIXTURE'
+-- The production catalog grants the same insert columns and restricts creation to coaches.
+grant insert(id,team_id,name,grade,event,status) on public.athletes to authenticated;
+create policy fixture_roster_create on public.athletes for insert to authenticated
+with check (public.is_team_coach(team_id) and user_id is null);
 insert into public.team_events(team_id,id,title,event_date,event_type,cancelled,attendance_required)
 values ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000074',
         '隔離ブラウザーの参加対象登録','2026-12-18','competition',false,true);
@@ -190,6 +194,14 @@ end $$;
 delete from public.event_attendance where event_id='70000000-0000-0000-0000-000000000074';
 delete from public.notifications where reference_id='70000000-0000-0000-0000-000000000074';
 delete from public.team_events where id='70000000-0000-0000-0000-000000000074';
+do $$ begin
+ if (select count(*) from public.athletes
+     where team_id='00000000-0000-0000-0000-000000000001' and name='隔離ブラウザーの架空新規選手') <> 1
+ then raise exception 'Expected exactly one new athlete from the browser'; end if;
+end $$;
+delete from public.athletes where team_id='00000000-0000-0000-0000-000000000001' and name='隔離ブラウザーの架空新規選手';
+drop policy fixture_roster_create on public.athletes;
+revoke insert(id,team_id,name,grade,event,status) on public.athletes from authenticated;
 commit;
 ATTENDANCE_REGISTRATION_ASSERT
   # The next REST regression exercises the pre-cutover contract independently.

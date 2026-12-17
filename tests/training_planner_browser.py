@@ -36,6 +36,8 @@ class TrainingApi:
         self.diary_requests = []
         self.conflict_id = None
         self.patches = []
+        self.athlete_creates = []
+        self.athlete_checks = []
         self.athletes = {
             "fixture-team": [
                 dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
@@ -74,9 +76,33 @@ class TrainingApi:
                 for team in self.athletes
             ])
         elif url.path == "/rest/v1/athletes":
+            if request.method == "POST":
+                assert self.role == "coach"
+                athlete = request.post_data_json
+                self.athlete_creates.append(athlete)
+                # First attempt committed; the second distinct creation did not.
+                if len(self.athlete_creates) == 2:
+                    route.abort()
+                    return
+                team_rows = self.athletes[athlete["team_id"]]
+                assert not any(row["id"] == athlete["id"] for row in team_rows)
+                team_rows.append(dict(athlete))
+                if len(self.athlete_creates) == 1:
+                    route.abort()
+                    return
+                route.fulfill(json=[{"id": athlete["id"]}])
+                return
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             rows = self.athletes[team]
             query = parse_qs(url.query)
+            if query.get("select") == ["id"] and "id" in query:
+                athlete_id = query["id"][0].removeprefix("eq.")
+                self.athlete_checks.append((team, athlete_id))
+                if len(self.athlete_checks) == 1:
+                    route.fulfill(status=503, json={})
+                    return
+                route.fulfill(json=[{"id": row["id"]} for row in rows if row["id"] == athlete_id])
+                return
             if query.get("select") == ["id,name"] and query.get("status") == ["eq.active"] and self.role == "coach":
                 assert request.method == "GET"
                 if team == "fixture-team" and query.get("order") == ["name.asc,id.asc"]:
@@ -749,6 +775,35 @@ def check_coach_attendance_navigation(page, api):
     expect(page.locator("#adminTab51")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#form21 #name21")).to_be_visible()
     expect(page.locator("#form21")).to_be_focused()
+    # Existing names can repeat. Verify by the exact generated ID, not the label.
+    form, status = page.locator("#form21"), page.locator("#writeStatus21")
+    verify = page.locator("#verifyAthlete21")
+    for name in ("架空 Ａ", "架空再試行"):
+        form.locator("#name21").fill(name)
+        form.get_by_role("button", name="選手を登録").click()
+        expect(verify).to_be_visible()
+        expect(form.locator("#save21")).to_be_disabled()
+        expect(form.locator("#name21")).to_be_disabled()
+        expect(page.locator("#team21")).to_be_disabled()
+        before = len(api.athlete_creates)
+        verify.click()
+        if before == 1:
+            expect(status).to_contain_text("登録状況を取得できませんでした")
+            assert len(api.athlete_creates) == 1
+            verify.click()
+        else:
+            expect(status).to_contain_text("この登録はまだ確認できません")
+            assert len(api.athlete_creates) == 2
+            form.get_by_role("button", name="同じ内容でもう一度登録").click()
+        expect(status).to_have_text("選手を登録しました。")
+        expect(form.locator("#name21")).to_have_value("")
+        expect(page.locator("#team21")).to_be_enabled()
+    assert api.athlete_creates[1] == api.athlete_creates[2]
+    assert api.athlete_creates[0]["id"] != api.athlete_creates[1]["id"]
+    assert api.athlete_checks == [
+        ("fixture-team", api.athlete_creates[i]["id"]) for i in (0, 0, 1)
+    ]
+    expect(page.locator("#list21").get_by_text("架空再試行", exact=False)).to_have_count(1)
     page.locator("#scheduleTab49").click()
 
 
@@ -756,6 +811,10 @@ def check_attendance_demo(page, base):
     page.goto(base + "/demo-contact-v1.html")
     overview = page.locator("#demo-attendance")
     overview.locator(":scope > summary").click()
+    overview.get_by_role("button", name="選手登録を開く").click()
+    overview.get_by_role("button", name="選手登録後の通信切断を試す（デモ）").click()
+    overview.get_by_role("button", name="選手の登録状況を確認する（デモ）").click()
+    expect(overview.get_by_text("架空選手Aの登録を確認しました。", exact=False)).to_be_visible()
     overview.get_by_text("本日の出欠状況の表示例", exact=True).click()
     expect(overview.get_by_text("参加予定2名 ／ 欠席1名", exact=False)).to_be_visible()
     overview.get_by_label("本日の出欠の拠点（デモ）").select_option(label="世田谷")

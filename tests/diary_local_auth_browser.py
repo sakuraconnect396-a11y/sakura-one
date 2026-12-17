@@ -85,6 +85,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     membership_responses = []
     exit_attempts = []
     registration_attempts = []
+    roster_attempts = []
 
     def route_request(route):
         request = route.request
@@ -138,6 +139,11 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             exit_attempts.append((request.post_data_json, status, json.loads(body)))
             if len(exit_attempts) == 1 and status == 200:
                 # DB has committed; simulate losing the first response on the way back.
+                route.abort()
+                return
+        if registration_only and path == "/rest/v1/athletes" and request.method == "POST":
+            roster_attempts.append((request.post_data_json, status, json.loads(body)))
+            if len(roster_attempts) == 1 and status == 201:
                 route.abort()
                 return
         if registration_only and path == REGISTRATION_RPC:
@@ -244,6 +250,21 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
         expect(card.get_by_role("checkbox", name="Synthetic B", exact=True)).to_have_count(0)
         assert len(registration_attempts) == 1 and not failures, (registration_attempts, failures)
         print("Real Auth browser: lost attendance registration response, read-only confirmation, existing absence and relogin passed.")
+        page.locator("#adminTab51").tap()
+        form = page.locator("#form21")
+        name = "隔離ブラウザーの架空新規選手"
+        form.locator("#name21").fill(name)
+        form.get_by_role("button", name="選手を登録").tap()
+        verify_athlete = page.locator("#verifyAthlete21")
+        expect(verify_athlete).to_be_visible()
+        expect(form.locator("#name21")).to_be_disabled()
+        verify_athlete.tap()
+        expect(page.locator("#writeStatus21")).to_have_text("選手を登録しました。")
+        expect(page.locator("#list21").get_by_text(name, exact=False)).to_have_count(1)
+        assert len(roster_attempts) == 1 and not failures, (roster_attempts, failures)
+        sent, status, rows = roster_attempts[0]
+        assert status == 201 and rows == [{"id": sent["id"]}]
+        print("Real Auth browser: coach created one athlete, lost acknowledgement, read the exact ID and did not resend.")
         return
 
     page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")

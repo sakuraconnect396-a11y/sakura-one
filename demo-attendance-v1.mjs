@@ -79,7 +79,19 @@ export function createAttendanceDemo(panel){
   };
   const registration=button('選手登録を開く');
   const sample=node('details');
-  sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
+  const sampleStatus=node('p','このデモでは実際に保存しません。'),disconnect=button('選手登録後の通信切断を試す（デモ）'),verifyAthlete=button('選手の登録状況を確認する（デモ）');
+  sampleStatus.setAttribute('role','status');verifyAthlete.hidden=true;
+  disconnect.onclick=()=>{
+   disconnect.disabled=true;verifyAthlete.hidden=false;
+   sampleStatus.textContent='登録結果が確認できません。新しく登録する前に、今回の登録状況を確認してください。';
+   verifyAthlete.focus();
+  };
+  verifyAthlete.onclick=()=>{
+   verifyAthlete.hidden=true;disconnect.disabled=false;
+   sampleStatus.textContent='架空選手Aの登録を確認しました。選手一覧には1人だけ表示されます。';
+   sampleStatus.tabIndex=-1;sampleStatus.focus();
+  };
+  sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。'),disconnect,verifyAthlete,sampleStatus);
   sample.hidden=true;
   registration.onclick=()=>{sample.hidden=false;sample.open=true;sample.querySelector('summary').focus();};
   const home=node('details'), location=node('select'), totals=node('div');
