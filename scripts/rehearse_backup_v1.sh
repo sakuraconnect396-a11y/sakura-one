@@ -39,6 +39,8 @@ done
 docker exec -u postgres "$container" createdb -U postgres rehearsal >/dev/null 2>&1
 # Standard roles needed for app grants. A missing platform dependency must fail.
 db -c 'create role anon nologin; create role authenticated nologin; create role service_role nologin;'
+# V7 reconstructed archives retain this owner. Never grant it login or elevated privileges.
+db -c 'create role fixture nologin nosuperuser nobypassrls;'
 if ! docker exec -i -u postgres "$container" pg_restore -U postgres -d rehearsal \
   --exit-on-error --single-transaction --no-subscriptions --no-publications <&3 >/dev/null 2>&1; then
   echo 'Restore blocked. Check platform roles, extensions, archive compatibility and available space privately.' >&2; exit 1
