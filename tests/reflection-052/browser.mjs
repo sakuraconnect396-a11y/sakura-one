@@ -62,7 +62,7 @@ const setup=async(browser,device)=>{
   competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
  }));
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord,secondCompetitionRecord,emptyAttempt;const competitionWrites=[];const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
- let coachCompetitionRecord,coachCompetitionPostCount=0,releaseCoachPost;
+ let coachCompetitionRecord,coachCompetitionPostCount=0,releaseCoachPost,observeCoachPost;
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -150,8 +150,10 @@ const setup=async(browser,device)=>{
   if(path==='/rest/v1/competition_records'&&auth==='coach'&&(req.method()==='POST'||url.searchParams.get('athlete_id')==='eq.'+athlete.id)){
    if(req.method()==='POST'){
     assert.equal(args.athlete_id,athlete.id);assert.equal(args.team_id,team);assert.equal(args.approval_status,'approved');
-    coachCompetitionRecord=args;coachCompetitionPostCount++;
-    await new Promise(resolve=>{releaseCoachPost=resolve;});
+    if(args.competition_name==='架空の切替記録会')coachCompetitionRecord=args;
+    else assert.equal(args.competition_name,'架空の未確定記録会');
+    coachCompetitionPostCount++;
+    await new Promise(resolve=>{releaseCoachPost=resolve;observeCoachPost();});
     return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
    }
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
@@ -333,7 +335,11 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,coachPostCount:()=>coachCompetitionPostCount,releaseCoachWrite:()=>releaseCoachPost(),competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ const nextCoachWrite=()=>new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('The competition registration POST did not reach the fixture')),8000);
+  observeCoachPost=()=>{clearTimeout(timer);resolve();};
+ });
+ return {context,nextCoachWrite,coachPostCount:()=>coachCompetitionPostCount,releaseCoachWrite:()=>releaseCoachPost(),competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -382,7 +388,7 @@ async function login(page,role){
 for(const [label,engine,descriptor] of targets){
  const browser=await engine.launch(launchOptions(engine));
  try{
-  const {context,revoke,signupCalls,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,nextCoachWrite,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -617,8 +623,10 @@ for(const [label,engine,descriptor] of targets){
   await coachForm.getByLabel('大会名',{exact:true}).fill('架空の切替記録会');
   await coachForm.locator('[name=event]').fill('1500m');
   await coachForm.getByLabel('記録',{exact:true}).fill('4:51.94');
+  // "登録中" also covers the preflight GET. Wait for the actual POST before switching.
+  const firstCoachWrite=nextCoachWrite();
   await coachForm.getByRole('button',{name:'登録して承認',exact:true}).click();
-  await coachForm.getByText('登録中…',{exact:true}).waitFor();
+  await firstCoachWrite;
   // The synthetic server commits, but holds the response until the coach returns to A.
   await picker.selectOption({label:'架空の選手B'});
   await coachForm.getByRole('button',{name:'登録して承認',exact:true}).waitFor();
@@ -635,6 +643,44 @@ for(const [label,engine,descriptor] of targets){
   await review.getByText('競技記録の登録を確認しました。',{exact:true}).waitFor();
   assert.equal(coachPostCount(),1);
   console.log('PASS '+label+' competition registration: in-flight selector change isolates other athletes and restores read-only recovery with no repeat write');
+
+  // Repeat with an uncommitted request in a separate page and log out while the
+  // response is outstanding. The test server intentionally reuses the same token.
+  const logoutPage=await context.newPage();
+  try{
+   await login(logoutPage,'coach');
+   const logoutReview=logoutPage.locator('#competition56');
+   const logoutPicker=logoutReview.locator('#competitionAthlete56');
+   await logoutReview.locator(':scope > summary').click();
+   await logoutPicker.selectOption(selectedAthlete);
+   const logoutForm=logoutReview.locator('form');
+   await logoutForm.getByLabel('大会名',{exact:true}).fill('架空の未確定記録会');
+   await logoutForm.locator('[name=event]').fill('800m');
+   await logoutForm.getByLabel('記録',{exact:true}).fill('2:01.05');
+   const secondCoachWrite=nextCoachWrite();
+   await logoutForm.getByRole('button',{name:'登録して承認',exact:true}).click();
+   await secondCoachWrite;
+   const pendingResponse=logoutPage.waitForResponse(response=>response.request().method()==='POST'&&
+     new URL(response.url()).pathname==='/rest/v1/competition_records');
+   await logoutPage.locator('#logout20').click();
+   await logoutPage.locator('#email20').waitFor();
+   await logoutPage.locator('#email20').fill('coach@example.invalid');
+   await logoutPage.locator('#password20').fill('local-fixture-only');
+   await logoutPage.locator('#login20 button[type=submit]').click();
+   await logoutPage.waitForFunction(()=>!document.querySelector('#account20').hidden&&!document.querySelector('#login20 button[type=submit]').disabled);
+   await logoutPage.locator('#recordsTab49').click();
+   if(await logoutReview.evaluate(el=>el.open))await logoutReview.locator(':scope > summary').click();
+   await logoutReview.locator(':scope > summary').click();
+   await logoutPicker.selectOption(selectedAthlete);
+   releaseCoachWrite();
+   assert.equal((await pendingResponse).status(),503);
+   const newForm=logoutReview.locator('form');
+   assert.equal(await newForm.getByLabel('大会名',{exact:true}).inputValue(),'');
+   assert.equal(await newForm.getByLabel('記録',{exact:true}).inputValue(),'');
+   assert.equal(await newForm.getByRole('button',{name:'登録状況を確認する',exact:true}).count(),0);
+   assert.equal(coachPostCount(),2);
+  }finally{await logoutPage.close();}
+  console.log('PASS '+label+' competition registration: logout clears pending input and late response does not restore it after sign-in');
   const ranking=page.locator('#teamRanking68');
   await ranking.locator('summary').click();
   await ranking.getByLabel('現在の所属区分').selectOption('中学生');
