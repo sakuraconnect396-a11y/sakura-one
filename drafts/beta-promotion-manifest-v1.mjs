@@ -1,17 +1,17 @@
 // Offline beta-to-v1 promotion manifest verification. Never connects to live systems.
-const formatVersion=2;
-const required=[
+export const formatVersion=2;
+export const required=Object.freeze([
  'accounts','memberships','guardian_links','diaries','records','attendance','chat','albums','media',
  'athlete_roster','fee_settings','fee_receipts','reflections','reflection_shares','media_consents',
  'former_athlete_decisions','graduation_entitlements'
-];
+]);
 const own=(value,key)=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,key)
  ?value[key]:undefined;
 const countAndDigest=value=>{
  const count=own(value,'count'),digest=own(value,'sha256');
  return Number.isSafeInteger(count)&&count>=0&&typeof digest==='string'&&/^[a-f0-9]{64}$/.test(digest);
 };
-function validEndpoint(value, originOnly) {
+export function validEndpoint(value, originOnly) {
  if(typeof value!=='string'||!value.startsWith('https://')||/[\s\\?#]/u.test(value)) return false;
  try {
   const url=new URL(value);

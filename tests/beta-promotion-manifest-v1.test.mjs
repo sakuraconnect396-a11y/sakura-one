@@ -54,7 +54,7 @@ test('matching invalid targets cannot pass continuity check',()=>{
  assert.deepEqual(verifyPromotionManifest(a,b).failures,['publicOrigin']);
 });
 
-import {mkdtempSync, writeFileSync, linkSync, rmSync} from 'node:fs';
+import {mkdtempSync, writeFileSync, linkSync, rmSync, readFileSync, statSync, existsSync, chmodSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -89,4 +89,106 @@ test('offline command identifies pass, mismatch, invalid inputs without echoing 
   assert.equal(result.status,2);
   assert.doesNotMatch(result.stderr,/private payload|after\.json/);
  }
+});
+
+const builder = fileURLToPath(new URL('../scripts/build_beta_promotion_v1.mjs', import.meta.url));
+function projectionFixture(){
+ return {projectionVersion:1,authIssuer:'https://auth.example.invalid/auth/v1',
+  publicOrigin:'https://app.example.invalid',restoreVerified:true,roleAccessVerified:true,
+  datasets:Object.fromEntries(names.map(name=>[name,[[`fixture-${name}-a`,{z:['first','second'],a:'１'}],[`fixture-${name}-b`,null]]]))};
+}
+function builderHarness(t){
+ const dir=mkdtempSync(join(tmpdir(),'sakura-build-promotion-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const input=join(dir,'projection.json'), key=join(dir,'key.bin');
+ writeFileSync(key,Buffer.alloc(32,83),{mode:0o600});
+ return {input,key,dir,make:(projection,filename='manifest.json',keyFile=key)=>{
+  writeFileSync(input,JSON.stringify(projection),{mode:0o600});
+  const out=join(dir,filename);
+  return {out,...spawnSync(process.execPath,[builder,input,keyFile,out],{encoding:'utf8'})};
+ }};
+}
+
+test('private builder and comparator agree on stable order, explicit emptiness, and no raw projections',t=>{
+ const h=builderHarness(t), a=projectionFixture(), b=projectionFixture();
+ a.datasets.media=[]; b.datasets.media=[];
+ for(const name of names){
+  b.datasets[name].reverse();
+  if(b.datasets[name].length)b.datasets[name][1][1]={a:'１',z:['first','second']};
+ }
+ const left=h.make(a,'before.json'),right=h.make(b,'after.json');
+ assert.equal(left.status,0); assert.equal(right.status,0);
+ assert.equal(statSync(left.out).mode & 0o777,0o600);
+ const file=readFileSync(left.out,'utf8');
+ assert.equal(file,readFileSync(right.out,'utf8'));
+ assert.equal(JSON.parse(file).datasets.media.count,0);
+ assert.doesNotMatch(file,/fixture-|first|第二/);
+ assert.equal(spawnSync(process.execPath,[cli,left.out,right.out]).status,0);
+});
+
+test('role/receipt changes, duplicate rows and a different key are not mistaken for continuity',t=>{
+ const h=builderHarness(t), a=projectionFixture(), b=projectionFixture();
+ const before=h.make(a,'before.json');
+ b.datasets.memberships[0][1]='changed-role';
+ b.datasets.fee_receipts[1][1]='123.45';
+ b.datasets.guardian_links[1]=b.datasets.guardian_links[0];
+ b.datasets.diaries[0][1].z.reverse();
+ const after=h.make(b,'after.json');
+ assert.equal(before.status,0); assert.equal(after.status,0);
+ const result=spawnSync(process.execPath,[cli,before.out,after.out],{encoding:'utf8'});
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/memberships, guardian_links, diaries, fee_receipts/);
+ assert.doesNotMatch(result.stderr,/changed-role|123\.45/);
+ writeFileSync(h.key,Buffer.alloc(32,7));
+ const other=h.make(a,'other-key.json');
+ assert.equal(other.status,0);
+ assert.deepEqual(verifyPromotionManifest(JSON.parse(readFileSync(before.out)),JSON.parse(readFileSync(other.out))).failures,names);
+});
+
+test('measurement omissions, ambiguous numeric projections and nonattested checks never pass as verified',t=>{
+ const h=builderHarness(t);
+ for(const edit of [
+  p=>{delete p.datasets.reflection_shares},
+  p=>{p.datasets.chat=null},
+  p=>{p.datasets.fees_extra=[]},
+  p=>{p.datasets.diaries=[123]},
+  p=>{p.datasets.diaries=[[1.23]]},
+  p=>{p.datasets.chat=[[{unknown:{a:1}}]]},
+  p=>{p.roleAccessVerified='yes'},
+  p=>{p.publicOrigin='http://app.example.invalid'},
+ ]){
+  const p=projectionFixture();
+  edit(p);
+  const result=h.make(p);
+  assert.equal(result.status,2);
+  assert.equal(existsSync(result.out),false);
+  assert.doesNotMatch(result.stderr,/fixture-|projection\.json|example\.invalid/);
+ }
+ const p=projectionFixture();
+ p.restoreVerified=false; p.roleAccessVerified=false;
+ const result=h.make(p);
+ assert.equal(result.status,0);
+ const m=JSON.parse(readFileSync(result.out));
+ assert.deepEqual(verifyPromotionManifest(m,m).failures,['restore','roleAccess']);
+});
+
+test('builder refuses unsafe files and never overwrites an existing output',t=>{
+ const h=builderHarness(t), p=projectionFixture();
+ const original=h.make(p);
+ assert.equal(original.status,0);
+ const contents=readFileSync(original.out,'utf8');
+ assert.equal(h.make(p).status,2);
+ assert.equal(readFileSync(original.out,'utf8'),contents);
+ chmodSync(h.key,0o644);
+ assert.equal(h.make(p,'insecure.json').status,2);
+ chmodSync(h.key,0o600);
+ const alias=join(h.dir,'alias.bin');
+ symlinkSync(h.key,alias);
+ assert.equal(h.make(p,'symlink.json',alias).status,2);
+ writeFileSync(h.key,'short');
+ assert.equal(h.make(p,'short-key.json').status,2);
+ writeFileSync(h.key,Buffer.alloc(32,83));
+ p.datasets.chat=[['x'.repeat(8*1024*1024)]];
+ assert.equal(h.make(p,'too-large.json').status,2);
+ assert.equal(existsSync(join(h.dir,'too-large.json')),false);
 });
