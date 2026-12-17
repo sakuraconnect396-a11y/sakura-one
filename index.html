@@ -359,7 +359,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <section id="athleteDetail" class="page"><h1>選手個人ページ</h1><div class="card"><div class="row"><div><h2 id="detailAthleteName">選手名</h2><div id="detailAthleteMeta" class="muted"></div></div><button class="soft" onclick="show('athletes')">選手一覧へ戻る</button></div></div><div class="grid"><div class="stat"><b id="detailMileage">0.0</b><span>累計走行距離（km）</span></div><div class="stat"><b id="detailLogCount">0</b><span>練習記録</span></div></div><div class="card"><h2>練習履歴</h2><div id="coachAnalysis13"></div><div id="detailLogs"></div></div><div class="card"><h2>競技記録</h2><div id="detailRecords"></div></div></section>
 
 <section id="attendance" class="page">
-<h1>出欠管理</h1><div class="card"><div class="row"><h2>練習日の出欠</h2><input id="attendanceDate" type="date" style="max-width:155px;margin:0"></div><p class="muted">次回の練習日を初期表示します。事前の欠席連絡を確認できます。日付を変更して過去・別日の出欠も管理できます。</p><div id="attendanceList"></div></div>
+<h1>出欠管理</h1><div class="card"><div class="row"><h2>練習日の出欠</h2><input id="attendanceDate" type="date" style="max-width:155px;margin:0"></div><p class="muted">日付をタップすると、別の練習日を選べます。選んだ日の欠席連絡を確認したり、出欠を変更したりできます。</p><div id="attendanceList"></div></div>
 </section>
 
 <section id="training" class="page">
@@ -388,7 +388,7 @@ const today=()=>new Date().toISOString().slice(0,10);
 const month=()=>today().slice(0,7);
 let db=(()=>{try{return JSON.parse(safeStore.getItem(KEY)||'null')}catch(e){return null}})()||{athletes:[],attendance:{},training:[],records:[],courses:[],payments:{}};db.dailyLogs ||= [];db.athletes ||= [];db.athletes.forEach(a=>{a.name=a.name||a.athleteName||a.studentName||a.fullName||a.displayName||'';a.paymentMethod=a.paymentMethod||a.method||'';});let currentRole=safeStore.getItem('sakura_one_demo_role')||'coach';
 function save(){if(!safeStore.setItem(KEY,JSON.stringify(db)))alert("端末に保存できません。Safariで公開サイトを開いてください。");render()}
-const roleMenus={coach:[['home','ホーム'],['athletes','選手'],['attendance','出欠'],['training','練習予定'],['records','競技記録'],['fees','月謝'],['settings','設定・保存']],student:[['studentHome','ホーム'],['studentTraining','練習記録'],['studentRecords','競技記録']],parent:[['parentHome','ホーム'],['parentNotices','連絡・予定'],['parentAttendance','出欠回答'],['parentFees','月謝']]};
+const roleMenus={coach:[['home','ホーム'],['athletes','選手登録'],['attendance','出欠'],['training','練習予定'],['records','競技記録'],['fees','月謝'],['settings','設定・保存']],student:[['studentHome','ホーム'],['studentTraining','練習記録'],['studentRecords','競技記録']],parent:[['parentHome','ホーム'],['parentNotices','連絡・予定'],['parentAttendance','出欠回答'],['parentFees','月謝']]};
 function eligibleAthletes(){const all=db.athletes.filter(a=>!a.withdrawn);if(currentRole==='coach')return all;const identity=safeStore.getItem('sakura_one_identity_'+currentRole);return all.filter(a=>currentRole==='student'?a.id===identity:(a.familyGroup?'family:'+a.familyGroup:'athlete:'+a.id)===identity)}
 function activeAthlete(){let eligible=eligibleAthletes();return eligible.find(a=>a.id===safeStore.getItem('sakura_one_demo_athlete'))||eligible[0]}
 function setRole(role){
@@ -448,7 +448,7 @@ function render(){
  const active=db.athletes.filter(a=>!a.withdrawn);
  document.getElementById('attendanceDate').value ||= (nextPracticeDate()||today());
  let d=document.getElementById('attendanceDate').value;
- document.getElementById('attendanceList').innerHTML=active.map(a=>{let k=d+'_'+a.id,v=db.attendance[k]||{status:'参加予定',reason:''};return `<div class="item"><div class="row"><b>${esc(a.name)}</b><select style="max-width:130px;margin:0" onchange="setAttendance('${d}','${a.id}',this.value)"><option ${v.status==='参加予定'?'selected':''}>参加予定</option><option ${v.status==='不参加'?'selected':''}>不参加</option></select></div>${v.status==='不参加'?`<input placeholder="不参加の理由・コメント" value="${esc(v.reason)}" onchange="setReason('${d}','${a.id}',this.value)">`:''}</div>`}).join('')||'<div class="empty">先に選手を登録してください。</div>';
+ document.getElementById('attendanceList').innerHTML=active.map(a=>{let k=d+'_'+a.id,v=db.attendance[k]||{status:'参加予定',reason:''};return `<div class="item"><div class="row"><b>${esc(a.name)}</b><select style="max-width:130px;margin:0" onchange="setAttendance('${d}','${a.id}',this.value)"><option ${v.status==='参加予定'?'selected':''}>参加予定</option><option ${v.status==='不参加'?'selected':''}>不参加</option></select></div>${v.status==='不参加'?`<input placeholder="不参加の理由・コメント" value="${esc(v.reason)}" onchange="setReason('${d}','${a.id}',this.value)">`:''}</div>`}).join('')||'<div class="empty">上の「選手登録」から選手を追加すると、ここに出欠一覧が表示されます。</div>';
  document.getElementById('trainingList').innerHTML=db.training.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<div class="item"><b>${esc(t.date)}　${esc(t.target)}</b><p>${esc(t.detail)}</p></div>`).join('')||'<div class="empty">練習メニューはまだありません。</div>';
  document.getElementById('recordAthlete').innerHTML=active.map(a=>`<option value="${a.id}">${esc(athleteName(a))}</option>`).join('');
  document.getElementById('recordList').innerHTML=db.records.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>`<div class="item"><b>${esc(athleteById(r.athlete)?.name||'退会選手')}　${esc(r.event)}：${esc(r.mark)}</b><div class="muted">${esc(r.date)}　${esc(r.meet)} ${esc(r.rank||'')}</div></div>`).join('')||'<div class="empty">競技記録はまだありません。</div>';

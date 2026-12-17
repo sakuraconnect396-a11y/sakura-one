@@ -15,7 +15,7 @@ export function validEndpoint(value, originOnly) {
  if(typeof value!=='string'||!value.startsWith('https://')||/[\s\\?#]/u.test(value)) return false;
  try {
   const url=new URL(value);
-  return url.protocol==='https:'&&!url.username&&!url.password
+  return (value===url.href||value===url.origin)&&url.protocol==='https:'&&!url.username&&!url.password
    &&(!originOnly||value===url.origin||value===url.origin+'/');
  } catch { return false; }
 }

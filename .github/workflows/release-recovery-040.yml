@@ -7,6 +7,7 @@ on:
       - 'tests/**'
       - 'scripts/verify_album_restore_v1.py'
       - 'scripts/check_v1_legacy.py'
+      - 'scripts/check_beta_*_052.sql'
       - 'scripts/v1_catalog_fingerprint.sql'
       - '.github/workflows/release-recovery-040.yml'
   workflow_dispatch:
