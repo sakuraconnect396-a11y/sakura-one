@@ -1060,7 +1060,7 @@ function chooseCloudTab49(tab){
 }
 function showHome45(manage){showCloudTab49(manage?'manage':'home');}
 function showCloudTab49(tab){
- closeBetaChatV1();closeScopedChatRehearsalV1();closeFormerArchiveRehearsalV1();
+ closeExitImpactV1();closeBetaChatV1();closeScopedChatRehearsalV1();closeFormerArchiveRehearsalV1();
  const home=$('home45'),manage=$('manage45'),extra=$('tabContent49'),coach=$('team21').options.length>0;
  if(tab==='admin'&&!coach)tab='manage';$('adminTab51').hidden=!coach;home.hidden=tab!=='home';manage.hidden=tab==='home'||tab==='contact';extra.hidden=tab!=='contact';
  const ids={home:'homeTab45',schedule:'scheduleTab49',records:'recordsTab49',contact:'contactTab49',admin:'adminTab51',manage:'manageTab45'};
@@ -3156,6 +3156,7 @@ function applyAthleteFilters30(){
       return !values.size||values.has(athlete[key]??'');
     });
     card.hidden=!(matchesName&&matchesFacets);
+    if(card.hidden)card.querySelector('[data-exit-impact]')?.closeExitImpact();
     if(!card.hidden){
       count++;
       const key=athleteSection30(athlete.status);
@@ -3324,6 +3325,61 @@ function refreshInviteCard32(team,athleteId,message){
   if(message)card.inviteStatus.textContent=message;
   renderInvites32(team,card.athlete,card.inviteActions,card.inviteCodes,card.inviteStatus);
 }
+
+// Read-only exit impact is wired only on the disposable Auth/REST page.
+function exitImpactRehearsalEnabledV1(){
+ return !!token&&!!uid&&base==='https://ffffffffffffffffffff.supabase.co'&&
+  location.protocol==='http:'&&location.hostname==='127.0.0.1'&&!!location.port&&
+  document.documentElement.dataset.exitImpactRehearsal==='enabled';
+}
+function closeExitImpactV1(){
+ for(const box of $('list21').querySelectorAll('[data-exit-impact]'))box.closeExitImpact();
+}
+function appendExitImpactV1(card,team,athlete,generation){
+ if(!exitImpactRehearsalEnabledV1()||!['active','paused'].includes(athlete.status))return;
+ const box=document.createElement('details'),title=document.createElement('summary');
+ const notice=document.createElement('p'),output=document.createElement('ul'),buttons=document.createElement('div');
+ box.dataset.exitImpact='';title.textContent='卒業・退会の影響を確認（検証用）';
+ notice.setAttribute('role','status');
+ box.append(title,buttons,notice,output);card.append(box);
+ const session=token,revision=authRevision,owner=uid;
+ let turn=0;
+ const reset=()=>{turn++;output.replaceChildren();notice.textContent='';};
+ box.closeExitImpact=()=>{box.open=false;reset();};
+ box.addEventListener('toggle',()=>{if(!box.open)reset();});
+ const fields=[
+  ['guardian_links','解除対象の保護者リンク'],
+  ['guardians_with_other_enrolled_athletes','別の在籍・休会中の選手とのリンクを残す保護者'],
+  ['parent_team_memberships_without_other_enrolled_athletes','このチームの保護者所属を外す対象'],
+  ['pending_invites','無効化対象の未使用招待']
+ ];
+ const valid=value=>Number.isSafeInteger(value)&&value>=0;
+ for(const kind of ['graduated','withdrawn']){
+  buttons.append(inviteButton32(labels21[kind]+'の場合を確認',async()=>{
+   const current=()=>exitImpactRehearsalEnabledV1()&&token===session&&uid===owner&&
+    authRevision===revision&&epoch===generation&&team===$('team21').value&&
+    $('adminTab51').getAttribute('aria-pressed')==='true'&&box.isConnected&&box.open&&!card.hidden;
+   if(!current())return;
+   reset();const requested=turn;notice.textContent='取得中…';
+   try{
+    const result=await request('/rest/v1/rpc/former_athlete_exit_preview_v1',{method:'POST',
+     body:JSON.stringify({p_team:team,p_athlete:athlete.id,p_status:kind})});
+    if(requested!==turn||!current())return;
+    if(!result||result.requested_status!==kind||result.current_status!==athlete.status||
+     typeof result.athlete_has_account!=='boolean'||!fields.every(([key])=>valid(result[key]))||
+     result.guardians_with_other_enrolled_athletes+result.parent_team_memberships_without_other_enrolled_athletes>result.guardian_links)
+     throw Error('Unexpected exit impact');
+    for(const [key,label] of fields){
+     const row=document.createElement('li');row.textContent=label+'：'+result[key]+'件';output.append(row);
+    }
+    notice.textContent=labels21[kind]+'の場合の事前確認です。所属・アカウント・記録は変更していません。';
+   }catch{
+    if(requested===turn&&current())notice.textContent='確認できませんでした。選手一覧を更新してから、もう一度お試しください。';
+   }
+  }));
+ }
+}
+window.addEventListener('pagehide',closeExitImpactV1);
 
 const attendanceStatusV1={attending:'参加予定',absent:'欠席',undecided:'未定'};
 function appendAttendanceHistoryV1(container,team,event,athlete,isCurrent){
@@ -3644,6 +3700,7 @@ async function load21(){
       const inviteStatus=document.createElement('div');
       inviteStatus.setAttribute('role','status');
       const individual=document.createElement('details');individual.className='item';const individualTitle=document.createElement('summary');individualTitle.textContent='個別練習・記録';individual.append(individualTitle);const individualBody=document.createElement('div');individual.append(individualBody);individual.addEventListener('toggle',()=>{if(individual.open)loadIndividual54(individualBody,team,athlete,generation);});card.append(name,edit,individual,inviteActions,inviteCodes,inviteStatus);appendAthleteLocations58(card,team,athlete,generation);
+      appendExitImpactV1(card,team,athlete,generation);
       athleteGroups30.get(athleteSection30(athlete.status)).rows.append(card);
       athleteCards30.push({athlete,card,inviteActions,inviteCodes,inviteStatus});
       renderInvites32(team,athlete,inviteActions,inviteCodes,inviteStatus);

@@ -152,6 +152,75 @@ for(const [label,engine] of targets){
       console.log('PASS',label,'coach roster separation, search, refresh after reviewed correction and parent isolation');
       await page.close();
     }
+    for(const isolated of [false,true]){
+      const page=await browser.newPage({serviceWorkers:'block'});
+      page.setDefaultTimeout(5000);
+      const fixtureOrigin='http://127.0.0.1:8765';
+      const endpoint='/rest/v1/rpc/former_athlete_exit_preview_v1';
+      let release;
+      const delayed=new Promise(resolve=>{release=resolve;});
+      const calls=[];
+      const body=html.replace("const base='"+origin+"';", "const base='https://ffffffffffffffffffff.supabase.co';");
+      await page.route('**/*',async route=>{
+        const req=route.request(),{pathname:path,searchParams:q}=new URL(req.url());
+        if(path==='/')return route.fulfill({contentType:'text/html',
+          body:(isolated?body:html).replace(/<html(?=[ >])/, '<html data-exit-impact-rehearsal="enabled"')});
+        if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'fixture-user'}}});
+        if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'coach',teams:{id:'fixture-team',name:'架空のチーム'}}]});
+        if(path===endpoint){
+          const data=req.postDataJSON();
+          calls.push([req.method(),data]);
+          if(calls.length===1)await delayed;
+          if(calls.length===3)return route.fulfill({status:503,json:{message:'fixture failure'}});
+          return route.fulfill({json:{current_status:'active',requested_status:data.p_status,athlete_has_account:true,
+            guardian_links:2,guardians_with_other_enrolled_athletes:1,
+            parent_team_memberships_without_other_enrolled_athletes:1,pending_invites:data.p_status==='graduated'?9:1}});
+        }
+        if(path==='/rest/v1/athletes'&&q.get('select')?.startsWith('id,name,grade,event,status,competition_category')){
+          return route.fulfill({json:[{id:'active',name:'架空 選手A',status:'active'},{id:'former',name:'架空 選手B',status:'graduated'}]});
+        }
+        if(path.startsWith('/rest/')||path==='/auth/v1/logout')return route.fulfill({json:[]});
+        return route.abort();
+      });
+      try{
+        await page.goto(fixtureOrigin);
+        await page.fill('#email20','coach@example.invalid');
+        await page.fill('#password20','fixture-only');
+        await page.click('#login20 button[type=submit]');
+        await page.click('#adminTab51');
+        await page.getByText(/架空 選手A/).waitFor();
+        const box=page.locator('[data-exit-impact]');
+        assert.equal(await box.count(),Number(isolated));
+        if(!isolated){assert.deepEqual(calls,[]);continue;}
+        await box.locator('summary').click();
+        const first=page.waitForRequest(req=>new URL(req.url()).pathname===endpoint);
+        await box.getByRole('button',{name:'卒業の場合を確認'}).click();await first;
+        await box.getByRole('button',{name:'退会の場合を確認'}).click();
+        await box.getByText('無効化対象の未使用招待：1件').waitFor();
+        const firstReturns=page.waitForResponse(res=>new URL(res.url()).pathname===endpoint&&res.request().postDataJSON().p_status==='graduated');
+        release();await (await firstReturns).finished();
+        assert.equal(await box.getByText('無効化対象の未使用招待：9件').count(),0);
+        await box.getByRole('button',{name:'卒業の場合を確認'}).click();
+        await box.getByText(/確認できませんでした/).waitFor();
+        assert.equal(await box.locator('li').count(),0);
+        await box.getByRole('button',{name:'退会の場合を確認'}).click();
+        await box.getByText('無効化対象の未使用招待：1件').waitFor();
+        await page.click('#homeTab45');
+        assert.equal(await box.locator('li').count(),0);
+        assert.equal(await box.getAttribute('open'),null);
+        await page.click('#adminTab51');
+        await box.locator('summary').click();
+        await box.getByRole('button',{name:'退会の場合を確認'}).click();
+        await box.getByText('無効化対象の未使用招待：1件').waitFor();
+        await page.fill('#athleteNameFilter30','選手B');
+        assert.equal(await box.locator('li').count(),0);
+        await page.click('#logout20');
+        assert.equal(await box.count(),0);
+        assert.deepEqual(calls,['graduated','withdrawn','graduated','withdrawn','withdrawn'].map(p_status=>
+          ['POST',{p_team:'fixture-team',p_athlete:'active',p_status}]));
+        console.log('PASS',label,'isolated exit impact, failed retry, stale response and context cleanup');
+      }finally{release();await page.close();}
+    }
     for(const scenario of ['failure','success','logout']){
       const page=await browser.newPage({serviceWorkers:'block'});
       page.setDefaultTimeout(5000);

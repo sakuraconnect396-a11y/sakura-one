@@ -116,6 +116,7 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/chat_legacy_cutover_state_v1.sql
   psql_fixture < drafts/chat_team_readonly_v1.sql
 
+  psql_fixture < drafts/former_athlete_exit_preview_v1.sql
   psql_fixture < drafts/former_athlete_archive_v1.sql
   psql_fixture <<'ARCHIVE_FIXTURE'
 insert into public.teams(id,name) values ('00000000-0000-0000-0000-000000000096','Synthetic Former Team');

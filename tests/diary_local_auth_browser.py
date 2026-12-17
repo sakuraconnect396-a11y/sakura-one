@@ -30,7 +30,7 @@ with response:
 """
 REST_PATHS = {
     "team_members", "athletes", "training_logs", "training_metric_definitions",
-    "rpc/former_athlete_archive_v1",
+    "rpc/former_athlete_archive_v1", "rpc/former_athlete_exit_preview_v1",
     "rpc/get_training_metric_totals", "rpc/get_training_metric_series",
     "rpc/create_training_diary_once_with_scores", "rpc/create_training_diary_with_venue",
     "rpc/edit_training_diary_with_venue", "rpc/create_training_diary_with_environment",
@@ -134,10 +134,24 @@ def run_browser(browser, base):
         expect(page.locator("#login20")).to_be_visible()
         expect(page.locator("#member22")).to_be_empty()
 
+    page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")
     login(1)
     expect(page.locator("#adminTab51")).to_be_visible()
     page.locator("#adminTab51").click()
     expect(page.locator("#list21")).to_contain_text("Synthetic A")
+    roster = page.locator("#list21")
+    impact = roster.locator(".item").filter(has=page.get_by_text(re.compile(r"^Synthetic A ／"))).locator("[data-exit-impact]")
+    impact.locator("summary").tap()
+    for exit_kind in ("卒業", "退会"):
+        impact.get_by_role("button", name=f"{exit_kind}の場合を確認").tap()
+        expect(impact.get_by_role("status")).to_contain_text(f"{exit_kind}の場合の事前確認です")
+        expect(impact.get_by_text(re.compile(r"^解除対象の保護者リンク：\d+件$"))).to_be_visible()
+        expect(impact.locator("li")).to_have_count(4)
+    page.locator("#homeTab45").click()
+    expect(impact.locator("li")).to_have_count(0)
+    page.locator("#adminTab51").click()
+    expect(impact).not_to_have_attribute("open", "")
+    assert events.count(("/rest/v1/rpc/former_athlete_exit_preview_v1", 200)) == 2
     finance = page.locator("#clubFinance041")
     finance.locator("summary").tap()
     finance.get_by_role("button", name="経営・収支管理をオン").tap()
