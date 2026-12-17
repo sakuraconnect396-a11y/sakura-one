@@ -31,10 +31,20 @@ class TrainingApi:
         self.event_candidates_failed = True
         self.event_attendance_reads = 0
         self.event_registrations = []
+        self.event_registered_fixture_athletes = set()
         self.diary_rows = []
         self.diary_requests = []
         self.conflict_id = None
         self.patches = []
+        self.athlete_creates = []
+        self.athlete_checks = []
+        self.large_roster = False
+        self.roster_failed = False
+        self.roster_offsets = []
+        self.competition_picker = False
+        self.competition_history_offsets = []
+        self.fail_competition_history = True
+        self.competition_offsets = []
         self.athletes = {
             "fixture-team": [
                 dict(id="a", name="架空 Ａ", grade="中1", event="短距離", status="active"),
@@ -73,11 +83,66 @@ class TrainingApi:
                 for team in self.athletes
             ])
         elif url.path == "/rest/v1/athletes":
+            if request.method == "POST":
+                assert self.role == "coach"
+                athlete = request.post_data_json
+                self.athlete_creates.append(athlete)
+                # First attempt committed; the second distinct creation did not.
+                if len(self.athlete_creates) == 2:
+                    route.abort()
+                    return
+                team_rows = self.athletes[athlete["team_id"]]
+                assert not any(row["id"] == athlete["id"] for row in team_rows)
+                team_rows.append(dict(athlete))
+                if len(self.athlete_creates) == 1:
+                    route.abort()
+                    return
+                route.fulfill(json=[{"id": athlete["id"]}])
+                return
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             rows = self.athletes[team]
             query = parse_qs(url.query)
+            if query.get("select") == ["id,name,grade,event,status,competition_category"]:
+                assert self.role == "coach"
+                assert query["order"] == ["name.asc,id.asc"]
+                assert query["limit"] == ["200"]
+                offset = int(query["offset"][0])
+                if self.large_roster and team == "fixture-team":
+                    self.roster_offsets.append(offset)
+                    if offset == 1000 and not self.roster_failed:
+                        self.roster_failed = True
+                        route.fulfill(status=503, json={"message": "fixture roster outage"})
+                        return
+                    rows = [
+                        dict(id=f"roster-{i:04d}", name=f"架空選手{i:04d}", grade="高1", event="長距離",
+                             status="graduated" if i == 1003 else "withdrawn" if i == 1002 else "active")
+                        for i in range(1, 1004)
+                    ]
+                route.fulfill(json=rows[offset:offset + 200])
+                return
+            if query.get("select") == ["id"] and "id" in query:
+                athlete_id = query["id"][0].removeprefix("eq.")
+                self.athlete_checks.append((team, athlete_id))
+                if len(self.athlete_checks) == 1:
+                    route.fulfill(status=503, json={})
+                    return
+                route.fulfill(json=[{"id": row["id"]} for row in rows if row["id"] == athlete_id])
+                return
             if query.get("select") == ["id,name"] and query.get("status") == ["eq.active"] and self.role == "coach":
                 assert request.method == "GET"
+                if self.competition_picker:
+                    assert query["limit"] == ["200"] and query["order"] == ["name.asc,id.asc"]
+                    offset = int(query["offset"][0])
+                    self.competition_offsets.append((team, offset))
+                    if team == "fixture-team":
+                        if offset == 1000 and self.competition_offsets.count((team, 1000)) == 1:
+                            route.fulfill(status=503, json={"message": "fixture roster outage"})
+                            return
+                        rows = [dict(id=f"result-{i:04d}", name=f"架空選手{i:04d}") for i in range(1, 1004)]
+                    else:
+                        rows = [{"id": "d", "name": "別チーム選手"}]
+                    route.fulfill(json=rows[offset:offset + 200])
+                    return
                 if team == "fixture-team" and query.get("order") == ["name.asc,id.asc"]:
                     offset = int(query["offset"][0])
                     assert query["limit"] == ["200"]
@@ -97,13 +162,22 @@ class TrainingApi:
             route.fulfill(json=[{"athlete_id": "a"}] if filters["team_id"] == ["eq.fixture-team"] else [])
         elif url.path == "/rest/v1/rpc/register_event_athletes":
             assert request.method == "POST" and self.role == "coach"
+            first = not self.event_registrations
             assert request.post_data_json == {
                 "p_team_id": "fixture-team", "p_event_id": "ongoing",
-                "p_athlete_ids": ["fictional-1001"]
+                "p_athlete_ids": ["fictional-1001", "fictional-1002"] if first else ["fictional-1002"],
             }
-            assert not self.event_registrations
             self.event_registrations.append(request.post_data_json)
-            route.fulfill(json=1)
+            # First commit only one eligible row, then lose the response. The
+            # following verification read also fails once. No blind POST retry.
+            if first:
+                self.event_registered_fixture_athletes.add(1001)
+                self.event_detail_last_page_failed = True
+                route.abort()
+            else:
+                assert len(self.event_registrations) == 2
+                self.event_registered_fixture_athletes.add(1002)
+                route.fulfill(json=1)
         elif url.path == "/rest/v1/rpc/accept_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             self.accept_calls += 1
@@ -162,7 +236,7 @@ class TrainingApi:
                 dict(athlete_id=f"fictional-{i:04d}", status="absent" if i == 1000 else "attending",
                      reason="最後の架空の欠席理由" if i == 1000 else None,
                      athletes=dict(name=f"架空{i:04d}", status="active"))
-                for i in range(offset, min(1001 + len(self.event_registrations), offset + 200))
+                for i in range(offset, min(1001 + len(self.event_registered_fixture_athletes), offset + 200))
             ])
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"] and self.role in ("athlete", "parent"):
             query = parse_qs(url.query)
@@ -224,6 +298,55 @@ class TrainingApi:
             route.fulfill(json=rows[offset:offset + 200])
         elif url.path == "/rest/v1/team_locations" and parse_qs(url.query).get("select") == ["id,name"] and parse_qs(url.query).get("order") == ["name,id"]:
             route.fulfill(json=[dict(id=name, name=name) for name in ("横浜", "世田谷")])
+        elif url.path == "/rest/v1/competition_records":
+            filters = parse_qs(url.query)
+            if self.competition_picker:
+                assert self.role == "coach"
+                assert filters["team_id"] == ["eq.fixture-team"]
+                if filters["athlete_id"] != ["eq.result-1003"]:
+                    assert request.method == "GET"
+                    route.fulfill(json=[])
+                    return
+                if request.method == "PATCH":
+                    assert filters["select"] == ["id,approval_status"]
+                    assert filters["id"] == ["eq.fixture-record-pending"]
+                    assert filters["approval_status"] == ["eq.pending"]
+                    assert request.post_data_json == {"approval_status": "approved"}
+                    assert not getattr(self, "competition_approved", False), "approval must not be retried"
+                    self.competition_approved = True
+                    self.fail_competition_history = True
+                    route.fulfill(json=[{"id": "fixture-record-pending", "approval_status": "approved"}])
+                    return
+                assert request.method == "GET"
+                assert filters["order"] == ["competition_date.desc,id.desc"]
+                assert filters["limit"] == ["200"]
+                offset = int(filters["offset"][0])
+                self.competition_history_offsets.append(offset)
+                if offset == 1000 and self.fail_competition_history:
+                    self.fail_competition_history = False
+                    route.fulfill(status=503, json={})
+                    return
+                rows = [
+                    dict(id=f"fixture-record-{i:04d}", competition_date="2026-12-01",
+                         competition_name="最近の架空記録" if i == 0 else f"架空記録{i + 1}",
+                         event="1500m", result_value=285.11, result_unit="seconds",
+                         wind=None, official=True, approval_status="approved")
+                    for i in range(1000)
+                ] + [
+                    dict(id="fixture-record-oldest", competition_date="2025-04-01",
+                         competition_name="過去の架空自己ベスト", event="1500m", result_value=270,
+                         result_unit="seconds", wind=None, official=True, approval_status="approved"),
+                    dict(id="fixture-record-wind", competition_date="2025-03-01",
+                         competition_name="対象外の風速", event="1500m", result_value=255,
+                         result_unit="seconds", wind=2.1, official=True, approval_status="approved"),
+                    dict(id="fixture-record-pending", competition_date="2025-02-01",
+                         competition_name="承認待ちの記録", event="1500m", result_value=240,
+                         result_unit="seconds", wind=None, official=True,
+                         approval_status="approved" if getattr(self, "competition_approved", False) else "pending"),
+                ]
+                route.fulfill(json=rows[offset:offset + 200])
+            else:
+                route.fulfill(json=[])
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -231,7 +354,6 @@ class TrainingApi:
             "/rest/v1/team_events",
             "/rest/v1/notifications",
             "/rest/v1/athlete_locations",
-            "/rest/v1/competition_records",
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
             "/rest/v1/team_locations",
@@ -439,6 +561,91 @@ def check_athlete_filters(page):
     expect(page.locator("#athleteFilterReset30")).to_be_hidden()
     page.locator("#team21").select_option("fixture-team")
     expect(cards).to_have_count(3)
+
+
+def check_large_roster(page, api):
+    api.large_roster = True
+    refresh = page.locator("#refresh21")
+    status = page.locator("#message21")
+    listing = page.locator("#list21")
+    count = page.locator("#athleteCount30")
+    refresh.click()
+    expect(status).to_contain_text("選手一覧をすべて取得できませんでした")
+    expect(listing).to_be_empty()
+    expect(page.locator("#athleteFilters30")).to_be_hidden()
+    refresh.click()
+    expect(count).to_have_text("1003名を表示（取得した選手 1003名）")
+    expect(listing.get_by_role("heading", name="卒業生（1名）")).to_be_visible()
+    expect(listing.get_by_role("heading", name="退会者（1名）")).to_be_visible()
+    page.locator("#athleteNameFilter30").fill("架空選手1003")
+    expect(count).to_have_text("1名を表示（取得した選手 1003名）")
+    graduate = listing.locator("button:visible").and_(listing.get_by_role("button", name="編集", exact=True))
+    expect(graduate).to_have_count(1)
+    graduate.click()
+    expect(page.locator("#name21")).to_have_value("架空選手1003")
+    assert api.roster_offsets == list(range(0, 1001, 200)) * 2
+    api.large_roster = False
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(listing).to_contain_text("別チーム選手")
+    expect(listing).not_to_contain_text("架空選手1003")
+    page.locator("#team21").select_option("fixture-team")
+    expect(count).to_have_text("3名を表示（取得した選手 3名）")
+
+
+def check_large_competition_picker(page, api):
+    api.competition_picker = True
+    page.locator("#recordsTab49").click()
+    panel = page.locator("#competition56")
+    select = panel.locator("#competitionAthlete56")
+    panel.locator("summary").click()
+    expect(panel.get_by_text("選手一覧をすべて取得できませんでした。")).to_be_visible()
+    expect(select).to_be_disabled()
+    expect(select.locator("option")).to_have_count(0)
+    panel.get_by_role("button", name="選手一覧を再取得").click()
+    expect(select.locator("option")).to_have_count(1004)
+    select.select_option(label="架空選手1003")
+    expect(panel.get_by_role("button", name="競技記録を読み直す")).to_be_visible()
+    expect(panel.get_by_text("最近の架空記録", exact=False)).to_have_count(0)
+    expect(panel.locator("#competitionPB56")).to_be_empty()
+    panel.get_by_role("button", name="競技記録を読み直す").click()
+    expect(panel.get_by_text("最近の架空記録 ／ 公式", exact=False)).to_be_visible()
+    expect(panel.locator("#competitionPB56")).to_contain_text("4:30.00")
+    expect(panel.get_by_text("PB候補：4:30.00", exact=True)).to_be_visible()
+    expect(panel.get_by_text("全1,003件のうち50件を表示", exact=True)).to_be_visible()
+    more = panel.get_by_role("button", name="さらに50件を表示")
+    for _ in range(20):
+        more.click()
+    expect(panel.get_by_text("全1,003件のうち1,003件を表示", exact=True)).to_be_visible()
+    expect(panel.get_by_text("過去の架空自己ベスト ／ 公式", exact=False)).to_be_visible()
+    expect(more).to_be_hidden()
+    target = panel.locator(".item").filter(has_text="承認待ちの記録")
+    target.get_by_role("button", name="承認", exact=True).click()
+    retry = panel.get_by_role("button", name="競技記録を読み直す")
+    expect(panel.get_by_text("最新の状態：承認済。 競技記録をすべて取得できませんでした。")).to_be_visible()
+    expect(retry).to_be_focused()
+    expect(panel.locator("#competitionPB56")).to_be_empty()
+    retry.click()
+    expect(panel.get_by_text("全1,003件のうち1,003件を表示", exact=True)).to_be_visible()
+    expect(target).to_contain_text("承認済")
+    expect(target).to_be_focused()
+    expect(panel.locator("#competitionPB56")).to_contain_text("4:00.00")
+    assert api.competition_history_offsets == list(range(0, 1001, 200)) * 4
+    select.select_option(label="架空選手1002")
+    expect(panel.get_by_text("競技記録はありません。")).to_be_visible()
+    expect(target).to_have_count(0)
+    select.select_option(label="架空選手1003")
+    expect(panel.get_by_text("全1,003件のうち50件を表示", exact=True)).to_be_visible()
+    expect(target).to_have_count(0)
+    page.locator("#team21").select_option("fixture-other-team")
+    expect(select.locator("option")).to_have_count(2)
+    expect(select).to_have_value("")
+    expect(panel.get_by_text("過去の架空自己ベスト", exact=False)).to_have_count(0)
+    assert api.competition_offsets == [("fixture-team", i) for i in range(0, 1001, 200)] * 2 + [("fixture-other-team", 0)]
+    panel.locator("summary").click()
+    expect(select.locator("option")).to_have_count(0)
+    api.competition_picker = False
+    page.locator("#team21").select_option("fixture-team")
+    page.locator("#adminTab51").click()
 
 
 def check_invites(page, api):
@@ -682,7 +889,7 @@ def check_coach_attendance_navigation(page, api):
     root.get_by_role("button", name="今日以降に戻す").click()
     expect(root.get_by_text("前月から続く合宿", exact=False)).to_have_count(0)
     active = root.locator("details").filter(has_text="開催中の合宿")
-    active.locator("summary").click()
+    active.locator(":scope > summary").click()
     retry = active.get_by_role("button", name="出欠詳細を再取得")
     expect(retry).to_be_visible()
     expect(active.get_by_text("参加予定 1000名", exact=False)).to_have_count(0)
@@ -707,27 +914,99 @@ def check_coach_attendance_navigation(page, api):
     expect(first_candidate).to_have_count(0)
     expect(second_candidate).to_be_visible()
     expect(active.get_by_text("表示 1名 ／ 選択 1名")).to_be_visible()
+    second_candidate.check()
     search.fill("見つからない氏名")
     expect(active.get_by_text("一致する選手なし", exact=False)).to_be_visible()
     search.press("Enter")
     assert not api.event_registrations
     active.get_by_role("button", name="選択した選手を参加予定に追加").click()
+    verify = active.get_by_role("button", name="登録状況を確認する")
+    expect(verify).to_be_focused()
+    expect(active.get_by_role("button", name="選択した選手を参加予定に追加")).to_be_disabled()
+    expect(active.get_by_text("参加予定 1000名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
+    verify.click()
+    expect(active.get_by_text("登録状況をまだ確認できません。", exact=False)).to_be_visible()
+    assert len(api.event_registrations) == 1
+    retry.click()
+    expect(active.get_by_text("選択したうち 1名の登録を確認しました。未登録 1名", exact=False)).to_be_visible()
     expect(active.get_by_text("参加予定 1001名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
     expect(active.get_by_text("架空1001 ／ 参加予定")).to_be_visible()
     expect(first_candidate).to_have_count(0)
-    expect(second_candidate).to_be_visible()
+    expect(second_candidate).to_be_checked()
     assert len(api.event_registrations) == 1
+    active.get_by_role("button", name="選択した選手を参加予定に追加").click()
+    expect(active.get_by_text("選択した 1名の登録を確認しました。")).to_be_visible()
+    expect(active.get_by_text("参加予定 1002名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
+    active.locator(":scope > summary").click()
+    active.locator(":scope > summary").click()
+    expect(active.get_by_text("架空1001 ／ 参加予定")).to_be_visible()
+    expect(active.get_by_text("架空1002 ／ 参加予定")).to_be_visible()
+    assert len(api.event_registrations) == 2
     root.get_by_role("button", name="選手登録を開く").click()
     expect(page.locator("#adminTab51")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#form21 #name21")).to_be_visible()
     expect(page.locator("#form21")).to_be_focused()
+    # Existing names can repeat. Verify by the exact generated ID, not the label.
+    form, status = page.locator("#form21"), page.locator("#writeStatus21")
+    verify = page.locator("#verifyAthlete21")
+    for name in ("架空 Ａ", "架空再試行"):
+        form.locator("#name21").fill(name)
+        form.get_by_role("button", name="選手を登録").click()
+        expect(verify).to_be_visible()
+        expect(form.locator("#save21")).to_be_disabled()
+        expect(form.locator("#name21")).to_be_disabled()
+        expect(page.locator("#team21")).to_be_disabled()
+        before = len(api.athlete_creates)
+        verify.click()
+        if before == 1:
+            expect(status).to_contain_text("登録状況を取得できませんでした")
+            assert len(api.athlete_creates) == 1
+            verify.click()
+        else:
+            expect(status).to_contain_text("この登録はまだ確認できません")
+            assert len(api.athlete_creates) == 2
+            form.get_by_role("button", name="同じ内容でもう一度登録").click()
+        expect(status).to_have_text("選手を登録しました。")
+        expect(form.locator("#name21")).to_have_value("")
+        expect(page.locator("#team21")).to_be_enabled()
+    assert api.athlete_creates[1] == api.athlete_creates[2]
+    assert api.athlete_creates[0]["id"] != api.athlete_creates[1]["id"]
+    assert api.athlete_checks == [
+        ("fixture-team", api.athlete_creates[i]["id"]) for i in (0, 0, 1)
+    ]
+    expect(page.locator("#list21").get_by_text("架空再試行", exact=False)).to_have_count(1)
     page.locator("#scheduleTab49").click()
 
 
 def check_attendance_demo(page, base):
     page.goto(base + "/demo-contact-v1.html")
+    large = page.locator("#demo-large-roster")
+    large.locator("summary").click()
+    expect(large.get_by_role("status")).to_contain_text("すべて取得できませんでした")
+    expect(large.get_by_text("1,003名を表示", exact=False)).to_have_count(0)
+    large.get_by_role("button", name="一覧を更新（デモ）").click()
+    expect(large.get_by_text("1,003名を表示（架空の例）")).to_be_visible()
+    large.get_by_label("氏名検索（デモ）").fill("架空選手1003")
+    expect(large.get_by_text("卒業生：架空選手1003")).to_be_visible()
+    decision = page.locator("#demo-competition-decision")
+    decision.locator(":scope > summary").click()
+    decision.get_by_text("1,000人を超える場合の選手選択").click()
+    expect(decision.get_by_label("選手（デモ）")).to_be_disabled()
+    decision.get_by_role("button", name="選手一覧を再取得（デモ）").click()
+    decision.get_by_label("選手（デモ）").select_option(label="架空選手1003")
+    expect(decision.get_by_text("架空選手1003の競技記録を開きました（デモ）。")).to_be_visible()
+    decision.get_by_text("1,000件を超える競技記録・自己ベスト").click()
+    expect(decision.get_by_text("PB候補：1500m 4:30.00（デモ）")).to_have_count(0)
+    decision.get_by_role("button", name="競技記録を読み直す（デモ）").click()
+    expect(decision.get_by_text("PB候補：1500m 4:30.00（デモ）")).to_be_visible()
+    decision.get_by_role("button", name="次の50件を表示（デモ）").click()
+    expect(decision.get_by_text("全1,003件のうち100件を表示（デモ）")).to_be_visible()
     overview = page.locator("#demo-attendance")
     overview.locator(":scope > summary").click()
+    overview.get_by_role("button", name="選手登録を開く").click()
+    overview.get_by_role("button", name="選手登録後の通信切断を試す（デモ）").click()
+    overview.get_by_role("button", name="選手の登録状況を確認する（デモ）").click()
+    expect(overview.get_by_text("架空選手Aの登録を確認しました。", exact=False)).to_be_visible()
     overview.get_by_text("本日の出欠状況の表示例", exact=True).click()
     expect(overview.get_by_text("参加予定2名 ／ 欠席1名", exact=False)).to_be_visible()
     overview.get_by_label("本日の出欠の拠点（デモ）").select_option(label="世田谷")
@@ -749,6 +1028,10 @@ def check_attendance_demo(page, base):
     demo_search.fill("B")
     expect(overview.get_by_role("checkbox", name="架空選手A")).to_have_count(0)
     expect(overview.get_by_text("表示 1名 ／ 選択 1名")).to_be_visible()
+    overview.get_by_role("button", name="通信が途切れた場合を試す（デモ）").click()
+    expect(overview.get_by_text("再送せず、最新の登録状況を確認してください。", exact=False)).to_be_visible()
+    overview.get_by_role("button", name="登録状況を確認する（デモ）").click()
+    expect(overview.get_by_text("選択した 1名の登録を確認しました。", exact=False)).to_be_visible()
     overview.get_by_role("button", name="選手登録を開く").click()
     expect(overview.get_by_text("氏名・競技区分・学年を入力します。", exact=False)).to_be_visible()
     for role in ("選手", "保護者"):
@@ -793,7 +1076,9 @@ def main():
             check_home_load_isolation(page, api)
             page.locator("#adminTab51").click()
             check_athlete_filters(page)
+            check_large_roster(page, api)
             check_invites(page, api)
+            check_large_competition_picker(page, api)
             page.locator("#scheduleTab49").click()
             check_coach_attendance_navigation(page, api)
             check_views(page)

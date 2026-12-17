@@ -61,11 +61,37 @@ export function createAttendanceDemo(panel){
     count.textContent='表示 '+entries.filter(x=>!x.row.hidden).length+'名 ／ 選択 '+entries.filter(x=>x.cb.checked).length+'名';
    };
    search.oninput=update;for(const entry of entries)entry.cb.onchange=update;
-   candidates.replaceChildren(label,count,...entries.map(x=>x.row));update();search.focus();
+   const simulate=button('通信が途切れた場合を試す（デモ）'),notice=node('p');
+   notice.setAttribute('role','status');
+   simulate.onclick=()=>{
+    const selected=entries.filter(x=>x.cb.checked);
+    if(!selected.length){notice.textContent='選手を選択してから試してください。';return;}
+    simulate.disabled=true;search.disabled=true;for(const entry of entries)entry.cb.disabled=true;
+    notice.textContent='通信が途切れた可能性があります。再送せず、最新の登録状況を確認してください。';
+    const verify=button('登録状況を確認する（デモ）');
+    verify.onclick=()=>{
+     notice.textContent='選択した '+selected.length+'名の登録を確認しました。このデモでは保存しません。';
+     verify.remove();notice.tabIndex=-1;notice.focus();
+    };
+    candidates.append(verify);verify.focus();
+   };
+   candidates.replaceChildren(label,count,...entries.map(x=>x.row),simulate,notice);update();search.focus();
   };
   const registration=button('選手登録を開く');
   const sample=node('details');
-  sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
+  const sampleStatus=node('p','このデモでは実際に保存しません。'),disconnect=button('選手登録後の通信切断を試す（デモ）'),verifyAthlete=button('選手の登録状況を確認する（デモ）');
+  sampleStatus.setAttribute('role','status');verifyAthlete.hidden=true;
+  disconnect.onclick=()=>{
+   disconnect.disabled=true;verifyAthlete.hidden=false;
+   sampleStatus.textContent='登録結果が確認できません。新しく登録する前に、今回の登録状況を確認してください。';
+   verifyAthlete.focus();
+  };
+  verifyAthlete.onclick=()=>{
+   verifyAthlete.hidden=true;disconnect.disabled=false;
+   sampleStatus.textContent='架空選手Aの登録を確認しました。選手一覧には1人だけ表示されます。';
+   sampleStatus.tabIndex=-1;sampleStatus.focus();
+  };
+  sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。'),disconnect,verifyAthlete,sampleStatus);
   sample.hidden=true;
   registration.onclick=()=>{sample.hidden=false;sample.open=true;sample.querySelector('summary').focus();};
   const home=node('details'), location=node('select'), totals=node('div');

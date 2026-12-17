@@ -288,6 +288,45 @@ if(enabled){
   label.textContent='試す状況';
   for(const [v,t] of [['normal','ふつうに承認'],['concurrent','別のコーチが先に差し戻した'],['offline','承認後に通信が切れた']])scenario.add(new Option(t,v));
   label.append(scenario);decisionPanel.append(label,card);
+  const large=element('details'),summary=element('summary','1,000人を超える場合の選手選択');
+  const rosterStatus=element('p','選手一覧をすべて取得できませんでした。');rosterStatus.setAttribute('role','status');
+  const reload=element('button','選手一覧を再取得（デモ）');reload.type='button';
+  const pickerLabel=element('label','選手（デモ）'),picker=element('select');picker.setAttribute('aria-label','選手（デモ）');picker.disabled=true;
+  pickerLabel.append(picker);large.append(summary,rosterStatus,reload,pickerLabel);decisionPanel.append(large);
+  reload.onclick=()=>{
+   rosterStatus.textContent='在籍1,003人を取得（末尾の選手の見本）';
+   picker.replaceChildren(new Option('選手を選択',''),new Option('架空選手1003','sample'));picker.disabled=false;reload.hidden=true;
+  };
+  picker.onchange=()=>{rosterStatus.textContent=picker.value?'架空選手1003の競技記録を開きました（デモ）。':'選手を選択してください。';};
+  const historyExample=element('details'),historyStatus=element('p','競技記録をすべて取得できませんでした。');
+  historyStatus.setAttribute('role','status');
+  const historyRetry=element('button','競技記録を読み直す（デモ）');historyRetry.type='button';
+  historyExample.append(element('summary','1,000件を超える競技記録・自己ベスト'),historyStatus,historyRetry);
+  decisionPanel.append(historyExample);
+  historyRetry.onclick=()=>{
+   historyStatus.textContent='全1,003件のうち50件を表示（デモ）';historyRetry.hidden=true;
+   const more=element('button','次の50件を表示（デモ）');more.type='button';
+   let shown=50,decisionStatus='pending';
+   const sample=element('section');
+   function showSample(message=''){
+    const title=element('strong','架空の秋季記録会（75件目）');
+    const status=element('p',message||'承認待ち');status.setAttribute('role','status');
+    sample.replaceChildren(title,status);
+    if(decisionStatus==='pending')mountCompetitionDecision(sample,{
+     current:()=>role==='coach'&&decision.open&&sample.isConnected,
+     write:async value=>{decisionStatus=value;return true;},
+     read:async()=>decisionStatus,
+     onConfirmed:notice=>{showSample(notice);sample.tabIndex=-1;sample.focus();}
+    });
+   }
+   historyExample.append(element('strong','PB候補：1500m 4:30.00（デモ）'),
+    element('p','最新1,000件より古い、架空の記録も含めて計算した例です。'),more);
+   more.onclick=()=>{
+    shown=Math.min(shown+50,1003);historyStatus.textContent='全1,003件のうち'+shown.toLocaleString('ja-JP')+'件を表示（デモ）';
+    if(!sample.isConnected&&shown>=75){more.before(sample);showSample();}
+    more.hidden=shown===1003;
+   };
+  };
   function seedDecision(){
    const title=document.createElement('h3'),state=document.createElement('p'),controls=document.createElement('div');
    const mode=scenario.value;let simulatedStatus='pending',reads=0;
@@ -307,19 +346,74 @@ if(enabled){
     onConfirmed:()=>{state.textContent=competitionDecisionLabel[simulatedStatus];},
    });
   }
+  const entryDemo=element('details'),entryStatus=element('p');
+  entryStatus.setAttribute('role','status');
+  const athleteLabel=element('label','登録する選手の切替（デモ）'),athleteChoice=element('select');
+  for(const name of ['選手A','選手B'])athleteChoice.add(new Option(name));
+  athleteLabel.append(athleteChoice);
+  const simulate=element('button','競技記録の登録後に通信を切る（デモ）');
+  const duplicate=element('button','同じ競技記録を登録してみる（デモ）');
+  const verifyEntry=element('button','登録状況を確認する（デモ）');
+  simulate.type=duplicate.type=verifyEntry.type='button';
+  const states=new Map();
+  function drawEntry(){
+   const state=states.get(athleteChoice.value);
+   simulate.disabled=duplicate.disabled=Boolean(state)&&state!=='duplicateConfirmed';
+   verifyEntry.hidden=!['unknown','duplicate'].includes(state);
+   entryStatus.textContent=state==='unknown'?'登録結果を確認できません。再送せず、登録状況を確認してください。':
+    state==='duplicate'?'重複の可能性があります。再送せず、登録状況を確認してください。':
+    state==='duplicateConfirmed'?'重複防止のため新しく登録されませんでした。架空の記録は1件のままです。':
+    state==='confirmed'?'競技記録の登録を確認しました。架空の記録は1件です。':'架空の記録：1500m 4:51.94（確認待ちなし）';
+  }
+  simulate.onclick=()=>{if(!simulate.disabled){states.set(athleteChoice.value,'unknown');drawEntry();}};
+  duplicate.onclick=()=>{if(!duplicate.disabled){states.set(athleteChoice.value,'duplicate');drawEntry();}};
+  verifyEntry.onclick=()=>{
+   const state=states.get(athleteChoice.value);
+   if(state==='unknown'||state==='duplicate'){
+    states.set(athleteChoice.value,state==='unknown'?'confirmed':'duplicateConfirmed');drawEntry();
+   }
+  };
+  athleteChoice.onchange=drawEntry;drawEntry();
+  entryDemo.append(element('summary','競技記録の登録と通信切断'),athleteLabel,entryStatus,simulate,duplicate,verifyEntry);
+  decisionPanel.append(entryDemo);
   scenario.onchange=seedDecision;seedDecision();
  }
  decision.addEventListener('toggle',renderDecisionDemo);
+ const largeRoster=document.querySelector('#demo-large-roster');
+ const rosterResult=document.querySelector('#demo-roster-result');
+ const rosterStatus=document.querySelector('#demo-roster-status');
+ let largeRosterRecovered=false;
+ function renderLargeRoster(){
+  largeRoster.hidden=role!=='coach';
+  rosterResult.replaceChildren();rosterStatus.textContent='';
+  if(role!=='coach'||!largeRoster.open)return;
+  if(!largeRosterRecovered){
+   rosterStatus.textContent='選手一覧をすべて取得できませんでした。「一覧を更新」で再取得してください。';
+   return;
+  }
+  rosterStatus.textContent='1,003名を表示（架空の例）';
+  const search=element('input');search.placeholder='例：架空選手1003';search.setAttribute('aria-label','氏名検索（デモ）');
+  const match=element('p','氏名を入力して一覧の末尾を検索できます。');match.setAttribute('role','status');
+  search.oninput=()=>{
+   const q=search.value.trim();
+   match.textContent=q&&'架空選手1003'.includes(q)?'卒業生：架空選手1003':q?'該当する選手はいません（末尾の見本のみ）':'氏名を入力して一覧の末尾を検索できます。';
+  };
+  rosterResult.append(search,match);
+ }
+ largeRoster.ontoggle=renderLargeRoster;
+ document.querySelector('#demo-roster-reload').onclick=()=>{
+  if(role==='coach'&&largeRoster.open){largeRosterRecovered=true;renderLargeRoster();}
+ };
  function open(nextRole){
   dispose();role=nextRole;session={};demoRepresentative=false;
   buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));
   help.textContent=labels[role];
-  attendance.render(role);showArchive();resetExit();renderDecisionDemo();
+  attendance.render(role);showArchive();resetExit();renderDecisionDemo();renderLargeRoster();
   dispose=mountScopedChatRehearsal(panel,{request,getSession:()=>session,
    getMemberships:()=>[{role,teams:{id:team,name:'架空のチーム'}}],
    intro:'送信先と、立場によって見える連絡の違いを試せます。'});
  }
  buttons.forEach(b=>b.onclick=()=>open(b.dataset.role));
- document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();document.querySelector('#demo-attendance').open=false;decision.open=false;former.open=false;exit.open=false;open('coach');};
+ document.querySelector('#demo-reset').onclick=()=>{role='coach';seed();exitState=initialExit();hasCurrentClub=false;attendance.reset();largeRosterRecovered=false;largeRoster.open=false;document.querySelector('#demo-attendance').open=false;decision.open=false;former.open=false;exit.open=false;open('coach');};
  seed();container.hidden=false;status.hidden=true;open('coach');
 }

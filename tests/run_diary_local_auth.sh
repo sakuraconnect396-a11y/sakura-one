@@ -155,6 +155,84 @@ CHAT_FIXTURE
   docker kill --signal=SIGUSR1 "$api" >/dev/null
   bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
   SAKURA_AUTH_BRIDGE="$bridge" python -B tests/diary_local_auth_browser.py
+  # Use the captured legacy RPC, not a browser stub or a new production migration.
+  sed -n '/^CREATE OR REPLACE FUNCTION public.register_event_athletes(/,/^grant execute on function public.register_event_athletes(/p' \
+    tests/fixtures/legacy_catalog_schema.sql | psql_fixture
+  # Use the captured record approval trigger, insert policies and column grant
+  # against the disposable fixture, not a browser stub or a deployment migration.
+  psql_fixture <<'COMPETITION_REGISTRATION_FIXTURE'
+alter table public.teams add column if not exists record_approval_required boolean not null default true;
+alter table public.competition_records add column notes text, add column approved_at timestamptz,
+  add column approved_by uuid, add column created_at timestamptz not null default now(),
+  add column created_by uuid;
+update public.competition_records set created_by='10000000-0000-0000-0000-000000000001';
+alter table public.competition_records alter column created_by set default auth.uid(), alter column created_by set not null;
+COMPETITION_REGISTRATION_FIXTURE
+  sed -n '/^CREATE OR REPLACE FUNCTION public.check_record_approval()/,/^revoke all on function public.check_record_approval()/p;
+    /^create policy "records_athlete_insert"/,/;$/p; /^create policy "records_coach_manage"/p;
+    /^CREATE TRIGGER record_approval_check/p; /^grant insert .* on public\."competition_records" to authenticated;$/p' \
+    tests/fixtures/legacy_catalog_schema.sql | psql_fixture
+  psql_fixture <<'ATTENDANCE_REGISTRATION_FIXTURE'
+-- The production catalog grants the same insert columns and restricts creation to coaches.
+grant insert(id,team_id,name,grade,event,status) on public.athletes to authenticated;
+create policy fixture_roster_create on public.athletes for insert to authenticated
+with check (public.is_team_coach(team_id) and user_id is null);
+insert into public.team_events(team_id,id,title,event_date,event_type,cancelled,attendance_required)
+values ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000074',
+        '隔離ブラウザーの参加対象登録','2026-12-18','competition',false,true);
+insert into public.event_attendance(team_id,event_id,athlete_id,status,reason)
+select team_id,'70000000-0000-0000-0000-000000000074',id,'absent','元の架空の欠席理由'
+from public.athletes where team_id='00000000-0000-0000-0000-000000000001' and name='Synthetic A';
+ATTENDANCE_REGISTRATION_FIXTURE
+  docker kill --signal=SIGUSR1 "$api" >/dev/null
+  docker rm -f "$bridge" >/dev/null 2>&1 || true
+  bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
+  SAKURA_AUTH_BRIDGE="$bridge" SAKURA_REGISTRATION_BROWSER_ONLY=1 python -B tests/diary_local_auth_browser.py
+  psql_fixture <<'ATTENDANCE_REGISTRATION_ASSERT'
+begin;
+do $$
+declare event_id_fixture uuid := '70000000-0000-0000-0000-000000000074';
+begin
+  if (select count(*) from public.event_attendance where event_id=event_id_fixture) <> 2
+  or not exists (select 1 from public.event_attendance ea join public.athletes a
+                on a.team_id=ea.team_id and a.id=ea.athlete_id
+                where ea.event_id=event_id_fixture and a.name='Synthetic B' and ea.status='attending'
+                and ea.updated_by='10000000-0000-0000-0000-000000000001')
+  or not exists (select 1 from public.event_attendance ea join public.athletes a
+                on a.team_id=ea.team_id and a.id=ea.athlete_id
+                where ea.event_id=event_id_fixture and a.name='Synthetic A' and ea.status='absent'
+                and ea.reason='元の架空の欠席理由') then
+    raise exception 'Attendance registration changed an existing response or did not record the coach';
+  end if;
+end $$;
+delete from public.event_attendance where event_id='70000000-0000-0000-0000-000000000074';
+delete from public.notifications where reference_id='70000000-0000-0000-0000-000000000074';
+delete from public.team_events where id='70000000-0000-0000-0000-000000000074';
+do $$ begin
+ if (select count(*) from public.athletes
+     where team_id='00000000-0000-0000-0000-000000000001' and name='隔離ブラウザーの架空新規選手') <> 1
+ then raise exception 'Expected exactly one new athlete from the browser'; end if;
+end $$;
+delete from public.athletes where team_id='00000000-0000-0000-0000-000000000001' and name='隔離ブラウザーの架空新規選手';
+drop policy fixture_roster_create on public.athletes;
+revoke insert(id,team_id,name,grade,event,status) on public.athletes from authenticated;
+commit;
+ATTENDANCE_REGISTRATION_ASSERT
+  psql_fixture <<'COMPETITION_REGISTRATION_ASSERT'
+do $$ begin
+  if (select count(*) from public.competition_records
+      where competition_name in ('隔離コーチの架空マラソン','隔離選手の架空マラソン')) <> 2
+  or not exists (select 1 from public.competition_records where competition_name='隔離コーチの架空マラソン'
+       and result_value=9308.125 and athlete_id='20000000-0000-0000-0000-000000000001'
+       and created_by='10000000-0000-0000-0000-000000000001' and approved_by=created_by
+       and approved_at is not null and approval_status='approved')
+  or not exists (select 1 from public.competition_records where competition_name='隔離選手の架空マラソン'
+       and result_value=9369.125 and athlete_id='20000000-0000-0000-0000-000000000001'
+       and created_by='10000000-0000-0000-0000-000000000002' and approved_by is null
+       and approved_at is null and approval_status='pending')
+  then raise exception 'Competition recovery did not preserve exact record count, owner, value or approval'; end if;
+end $$;
+COMPETITION_REGISTRATION_ASSERT
   # The next REST regression exercises the pre-cutover contract independently.
   # Roll back the fixture flag and withdraw the isolated history seed.
   psql_fixture <<'CHAT_FIXTURE_RESET'
