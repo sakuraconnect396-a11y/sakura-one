@@ -27,6 +27,7 @@ class TrainingApi:
         self.home_menu_failed = False
         self.home_attendance_failed = False
         self.home_attendance_requests = 0
+        self.event_detail_last_page_failed = True
         self.diary_rows = []
         self.diary_requests = []
         self.conflict_id = None
@@ -71,6 +72,15 @@ class TrainingApi:
         elif url.path == "/rest/v1/athletes":
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             rows = self.athletes[team]
+            query = parse_qs(url.query)
+            if query.get("select") == ["id,name"] and query.get("status") == ["eq.active"] and self.role == "coach":
+                assert request.method == "GET"
+                if team == "fixture-team" and query.get("order") == ["name.asc,id.asc"]:
+                    offset = int(query["offset"][0])
+                    assert query["limit"] == ["200"]
+                    rows = [dict(id=f"fictional-{i:04d}", name=f"架空{i:04d}") for i in range(1002)]
+                    route.fulfill(json=rows[offset:offset + 200])
+                    return
             if self.role in ("athlete", "parent"):
                 rows = [dict(rows[0], user_id="fixture-user" if self.role == "athlete" else "fixture-athlete")] if team == "fixture-team" else []
             route.fulfill(json=rows)
@@ -112,10 +122,30 @@ class TrainingApi:
                 ("ongoing", "開催中の合宿", "2026-12-10", "2026-12-11"),
                 ("today", "今日の練習", "2026-12-11", None),
             ]
+            assert query["order"] == ["event_date.asc,id.asc"] and query["limit"] == ["200"]
+            events += [(f"future-{i:03d}", f"追加の架空大会{i:03d}", "2026-12-20", None) for i in range(201)]
+            offset = int(query["offset"][0])
+            matching = sorted((e for e in events if (e[3] or e[2]) >= first), key=lambda e: (e[2], e[0]))
             route.fulfill(json=[
                 dict(id=i, title=title, event_date=start, end_date=end,
                      event_type="camp" if end else "practice", cancelled=False)
-                for i, title, start, end in events if (end or start) >= first
+                for i, title, start, end in matching[offset:offset + 200]
+            ])
+        elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("event_id") == ["eq.ongoing"]:
+            query = parse_qs(url.query)
+            assert self.role == "coach" and request.method == "GET"
+            assert query["team_id"] == ["eq.fixture-team"]
+            assert query["order"] == ["athlete_id"] and query["limit"] == ["200"]
+            offset = int(query["offset"][0])
+            if offset == 1000 and self.event_detail_last_page_failed:
+                self.event_detail_last_page_failed = False
+                route.fulfill(status=503, json={"message": "fixture page outage"})
+                return
+            route.fulfill(json=[
+                dict(athlete_id=f"fictional-{i:04d}", status="absent" if i == 1000 else "attending",
+                     reason="最後の架空の欠席理由" if i == 1000 else None,
+                     athletes=dict(name=f"架空{i:04d}", status="active"))
+                for i in range(offset, min(1001, offset + 200))
             ])
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"] and self.role in ("athlete", "parent"):
             query = parse_qs(url.query)
@@ -621,12 +651,13 @@ def check_home_load_isolation(page, api):
 
 def check_coach_attendance_navigation(page):
     root = page.locator("#events46")
-    expect(root.get_by_text("開催中の合宿", exact=False)).to_be_visible()
+    expect(root.get_by_text("2026-12-10〜2026-12-11 ／ 開催中の合宿", exact=True)).to_be_visible()
+    expect(root.get_by_text("2026-12-20 ／ 追加の架空大会200", exact=True)).to_be_visible()
     expect(root.get_by_text("今日の練習", exact=False)).to_be_visible()
     expect(root.get_by_text("終了した練習", exact=False)).to_have_count(0)
     month = root.get_by_label("出欠管理の対象月")
     month.fill("2026-12")
-    expect(root.get_by_text("前月から続く合宿", exact=False)).to_be_visible()
+    expect(root.get_by_text("2026-11-29〜2026-12-02 ／ 前月から続く合宿", exact=True)).to_be_visible()
     old = root.locator("details").filter(has_text="終了した練習")
     old.locator("summary").click()
     expect(old).to_contain_text("終了済み：出欠履歴のみ表示")
@@ -635,6 +666,14 @@ def check_coach_attendance_navigation(page):
     expect(root.get_by_text("前月から続く合宿", exact=False)).to_have_count(0)
     active = root.locator("details").filter(has_text="開催中の合宿")
     active.locator("summary").click()
+    retry = active.get_by_role("button", name="出欠詳細を再取得")
+    expect(retry).to_be_visible()
+    expect(active.get_by_text("参加予定 1000名", exact=False)).to_have_count(0)
+    retry.click()
+    expect(active.get_by_text("参加予定 1000名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
+    expect(active.get_by_text("架空1000 ／ 欠席 ／ 最後の架空の欠席理由")).to_be_visible()
+    expect(active.get_by_role("checkbox", name="架空1001")).to_be_visible()
+    expect(active.get_by_role("checkbox")).to_have_count(1)
     expect(active.get_by_role("button", name="選択した選手を参加予定に追加")).to_be_visible()
     root.get_by_role("button", name="選手登録を開く").click()
     expect(page.locator("#adminTab51")).to_have_attribute("aria-pressed", "true")
@@ -659,6 +698,8 @@ def check_attendance_demo(page, base):
     for period in ("2026-11", "2026-12"):
         month.select_option(period)
         expect(overview.get_by_text("11/30〜12/1 ／ 月をまたぐ架空の合宿")).to_be_visible()
+    overview.get_by_text("大人数の出欠詳細の表示例", exact=True).click()
+    expect(overview.get_by_text("参加予定1000名 ／ 欠席1名 ／ 未定0名")).to_be_visible()
     overview.get_by_role("button", name="選手登録を開く").click()
     expect(overview.get_by_text("氏名・競技区分・学年を入力します。", exact=False)).to_be_visible()
     for role in ("選手", "保護者"):

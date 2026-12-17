@@ -41,6 +41,11 @@ export function createAttendanceDemo(panel){
   details.append(rows.length?list:node('p','まだ変更履歴はありません。'));
   const schedule=node('p','対象月に開催日が重なる予定も表示します。');
   const camp=node('p','11/30〜12/1 ／ 月をまたぐ架空の合宿');
+  const detailExample=node('details');
+  detailExample.append(node('summary','大人数の出欠詳細の表示例'),
+   node('p','開催期間：11/30〜12/1'),
+   node('p','参加予定1000名 ／ 欠席1名 ／ 未定0名'),
+   node('p','1,001人目の回答まで取得する例です。人数と選手は架空です。'));
   const registration=button('選手登録を開く');
   const sample=node('details');
   sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
@@ -63,7 +68,7 @@ export function createAttendanceDemo(panel){
   menus.append(node('p','通信エラーの例：練習メニューだけ取得できませんでした。'),retry);
   retry.onclick=()=>{menus.replaceChildren(node('p','架空の練習メニュー：ジョグ30分'));};
   home.append(menus);
-  panel.append(home,label,schedule,camp,heading,details,registration,sample);
+  panel.append(home,label,schedule,camp,detailExample,heading,details,registration,sample);
  }
  function respond(){
   const capturedRole=role;
