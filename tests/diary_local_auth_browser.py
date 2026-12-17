@@ -9,7 +9,7 @@ import subprocess
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from training_planner_browser import ROOT, TEST_TIME
@@ -86,6 +86,8 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     exit_attempts = []
     registration_attempts = []
     roster_attempts = []
+    competition_attempts = []
+    competition_checks = []
 
     def route_request(route):
         request = route.request
@@ -146,6 +148,17 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             if len(roster_attempts) == 1 and status == 201:
                 route.abort()
                 return
+        if registration_only and path == "/rest/v1/competition_records":
+            if request.method == "POST":
+                competition_attempts.append((request.post_data_json, status, json.loads(body)))
+                if status == 201:
+                    # PostgREST has committed; drop only the acknowledgement.
+                    route.abort()
+                    return
+            elif request.method == "GET":
+                query = parse_qs(url.query)
+                if "id" in query and query.get("select") == ["id"]:
+                    competition_checks.append((query, status, json.loads(body)))
         if registration_only and path == REGISTRATION_RPC:
             registration_attempts.append((request.post_data_json, status, json.loads(body)))
             if len(registration_attempts) == 1 and status == 200:
@@ -265,6 +278,53 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
         sent, status, rows = roster_attempts[0]
         assert status == 201 and rows == [{"id": sent["id"]}]
         print("Real Auth browser: coach created one athlete, lost acknowledgement, read the exact ID and did not resend.")
+        def register_competition(section, title, save_label, approval_label, expected_value):
+            form = section.locator("form").filter(has=page.get_by_role("heading", name="競技記録を登録"))
+            form.get_by_label("大会名", exact=True).fill(title)
+            form.get_by_label(re.compile(r"^種目")).fill("マラソン")
+            form.get_by_label("記録", exact=True).fill(expected_value)
+            before_posts = len(competition_attempts)
+            before_checks = len(competition_checks)
+            form.get_by_role("button", name=save_label, exact=True).click()
+            check = form.get_by_role("button", name="登録状況を確認する", exact=True)
+            expect(check).to_be_enabled()
+            expect(form.get_by_label("大会名", exact=True)).to_be_disabled()
+            check.click()
+            expect(section.get_by_text(re.compile(title + r".*" + approval_label))).to_have_count(1)
+            assert len(competition_attempts) == before_posts + 1, competition_attempts
+            sent, code, result = competition_attempts[-1]
+            assert code == 201 and result == [{"id": sent["id"]}], competition_attempts[-1]
+            expected_query = {
+                "id": ["eq." + sent["id"]], "team_id": ["eq." + sent["team_id"]],
+                "athlete_id": ["eq." + sent["athlete_id"]], "select": ["id"],
+            }
+            assert competition_checks[before_checks:] == [
+                (expected_query, 200, []), (expected_query, 200, result),
+            ], competition_checks[before_checks:]
+            assert not failures, failures
+
+        page.locator("#recordsTab49").click()
+        coach_section = page.locator("#competition56")
+        coach_section.locator("summary").click()
+        coach_section.get_by_label("選手", exact=True).select_option(label="Synthetic A")
+        register_competition(coach_section, "隔離コーチの架空マラソン", "登録して承認", "承認済", "2:35:08.125")
+        logout()
+        login(2)
+        page.locator("#recordsTab49").click()
+        own_section = page.locator("#member22 details").filter(
+            has=page.get_by_text("Synthetic Aの競技記録", exact=True))
+        own_section.locator("summary").click()
+        register_competition(own_section, "隔離選手の架空マラソン", "記録を登録", "承認待ち", "2:36:09.125")
+        logout()
+        login(3)
+        page.locator("#recordsTab49").click()
+        parent_section = page.locator("#member22 details").filter(
+            has=page.get_by_text("Synthetic Aの競技記録", exact=True))
+        parent_section.locator("summary").click()
+        expect(parent_section.get_by_text(re.compile("隔離選手の架空マラソン.*承認待ち"))).to_have_count(1)
+        expect(parent_section.locator("form")).to_have_count(0)
+        assert len(competition_attempts) == 2 and not failures, (competition_attempts, failures)
+        print("Real Auth/PostgREST competition browser: coach and athlete lost committed responses, recovered exact IDs without duplicate posts, parent stayed read-only.")
         return
 
     page.evaluate("document.documentElement.dataset.exitImpactRehearsal='enabled'")
