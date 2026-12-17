@@ -346,6 +346,24 @@ if(enabled){
     onConfirmed:()=>{state.textContent=competitionDecisionLabel[simulatedStatus];},
    });
   }
+  const entryDemo=element('details'),entryStatus=element('p','架空の記録：1500m 4:51.94');
+  entryStatus.setAttribute('role','status');
+  const simulate=element('button','競技記録の登録後に通信を切る（デモ）');
+  const verifyEntry=element('button','登録状況を確認する（デモ）');
+  simulate.type=verifyEntry.type='button';verifyEntry.hidden=true;
+  let saved=false;
+  simulate.onclick=()=>{
+   if(saved)return;
+   saved=true;simulate.disabled=true;verifyEntry.hidden=false;
+   entryStatus.textContent='登録結果を確認できません。再送せず、登録状況を確認してください。';
+  };
+  verifyEntry.onclick=()=>{
+   if(!saved)return;
+   entryStatus.textContent='競技記録の登録を確認しました。架空の記録は1件です。';
+   verifyEntry.hidden=true;
+  };
+  entryDemo.append(element('summary','競技記録の登録と通信切断'),entryStatus,simulate,verifyEntry);
+  decisionPanel.append(entryDemo);
   scenario.onchange=seedDecision;seedDecision();
  }
  decision.addEventListener('toggle',renderDecisionDemo);

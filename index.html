@@ -3793,7 +3793,62 @@ function parseCompetition66(raw,unit){
  if(!Number.isFinite(result)||result<=0||result>1000000||unit==='points'&&!Number.isInteger(result))return null;
  return Math.round(result*1000)/1000;
 }
-function competitionEntry66(root,team,athlete,coach,current,reload){const form=document.createElement('form'),title=document.createElement('h4');title.textContent='競技記録を登録';form.append(title);const field=(name,label,type='text')=>{const l=document.createElement('label'),el=document.createElement(type==='select'?'select':'input');if(type!=='select')el.type=type;el.name=name;el.required=true;l.textContent=label;l.append(el);form.append(l);return el;};const date=field('date','大会日','date');date.value=plannerIso26(new Date());date.max=date.value;const name=field('name','大会名');name.maxLength=150;const event=field('event','種目（例：1500m、走幅跳、砲丸投、八種競技）');event.maxLength=60;const unit=field('unit','記録の種類','select');for(const [v,l] of [['seconds','タイム（秒・分:秒・時:分:秒）'],['meters','距離・高さ（m）'],['points','得点']])unit.add(new Option(l,v));const value=field('result','記録');value.placeholder='例：4:51.94、2:35:08';unit.onchange=()=>{value.placeholder=unit.value==='seconds'?'例：4:51.94、2:35:08':unit.value==='meters'?'例：5.20':'例：4500';};const wind=field('wind','風速（m/s・任意）','number');wind.required=false;wind.step='0.1';const official=field('official','記録区分','select');official.add(new Option('公式記録','yes'));official.add(new Option('参考記録','no'));const note=field('notes','備考（任意）');note.required=false;note.maxLength=500;const save=document.createElement('button'),status=document.createElement('p');save.type='submit';save.className='primary';save.textContent=coach?'登録して承認':'記録を登録';status.setAttribute('role','status');form.append(save,status);root.append(form);let pending=null;form.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;const result=parseCompetition66(value.value,unit.value);if(result===null||!name.value.trim()||!event.value.trim()||!date.value||date.value>date.max){status.textContent='大会日・大会名・種目・記録を確認してください。';return;}const data={team_id:team,athlete_id:athlete,competition_date:date.value,competition_name:name.value.trim(),event:event.value.normalize('NFKC').trim(),result_unit:unit.value,result_value:result,wind:wind.value===''?null:Number(wind.value),official:official.value==='yes',notes:note.value.trim()||null,approval_status:coach?'approved':'pending'};const fingerprint=JSON.stringify(data);if(pending&&pending.fingerprint!==fingerprint){status.textContent='前回の登録結果が未確認です。同じ内容で再試行してください。';return;}if(!pending)pending={fingerprint,id:crypto.randomUUID()};save.disabled=true;try{let rows=await request('/rest/v1/competition_records?'+new URLSearchParams({id:'eq.'+pending.id,team_id:'eq.'+team,athlete_id:'eq.'+athlete,select:'id'}));if(!current())return;if(!rows.length){rows=await request('/rest/v1/competition_records?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify({...data,id:pending.id})});}if(!current())return;if(!Array.isArray(rows)||rows.length!==1)throw Error('未確認');pending=null;form.reset();date.value=plannerIso26(new Date());status.textContent='登録しました。';await reload();}catch(e){if(current())status.textContent='登録結果を確認できません。同じ内容で再試行してください。';}finally{if(current())save.disabled=false;}};}
+function competitionEntry66(root,team,athlete,coach,current,reload){const form=document.createElement('form'),title=document.createElement('h4');title.textContent='競技記録を登録';form.append(title);const field=(name,label,type='text')=>{const l=document.createElement('label'),el=document.createElement(type==='select'?'select':'input');if(type!=='select')el.type=type;el.name=name;el.required=true;l.textContent=label;l.append(el);form.append(l);return el;};const date=field('date','大会日','date');date.value=plannerIso26(new Date());date.max=date.value;const name=field('name','大会名');name.maxLength=150;const event=field('event','種目（例：1500m、走幅跳、砲丸投、八種競技）');event.maxLength=60;const unit=field('unit','記録の種類','select');for(const [v,l] of [['seconds','タイム（秒・分:秒・時:分:秒）'],['meters','距離・高さ（m）'],['points','得点']])unit.add(new Option(l,v));const value=field('result','記録');value.placeholder='例：4:51.94、2:35:08';unit.onchange=()=>{value.placeholder=unit.value==='seconds'?'例：4:51.94、2:35:08':unit.value==='meters'?'例：5.20':'例：4500';};const wind=field('wind','風速（m/s・任意）','number');wind.required=false;wind.step='0.1';const official=field('official','記録区分','select');official.add(new Option('公式記録','yes'));official.add(new Option('参考記録','no'));const note=field('notes','備考（任意）');note.required=false;note.maxLength=500;const save=document.createElement('button'),verify=document.createElement('button'),status=document.createElement('p');
+ save.type='submit';save.className='primary';
+ const saveLabel=coach?'登録して承認':'記録を登録';
+ verify.type='button';verify.textContent='登録状況を確認する';status.setAttribute('role','status');
+ const fields=[date,name,event,unit,value,wind,official,note];
+ form.append(save,verify,status);root.append(form);
+ let pending=null,phase='edit',busy=false;
+ const active=()=>current()&&form.isConnected;
+ function draw(){
+  for(const field of fields)field.disabled=busy||phase!=='edit';
+  save.disabled=busy||phase==='check';
+  save.textContent=phase==='retry'?'同じ内容で登録する':saveLabel;
+  verify.hidden=phase!=='check';verify.disabled=busy;
+ }
+ async function read(id){
+  const rows=await request('/rest/v1/competition_records?'+new URLSearchParams({id:'eq.'+id,team_id:'eq.'+team,athlete_id:'eq.'+athlete,select:'id'}));
+  if(!Array.isArray(rows)||rows.length>1||(rows.length===1&&rows[0]?.id!==id))throw Error('未確認');
+  return rows.length===1;
+ }
+ function finish(){
+  pending=null;phase='edit';form.reset();date.value=plannerIso26(new Date());unit.onchange();
+  status.textContent='競技記録の登録を確認しました。';
+ }
+ async function checkRegistration(onlyRead){
+  if(!active()||busy||(onlyRead?phase!=='check':phase==='check'))return;
+  if(!pending){
+   const result=parseCompetition66(value.value,unit.value);
+   if(result===null||!name.value.trim()||!event.value.trim()||!date.value||date.value>date.max){status.textContent='大会日・大会名・種目・記録を確認してください。';return;}
+   pending={id:crypto.randomUUID(),team_id:team,athlete_id:athlete,competition_date:date.value,competition_name:name.value.trim(),event:event.value.normalize('NFKC').trim(),result_unit:unit.value,result_value:result,wind:wind.value===''?null:Number(wind.value),official:official.value==='yes',notes:note.value.trim()||null,approval_status:coach?'approved':'pending'};
+  }
+  const wasNew=phase==='edit';let sent=false,confirmed=false;
+  busy=true;draw();status.textContent=onlyRead?'登録状況を確認中…':'登録中…';
+  try{
+   const found=await read(pending.id);if(!active())return;
+   if(found){confirmed=true;finish();}
+   else if(onlyRead){phase='retry';status.textContent='まだ登録を確認できません。同じ内容で登録する場合だけ、登録ボタンを押してください。';}
+   else{
+    sent=true;
+    const rows=await request('/rest/v1/competition_records?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify(pending)});
+    if(!active())return;
+    if(!Array.isArray(rows)||rows.length!==1||rows[0]?.id!==pending.id)throw Error('未確認');
+    confirmed=true;finish();
+   }
+  }catch(e){
+   if(!active())return;
+   if(wasNew&&(!sent||e.isAccessError)){
+    pending=null;phase='edit';status.textContent=e.isAccessError?'登録できません。所属と登録権限を確認してください。':'競技記録を登録できませんでした。通信を確認して再度お試しください。';
+   }else{
+    phase='check';status.textContent='登録結果を確認できません。再送せず、登録状況を確認してください。';
+   }
+  }finally{busy=false;if(active())draw();}
+  if(confirmed&&active())await reload(status.textContent);
+ }
+ form.onsubmit=e=>{e.preventDefault();void checkRegistration(false);};
+ verify.onclick=()=>checkRegistration(true);draw();
+}
 function rankCompetition68(records,athletes){const active=new Map(athletes.filter(a=>a.status==='active').map(a=>[a.id,a]));const best=new Map();for(const r of records){const a=active.get(r.athlete_id),v=Number(r.result_value);if(!a||!r.official||r.approval_status!=='approved'||!['seconds','meters','points'].includes(r.result_unit)||!Number.isFinite(v)||v<=0||r.wind!=null&&Number(r.wind)>2)continue;const key=JSON.stringify([a.id,r.event,r.result_unit]),old=best.get(key);if(!old||(r.result_unit==='seconds'?v<old.value:v>old.value)||v===old.value&&r.competition_date<old.date)best.set(key,{name:a.name,grade:a.grade||'',category:a.competition_category,event:r.event,unit:r.result_unit,value:v,date:r.competition_date});}const groups=new Map();for(const r of best.values()){const key=JSON.stringify([r.event,r.unit]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}return [...groups].map(([key,rows])=>({key,rows}));}
 function nextSchoolGrade71(grade){const s=String(grade??'').normalize('NFKC').replace(/\s/g,'');const m=s.match(/^(小(?:学校|学)?|中(?:学校|学)?|高(?:等学校|校)?)([1-6])(?:年生?)?$/);if(!m)return null;const k=m[1][0],n=Number(m[2]);if(k==='小'&&n<=6)return n===6?'中学1年':'小学'+(n+1)+'年';if(k==='中'&&n<=3)return n===3?'高校1年':'中学'+(n+1)+'年';if(k==='高'&&n<=3)return n===3?'進路確認':'高校'+(n+1)+'年';return null;}
 let gradeReviewGeneration71=0;
@@ -3972,7 +4027,7 @@ async function loadCompetitionSelection56(message='',resume=null){
  pb.replaceChildren();root.textContent='取得中…';if(!athlete){root.textContent='選手を選択してください。';return;}
  try{
   const rows=await loadCompetitionHistory56(team,athlete,current);if(!current())return;
-  root.replaceChildren();competitionEntry66(root,team,athlete,true,current,()=>$('competitionAthlete56').onchange());
+  root.replaceChildren();competitionEntry66(root,team,athlete,true,current,notice=>loadCompetitionSelection56(notice));
   appendCompetitionGrowth67(root,rows);
   const targetIndex=resume?rows.findIndex(row=>row.id===resume.id):-1;let target;
   const shown=appendCompetitionList56(root,rows,current,row=>{

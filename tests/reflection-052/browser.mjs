@@ -61,7 +61,7 @@ const setup=async(browser,device)=>{
   id:'50000000-0000-0000-0000-00000000000'+(i+1),competition_name:'架空の'+name+'記録会',
   competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
  }));
- let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord;const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
+ let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord,secondCompetitionRecord,emptyAttempt;const competitionWrites=[];const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  await context.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
   if(url.origin===origin)return route.continue();
@@ -169,11 +169,20 @@ const setup=async(browser,device)=>{
     assert.equal(args.athlete_id,athlete.id);assert.equal(args.team_id,team);
     assert.equal(args.event,'マラソン');assert.equal(args.result_unit,'seconds');
     assert.equal(args.result_value,9308.125);assert.equal(args.approval_status,'pending');
-    assert.ok(!marathonRecord,'Do not register a second competition record');
-    marathonRecord=args;data=[{id:args.id}];
+    competitionWrites.push(args.id);
+    const loseResponse=()=>route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
+    if(args.competition_name==='架空の冬のマラソン'){
+     assert.ok(!marathonRecord,'Do not register a second competition record');
+     marathonRecord=args;return loseResponse();
+    }
+    assert.equal(args.competition_name,'架空の春のマラソン');
+    if(!emptyAttempt){emptyAttempt=args.id;return loseResponse();}
+    assert.equal(args.id,emptyAttempt);assert.ok(!secondCompetitionRecord);
+    secondCompetitionRecord=args;data=[{id:args.id}];
    }else if(url.searchParams.get('athlete_id')==='eq.'+athlete.id){
     const id=url.searchParams.get('id');
-    data=marathonRecord&&(!id||id==='eq.'+marathonRecord.id)?[marathonRecord]:[];
+    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
+    data=[marathonRecord,secondCompetitionRecord].filter(row=>row&&(!id||id==='eq.'+row.id));
    }
   }
   if(path==='/rest/v1/team_locations')data=[
@@ -310,7 +319,7 @@ const setup=async(browser,device)=>{
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
  });
- return {context,setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -359,7 +368,7 @@ async function login(page,role){
 for(const [label,engine,descriptor] of targets){
  const browser=await engine.launch(launchOptions(engine));
  try{
-  const {context,revoke,signupCalls,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,signupCalls,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -464,7 +473,29 @@ for(const [label,engine,descriptor] of targets){
   await competitionForm.getByText('大会日・大会名・種目・記録を確認してください。',{exact:true}).waitFor();
   await competitionForm.getByLabel('記録',{exact:true}).fill('２：３５：０８．１２５');
   await competitionForm.getByRole('button',{name:'記録を登録',exact:true}).click();
-  await competition.getByText(/マラソン 2:35:08\.125.*承認待ち/).waitFor();
+  const verifyCompetition=competitionForm.getByRole('button',{name:'登録状況を確認する',exact:true});
+  await verifyCompetition.waitFor();
+  assert.equal(await competitionForm.getByLabel('大会名',{exact:true}).isEnabled(),false);
+  assert.equal(await competitionForm.getByRole('button',{name:'記録を登録',exact:true}).isEnabled(),false);
+  assert.equal(competitionWrites().length,1);
+  await verifyCompetition.click();
+  await competitionForm.getByText('競技記録の登録を確認しました。',{exact:true}).waitFor();
+  assert.equal(competitionWrites().length,1);
+  await competition.getByText(/架空の冬のマラソン.*2:35:08\.125.*承認待ち/).waitFor();
+  await competitionForm.getByLabel('大会名',{exact:true}).fill('架空の春のマラソン');
+  await competitionForm.locator('[name=event]').fill('マラソン');
+  await competitionForm.getByLabel('記録',{exact:true}).fill('2:35:08.125');
+  await competitionForm.getByRole('button',{name:'記録を登録',exact:true}).click();
+  await verifyCompetition.click();
+  await competitionForm.getByText(/まだ登録を確認できません/).waitFor();
+  assert.equal(competitionWrites().length,2);
+  assert.equal(await competitionForm.getByLabel('大会名',{exact:true}).inputValue(),'架空の春のマラソン');
+  await competitionForm.getByRole('button',{name:'同じ内容で登録する',exact:true}).click();
+  await competition.getByText(/架空の春のマラソン.*2:35:08\.125.*承認待ち/).waitFor();
+  assert.equal(competitionWrites().length,3);
+  assert.equal(competitionWrites()[1],competitionWrites()[2]);
+  assert.notEqual(competitionWrites()[0],competitionWrites()[1]);
+  console.log('PASS '+label+' competition registration: committed response loss rechecks without writing, empty recheck allows same-ID explicit retry');
   const detail=page.locator('[data-reflection052]');
   // Check the calendar boundary in a separate tab so the fixed clock does
   // not persist into the independent attendance, poll and logout flows.

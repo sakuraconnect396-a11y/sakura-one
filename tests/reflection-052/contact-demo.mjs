@@ -45,6 +45,13 @@ try{
    await longHistory.getByText('最新の状態：承認済。',{exact:true}).waitFor();
    await longHistory.getByText('全1,003件のうち100件を表示（デモ）',{exact:true}).waitFor();
    assert.equal(await longHistory.locator('section').evaluate(el=>el===document.activeElement),true);
+   const entryDemo=decisions.locator('details').filter({hasText:'競技記録の登録と通信切断'});
+   await entryDemo.locator('summary').click();
+   await entryDemo.getByRole('button',{name:'競技記録の登録後に通信を切る（デモ）'}).click();
+   await entryDemo.getByText(/再送せず、登録状況を確認/).waitFor();
+   assert.equal(await entryDemo.getByRole('button',{name:'競技記録の登録後に通信を切る（デモ）'}).isEnabled(),false);
+   await entryDemo.getByRole('button',{name:'登録状況を確認する（デモ）'}).click();
+   await entryDemo.getByText('競技記録の登録を確認しました。架空の記録は1件です。',{exact:true}).waitFor();
    await role.getByRole('button',{name:'保護者',exact:true}).click();
    assert.equal(await decisions.isVisible(),false);
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
