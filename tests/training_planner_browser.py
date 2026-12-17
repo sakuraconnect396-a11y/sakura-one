@@ -31,6 +31,7 @@ class TrainingApi:
         self.event_candidates_failed = True
         self.event_attendance_reads = 0
         self.event_registrations = []
+        self.event_registered_fixture_athletes = set()
         self.diary_rows = []
         self.diary_requests = []
         self.conflict_id = None
@@ -97,13 +98,22 @@ class TrainingApi:
             route.fulfill(json=[{"athlete_id": "a"}] if filters["team_id"] == ["eq.fixture-team"] else [])
         elif url.path == "/rest/v1/rpc/register_event_athletes":
             assert request.method == "POST" and self.role == "coach"
+            first = not self.event_registrations
             assert request.post_data_json == {
                 "p_team_id": "fixture-team", "p_event_id": "ongoing",
-                "p_athlete_ids": ["fictional-1001"]
+                "p_athlete_ids": ["fictional-1001", "fictional-1002"] if first else ["fictional-1002"],
             }
-            assert not self.event_registrations
             self.event_registrations.append(request.post_data_json)
-            route.fulfill(json=1)
+            # First commit only one eligible row, then lose the response. The
+            # following verification read also fails once. No blind POST retry.
+            if first:
+                self.event_registered_fixture_athletes.add(1001)
+                self.event_detail_last_page_failed = True
+                route.abort()
+            else:
+                assert len(self.event_registrations) == 2
+                self.event_registered_fixture_athletes.add(1002)
+                route.fulfill(json=1)
         elif url.path == "/rest/v1/rpc/accept_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             self.accept_calls += 1
@@ -162,7 +172,7 @@ class TrainingApi:
                 dict(athlete_id=f"fictional-{i:04d}", status="absent" if i == 1000 else "attending",
                      reason="最後の架空の欠席理由" if i == 1000 else None,
                      athletes=dict(name=f"架空{i:04d}", status="active"))
-                for i in range(offset, min(1001 + len(self.event_registrations), offset + 200))
+                for i in range(offset, min(1001 + len(self.event_registered_fixture_athletes), offset + 200))
             ])
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"] and self.role in ("athlete", "parent"):
             query = parse_qs(url.query)
@@ -682,7 +692,7 @@ def check_coach_attendance_navigation(page, api):
     root.get_by_role("button", name="今日以降に戻す").click()
     expect(root.get_by_text("前月から続く合宿", exact=False)).to_have_count(0)
     active = root.locator("details").filter(has_text="開催中の合宿")
-    active.locator("summary").click()
+    active.locator(":scope > summary").click()
     retry = active.get_by_role("button", name="出欠詳細を再取得")
     expect(retry).to_be_visible()
     expect(active.get_by_text("参加予定 1000名", exact=False)).to_have_count(0)
@@ -707,16 +717,34 @@ def check_coach_attendance_navigation(page, api):
     expect(first_candidate).to_have_count(0)
     expect(second_candidate).to_be_visible()
     expect(active.get_by_text("表示 1名 ／ 選択 1名")).to_be_visible()
+    second_candidate.check()
     search.fill("見つからない氏名")
     expect(active.get_by_text("一致する選手なし", exact=False)).to_be_visible()
     search.press("Enter")
     assert not api.event_registrations
     active.get_by_role("button", name="選択した選手を参加予定に追加").click()
+    verify = active.get_by_role("button", name="登録状況を確認する")
+    expect(verify).to_be_focused()
+    expect(active.get_by_role("button", name="選択した選手を参加予定に追加")).to_be_disabled()
+    expect(active.get_by_text("参加予定 1000名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
+    verify.click()
+    expect(active.get_by_text("登録状況をまだ確認できません。", exact=False)).to_be_visible()
+    assert len(api.event_registrations) == 1
+    retry.click()
+    expect(active.get_by_text("選択したうち 1名の登録を確認しました。未登録 1名", exact=False)).to_be_visible()
     expect(active.get_by_text("参加予定 1001名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
     expect(active.get_by_text("架空1001 ／ 参加予定")).to_be_visible()
     expect(first_candidate).to_have_count(0)
-    expect(second_candidate).to_be_visible()
+    expect(second_candidate).to_be_checked()
     assert len(api.event_registrations) == 1
+    active.get_by_role("button", name="選択した選手を参加予定に追加").click()
+    expect(active.get_by_text("選択した 1名の登録を確認しました。")).to_be_visible()
+    expect(active.get_by_text("参加予定 1002名 ／ 欠席 1名 ／ 未定 0名")).to_be_visible()
+    active.locator(":scope > summary").click()
+    active.locator(":scope > summary").click()
+    expect(active.get_by_text("架空1001 ／ 参加予定")).to_be_visible()
+    expect(active.get_by_text("架空1002 ／ 参加予定")).to_be_visible()
+    assert len(api.event_registrations) == 2
     root.get_by_role("button", name="選手登録を開く").click()
     expect(page.locator("#adminTab51")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#form21 #name21")).to_be_visible()
@@ -749,6 +777,10 @@ def check_attendance_demo(page, base):
     demo_search.fill("B")
     expect(overview.get_by_role("checkbox", name="架空選手A")).to_have_count(0)
     expect(overview.get_by_text("表示 1名 ／ 選択 1名")).to_be_visible()
+    overview.get_by_role("button", name="通信が途切れた場合を試す（デモ）").click()
+    expect(overview.get_by_text("再送せず、最新の登録状況を確認してください。", exact=False)).to_be_visible()
+    overview.get_by_role("button", name="登録状況を確認する（デモ）").click()
+    expect(overview.get_by_text("選択した 1名の登録を確認しました。", exact=False)).to_be_visible()
     overview.get_by_role("button", name="選手登録を開く").click()
     expect(overview.get_by_text("氏名・競技区分・学年を入力します。", exact=False)).to_be_visible()
     for role in ("選手", "保護者"):

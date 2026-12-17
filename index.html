@@ -3600,7 +3600,7 @@ async function loadEvents46(keepMakeup=false){
    }
    edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}if((patch.calendar_location_id||null)!==(event.calendar_location_id||null)&&!confirm('拠点を変更します。登録済みの参加対象・出欠履歴は維持されます。変更後に参加対象を確認してください。'))return;if(Object.entries(patch).every(([k,v])=>(k==='start_time'?(event[k]||'').slice(0,5)||null:event[k]??null)===v)){editMsg.textContent='変更はありません。';return;}change(patch);};
    cancel.onclick=()=>{if(confirm('この予定を中止しますか？出欠履歴は残ります。'))change({cancelled:true});};
-   let revision=0;
+   let revision=0,registration=null;
    async function refresh(){
     const rev=++revision;body.textContent='出欠取得中…';
     const visible=()=>current()&&rev===revision&&card.open&&card.isConnected;
@@ -3608,6 +3608,18 @@ async function loadEvents46(keepMakeup=false){
      const rows=await scheduleRows037('event_attendance',{team_id:'eq.'+team,event_id:'eq.'+event.id,select:'athlete_id,status,reason,athletes(name,status)',order:'athlete_id'},visible);
      if(!visible())return;
      body.replaceChildren();
+     const assigned=new Set(rows.map(x=>x.athlete_id));
+     const checked=registration&&!registration.sending?registration.ids:null;
+     const remaining=new Set(checked?.filter(id=>!assigned.has(id)));
+     if(checked){
+      const result=document.createElement('p');result.setAttribute('role','status');
+      result.textContent=remaining.size
+       ?'選択したうち '+(checked.length-remaining.size)+'名の登録を確認しました。未登録 '+remaining.size+'名は、候補を確認してから追加できます。'
+       :'選択した '+checked.length+'名の登録を確認しました。';
+      body.append(result);
+     }else if(registration?.sending){
+      body.append('参加対象を登録中です。結果をお待ちください。');
+     }
      const active=rows.filter(x=>x.athletes?.status==='active');
      const p=document.createElement('p');p.textContent=active.length?'参加予定 '+active.filter(x=>x.status==='attending').length+'名 ／ 欠席 '+active.filter(x=>x.status==='absent').length+'名 ／ 未定 '+active.filter(x=>x.status==='undecided').length+'名':'参加対象選手が未登録です。';body.append(p);
      for(const row of rows){
@@ -3616,6 +3628,7 @@ async function loadEvents46(keepMakeup=false){
       entry.append(line);body.append(entry);
       appendAttendanceHistoryV1(entry,team,event.id,row.athlete_id,visible);
      }
+     if(registration?.sending)return;
      if(event.cancelled||past){body.append(event.cancelled?'中止済み：出欠履歴のみ表示':'終了済み：出欠履歴のみ表示');return;}
      const candidatePane=document.createElement('section');
      candidatePane.setAttribute('aria-label','参加対象を追加');
@@ -3627,7 +3640,6 @@ async function loadEvents46(keepMakeup=false){
        const athletes=await scheduleRows037('athletes',{team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'name.asc,id.asc'},visible);
        if(!visible())return;
        const form=document.createElement('form'),msg=document.createElement('p'),save=document.createElement('button');save.type='submit';save.textContent='選択した選手を参加予定に追加';
-       const assigned=new Set(rows.map(x=>x.athlete_id));
        const eligible=athletes.filter(a=>!assigned.has(a.id));
        let preferred=new Set();
        if(event.event_type==='practice'&&event.calendar_location_id){
@@ -3640,7 +3652,7 @@ async function loadEvents46(keepMakeup=false){
        choices.style.cssText='max-height:16rem;overflow-y:auto';form.append(searchLabel,count,choices);
        const normalize=name=>name.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
        const options=[];
-       for(const a of eligible){const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.value=a.id;cb.style.width='auto';cb.checked=preferred.has(a.id);label.style.cssText='display:flex;align-items:center;gap:.5rem;min-height:44px';label.append(cb,document.createTextNode(a.name));choices.append(label);options.push({label,cb,name:normalize(a.name)});}
+       for(const a of eligible){const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.value=a.id;cb.style.width='auto';cb.checked=checked?remaining.has(a.id):preferred.has(a.id);label.style.cssText='display:flex;align-items:center;gap:.5rem;min-height:44px';label.append(cb,document.createTextNode(a.name));choices.append(label);options.push({label,cb,name:normalize(a.name)});}
        function updateChoices(){
         const query=normalize(search.value);let shown=0,selected=0;
         for(const item of options){item.label.hidden=!item.name.includes(query);shown+=Number(!item.label.hidden);selected+=Number(item.cb.checked);}
@@ -3649,13 +3661,40 @@ async function loadEvents46(keepMakeup=false){
        search.oninput=updateChoices;
        search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault();};
        choices.onchange=updateChoices;updateChoices();
-       if(preferred.size&&eligible.length){const hint=document.createElement('p');hint.textContent='所属拠点の選手を初期選択しています。必要に応じて変更してください。';form.prepend(hint);}
+       if(!checked&&preferred.size&&eligible.length){const hint=document.createElement('p');hint.textContent='所属拠点の選手を初期選択しています。必要に応じて変更してください。';form.prepend(hint);}
        if(!eligible.length){
+        if(checked&&registration?.ids===checked)registration=null;
         candidatePane.textContent=athletes.length?'追加できる在籍選手はいません。':'在籍選手がいません。上の「選手登録を開く」から追加できます。';
         return;
        }
-       form.append(save,msg);candidatePane.replaceChildren(form);
-       form.onsubmit=async e=>{e.preventDefault();if(!visible()||save.disabled)return;const ids=Array.from(form.querySelectorAll('input:checked'),x=>x.value);if(!ids.length){msg.textContent='選手を選択してください。';return;}save.disabled=true;try{const n=await request('/rest/v1/rpc/register_event_athletes',{method:'POST',body:JSON.stringify({p_team_id:team,p_event_id:event.id,p_athlete_ids:ids})});if(!current())return;if(!Number.isInteger(n))throw Error('登録結果未確認');if(visible())await refresh();if(current())loadHome45();}catch(e){if(current()&&rev===revision)msg.textContent='登録結果を確認できません。';}finally{save.disabled=false;}};
+       msg.setAttribute('role','status');form.append(save,msg);candidatePane.replaceChildren(form);
+       if(checked&&registration?.ids===checked)registration=null;
+       form.onsubmit=async e=>{
+        e.preventDefault();
+        if(!visible()||save.disabled||registration?.sending)return;
+        const ids=Array.from(form.querySelectorAll('input:checked'),x=>x.value);
+        if(!ids.length){msg.textContent='選手を選択してください。';return;}
+        const attempt={ids,sending:true};registration=attempt;
+        save.disabled=true;msg.textContent='参加対象を登録中です…';
+        let acknowledged=false;
+        try{
+         const n=await request('/rest/v1/rpc/register_event_athletes',{method:'POST',body:JSON.stringify({p_team_id:team,p_event_id:event.id,p_athlete_ids:ids})});
+         acknowledged=Number.isInteger(n)&&n>=0&&n<=ids.length;
+        }catch{/* The write may have reached the server; never repeat it automatically. */}
+        if(!current())return;
+        attempt.sending=false;
+        if(!card.open||!card.isConnected)return;
+        if(acknowledged||!visible()){
+         await refresh();
+         if(current())loadHome45();
+         return;
+        }
+        const verify=document.createElement('button');verify.type='button';verify.textContent='登録状況を確認する';
+        verify.onclick=async()=>{if(!visible()||verify.disabled)return;verify.disabled=true;await refresh();if(current())loadHome45();};
+        form.querySelectorAll('input').forEach(input=>{input.disabled=true;});
+        msg.textContent='通信が途切れた可能性があります。再送せず、最新の登録状況を確認してください。';
+        form.append(verify);verify.focus({preventScroll:true});
+       };
       }catch{if(visible()){
        const retry=document.createElement('button');retry.type='button';retry.textContent='追加候補を再取得';
        retry.onclick=loadCandidates;
@@ -3665,7 +3704,7 @@ async function loadEvents46(keepMakeup=false){
      await loadCandidates();
     }catch{if(visible()){
      const retry=document.createElement('button');retry.type='button';retry.textContent='出欠詳細を再取得';retry.onclick=refresh;
-     body.replaceChildren('出欠詳細をすべて取得できませんでした。',retry);
+     body.replaceChildren(registration&&!registration.sending?'登録状況をまだ確認できません。再送せず、出欠詳細を再取得してください。':'出欠詳細をすべて取得できませんでした。',retry);
     }}
    }
    card.ontoggle=()=>{if(card.open)refresh();else revision++;};

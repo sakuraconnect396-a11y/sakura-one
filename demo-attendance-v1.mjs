@@ -61,7 +61,21 @@ export function createAttendanceDemo(panel){
     count.textContent='表示 '+entries.filter(x=>!x.row.hidden).length+'名 ／ 選択 '+entries.filter(x=>x.cb.checked).length+'名';
    };
    search.oninput=update;for(const entry of entries)entry.cb.onchange=update;
-   candidates.replaceChildren(label,count,...entries.map(x=>x.row));update();search.focus();
+   const simulate=button('通信が途切れた場合を試す（デモ）'),notice=node('p');
+   notice.setAttribute('role','status');
+   simulate.onclick=()=>{
+    const selected=entries.filter(x=>x.cb.checked);
+    if(!selected.length){notice.textContent='選手を選択してから試してください。';return;}
+    simulate.disabled=true;search.disabled=true;for(const entry of entries)entry.cb.disabled=true;
+    notice.textContent='通信が途切れた可能性があります。再送せず、最新の登録状況を確認してください。';
+    const verify=button('登録状況を確認する（デモ）');
+    verify.onclick=()=>{
+     notice.textContent='選択した '+selected.length+'名の登録を確認しました。このデモでは保存しません。';
+     verify.remove();notice.tabIndex=-1;notice.focus();
+    };
+    candidates.append(verify);verify.focus();
+   };
+   candidates.replaceChildren(label,count,...entries.map(x=>x.row),simulate,notice);update();search.focus();
   };
   const registration=button('選手登録を開く');
   const sample=node('details');
