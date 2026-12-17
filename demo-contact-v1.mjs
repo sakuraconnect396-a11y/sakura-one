@@ -107,14 +107,15 @@ if(enabled){
   }
   if(p.p_kind!=='diary'){
    const records=[
+    {id:id(300),record_date:'2026-12-06',event:'マラソン',competition_name:'架空の冬のマラソン',result_value:9308.125,result_unit:'seconds',official:true},
     {id:id(299),record_date:'2026-11-28',event:'1500m',competition_name:'架空の冬季記録会',result_value:285.11,result_unit:'seconds',official:true},
     {id:id(298),record_date:'2026-11-21',event:'1500m',competition_name:'架空の参考走',result_value:270.0,result_unit:'seconds',official:false},
     {id:id(297),record_date:'2026-10-31',event:'1500m',competition_name:'架空の秋季記録会',result_value:282.4,result_unit:'seconds',official:true},
     {id:id(296),record_date:'2026-10-31',event:'走幅跳',competition_name:'架空の秋季記録会',result_value:5.24,result_unit:'meters',official:true,wind:1.2},
    ];
    // Sample the same response shape as the read-only API. No network request is made.
-   const winners=profile.status==='graduated'?[records[2],records[3]]:[records[0]];
-   return (p.p_kind==='pb'?winners:profile.status==='graduated'?records:[records[0]]).filter(inPage).slice(0,51);
+   const winners=profile.status==='graduated'?[records[0],records[3],records[4]]:[records[1]];
+   return (p.p_kind==='pb'?winners:profile.status==='graduated'?records:[records[1]]).filter(inPage).slice(0,51);
   }
   const count=profile.status==='graduated'?52:1;
   return Array.from({length:count},(_,i)=>({id:id(250-i),record_date:'2026-10-31',

@@ -33,7 +33,8 @@ function formatMark(value,unit){
  const total=Math.round(value*1000),minutes=Math.floor(total/60000);
  const seconds=String(Math.floor(total/1000)%60).padStart(2,'0');
  const fraction=String(total%1000).padStart(3,'0').replace(/0+$/,'').padEnd(2,'0');
- return minutes+':'+seconds+'.'+fraction;
+ const hours=Math.floor(minutes/60);
+ return (hours?hours+':'+String(minutes%60).padStart(2,'0'):minutes)+':'+seconds+'.'+fraction;
 }
 
 export function archivePage(data,kind,before){

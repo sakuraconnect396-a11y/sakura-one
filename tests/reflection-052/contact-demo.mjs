@@ -96,12 +96,13 @@ try{
    assert.equal(await csvDownload.count(),0);
    assert.equal(await page.evaluate(url=>window.revokedArchiveURLs.includes(url),localURL),true);
    await archive.getByRole('button',{name:'競技記録のCSVを準備',exact:true}).click();
-   await archive.getByText('4件のCSVを準備しました。',{exact:true}).waitFor();
+   await archive.getByText('5件のCSVを準備しました。',{exact:true}).waitFor();
    assert.equal(await csvDownload.getAttribute('download'),'sakura-one-competition.csv');
    await archive.getByRole('button',{name:'自己ベスト候補'}).click();
    await archive.getByText('4:42.40 ／ 公式',{exact:true}).waitFor();
    await archive.getByText('5.24 m ／ 公式 ／ 風 1.2 m/s',{exact:true}).waitFor();
-   assert.equal(await archive.locator('article').count(),2);
+   await archive.getByText('2:35:08.125 ／ 公式',{exact:true}).waitFor();
+   assert.equal(await archive.locator('article').count(),3);
    assert.equal(await archive.getByText('1500m ／ 架空の参考走',{exact:true}).count(),0);
    console.log('PASS '+label+' archive PB: qualifying marks formatted across units and reference result excluded');
    await archive.getByRole('button',{name:'チーム一覧へ戻る'}).click();
