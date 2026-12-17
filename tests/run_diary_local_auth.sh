@@ -250,4 +250,12 @@ insert into public.event_attendance(team_id,event_id,athlete_id,status) values
  ('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000052','20000000-0000-0000-0000-000000000001','attending');
 SQL
   docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/beta_email_invite_052.py
+
+  # Last: run the reviewed write path only inside this disposable container.
+  # The test-only endpoints never enter a migration or the staged website.
+  psql_fixture < drafts/former_athlete_exit_rehearsal_v1.sql
+  psql_fixture < drafts/former_athlete_exit_ticket_rehearsal_v1.sql
+  psql_fixture -c "set sakura.fixture_exit_rest_v1='enabled'" -f - < tests/fixtures/former_exit_rest_v1.sql
+  docker kill --signal=SIGUSR1 "$api" >/dev/null
+  docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/former_exit_real_auth_v1.py
 fi

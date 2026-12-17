@@ -50,6 +50,13 @@ class BetaStage(unittest.TestCase):
                 self.assertTrue((root/dev_file).is_file())
                 self.assertNotIn(dev_file, first["siteFiles"])
             self.assertNotIn("drafts", {p.name for p in (out/"site").iterdir()})
+            self.assertFalse(any("former_athlete_exit" in x["path"] for x in first["orderedSql"]))
+            public_inputs = [p for p in out.rglob("*") if p.is_file() and p.suffix in {".html", ".mjs", ".sql"}]
+            for path in public_inputs:
+                content = path.read_bytes()
+                for internal in (b"fixture_prepare_exit_v1", b"fixture_confirm_exit_v1",
+                                 b"former_athlete_exit_tickets_v1"):
+                    self.assertNotIn(internal, content)
             with self.assertRaises(FileExistsError): make(out)
             extra = out/"site/untracked.txt"
             extra.write_text("Unreviewed file")

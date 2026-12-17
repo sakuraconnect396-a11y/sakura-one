@@ -194,6 +194,46 @@ try{
         where team_id=$1 and athlete_id=$2 and parent_user_id=$3`,[team,athlete,unassigned]),1);
     }finally{await replica.close();}
   });
+  await check('loopback exit endpoints are fixture-gated and representative-only with preserved history',async()=>{
+    const fixture=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const t=toId('0',98),a=toId('2',98),b=toId('2',99);
+    const install=readFileSync('tests/fixtures/former_exit_rest_v1.sql','utf8');
+    const setup=async path=>fixture.exec(readFileSync(path,'utf8'));
+    const prepare=(who,tid=t,aid=a)=>runAs(fixture,who,tx=>value(tx,
+      "select public.fixture_prepare_exit_v1($1,$2,'graduated')",[tid,aid]));
+    const confirm=(who,ticket)=>runAs(fixture,who,tx=>value(tx,
+      'select public.fixture_confirm_exit_v1($1)',[ticket]));
+    try{
+      await fixture.exec('create role fixture_gateway');
+      for(const f of ['former_athlete_exit_preview_v1','former_athlete_archive_v1',
+       'former_athlete_exit_rehearsal_v1','former_athlete_exit_ticket_rehearsal_v1'])
+       await setup('drafts/'+f+'.sql');
+      await assert.rejects(fixture.exec(install),/Disposable local fixture required/);
+      await fixture.exec('rollback');
+      await fixture.exec("set sakura.fixture_exit_rest_v1='enabled'");
+      await fixture.exec(install);
+      await assert.rejects(prepare(coach,t,b),{code:'42501'});
+      const prepared=await prepare(coach);
+      assert.deepEqual(Object.keys(prepared).sort(),['expires_at','impact','ticket']);
+      for(const who of [null,self,parent,other,unassigned]){
+        await assert.rejects(prepare(who),{code:'42501'});
+        await assert.rejects(confirm(who,prepared.ticket),{code:'42501'});
+      }
+      // The fixture must also reject a genuine review for a different profile.
+      const second=await fixture.transaction(async tx=>{
+        await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[coach]);
+        return value(tx,"select private.prepare_former_athlete_exit_ticket_v1($1,$2,'withdrawn')",[t,b]);
+      });
+      await assert.rejects(confirm(coach,second.ticket),{code:'42501'});
+      assert.equal((await confirm(coach,prepared.ticket)).already_applied,false);
+      assert.equal((await confirm(coach,prepared.ticket)).already_applied,true);
+      assert.deepEqual(await query(fixture,'select athlete_id from public.parent_links where team_id=$1',[t]),
+       [{athlete_id:b}]);
+      const records=await runAs(fixture,self,tx=>value(tx,
+       "select public.former_athlete_archive_v1('diary',$1,$2,null,null)",[t,a]));
+      assert.deepEqual(records.map(x=>x.detail),['Synthetic Exit REST Diary']);
+    }finally{await fixture.close();}
+  });
   await check('exit rehearsal: scoped link changes, unchanged records, stale impact and idempotent receipt',async()=>{
     const fixture=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     const sibling=toId('2',411),club2=toId('0',2), former2=toId('2',412);
