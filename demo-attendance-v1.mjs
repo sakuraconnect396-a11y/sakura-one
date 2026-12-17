@@ -58,6 +58,11 @@ export function createAttendanceDemo(panel){
   }}
   location.onchange=draw;draw();
   home.append(node('summary','本日の出欠状況の表示例'),node('p','12/1（日本時間）'),location,totals);
+  const menus=node('div'), retry=button('練習メニューを再取得（デモ）');
+  menus.setAttribute('role','status');
+  menus.append(node('p','通信エラーの例：練習メニューだけ取得できませんでした。'),retry);
+  retry.onclick=()=>{menus.replaceChildren(node('p','架空の練習メニュー：ジョグ30分'));};
+  home.append(menus);
   panel.append(home,label,schedule,camp,heading,details,registration,sample);
  }
  function respond(){

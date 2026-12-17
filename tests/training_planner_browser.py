@@ -24,6 +24,9 @@ class TrainingApi:
         self.accept_denied = True
         self.accept_calls = 0
         self.signups = 0
+        self.home_menu_failed = False
+        self.home_attendance_failed = False
+        self.home_attendance_requests = 0
         self.diary_rows = []
         self.diary_requests = []
         self.conflict_id = None
@@ -137,6 +140,10 @@ class TrainingApi:
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"]:
             query = parse_qs(url.query)
             assert self.role == "coach" and request.method == "GET"
+            self.home_attendance_requests += 1
+            if self.home_attendance_failed:
+                route.fulfill(status=503, json={"message": "fictional outage"})
+                return
             today = "2026-12-11"
             if (query.get("team_events.event_date") != [f"lte.{today}"]
                     or query.get("team_events.or") != [f"(end_date.gte.{today},and(end_date.is.null,event_date.gte.{today}))"]):
@@ -233,6 +240,9 @@ class TrainingApi:
             route.fulfill(json=saved)
             return
 
+        if self.home_menu_failed and query.get("select") == ["training_date,detail,notes,team_id"]:
+            route.fulfill(status=503, json={"message": "fictional outage"})
+            return
         if "team_id" not in query:
             assert request.method == "GET" and query["draft"] == ["eq.false"]
             route.fulfill(json=[
@@ -569,6 +579,46 @@ def check_coach_home_attendance(page):
     page.clock.set_fixed_time(TEST_TIME)
 
 
+def check_home_load_isolation(page, api):
+    home = page.locator("#homeMenus45")
+    api.home_menu_failed = True
+    page.locator("#homeTab45").click()
+    expect(home.get_by_text("練習メニューを取得できませんでした。")).to_be_visible()
+    expect(home.get_by_text("架空の欠席理由", exact=False)).to_be_visible()
+    venue = home.get_by_label("本日の出欠の拠点")
+    venue.select_option(label="横浜")
+    requests = api.home_attendance_requests
+    api.home_menu_failed = False
+    home.get_by_role("button", name="練習メニューを再取得").click()
+    expect(home.locator("summary").get_by_text("休み", exact=True)).to_be_visible()
+    home.get_by_role("button", name="翌月").click()
+    expect(home.get_by_text("2027年1月", exact=True)).to_be_visible()
+    expect(home.get_by_text("公開済みメニューはありません。")).to_be_visible()
+    expect(venue).to_have_value("横浜")
+    assert api.home_attendance_requests == requests
+
+    api.home_attendance_failed = True
+    page.locator("#homeTab45").click()
+    expect(home.get_by_text("本日の出欠を取得できませんでした。")).to_be_visible()
+    home.get_by_role("button", name="前月").click()
+    expect(home.locator("summary").get_by_text("休み", exact=True)).to_be_visible()
+    api.home_attendance_failed = False
+    home.get_by_role("button", name="出欠を再取得").click()
+    expect(home.get_by_text("架空の欠席理由", exact=False)).to_be_visible()
+    expect(home.locator("summary").get_by_text("休み", exact=True)).to_be_visible()
+
+    page.locator("#logout20").click()
+    expect(page.locator("#login20")).to_be_visible()
+    page.clock.set_fixed_time(datetime(2026, 12, 31, 16, tzinfo=timezone.utc))
+    login(page)
+    expect(home.get_by_text("2027年1月", exact=True)).to_be_visible()
+    expect(home.locator(".homeHead52")).to_contain_text("1/1")
+    expect(home.locator("summary").get_by_text("休み", exact=True)).to_have_count(0)
+    home.get_by_role("button", name="前月").click()
+    expect(home.locator("summary").get_by_text("休み", exact=True)).to_be_visible()
+    page.clock.set_fixed_time(TEST_TIME)
+
+
 def check_coach_attendance_navigation(page):
     root = page.locator("#events46")
     expect(root.get_by_text("開催中の合宿", exact=False)).to_be_visible()
@@ -602,6 +652,9 @@ def check_attendance_demo(page, base):
     overview.get_by_label("本日の出欠の拠点（デモ）").select_option(label="世田谷")
     expect(overview.get_by_text("参加予定2名 ／ 欠席1名", exact=False)).to_have_count(0)
     expect(overview.get_by_text("架空の通常練習", exact=False)).to_be_visible()
+    overview.get_by_role("button", name="練習メニューを再取得（デモ）").click()
+    expect(overview.get_by_text("架空の練習メニュー：ジョグ30分")).to_be_visible()
+    expect(overview.get_by_label("本日の出欠の拠点（デモ）")).to_have_value("世田谷")
     month = overview.get_by_label("対象月")
     for period in ("2026-11", "2026-12"):
         month.select_option(period)
@@ -624,7 +677,7 @@ def main():
             api = TrainingApi()
             browser = (pw.webkit.launch() if os.environ.get("SAKURA_TEST_WEBKIT") == "1"
                        else pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM")))
-            page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id="Asia/Tokyo")
+            page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id=os.environ.get("SAKURA_TEST_TZ", "Asia/Tokyo"))
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
 
@@ -647,6 +700,7 @@ def main():
             login(page)
             expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
             check_coach_home_attendance(page)
+            check_home_load_isolation(page, api)
             page.locator("#adminTab51").click()
             check_athlete_filters(page)
             check_invites(page, api)
