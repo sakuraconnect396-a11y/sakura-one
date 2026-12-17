@@ -27,12 +27,16 @@ for(const [label,engine] of targets){
         return route.abort();
       });
       await page.goto(origin);
+      await page.fill('#password20','previous-user-fixture');
       await page.click('#signup23 summary');
       await page.fill('#registerEmail23','member@example.invalid');
       await page.fill('#registerPassword23','fixture-only');
       await page.fill('#registerInvite34',code);
       await page.click('#register23 button');
       await page.waitForFunction(()=>document.querySelector('#email20').value==='member@example.invalid');
+      await page.click('#registerStatus23 button');
+      assert.equal(await page.inputValue('#password20'),'');
+      assert.equal(await page.locator('#signup23').evaluate(el=>el.open),false);
       await page.fill('#password20','fixture-only');
       await page.click('#login20 button[type=submit]');
       await page.waitForSelector('#logout20');

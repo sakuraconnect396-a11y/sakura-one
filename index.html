@@ -172,6 +172,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <h2 id="loginHeading31">ログイン</h2>
 <h2 id="cloudHeading31" hidden>クラウド選手管理</h2>
 <form id="login20">
+<p class="muted">コーチ・選手・保護者共通です。登録済みの方は招待コードなしでログインできます。</p>
 <label class="login-field31" for="email20">メールアドレス</label>
 <input id="email20" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="メールアドレスを入力" required>
 <label class="login-field31" for="password20">パスワード</label>
@@ -4000,11 +4001,24 @@ $('register23').onsubmit=async event=>{
     if(revision!==authRevision||token||document.body.classList.contains('demo20'))return;
     signupInvite34=invite?{email:email.toLowerCase(),code:invite}:null;
     $('email20').value=email;
+    $('password20').value='';
+    showPassword31(false);
     form.reset();
     status.textContent=result?.access_token
-      ? '登録しました。ログインして、招待コードで参加してください。'
-      : '確認メールが届いたら、認証後にログインして、招待コードで参加してください。';
+      ? '登録しました。登録したメールアドレスとパスワードでログインしてください。'
+      : '確認メールのリンクを開いてから、登録したメールアドレスとパスワードでログインしてください。';
     if(invite)status.textContent+=' このタブでログインすると、招待コードが参加欄に入ります。';
+    const goLogin=document.createElement('button');
+    goLogin.type='button';
+    goLogin.className='soft';
+    goLogin.textContent='ログイン画面へ';
+    goLogin.onclick=()=>{
+      $('signup23').open=false;
+      $('password20').focus();
+      $('login20').scrollIntoView({block:'center'});
+    };
+    status.append(document.createElement('br'),goLogin);
+
   }catch(error){
     if(revision===authRevision&&!token)status.textContent=error.isKnownAuthError?error.message:'登録手続きを完了できませんでした。入力内容と通信状態を確認してください。';
   }finally{
