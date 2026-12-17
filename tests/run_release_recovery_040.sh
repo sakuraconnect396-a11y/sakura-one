@@ -336,6 +336,11 @@ if [[ "${1:-synthetic}" == catalog ]]; then
   if [[ ${SAKURA_CHECK_PRIVATE_RESTORE:-0} == 1 ]]; then
     chmod 600 "$work/reflection.dump"
     bash scripts/rehearse_backup_v1.sh "$work/reflection.dump"
+    # Model the V7 owner on a separate synthetic archive in the disposable source.
+    sql "$source_db" organization_restore -c "create role fixture nologin; create schema owner_probe authorization fixture;"
+    archive "$source_db" organization_restore "$work/owner.dump"
+    chmod 600 "$work/owner.dump"
+    bash scripts/rehearse_backup_v1.sh "$work/owner.dump"
   fi
   restore reflection_restore "$work/reflection.dump"
   test "$(sql "$restore_db" reflection_restore -At -f - < tests/recovery_052_fingerprint.sql)" = "$reflection_original"

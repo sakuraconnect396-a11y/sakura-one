@@ -881,6 +881,7 @@ def check_coach_attendance_navigation(page, api):
     expect(root.get_by_text("終了した練習", exact=False)).to_have_count(0)
     month = root.get_by_label("出欠管理の対象月")
     month.fill("2026-12")
+    month.blur()  # WebKit commits text-backed month inputs on focus loss.
     expect(root.get_by_text("2026-11-29〜2026-12-02 ／ 前月から続く合宿", exact=True)).to_be_visible()
     old = root.locator("details").filter(has_text="終了した練習")
     old.locator("summary").click()
@@ -1041,7 +1042,18 @@ def check_attendance_demo(page, base):
 
 
 def main():
-    handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT))
+    # WebKit's set_offline can abort navigation before the service worker
+    # runs. Drop the loopback HTTP connection instead, with no response.
+    class LocalHandler(SimpleHTTPRequestHandler):
+        disconnected = False
+
+        def do_GET(self):
+            if self.disconnected:
+                self.close_connection = True
+                return
+            super().do_GET()
+
+    handler = partial(LocalHandler, directory=str(ROOT))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -1051,15 +1063,33 @@ def main():
             browser = (pw.webkit.launch() if os.environ.get("SAKURA_TEST_WEBKIT") == "1"
                        else pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM")))
             page = browser.new_page(viewport={"width": 375, "height": 812}, timezone_id=os.environ.get("SAKURA_TEST_TZ", "Asia/Tokyo"))
+            # WebKit can bypass Playwright interception once a service worker controls
+            # the page. Keep all API traffic on loopback even if a route is missed.
+            page.add_init_script("""
+                const originalFetch = window.fetch.bind(window);
+                window.fetch = (input, options) => {
+                    const url = new URL(input instanceof Request ? input.url : input, location.href);
+                    if (url.hostname.endsWith('.supabase.co')) {
+                        return originalFetch(location.origin + url.pathname + url.search, options);
+                    }
+                    return originalFetch(input, options);
+                };
+                const sw = navigator.serviceWorker;
+                const register = sw.register.bind(sw);
+                sw.register = (...args) => new Promise(resolve => {
+                    window.startOfflineTest = () => resolve(register(...args));
+                });
+            """)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
 
             def restrict_route(route):
                 url = urlsplit(route.request.url)
                 if f"{url.scheme}://{url.netloc}" == base:
-                    route.continue_()
-                elif url.hostname and url.hostname.endswith(".supabase.co"):
-                    api.respond(route)
+                    if url.path.startswith(("/auth/v1/", "/rest/v1/", "/storage/v1/")):
+                        api.respond(route)
+                    else:
+                        route.continue_()
                 else:
                     route.abort()
 
@@ -1094,6 +1124,7 @@ def main():
             expect(page.locator("#planner26")).to_be_hidden()
             expect(page.locator("#athleteFilters30")).to_be_hidden()
             expect(page.locator("#menuList23")).to_be_empty()
+            page.evaluate("window.startOfflineTest()")
             page.evaluate("navigator.serviceWorker.ready")
             page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
             # キャッシュ名は「sakura-one-<スコープ>:<版>」の形。スコープは配置先で変わる。
@@ -1102,11 +1133,15 @@ def main():
                 key.startswith("sakura-one-") and tag in key
                 for key in page.evaluate("caches.keys()")
             ), (tag, page.evaluate("caches.keys()"))
-            page.context.set_offline(True)
+            LocalHandler.disconnected = True
+            if os.environ.get("SAKURA_TEST_WEBKIT") != "1":
+                page.context.set_offline(True)
             page.reload()
             expect(page.locator("footer")).to_have_text(version)
             page.wait_for_function("document.querySelector('.login-brand31 img').naturalWidth === 1536")
-            page.context.set_offline(False)
+            LocalHandler.disconnected = False
+            if os.environ.get("SAKURA_TEST_WEBKIT") != "1":
+                page.context.set_offline(False)
             check_attendance_demo(page, base)
             assert not errors, errors
         finally:

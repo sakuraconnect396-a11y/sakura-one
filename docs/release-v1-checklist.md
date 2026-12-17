@@ -130,3 +130,22 @@
 - ローカル Docker に `postgres:17-alpine`、`supabase/gotrue:v2.177.0`、`python:3.12-alpine` を用意して `python3 tests/auth_restore_continuity_v1.py` を実行する。外部のDB接続情報や実アカウントの入力は不要。
 - 試験ごとに架空アカウント用のパスワードを生成し、GoTrue で登録とログインを行う。認証テーブルと架空の日誌をまとめてダンプし、元のコンテナを破棄する。別の PostgreSQL に復元し、同じメールアドレスとパスワードで新たにログインして、利用者ID・メール認証の紐付け・日誌の内容を確認する。
 - ダンプはメモリ内だけで扱う。テストではループバックのURLと署名設定を維持し、メール確認を自動化している。実サイトのURL、既存セッション、実利用者の認証情報の維持は別途確認する。
+
+## 第7版の復旧確認（非公開の端末で実施）
+
+1. 作業前にβの配信版・URL・接続先・候補SHAを非公開の台帳に控える。既存の保管物は読み取り専用で扱い、ZIPのSHA256を別保管の値と照合する。鍵や復号済みファイルをGitの作業場所に置かない。
+2. LinuxのローカルDockerと取得済みの postgres:17-alpine を使用。ZIPに含まれる verified.dump.gpg を所有者専用の一時領域で検査する。以下はリポジトリ直下で、照合済みのZIPの絶対パスを ARCHIVE に設定し、復号鍵が利用可能な場合の例。
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  d=$(mktemp -d /dev/shm/sakura.XXXXXXXX)
+  trap 'rm -f -- "$d/check.dump"; rmdir -- "$d"' EXIT
+  unzip -p "${ARCHIVE:?}" verified.dump.gpg | gpg --batch --decrypt > "$d/check.dump"
+  bash scripts/rehearse_backup_v1.sh "$d/check.dump"
+)
+```
+
+3. 復元時間、構造・権限の検査結果を記録する。fixture は隔離DBだけで作るログイン不可の所有者。実サービスの所有者権限の再現は別途検証する。認証設定、セッション、ストレージ実体の復旧はこの検査に含まれない。
+4. βの書き込みを止めた状態で移行前後の全対象データと認証先、同一URL、本人の再ログイン、役割別の表示を照合する。不一致や未確認があれば公開を止める。配信だけの障害はDB互換性を確認して直前の配信版へ戻す。データ不整合時は新規書き込みを保全し、別DBに復元して差分を照合する。稼働中のDBへ直接上書きしない。
