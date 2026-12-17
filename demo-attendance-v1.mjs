@@ -46,6 +46,23 @@ export function createAttendanceDemo(panel){
    node('p','開催期間：11/30〜12/1'),
    node('p','参加予定1000名 ／ 欠席1名 ／ 未定0名'),
    node('p','1,001人目の回答まで取得する例です。人数と選手は架空です。'));
+  const candidates=node('div'),candidateRetry=button('追加候補を再取得（デモ）');
+  candidates.append(node('p','追加候補を取得できませんでした。上の出欠は確認できます。'),candidateRetry);
+  detailExample.append(candidates);
+  candidateRetry.onclick=()=>{
+   const label=node('label','追加する選手を氏名で検索（デモ）'),search=node('input'),count=node('p');
+   search.type='search';label.append(search);count.setAttribute('role','status');
+   const entries=['架空選手A','架空選手B'].map(name=>{
+    const row=node('label'),cb=node('input');cb.type='checkbox';row.append(cb,document.createTextNode(name));
+    return {row,name,cb};
+   });
+   const update=()=>{
+    for(const entry of entries)entry.row.hidden=!entry.name.toLowerCase().includes(search.value.trim().toLowerCase());
+    count.textContent='表示 '+entries.filter(x=>!x.row.hidden).length+'名 ／ 選択 '+entries.filter(x=>x.cb.checked).length+'名';
+   };
+   search.oninput=update;for(const entry of entries)entry.cb.onchange=update;
+   candidates.replaceChildren(label,count,...entries.map(x=>x.row));update();search.focus();
+  };
   const registration=button('選手登録を開く');
   const sample=node('details');
   sample.append(node('summary','選手登録の画面例'),node('p','氏名・競技区分・学年を入力します。このデモでは登録しません。'));
