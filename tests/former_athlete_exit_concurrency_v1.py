@@ -18,6 +18,7 @@ def seed(db):
              'drafts/invite_expiry_v1.sql',
              'drafts/former_athlete_exit_preview_v1.sql',
              'drafts/former_athlete_exit_rehearsal_v1.sql',
+             'drafts/former_athlete_exit_ticket_rehearsal_v1.sql',
              'drafts/former_athlete_team_access_rehearsal_v1.sql')
     for path in paths:
         if path == 'drafts/former_athlete_exit_preview_v1.sql':
@@ -111,6 +112,41 @@ def race(first, second, rollback):
     print('PASS sibling exit after first transaction', 'rollback' if rollback else 'commit')
 
 
+def confirm_same_ticket(first, second, rollback):
+    athlete = add_athlete(first, team, 'active')
+    first.execute('begin')
+    set_actor(first, coach)
+    prepared = first.execute(
+        "select private.prepare_former_athlete_exit_ticket_v1(%s,%s,'withdrawn')",
+        (team, athlete)).fetchone()[0]
+    first.execute('commit')
+    ticket = prepared['ticket']
+
+    def confirm(db):
+        return db.execute('select private.confirm_former_athlete_exit_ticket_v1(%s)',
+                          (ticket,)).fetchone()[0]
+
+    first.execute('begin')
+    set_actor(first, coach)
+    check.assertFalse(confirm(first)['already_applied'])
+
+    def retry():
+        second.execute('begin')
+        set_actor(second, coach)
+        return confirm(second)
+
+    result = wait_for_lock(first, second, rollback, retry)
+    check.assertEqual(result['status'], 'withdrawn')
+    check.assertEqual(result['already_applied'], not rollback)
+    second.execute('commit')
+    check.assertEqual(first.execute(
+        'select count(*) from private.former_athlete_exit_receipts_v1 where request_id=%s',
+        (ticket,)).fetchone(), (1,))
+    check.assertEqual(first.execute(
+        'select status from public.athletes where id=%s', (athlete,)).fetchone(), ('withdrawn',))
+    print('PASS concurrent confirmation of same review after', 'rollback' if rollback else 'commit')
+
+
 def repeatable_read_is_rejected(db):
     athlete = add_athlete(db, team, 'active')
     db.execute('begin isolation level repeatable read')
@@ -131,6 +167,8 @@ def rehearse(directory):
         seed(first)
         race(first, second, False)
         race(first, second, True)
+        confirm_same_ticket(first, second, False)
+        confirm_same_ticket(first, second, True)
         repeatable_read_is_rejected(first)
 
 

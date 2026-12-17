@@ -215,6 +215,9 @@ try{
        await fixture.exec(readFileSync('drafts/'+file+'.sql','utf8'));
       assert.equal(await fingerprint(fixture),startingFingerprint);
       await fixture.exec(readFileSync('tests/recovery_v1_exit_guard.sql','utf8'));
+      await fixture.exec(readFileSync('drafts/former_athlete_exit_ticket_rehearsal_v1.sql','utf8'));
+      await check('exit confirmation ticket binds coach and review, expires and safely retries',
+       ()=>fixture.exec(readFileSync('tests/recovery_v1_exit_ticket.sql','utf8')));
       await check('graduate credit: trusted team, representative, immutable account and rollback',
        ()=>fixture.exec(readFileSync('tests/recovery_v1_graduate_credit.sql','utf8')));
       await fixture.exec(readFileSync('drafts/former_athlete_team_access_rehearsal_v1.sql','utf8'));
