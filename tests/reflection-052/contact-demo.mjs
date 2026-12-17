@@ -36,11 +36,20 @@ try{
    assert.equal(await decisions.getByRole('button',{name:'承認',exact:true}).isEnabled(),false);
    await decisions.getByRole('button',{name:'結果を再確認',exact:true}).click();
    await decisions.getByText('最新の状態：承認済。',{exact:true}).waitFor();
+   const longHistory=decisions.locator('details').filter({hasText:'1,000件を超える競技記録・自己ベスト'});
+   await longHistory.locator('summary').click();
+   await longHistory.getByRole('button',{name:'競技記録を読み直す（デモ）'}).click();
+   assert.equal(await longHistory.getByText('架空の秋季記録会（75件目）').count(),0);
+   await longHistory.getByRole('button',{name:'次の50件を表示（デモ）'}).click();
+   await longHistory.getByRole('button',{name:'承認',exact:true}).click();
+   await longHistory.getByText('最新の状態：承認済。',{exact:true}).waitFor();
+   await longHistory.getByText('全1,003件のうち100件を表示（デモ）',{exact:true}).waitFor();
+   assert.equal(await longHistory.locator('section').evaluate(el=>el===document.activeElement),true);
    await role.getByRole('button',{name:'保護者',exact:true}).click();
    assert.equal(await decisions.isVisible(),false);
    await role.getByRole('button',{name:'コーチ',exact:true}).click();
    await decisions.locator(':scope > summary').click();
-   console.log('PASS '+label+' competition approval demo: no rewrite after conflict or lost response');
+   console.log('PASS '+label+' competition approval demo: confirmed result still visible after expanding history');
    const exit=page.locator('#demo-exit'),roster=exit.locator('#demo-exit-roster');
    const group=(name)=>roster.getByRole('list',{name,exact:true});
    const rosterState=async(status)=>{

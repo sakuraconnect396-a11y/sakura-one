@@ -306,11 +306,24 @@ if(enabled){
   historyRetry.onclick=()=>{
    historyStatus.textContent='全1,003件のうち50件を表示（デモ）';historyRetry.hidden=true;
    const more=element('button','次の50件を表示（デモ）');more.type='button';
-   let shown=50;
+   let shown=50,decisionStatus='pending';
+   const sample=element('section');
+   function showSample(message=''){
+    const title=element('strong','架空の秋季記録会（75件目）');
+    const status=element('p',message||'承認待ち');status.setAttribute('role','status');
+    sample.replaceChildren(title,status);
+    if(decisionStatus==='pending')mountCompetitionDecision(sample,{
+     current:()=>role==='coach'&&decision.open&&sample.isConnected,
+     write:async value=>{decisionStatus=value;return true;},
+     read:async()=>decisionStatus,
+     onConfirmed:notice=>{showSample(notice);sample.tabIndex=-1;sample.focus();}
+    });
+   }
    historyExample.append(element('strong','PB候補：1500m 4:30.00（デモ）'),
     element('p','最新1,000件より古い、架空の記録も含めて計算した例です。'),more);
    more.onclick=()=>{
     shown=Math.min(shown+50,1003);historyStatus.textContent='全1,003件のうち'+shown.toLocaleString('ja-JP')+'件を表示（デモ）';
+    if(!sample.isConnected&&shown>=75){more.before(sample);showSample();}
     more.hidden=shown===1003;
    };
   };

@@ -3909,7 +3909,7 @@ async function loadCompetition56(){
 $('teamRanking68').addEventListener('toggle',()=>{if($('teamRanking68').open)loadTeamRanking68();});
 $('competition56').addEventListener('toggle',()=>{$('competition56').open?loadCompetition56():clearCompetition56();});
 $('competitionAthlete56').onchange=()=>loadCompetitionSelection56();
-async function attachCompetitionDecision56(card,row,team,athlete,current){
+async function attachCompetitionDecision56(card,row,team,athlete,current,onConfirmed){
  const scope=new URLSearchParams({id:'eq.'+row.id,team_id:'eq.'+team,athlete_id:'eq.'+athlete});
  try{
   const {mountCompetitionDecision}=await import('./competition-decision-v1.mjs');
@@ -3927,12 +3927,12 @@ async function attachCompetitionDecision56(card,row,team,athlete,current){
     if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==row.id||!['pending','approved','rejected'].includes(rows[0].approval_status))throw Error('未確認');
     return rows[0].approval_status;
    },
-   onConfirmed:message=>loadCompetitionSelection56(message),
+   onConfirmed,
   });
  }catch{
   if(!current()||!card.isConnected)return;
   const retry=document.createElement('button');retry.type='button';retry.textContent='承認操作を読み直す';
-  retry.onclick=()=>{retry.remove();attachCompetitionDecision56(card,row,team,athlete,current);};card.append(retry);
+  retry.onclick=()=>{retry.remove();attachCompetitionDecision56(card,row,team,athlete,current,onConfirmed);};card.append(retry);
  }
 }
 function loadCompetitionHistory56(team,athlete,current){
@@ -3943,41 +3943,50 @@ function loadCompetitionHistory56(team,athlete,current){
  },current);
 }
 function competitionHistoryRetry56(root,retry,message=''){
- root.textContent=(message?message+' ':'')+'競技記録をすべて取得できませんでした。';
+ const status=document.createElement('p');status.setAttribute('role','status');
+ status.textContent=(message?message+' ':'')+'競技記録をすべて取得できませんでした。';root.replaceChildren(status);
  const button=document.createElement('button');button.type='button';button.textContent='競技記録を読み直す';
- button.onclick=retry;root.append(button);
+ button.onclick=retry;root.append(button);return button;
 }
-function appendCompetitionList56(root,rows,current,render){
- if(!rows.length)return;
+function appendCompetitionList56(root,rows,current,render,initialCount=50){
+ if(!rows.length)return ()=>0;
  const list=document.createElement('div'),status=document.createElement('p'),more=document.createElement('button');
  status.setAttribute('role','status');
  more.type='button';more.textContent='さらに50件を表示';
  root.append(list,status,more);
  let shown=0;
- more.onclick=()=>{
+ function append(count){
   if(!current())return;
-  const end=Math.min(shown+50,rows.length),fragment=document.createDocumentFragment();
+  const end=Math.min(shown+count,rows.length),fragment=document.createDocumentFragment();
   for(;shown<end;shown++)fragment.append(render(rows[shown]));
   list.append(fragment);
   status.textContent='全'+rows.length.toLocaleString('ja-JP')+'件のうち'+shown.toLocaleString('ja-JP')+'件を表示';
   more.hidden=shown===rows.length;
- };
- more.onclick();
+ }
+ more.onclick=()=>append(50);append(initialCount);return ()=>shown;
 }
-async function loadCompetitionSelection56(message=''){
+async function loadCompetitionSelection56(message='',resume=null){
  const team=$('team21').value,session=token,generation=++competitionGeneration56,athlete=$('competitionAthlete56').value,root=$('competitionRows56'),pb=$('competitionPB56');
  const current=()=>session===token&&generation===competitionGeneration56&&team===$('team21').value&&athlete===$('competitionAthlete56').value&&$('competition56').open;
+ const restoreFocus=target=>{if(resume?.focus&&current()&&target?.getClientRects().length&&document.activeElement===document.body)target.focus();};
  pb.replaceChildren();root.textContent='取得中…';if(!athlete){root.textContent='選手を選択してください。';return;}
  try{
   const rows=await loadCompetitionHistory56(team,athlete,current);if(!current())return;
   root.replaceChildren();competitionEntry66(root,team,athlete,true,current,()=>$('competitionAthlete56').onchange());
   appendCompetitionGrowth67(root,rows);
-  appendCompetitionList56(root,rows,current,row=>{
+  const targetIndex=resume?rows.findIndex(row=>row.id===resume.id):-1;let target;
+  const shown=appendCompetitionList56(root,rows,current,row=>{
    const card=document.createElement('div');card.className='item';const h=document.createElement('strong'),p=document.createElement('p');
    h.textContent=row.event+'　'+formatResult56(row.result_value,row.result_unit);
    p.textContent=row.competition_date+' ／ '+row.competition_name+' ／ '+(row.official?'公式':'参考')+' ／ '+({approved:'承認済',pending:'承認待ち',rejected:'未承認'}[row.approval_status]||row.approval_status)+(row.wind==null?'':' ／ 風 '+row.wind+' m/s');
-   card.append(h,p);if(row.approval_status==='pending')attachCompetitionDecision56(card,row,team,athlete,current);return card;
-  });
+   card.append(h,p);
+   if(row.id===resume?.id){target=card;card.tabIndex=-1;card.setAttribute('role','group');card.setAttribute('aria-label',h.textContent+'、'+p.textContent);}
+   if(row.approval_status==='pending')attachCompetitionDecision56(card,row,team,athlete,current,notice=>{
+    if(!current()||!card.isConnected)return;
+    loadCompetitionSelection56(notice,{id:row.id,count:shown(),focus:document.activeElement===document.body||card.contains(document.activeElement)});
+   });
+   return card;
+  },Math.max(50,resume?.count??0,targetIndex<0?0:Math.ceil((targetIndex+1)/50)*50));
   const best=new Map();for(const row of rows){
    if(!row.official||row.approval_status!=='approved'||row.wind!=null&&Number(row.wind)>2)continue;
    const key=row.event+'|'+row.result_unit,old=best.get(key),n=Number(row.result_value);
@@ -3985,9 +3994,11 @@ async function loadCompetitionSelection56(message=''){
   }
   for(const row of best.values()){const card=document.createElement('div'),label=document.createElement('small'),value=document.createElement('strong');card.style.cssText='background:#fff0f6;border-radius:12px;padding:12px;color:#a90b4d';label.textContent=row.event+' PB候補';value.textContent=formatResult56(row.result_value,row.result_unit);value.style.display='block';card.append(label,value);pb.append(card);}
   if(!rows.length)root.append('競技記録はありません。');
-  if(message){const feedback=document.createElement('p');feedback.textContent=message;root.prepend(feedback);}
+  let feedback;
+  if(message){feedback=document.createElement('p');feedback.tabIndex=-1;feedback.setAttribute('role','status');feedback.textContent=message;root.prepend(feedback);}
   const note=document.createElement('p');note.textContent='PB候補は閲覧できる全期間の公式・承認済記録から暫定集計。種目別の風条件・規格の確認は未実装です。';root.prepend(note);
- }catch(e){if(current()){pb.replaceChildren();competitionHistoryRetry56(root,()=>loadCompetitionSelection56(message),message);}}
+  restoreFocus(target||feedback);
+ }catch(e){if(current()){pb.replaceChildren();restoreFocus(competitionHistoryRetry56(root,()=>loadCompetitionSelection56(message,resume&&{...resume,focus:true}),message));}}
 }
 let locationCache58=[];
 async function loadLocations58(){const team=$('team21').value,session=token,root=$('locationRows58'),status=$('locationStatus58');root.replaceChildren();status.textContent='取得中…';try{const rows=await request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc'}));if(session!==token||team!==$('team21').value)return;locationCache58=rows;status.textContent=rows.length+'拠点';for(const row of rows){const line=document.createElement('div');line.className='item';const name=document.createElement('strong');name.textContent=row.name+(row.is_active?'':'（停止中）');const toggle=document.createElement('button');toggle.type='button';toggle.className='soft';toggle.textContent=row.is_active?'利用停止':'再開';toggle.onclick=async()=>{toggle.disabled=true;try{await request('/rest/v1/team_locations?id=eq.'+row.id,{method:'PATCH',body:JSON.stringify({is_active:!row.is_active})});loadLocations58();}catch(e){status.textContent='変更できません。権限またはDB設定を確認してください。';toggle.disabled=false;}};line.append(name,toggle);root.append(line);}}catch(e){if(session===token)status.textContent='拠点を取得できません。拠点用DB設定の適用状況を確認してください。';}}

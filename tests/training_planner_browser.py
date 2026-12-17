@@ -299,12 +299,25 @@ class TrainingApi:
         elif url.path == "/rest/v1/team_locations" and parse_qs(url.query).get("select") == ["id,name"] and parse_qs(url.query).get("order") == ["name,id"]:
             route.fulfill(json=[dict(id=name, name=name) for name in ("横浜", "世田谷")])
         elif url.path == "/rest/v1/competition_records":
-            assert request.method == "GET"
             filters = parse_qs(url.query)
             if self.competition_picker:
                 assert self.role == "coach"
                 assert filters["team_id"] == ["eq.fixture-team"]
-                assert filters["athlete_id"] == ["eq.result-1003"]
+                if filters["athlete_id"] != ["eq.result-1003"]:
+                    assert request.method == "GET"
+                    route.fulfill(json=[])
+                    return
+                if request.method == "PATCH":
+                    assert filters["select"] == ["id,approval_status"]
+                    assert filters["id"] == ["eq.fixture-record-pending"]
+                    assert filters["approval_status"] == ["eq.pending"]
+                    assert request.post_data_json == {"approval_status": "approved"}
+                    assert not getattr(self, "competition_approved", False), "approval must not be retried"
+                    self.competition_approved = True
+                    self.fail_competition_history = True
+                    route.fulfill(json=[{"id": "fixture-record-pending", "approval_status": "approved"}])
+                    return
+                assert request.method == "GET"
                 assert filters["order"] == ["competition_date.desc,id.desc"]
                 assert filters["limit"] == ["200"]
                 offset = int(filters["offset"][0])
@@ -328,7 +341,8 @@ class TrainingApi:
                          result_unit="seconds", wind=2.1, official=True, approval_status="approved"),
                     dict(id="fixture-record-pending", competition_date="2025-02-01",
                          competition_name="承認待ちの記録", event="1500m", result_value=240,
-                         result_unit="seconds", wind=None, official=True, approval_status="pending"),
+                         result_unit="seconds", wind=None, official=True,
+                         approval_status="approved" if getattr(self, "competition_approved", False) else "pending"),
                 ]
                 route.fulfill(json=rows[offset:offset + 200])
             else:
@@ -604,7 +618,24 @@ def check_large_competition_picker(page, api):
     expect(panel.get_by_text("全1,003件のうち1,003件を表示", exact=True)).to_be_visible()
     expect(panel.get_by_text("過去の架空自己ベスト ／ 公式", exact=False)).to_be_visible()
     expect(more).to_be_hidden()
-    assert api.competition_history_offsets == list(range(0, 1001, 200)) * 2
+    target = panel.locator(".item").filter(has_text="承認待ちの記録")
+    target.get_by_role("button", name="承認", exact=True).click()
+    retry = panel.get_by_role("button", name="競技記録を読み直す")
+    expect(panel.get_by_text("最新の状態：承認済。 競技記録をすべて取得できませんでした。")).to_be_visible()
+    expect(retry).to_be_focused()
+    expect(panel.locator("#competitionPB56")).to_be_empty()
+    retry.click()
+    expect(panel.get_by_text("全1,003件のうち1,003件を表示", exact=True)).to_be_visible()
+    expect(target).to_contain_text("承認済")
+    expect(target).to_be_focused()
+    expect(panel.locator("#competitionPB56")).to_contain_text("4:00.00")
+    assert api.competition_history_offsets == list(range(0, 1001, 200)) * 4
+    select.select_option(label="架空選手1002")
+    expect(panel.get_by_text("競技記録はありません。")).to_be_visible()
+    expect(target).to_have_count(0)
+    select.select_option(label="架空選手1003")
+    expect(panel.get_by_text("全1,003件のうち50件を表示", exact=True)).to_be_visible()
+    expect(target).to_have_count(0)
     page.locator("#team21").select_option("fixture-other-team")
     expect(select.locator("option")).to_have_count(2)
     expect(select).to_have_value("")
