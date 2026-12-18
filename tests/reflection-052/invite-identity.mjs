@@ -32,7 +32,7 @@ for(const [label,engine] of targets){
       await page.fill('#registerEmail23','member@example.invalid');
       await page.fill('#registerPassword23','fixture-only');
       await page.fill('#registerInvite34',code);
-      await page.click('#register23 button');
+      await page.click('#register23 button[type=submit]');
       await page.waitForFunction(()=>document.querySelector('#email20').value==='member@example.invalid');
       await page.click('#registerStatus23 button');
       assert.equal(await page.inputValue('#password20'),'');

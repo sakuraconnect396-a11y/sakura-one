@@ -38,7 +38,7 @@ for(const [label,engine] of targets){
     await page.click('#login20 button[type=submit]');
     await page.click('#manageTab45');
     const list=page.locator('#list21');
-    const issue=list.getByText('生徒用招待コード',{exact:true});
+    const issue=list.getByText('選手用招待コード',{exact:true});
     await issue.waitFor({state:'attached'});
     await issue.evaluate(button=>button.click());
     const field=list.locator('input[readonly]');

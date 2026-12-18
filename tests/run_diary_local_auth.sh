@@ -51,7 +51,7 @@ auth_mail=(-e GOTRUE_MAILER_AUTOCONFIRM=true)
 if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   # Shares the PostgreSQL container's loopback-only network; no real mail delivery.
   mail=$(docker run -d --rm --network "container:$db" axllent/mailpit:v1.35.0)
-  auth_mail=(-e GOTRUE_MAILER_AUTOCONFIRM=false -e GOTRUE_SMTP_HOST=127.0.0.1
+  auth_mail=(-e GOTRUE_SMTP_MAX_FREQUENCY=1s -e GOTRUE_MAILER_AUTOCONFIRM=false -e GOTRUE_SMTP_HOST=127.0.0.1
     -e GOTRUE_SMTP_PORT=1025 -e GOTRUE_SMTP_ADMIN_EMAIL=fixture@example.invalid
     -e GOTRUE_URI_ALLOW_LIST=http://127.0.0.1:18766/)
 fi

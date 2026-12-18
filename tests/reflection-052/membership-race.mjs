@@ -131,7 +131,7 @@ for(const [label,engine] of targets){
       await section('在籍・休会中（2名）').getByText(/架空 休会B/).waitFor();
       await section('卒業生（1名）').getByText(/架空 変更C/).waitFor();
       await section('退会者（1名）').getByText(/架空 退会D/).waitFor();
-      assert.equal(await section('卒業生（1名）').getByText('生徒用招待コード',{exact:true}).count(),0);
+      assert.equal(await section('卒業生（1名）').getByText('選手用招待コード',{exact:true}).count(),0);
       await page.fill('#athleteNameFilter30','変更c');
       await section('在籍・休会中（0名）').getByText('絞り込みに該当する選手はいません。').waitFor();
       await section('卒業生（1名）').getByText(/架空 変更C/).waitFor();

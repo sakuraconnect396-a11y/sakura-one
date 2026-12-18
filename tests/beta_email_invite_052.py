@@ -168,6 +168,33 @@ def main():
     other = password_login({"email": "diary-role-2@example.invalid",
                             "password": "diary-fixture-password"})["access_token"]
     verify_daily_workflows(first, second, coach, other)
+    # Disposable loopback-only account. Mailpit captures every outgoing message.
+    import base64, hashlib, secrets
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    request(AUTH + "/recover?" + urlencode({"redirect_to": APP}), {
+        "email": EMAIL, "code_challenge": challenge, "code_challenge_method": "s256"})
+    recovery = VerifyLink()
+    for _ in range(15):
+        for item in request(MAIL + "/api/v1/messages")["messages"]:
+            if any(x["Address"] == EMAIL for x in item["To"]):
+                recovery.feed(request(MAIL + "/api/v1/message/" + item["ID"])["HTML"])
+        links = [u for u in recovery.links if parse_qs(urlsplit(u).query).get("type")==["recovery"]]
+        if links:
+            break
+        time.sleep(1)
+    callback = urlsplit(request(links[0], expected=(302,303)))
+    assert not callback.fragment and callback.netloc == urlsplit(APP).netloc
+    exchange = {"auth_code": parse_qs(callback.query)["code"][0], "code_verifier": verifier}
+    session = request(AUTH + "/token?grant_type=pkce", exchange)
+    assert session["user"]["email"] == EMAIL
+    request(AUTH + "/token?grant_type=pkce", exchange, expected=(400,403,404,422))
+    new_password = secrets.token_urlsafe(24)
+    request(AUTH + "/user", {"password":new_password}, session["access_token"], method="PUT")
+    password_login(CREDENTIALS, expected=400)
+    fresh = password_login({"email":EMAIL,"password":new_password})["access_token"]
+    assert rpc("reflection_load_052", target, fresh)["answers"] == memo
+    print("PASS isolated PKCE recovery, one-use code, password change and record continuity")
     print("PASS isolated new student: email, invite, diary retry, attendance, saved memo, and peer isolation")
 
 

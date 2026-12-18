@@ -195,6 +195,21 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path == "/rest/v1/notifications":
+            assert parse_qs(url.query)["user_id"]==["eq.fixture-user"]
+            route.fulfill(json=[dict(id="news",title="架空の連絡",created_at="2026-12-09T09:00:00Z",
+                                     read_at=getattr(self,"notice_read",None))])
+        elif url.path == "/rest/v1/rpc/mark_notification_read":
+            assert request.method=="POST" and request.post_data_json=={"p_notification_id":"news"}
+            self.notice_read="2026-12-11T00:00:00Z"
+            route.fulfill(json=True)
+        elif url.path == "/rest/v1/event_attendance" and request.method=="PATCH":
+            assert self.role in ("parent","athlete")
+            query=parse_qs(url.query)
+            assert query["event_id"]==["eq.practice"] and query["athlete_id"]==["eq.a"]
+            assert query["updated_at"]==["eq.2026-12-09T09:00:00Z"]
+            assert request.post_data_json==dict(status="absent",reason="学校行事")
+            route.fulfill(json=[dict(event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
         elif url.path == "/rest/v1/team_events" and parse_qs(url.query).get("event_type")==["eq.practice"]:
             query=parse_qs(url.query)
             assert query["cancelled"]==["eq.false"] and query["calendar_closure"]==["eq.false"]
@@ -378,7 +393,6 @@ class TrainingApi:
             "/rest/v1/training_team_settings",
             "/rest/v1/training_metric_definitions",
             "/rest/v1/team_events",
-            "/rest/v1/notifications",
             "/rest/v1/athlete_locations",
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
@@ -674,9 +688,9 @@ def check_large_competition_picker(page, api):
 
 
 def check_invites(page, api):
-    invite = page.get_by_label("生徒用招待コード（7日間・1回限り）")
+    invite = page.get_by_label("選手用招待コード（7日間・1回限り）")
     issue = page.locator("#list21 > section > div > .item").filter(has_text="架空 Ａ").get_by_role(
-        "button", name="生徒用招待コード"
+        "button", name="選手用招待コード"
     )
     issue.click()
     expect(invite).to_have_value(INVITE_CODE)
@@ -800,6 +814,11 @@ def check_member_attendance_dates(page):
     expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
     expect(panel.get_by_text("終了済みの架空合宿", exact=False)).to_have_count(0)
     expect(panel.get_by_text("中止の架空大会", exact=False)).to_have_count(0)
+    practice=panel.locator("form").filter(has_text="今日の架空練習")
+    practice.get_by_label("出欠",exact=True).select_option("absent")
+    practice.get_by_label("欠席理由",exact=True).select_option("学校行事")
+    practice.get_by_role("button",name="出欠を保存").click()
+    expect(practice).to_contain_text("保存しました。")
     page.clock.set_fixed_time(TEST_TIME)
 
 
@@ -843,6 +862,15 @@ def check_coach_home_attendance(page):
     page.clock.set_fixed_time(datetime(2026, 12, 10, 17, tzinfo=timezone.utc))
     page.locator("#homeTab45").click()
     home = page.locator("#homeMenus45")
+    notices=page.locator("#notices48")
+    expect(notices).to_contain_text("未読 1件")
+    notices.locator("summary").click()
+    notices.get_by_role("button",name="既読にする").click()
+    expect(notices.get_by_text("架空の連絡",exact=True)).to_be_visible()
+    notices.get_by_role("button",name="更新",exact=True).click()
+    expect(notices.get_by_text("架空の連絡",exact=True)).to_be_visible()
+    expect(notices).not_to_contain_text("未読")
+    notices.locator("summary").click()
     expect(home.locator(".homeHead52")).to_contain_text("12/11")
     expect(home.get_by_role("heading", name="ホームの架空合宿", exact=False)).to_have_text(
         "ホームの架空合宿 ／ 横浜 ／ 2026-12-09〜2026-12-11")
@@ -1202,7 +1230,7 @@ def main():
             expect(page.locator("#login20")).to_be_visible()
             login(page)
             expect(page.locator("#list21")).to_contain_text("架空 Ａ")
-            expect(page.get_by_label("生徒用招待コード（7日間・1回限り）")).to_have_count(0)
+            expect(page.get_by_label("選手用招待コード（7日間・1回限り）")).to_have_count(0)
             page.locator("#logout20").click()
             expect(page.locator("#login20")).to_be_visible()
             check_diary_roles(page, api)

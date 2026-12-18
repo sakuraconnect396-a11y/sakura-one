@@ -107,7 +107,7 @@ const timeParser = html.slice(html.indexOf('function parseCompetition66('),html.
 const timeFormatter = html.slice(html.indexOf('function formatResult56('),html.indexOf('async function loadCompetition56('));
 const scoring = vm.runInNewContext(timeParser+timeFormatter+'\n({parse:parseCompetition66,format:formatResult56})');
 for(const [value,seconds,formatted] of [
-  ['12.34',12.34,'12.34秒'],['4:51.94',291.94,'4:51.94'],['59:59.999',3599.999,'59:59.999'],
+  ['12.34',12.34,'12.34秒'],['4:10.95',250.95,'4:10.95'],['4:51.94',291.94,'4:51.94'],['59:59.999',3599.999,'59:59.999'],
   ['２：３５：０８．１２５',9308.125,'2:35:08.125'],['2:35:08',9308,'2:35:08.00'],
   ['62:05',3725,'1:02:05.00'],['01:00:00',3600,'1:00:00.00'],
 ]){
@@ -124,3 +124,15 @@ assert.equal(scoring.parse('4500.5','points'),null);
 assert.equal(scoring.parse('2:30','meters'),null);
 assert.equal(scoring.parse('123','unknown'),null);
 console.log('Competition marks: marathon entry, display round-trip and unit validation passed.');
+
+for(const [event,best] of [['800m',120],['1500m',250.95],['3000m',550],['5000m',950]]){
+ const results=prepare([record(event,'seconds',best+1),record(event,'seconds',best),
+  record(event,'seconds',best-1,{official:false}),record(event,'seconds',best-2,{approval_status:'pending'})]);
+ assert.equal(progress(results,{event,unit:'seconds',target:best}).best,best);
+}
+const paceCode=html.slice(html.indexOf('function paceTime038('),html.indexOf('function appendPace038('));
+const pace=vm.runInNewContext(timeFormatter+paceCode+'\npaceTime038');
+assert.equal(pace(270*400/1500),'1:12.00');
+assert.equal(pace(270*1000/1500),'3:00.00');
+assert.equal(pace(3600.123),'1:00:00.123');
+console.log('PASS 800/1500/3000/5000 PB and pace formatting');
