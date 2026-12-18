@@ -240,7 +240,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <p id="athleteCount30" role="status"></p>
 </div>
 <div id="list21"></div>
-<section id="events46"><h2>大会・練習の出欠管理</h2><p>出欠の確認は、対象月と予定を選びます。チームに新しい選手を追加するときは、選手登録を開いてください。</p><button type="button" id="eventOpenAthleteRegistrationV1" class="soft">選手登録を開く</button><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option></select></label><label>名称<input name="title" required maxlength="100"></label><label>開催日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label>登録済み拠点（任意）<select name="calendar_location_id" id="eventLocation47"><option value="">指定なし</option></select></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div><details id="makeupCoach50"><summary>振替申請の確認（開発中）</summary><button type="button" id="makeupRefresh50">申請を更新</button><div id="makeupList50" role="status"></div></details></section>
+<section id="events46"><h2>大会・練習の出欠管理</h2><p>出欠の確認は、対象月と予定を選びます。チームに新しい選手を追加するときは、選手登録を開いてください。</p><button type="button" id="eventOpenAthleteRegistrationV1" class="soft">選手登録を開く</button><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option></select></label><label><span id="eventTitleLabel47">名称</span><input name="title" required maxlength="100"></label><label>開催日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label>登録済み拠点（任意）<select name="calendar_location_id" id="eventLocation47"><option value="">指定なし</option></select></label><label id="eventMenuLabel47" hidden>練習メニュー（任意）<textarea name="practice_menu" rows="4" maxlength="1000" placeholder="例：アップ 10分&#10;400m × 5本&#10;ダウン 10分"></textarea></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div><details id="makeupCoach50"><summary>振替申請の確認（開発中）</summary><button type="button" id="makeupRefresh50">申請を更新</button><div id="makeupList50" role="status"></div></details></section>
 <section id="planner26" aria-labelledby="plannerTitle26">
 <h2 id="plannerTitle26">クラウド練習メニュー</h2>
 <div class="planner-nav">
@@ -890,7 +890,7 @@ async function appendAttendance44(panel,team,athlete,session){
    const today=trainingToday039();
    const rows=await request('/rest/v1/event_attendance?'+new URLSearchParams({
     team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,
-    select:'event_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,end_date,event_type,location,cancelled,attendance_required,calendar_location_id)',
+    select:'event_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,end_date,event_type,location,notes,cancelled,attendance_required,calendar_location_id)',
     'team_events.or':attendanceOnOrAfterV1(today),
     'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true',
    }));
@@ -935,7 +935,7 @@ async function appendAttendance44(panel,team,athlete,session){
     const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=()=>{if(!stale)msg.textContent='';sync();};category.onchange=reason.oninput=()=>{if(!stale)msg.textContent='';};sync();
     const reload=document.createElement('button');reload.type='button';reload.textContent='最新の回答を読み直す';reload.hidden=true;
     reload.onclick=()=>load({eventId:row.event_id,status:status.value,category:category.value,reason:reason.value});
-    form.append(title,status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned']);
+    form.append(title);showPracticeMenu47(form,eventParts47(event.event_type,event.notes).menu);form.append(status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned']);
     let restore;
     if(previousDraft?.eventId===row.event_id&&athlete.status==='active'){
      restore=document.createElement('button');restore.type='button';restore.textContent='送信前の入力に戻す';
@@ -1521,7 +1521,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    if(!current()||g!==generation)return;
    const seen=new Set();
    rows=common.sort((a,b)=>Number(a.cancelled)-Number(b.cancelled)).filter(e=>{
-    const key=JSON.stringify([e.event_type,e.calendar_closure,e.title.trim().toLowerCase(),e.event_date,e.end_date||e.event_date,e.start_time,e.calendar_location_id||e.location?.trim().toLowerCase()||'']);
+    const key=JSON.stringify([e.event_type,e.calendar_closure,e.title.trim().toLowerCase(),e.event_date,e.end_date||e.event_date,e.start_time,e.calendar_location_id||e.location?.trim().toLowerCase()||'',eventParts47(e.event_type,e.notes).menu]);
     if(seen.has(key))return false;seen.add(key);return true;
    }).map(e=>({...e,common:true,kind:e.calendar_closure?'closure':e.event_type,start_date:e.event_date,end_date:e.end_date||e.event_date,
     discipline:e.calendar_discipline,goal:e.calendar_goal})).concat(
@@ -1590,7 +1590,9 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    card.append(scheduleElement037('strong',(r.cancelled?'中止 ／ ':'')+r.title),scheduleElement037('p',[kind,r.common?'チーム共通':people.get(r.athlete_id),
     r.start_date+(r.start_date===r.end_date?'':'〜'+r.end_date),[r.start_time?.slice(0,5),r.end_time?.slice(0,5)].filter(Boolean).join('〜'),
     r.location||locationNames.get(r.calendar_location_id)].filter(Boolean).join(' ／ ')));
-   for(const [label,value] of [['備考',r.notes],['出場種目',r.discipline],['目標記録',r.goal]])if(value)card.append(scheduleElement037('p',label+'：'+value));
+   const parts=eventParts47(r.menu?'menu':r.kind,r.notes);
+   showPracticeMenu47(card,parts.menu);
+   for(const [label,value] of [['備考',parts.notes],['出場種目',r.discipline],['目標記録',r.goal]])if(value)card.append(scheduleElement037('p',label+'：'+value));
    if(!r.menu&&!r.readOnly&&!r.cancelled&&(coach||!r.common&&editable.some(a=>a.id===r.athlete_id))){
     card.append(scheduleButton037('編集',()=>edit(r)),scheduleButton037(r.common?'中止':'削除',()=>remove(r)));
    }
@@ -1624,7 +1626,10 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   const [startTimeBox,startTime]=field('開始時間','startTime','time',row?.start_time?.slice(0,5));
   const [endTimeBox,endTime]=field('終了時間','endTime','time',row?.end_time?.slice(0,5));
   const [placeBox,place]=field('場所','place','text',row?.location,160);
-  const [notesBox,notes]=field('備考','notes','textarea',row?.notes,2000);
+  const parts=eventParts47(row?.kind,row?.notes);
+  const [menuBox,menu]=field('練習メニュー（任意）','practice_menu','textarea',parts.menu,1000);
+  menu.rows=4;
+  const [notesBox,notes]=field('備考','notes','textarea',parts.notes,2000);
   const [disciplineBox,discipline]=field('出場種目','discipline','text',row?.discipline,120);
   const [goalBox,goal]=field('目標記録','goal','text',row?.goal,120);
   const venue=scheduleSelect037('登録済み拠点',[['','指定なし'],...locations.map(l=>[l.id,l.name])]);
@@ -1632,7 +1637,13 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   watchLocations58(venue.select,team,items=>syncOptions58(venue.select,items));
   const feedback=scheduleElement037('p');feedback.setAttribute('role','status');
   const save=scheduleElement037('button','予定を保存');save.type='submit';save.className='primary';
-  function syncKind(){const competition=kind.select.value==='competition';disciplineBox.hidden=goalBox.hidden=!competition;}
+  function syncKind(){
+   const practice=kind.select.value==='practice';
+   title.required=!practice;titleBox.firstChild.textContent=practice?'予定名（任意）':'予定名';
+   title.placeholder=practice?'空欄の場合は「練習」':'';
+   menuBox.hidden=menu.disabled=!practice;
+   disciplineBox.hidden=goalBox.hidden=kind.select.value!=='competition';
+  }
   function syncSource(){
    const common=source.select.value==='team';
    kind.select.replaceChildren(...(common?scheduleTeamKinds037:schedulePersonalKinds037).map(k=>new Option(scheduleKinds037[k][0],k)));
@@ -1641,17 +1652,19 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    syncKind();
   }
   source.select.onchange=syncSource;kind.select.onchange=syncKind;syncSource();
-  form.append(source.wrap,kind.wrap,titleBox,startBox,endBox,startTimeBox,endTimeBox,venue.wrap,placeBox,notesBox,disciplineBox,goalBox,
+  form.append(source.wrap,kind.wrap,titleBox,startBox,endBox,startTimeBox,endTimeBox,venue.wrap,placeBox,menuBox,notesBox,disciplineBox,goalBox,
    save,scheduleButton037('閉じる',()=>editor.replaceChildren()),feedback);editor.replaceChildren(form);title.focus();
   form.onsubmit=async e=>{
    e.preventDefault();if(save.disabled||!current())return;
    const common=source.select.value==='team',endDate=end.value||start.value;
-   if(!title.value.trim()||endDate<start.value||endDate===start.value&&endTime.value&&startTime.value&&endTime.value<startTime.value){
+   if(row?.kind==='practice'&&kind.select.value!=='practice'&&menu.value.trim()&&!confirm('練習以外に変更すると練習メニューは削除されます。変更しますか？'))return;
+   const eventTitle=title.value.trim()||(kind.select.value==='practice'?'練習':'');
+   if(!eventTitle||endDate<start.value||endDate===start.value&&endTime.value&&startTime.value&&endTime.value<startTime.value){
     feedback.textContent='予定名・開始日・終了日・時間を確認してください。';return;
    }
    const competition=kind.select.value==='competition',eventKind=kind.select.value;
-   const data={title:title.value.trim(),start_time:startTime.value||null,end_time:endTime.value||null,
-    location:place.value.trim()||(common?locationNames.get(venue.select.value):null)||null,notes:notes.value.trim()||null};
+   const data={title:eventTitle,start_time:startTime.value||null,end_time:endTime.value||null,
+    location:place.value.trim()||(common?locationNames.get(venue.select.value):null)||null,notes:eventNotes47(eventKind,menu.value,notes.value)};
    const competitionData={discipline:competition?discipline.value.trim()||null:null,goal:competition?goal.value.trim()||null:null};
    if(common)Object.assign(data,{event_type:eventKind==='closure'?'other':eventKind,event_date:start.value,end_date:endDate,
     calendar_location_id:venue.select.value||null,calendar_closure:eventKind==='closure',
@@ -3660,11 +3673,21 @@ async function loadEvents46(keepMakeup=false){
    const period=event.end_date&&event.end_date>event.event_date?event.event_date+'〜'+event.end_date:event.event_date;
    head.textContent=[event.cancelled?'【中止】':'',period,event.start_time?.slice(0,5),event.title,event.location].filter(Boolean).join(' ／ ');const past=(event.end_date||event.event_date)<today;card.append(head,body);list.append(card);
    const edit=document.createElement('form'),editMsg=document.createElement('p'),editSave=document.createElement('button'),cancel=document.createElement('button');
+   const practice=event.event_type==='practice',parts=eventParts47(event.event_type,event.notes);
+   if((past||event.cancelled)&&parts.menu)showPracticeMenu47(card,parts.menu);
+   const menu=document.createElement('textarea');menu.rows=4;menu.maxLength=1000;menu.value=parts.menu;
    const fields={};
    const venueLabel=document.createElement('label'),venueSelect=document.createElement('select');venueLabel.textContent='登録済み拠点';venueSelect.add(new Option('指定なし',''));for(const opt of locationControl.options){if(opt.value)venueSelect.add(new Option(opt.textContent,opt.value));}if(event.calendar_location_id&&![...venueSelect.options].some(o=>o.value===event.calendar_location_id))venueSelect.add(new Option('登録済み拠点（停止中または取得不可）',event.calendar_location_id));venueSelect.value=event.calendar_location_id||'';venueLabel.append(venueSelect);edit.append(venueLabel);fields.calendar_location_id=venueSelect;
    watchLocations58(venueSelect,team,items=>syncOptions58(venueSelect,items));
    for(const [key,label,type] of [['title','名称','text'],['event_date','開催日','date'],['end_date','終了日','date'],['start_time','開始時刻','time'],['location','会場','text'],['notes','備考','text']]){
-    const l=document.createElement('label'),input=document.createElement('input');input.type=type;input.value=type==='time'?(event[key]||'').slice(0,5):event[key]||'';input.required=['title','event_date'].includes(key);l.append(document.createTextNode(label),input);edit.append(l);fields[key]=input;
+    if(key==='notes'&&practice){
+     const wrap=document.createElement('label');wrap.append('練習メニュー（任意）',menu);edit.append(wrap);
+    }
+    const l=document.createElement('label'),input=document.createElement(key==='notes'?'textarea':'input');
+    if(key!=='notes')input.type=type;
+    input.value=key==='notes'?parts.notes:type==='time'?(event[key]||'').slice(0,5):event[key]||'';
+    input.required=key==='event_date'||key==='title'&&!practice;
+    l.append(document.createTextNode(key==='title'&&practice?'名称（任意）':label),input);edit.append(l);fields[key]=input;
    }
    editSave.type='submit';editSave.textContent='変更を保存';cancel.type='button';cancel.textContent='予定を中止';editMsg.setAttribute('role','status');edit.append(editSave,cancel,editMsg);if(!past&&!event.cancelled)card.insertBefore(edit,body);
    if(event.cancelled){edit.hidden=true;}
@@ -3681,7 +3704,7 @@ async function loadEvents46(keepMakeup=false){
     }catch(e){if(current())editMsg.textContent='変更結果を確認できません。予定一覧を更新してください。';}
     finally{editSave.disabled=cancel.disabled=false;}
    }
-   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}if((patch.calendar_location_id||null)!==(event.calendar_location_id||null)&&!confirm('拠点を変更します。登録済みの参加対象・出欠履歴は維持されます。変更後に参加対象を確認してください。'))return;if(Object.entries(patch).every(([k,v])=>(k==='start_time'?(event[k]||'').slice(0,5)||null:event[k]??null)===v)){editMsg.textContent='変更はありません。';return;}change(patch);};
+   edit.onsubmit=e=>{e.preventDefault();const patch=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()||null]));if(practice){patch.title=patch.title||'練習';patch.notes=eventNotes47('practice',menu.value,patch.notes||'');}if(!patch.title||!patch.event_date||(patch.end_date&&patch.end_date<patch.event_date)){editMsg.textContent='名称と日程を確認してください。';return;}if((patch.calendar_location_id||null)!==(event.calendar_location_id||null)&&!confirm('拠点を変更します。登録済みの参加対象・出欠履歴は維持されます。変更後に参加対象を確認してください。'))return;if(Object.entries(patch).every(([k,v])=>(k==='start_time'?(event[k]||'').slice(0,5)||null:event[k]??null)===v)){editMsg.textContent='変更はありません。';return;}change(patch);};
    cancel.onclick=()=>{if(confirm('この予定を中止しますか？出欠履歴は残ります。'))change({cancelled:true});};
    let revision=0,registration=null;
    async function refresh(){
@@ -3800,15 +3823,46 @@ $('eventOpenAthleteRegistrationV1').onclick=()=>{
  registration.focus({preventScroll:true});registration.scrollIntoView({block:'start'});
 };
 $('eventsRefresh46').onclick=loadEvents46;
+// Store the two fields atomically in the existing event notes. Plain notes
+// remain plain. The invisible separator distinguishes user-entered headings.
+const practicePrefix47='【練習メニュー】\u2063\n',practiceDivider47='\n\n【備考】\u2063\n';
+function eventNotes47(kind,menu,notes){
+ const text=notes.trim(),detail=menu.trim();
+ if(kind!=='practice'||!detail)return text||null;
+ return practicePrefix47+detail.replaceAll(practiceDivider47,'\n\n【備考】\n')+(text?practiceDivider47+text:'');
+}
+function eventParts47(kind,notes){
+ const text=notes||'';
+ if(kind!=='practice'||!text.startsWith(practicePrefix47))return {menu:'',notes:text};
+ const body=text.slice(practicePrefix47.length),split=body.indexOf(practiceDivider47);
+ return split<0?{menu:body,notes:''}:{menu:body.slice(0,split),notes:body.slice(split+practiceDivider47.length)};
+}
+function showPracticeMenu47(parent,menu){
+ if(!menu)return;
+ const block=document.createElement('p');
+ block.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
+ block.textContent='練習メニュー\n'+menu;parent.append(block);
+}
+function syncEventKind47(){
+ const controls=$('eventForm47').elements,practice=controls.kind.value==='practice';
+ controls.title.required=!practice;
+ controls.title.placeholder=practice?'空欄の場合は「練習」':'';
+ $('eventTitleLabel47').textContent=practice?'名称（任意）':'名称';
+ $('eventMenuLabel47').hidden=!practice;
+ controls.practice_menu.disabled=!practice;
+}
+$('eventForm47').elements.kind.onchange=syncEventKind47;
+$('eventForm47').addEventListener('reset',()=>queueMicrotask(syncEventKind47));
+syncEventKind47();
 $('eventForm47').onsubmit=async e=>{
  e.preventDefault();const form=e.currentTarget,button=form.querySelector('button'),msg=$('eventStatus47'),team=$('team21').value,session=token;
  if(!session||!team||button.disabled)return;
- const data=new FormData(form),title=String(data.get('title')).trim(),date=String(data.get('date')),end=String(data.get('end')),kind=String(data.get('kind'));
+ const data=new FormData(form),title=String(data.get('title')).trim()||(data.get('kind')==='practice'?'練習':''),date=String(data.get('date')),end=String(data.get('end')),kind=String(data.get('kind'));
  if(!title||!date||(end&&end<date)||!['competition','practice','camp'].includes(kind)){msg.textContent='名称・開催日・終了日を確認してください。';return;}
  const current=()=>session===token&&team===$('team21').value;
  button.disabled=true;msg.textContent='登録中…';
  try{
- const result=await request('/rest/v1/team_events?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify({team_id:team,title,event_type:kind,event_date:date,end_date:end||null,start_time:data.get('time')||null,location:String(data.get('location')).trim()||null,calendar_location_id:data.get('calendar_location_id')||null,notes:String(data.get('notes')).trim()||null,attendance_required:true,cancelled:false})});
+ const result=await request('/rest/v1/team_events?select=id',{method:'POST',prefer:'return=representation',body:JSON.stringify({team_id:team,title,event_type:kind,event_date:date,end_date:end||null,start_time:data.get('time')||null,location:String(data.get('location')).trim()||null,calendar_location_id:data.get('calendar_location_id')||null,notes:eventNotes47(kind,data.get('practice_menu')||'',data.get('notes')),attendance_required:true,cancelled:false})});
  if(!current())return;
  if(!Array.isArray(result)||result.length!==1||!result[0].id)throw Error('登録未確認');
  form.reset();msg.textContent='登録しました。予定一覧から参加対象選手を設定してください。';await loadEvents46();
