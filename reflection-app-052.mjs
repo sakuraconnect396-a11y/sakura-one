@@ -71,12 +71,13 @@ async function showAthleteSummary(root,call,args,active){
  try{
   const data=await rpc(call,'summary',args);if(!active()||!root.isConnected||!data||!Object.keys(data).length)return;
   const stats=el(doc,'section');stats.className='item';stats.append(el(doc,'h4','期間内の自動集計'));
-  const unit={sessionCount:'回',trainingDays:'日',distanceMeters:' km',durationMinutes:'分',personalBestCount:'件'};
+  const unit={trainingDays:'日',distanceMeters:' km',durationMinutes:'分',personalBestCount:'件'};
   for(const [key,suffix] of Object.entries(unit)){
    if(!Object.hasOwn(data,key))continue;
    const count=data[key]==null?'記録なし':(key==='distanceMeters'?new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3}).format(data[key]/1000):data[key])+suffix;
    stats.append(el(doc,'p',summaryLabels[key]+'：'+count));
   }
+  if(stats.childElementCount===1&&!Array.isArray(data.competitionResults))return;
   if(Array.isArray(data.competitionResults)){
    stats.append(el(doc,'p','期間内の大会結果：'+data.competitionResultCount+'件'));
    const units={seconds:'秒',meters:' m',points:'点'};
