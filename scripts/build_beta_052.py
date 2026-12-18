@@ -88,6 +88,28 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
     page = replace_once(page, r'(?m)^<a id="contactDemoEntryV1"[^>]*>[^<]*</a>$', "")
 
     # The private student build must never offer device-only recording.
+    page = replace_once(page, r"SAKURA ONE · 0\.52-dev", "SAKURA ONE · β版 0.52")
+    page = replace_once(page, r'<details id="signup23">', """
+<details id="recovery84"><summary>パスワードを忘れた方・コーチの初回設定</summary>
+<p>管理者がアカウントを用意したコーチは、招待コードなしでパスワードを設定できます。未登録の場合は管理者にご連絡ください。</p>
+<form id="request84">
+<p>登録したメールアドレスを入力してください。メールのリンクは、送信を依頼した端末の同じブラウザで開いてください。</p>
+<label>登録メールアドレス<input id="recoverEmail84" type="email" autocomplete="email" required></label>
+<button class="primary" type="submit">再設定メールを送信</button></form>
+<form id="change84" hidden>
+<label for="newPassword84">新しいパスワード（8文字以上）</label>
+<div class="login-password31"><input type="password" id="newPassword84" autocomplete="new-password" minlength="8" required>
+<button class="login-toggle31" id="newToggle84" aria-controls="newPassword84" aria-label="パスワードを表示" aria-pressed="false" type="button">表示</button></div>
+<button class="primary" type="submit">パスワードを変更する</button></form>
+<p role="status" id="message84"></p></details>
+<details id="signup23">""")
+    page = replace_once(page, r'<div id="account20" hidden>', """
+<details id="install84"><summary>ホーム画面に追加する方法</summary>
+<p>iPhoneではSafariの共有メニューから「ホーム画面に追加」を選びます。</p>
+<p>AndroidではChromeの右上のメニューから「ホーム画面に追加」または「アプリをインストール」を選びます。</p></details>
+<div id="account20" hidden>""")
+    recovery = (root / "scripts/beta_recovery_052.js").read_text(encoding="utf-8")
+    page = replace_once(page, r'function signedIn31\(active\)\{', recovery + "\nfunction signedIn31(active){")
     page = replace_once(page, r'(?m)^<p>デモは架空データのテスト環境です。</p>$', "")
     page = replace_once(page, r'(?m)^<button class="soft" id="demo20" [^\n]+</button>$', "")
     page = replace_once(page, r"(?m)^\$\('demo20'\)\.onclick=.*?;\$\('back20'\)\.onclick=.*?;$", "")
@@ -102,11 +124,11 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
     # Enrollment in this private pilot requires an invite. The app requests
     # only email/password from Auth; the database still validates membership.
     page = replace_once(page, r"<summary>初めての方はアカウントを作成</summary>",
-        "<summary>招待コードをお持ちの方：初めての登録</summary>")
+        "<summary>新規登録（選手・保護者）</summary>")
     page = replace_once(page, r'<label>招待コード（任意）(?:<input id="registerInvite34"[^>]+>)</label>',
         '<label>招待コード<input id="registerInvite34" type="text" autocomplete="off" '
         'autocapitalize="none" spellcheck="false" aria-describedby="betaSignupInvite052" required></label>'
-        '<p id="betaSignupInvite052" class="muted">招待コードがない場合は、チームのコーチにご連絡ください。'
+        '<p id="betaSignupInvite052" class="muted">選手・保護者の初回登録には、それぞれ専用の招待コードが必要です。コーチにお尋ねください。'
         'すでに登録済みの方は、上のログインから進めます。</p>')
     page = replace_once(page, r"if\(invite&&!inviteCodePattern32.test\(invite\)\)\{",
         "if(!inviteCodePattern32.test(invite)){")
@@ -121,7 +143,7 @@ def build(beta_url, anon_key, site_origin, output, root=ROOT, *, scoped_chat_reh
     page = replace_once(page, r"<title>SAKURA ONE</title>",
         f'<meta http-equiv="Content-Security-Policy" content="connect-src {beta_url}; form-action \'none\'">'
         '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>SAKURA ONE 確認版</title>')
-    page = replace_once(page, r"<body>", '<body><p class="notice" role="note">SAKURA ONE 確認版：全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です。</p>')
+    page = replace_once(page, r"<body>", '<body><p class="notice" role="note">SAKURA ONE β版｜登録済みの方はそのままログインできます。</p>')
     guard = ('\nif (location.origin !== ' + json.dumps(site_origin) + ') {'
         'document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));'
         'throw new Error("Beta site origin mismatch");}\n')

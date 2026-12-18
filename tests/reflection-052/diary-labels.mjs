@@ -49,7 +49,7 @@ for(const [label,engine,device] of targets){
   await form.getByLabel('練習前疲労度（1 なし〜10 極度）',{exact:true}).selectOption('6');
   await form.locator('[name=intensity]').selectOption('7');
   await form.locator('[name=detail]').fill('新日誌');
-  await form.getByRole('button',{name:'練習記録を保存',exact:true}).click();
+  await form.getByRole('button',{name:'練習日誌を保存',exact:true}).click();
   const snapshot=()=>demo.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   let data=await snapshot();
   assert.equal(data.dailyLogs.find(r=>r.detail==='新日誌').fatigue,'6');

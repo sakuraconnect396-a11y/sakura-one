@@ -12,6 +12,8 @@ from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+# Multi-request views use a loopback Docker bridge for each REST request.
+expect.set_options(timeout=15000)
 from training_planner_browser import ROOT, TEST_TIME
 
 BRIDGE_CODE = """
@@ -508,10 +510,12 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     form.get_by_label("開始日", exact=True).fill("2026-12-13")
     form.get_by_label("終了日（任意）").fill("2026-12-15")
     form.get_by_label("登録済み拠点").select_option(label="Fixture Central")
-    form.get_by_label("出場種目").fill("1500m")
+    form.get_by_label("800m", exact=True).check()
+    form.get_by_label("1500m", exact=True).check()
     form.get_by_label("目標記録").fill("4:30")
     form.get_by_role("button", name="予定を保存").tap()
     expect(calendar.get_by_text("目標記録：4:30")).to_be_visible()
+    expect(calendar.get_by_text("出場種目：800m、1500m")).to_be_visible()
     calendar.get_by_role("button", name="2026-12-15 1件").tap()
     expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
     calendar.get_by_text("遠征・合宿の案内", exact=True).tap()
@@ -664,11 +668,11 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     form.get_by_label("開始日", exact=True).fill("2026-12-14")
     form.get_by_role("button", name="予定を保存").tap()
     card = calendar.locator("article").filter(has_text="本人だけの学校行事")
-    expect(card).to_be_visible()
+    expect(card).to_be_visible(timeout=15000)
     card.get_by_role("button", name="編集").tap()
     form.get_by_label("備考").fill("更新した備考")
     form.get_by_role("button", name="予定を保存").tap()
-    expect(card).to_contain_text("更新した備考")
+    expect(card).to_contain_text("更新した備考", timeout=15000)
     page.locator("#recordsTab49").click()
     development.locator("summary").tap()
     pace = development.locator("form").filter(has=page.get_by_role("button", name="計算", exact=True))
@@ -677,6 +681,12 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     pace.get_by_label("目標タイム（秒、または分:秒 / 時:分:秒）").fill("4:30")
     pace.get_by_role("button", name="計算", exact=True).tap()
     expect(development.get_by_role("row").last).to_contain_text("1,500m54.00秒4:30.00")
+    expect(development.get_by_role("row").filter(has_text="400m").first).to_contain_text("1:12.00")
+    pace.get_by_label("区間距離（m）").fill("1000")
+    pace.get_by_role("button", name="計算", exact=True).tap()
+    expect(development.get_by_role("row").filter(has_text="1,000m").first).to_contain_text("3:00.00")
+    pace.get_by_label("区間距離（m）").fill("400")
+    pace.get_by_role("button", name="計算", exact=True).tap()
     development.get_by_role("button", name="通過タイムを保存").tap()
     expect(development.get_by_role("button", name="練習ペース", exact=True)).to_be_visible()
 

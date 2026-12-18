@@ -31,7 +31,7 @@ class BetaBuild(unittest.TestCase):
             self.assertIn(f"connect-src {FIXTURE_URL}", page)
             self.assertIn("const rawPagesPreviewV1=false;", page)
             self.assertEqual(page.count(f'location.origin !== "{FIXTURE_SITE}"'), 3)
-            self.assertIn("全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です", page)
+            self.assertIn("SAKURA ONE β版｜登録済みの方はそのままログインできます。", page)
             self.assertNotIn("本番にコピーされません", page)
             self.assertNotIn(PROD, page)
             self.assertNotIn('id="demo20"', page)

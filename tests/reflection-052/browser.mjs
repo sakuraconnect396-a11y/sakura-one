@@ -423,15 +423,15 @@ for(const [label,engine,descriptor] of targets){
    await page.locator('#signup23 summary').click();
    await page.locator('#registerEmail23').fill('invitee@example.invalid');
    await page.locator('#registerPassword23').fill('local-fixture-only');
-   await page.locator('#register23 button').click();
+   await page.locator('#register23 button[type=submit]').click();
    assert.equal(await page.locator('#registerInvite34').evaluate(el=>el.validity.valueMissing),true);
    assert.equal(signupCalls(),0);
    await page.locator('#registerInvite34').fill('bad-invite');
-   await page.locator('#register23 button').click();
+   await page.locator('#register23 button[type=submit]').click();
    await page.getByText('コーチから届いた招待コードを確認してください。',{exact:true}).waitFor();
    assert.equal(signupCalls(),0);
    await page.locator('#registerInvite34').fill('10000000-0000-0000-0000-000000000001');
-   await page.locator('#register23 button').click();
+   await page.locator('#register23 button[type=submit]').click();
    await page.getByText(/画面を開き直した場合は「その他」で再入力してください/).waitFor();
    assert.equal(signupCalls(),1);
    await page.locator('#password20').fill('local-fixture-only');
@@ -452,7 +452,7 @@ for(const [label,engine,descriptor] of targets){
   if(!legacy)await verifyOfflineShell(browser,devices[descriptor],engine===webkit?'http':'transport');
   await checkNoticeEntry(context,origin);
   await login(page,'athlete');
-  if(!legacy)await page.getByText('SAKURA ONE 確認版：全員の日誌・出欠・振り返りを確認版に残し、本番にも引き継ぐ予定です。申請は不要です。').waitFor();
+  if(!legacy)await page.getByText('SAKURA ONE β版｜登録済みの方はそのままログインできます。').waitFor();
   await page.locator('#scheduleTab49').click();
   const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
   await attendance.locator('summary').click();

@@ -61,7 +61,8 @@ for(const [label,engine,device] of targets){
         reads.push([url.searchParams.get('team_id'),id]);
         if(id==='eq.A')await waiting;
         return route.fulfill({json:revoked?[]:[{billing_month:'2026-12-01',payment_status:'paid',
-          payment_method:'cash',amount:id==='eq.A'?1234:5678}]});
+          payment_method:'cash',amount:id==='eq.A'?1234:5678},
+          {billing_month:'2026-11-01',payment_status:'unpaid',payment_method:'bank',amount:6000,due_date:'2026-11-25'}]});
       }
       if(path.startsWith('/rest/'))return route.fulfill({json:[]});
       return route.abort();
@@ -81,7 +82,8 @@ for(const [label,engine,device] of targets){
     await first;
     await selector.selectOption('B');
     await summary.click();
-    await fees.getByText(/5,678円/).waitFor();
+    await fees.getByText(/5,678円 ／ 現金手渡し ／ 支払済み/).waitFor();
+    await fees.getByText(/6,000円 ／ 銀行振込 ／ 期限 2026-11-25 ／ 未払い/).waitFor();
     const stale=page.waitForResponse(res=>res.url().includes('athlete_id=eq.A')&&res.url().includes('/monthly_fees?'));
     release();
     await (await stale).finished();

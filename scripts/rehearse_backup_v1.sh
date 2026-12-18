@@ -65,4 +65,7 @@ import json,sys
 r=json.load(sys.stdin)
 print("Access issues:",len(r["issues"]))
 sys.exit(0 if r=={"state":"candidate_access_expected","issues":[]} else 1)'
+if [[ $(check scripts/check_beta_attendance_v1.sql) != 0 ]]; then
+  echo "Attendance dependencies or grants missing. Do not promote this archive." >&2; exit 1
+fi
 echo 'Schema and access gates passed. Account, file and application checks still required.'

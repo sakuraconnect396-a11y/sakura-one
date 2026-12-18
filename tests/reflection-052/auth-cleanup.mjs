@@ -112,7 +112,7 @@ for(const engine of targets.map(([, engine]) => engine)){
       window.registrations=[];
       form.onsubmit=function(event){registrations.push(submit.call(this,event))};
     });
-    const register=page.locator('#register23 button');
+    const register=page.locator('#register23 button[type=submit]');
     const submitRegistration=async()=>{
       const sent=page.waitForRequest(req=>req.url().endsWith('/auth/v1/signup'));
       await register.click();
