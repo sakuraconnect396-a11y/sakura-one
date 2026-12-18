@@ -308,7 +308,7 @@ const setup=async(browser,device)=>{
    assert.equal(args.p_athlete,athlete.id);assigned=args.p_assigned;data=true;
   }
   if(path.endsWith('/reflection_template_current_052'))data=template;
-  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,enabled:args.p_enabled,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
+  if(path.endsWith('/reflection_settings_save_052')){template={...template,version:template.version+1,enabled:args.p_enabled,feedbackEnabled:args.p_feedback,fields:args.p_fields,submissionMode:args.p_submission_mode,metrics:args.p_metrics};data=template.version;}
   if(path.endsWith('/reflection_history_052'))throw Error('History must not preload reflection answers');
   if(path==='/rest/v1/reflection_records_052'){
    assert.equal(auth==='coach'||auth==='parent'||auth==='athlete',true);
@@ -734,8 +734,8 @@ for(const [label,engine,descriptor] of targets){
   await volume.getByText('1位 架空の選手：21',{exact:true}).waitFor();
   const coach=page.locator('#reflectionCoach052');
   await coach.locator('summary').first().click();
-  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
-  await coach.getByText('設定を保存しました',{exact:true}).waitFor();
+  await coach.getByRole('button',{name:'振り返り設定を更新',exact:true}).click();
+  await coach.getByText('振り返り設定を更新しました。',{exact:true}).first().waitFor();
   await coach.getByLabel('集計する種類').selectOption('competition');
   await coach.getByLabel('集計対象').locator('option').first().waitFor({state:'attached'});
   assert.deepEqual(await coach.getByLabel('集計対象').locator('option').allTextContents(),['2026-12-06 架空の次の記録会','2026-11-23 架空記録会']);
@@ -764,13 +764,13 @@ for(const [label,engine,descriptor] of targets){
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   assert.equal(await coach.getByRole('button',{name:'コメントを保存'}).count(),0);
   await coach.getByRole('checkbox',{name:'振り返りを利用する'}).uncheck();
-  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
+  await coach.getByRole('button',{name:'振り返り設定を更新',exact:true}).click();
   await coach.getByText('この種類は利用していません。過去の記録は履歴で確認できます。',{exact:true}).waitFor();
   assert.equal(await coach.getByRole('button',{name:'提出状況を確認'}).count(),0);
   assert.equal(await coach.getByRole('button',{name:'期限設定を保存'}).count(),0);
   await coach.locator('article').getByText('架空のテスト記録').waitFor();
   await coach.getByRole('checkbox',{name:'振り返りを利用する'}).check();
-  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
+  await coach.getByRole('button',{name:'振り返り設定を更新',exact:true}).click();
   await coach.getByRole('button',{name:'提出状況を確認'}).waitFor();
   await coach.getByRole('button',{name:'担当コーチを割り当てる'}).click();
   await coach.getByLabel('選手名で検索').fill('架空');
@@ -786,7 +786,7 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   await coach.getByRole('combobox',{name:'運用方法'}).selectOption('memo');
   await coach.getByRole('checkbox',{name:'走行距離'}).check();
-  await coach.getByRole('button',{name:'設定を保存',exact:true}).click();
+  await coach.getByRole('button',{name:'振り返り設定を更新',exact:true}).click();
   await coach.getByText('この種類はメモのみです。提出状況はありません。').waitFor();
   assert.equal(await coach.getByRole('button',{name:'期限設定を保存'}).count(),0);
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
