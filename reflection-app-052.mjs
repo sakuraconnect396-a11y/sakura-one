@@ -462,20 +462,38 @@ async function renderCoach(root,ctx,valid){
  const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), assignments=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div'), report=el(doc,'div');
  root.append(labelled(doc,'設定する振り返りの種類',period),settings,assignments,report,el(doc,'h4','担当選手の振り返り履歴'),list,history);
  let seq=0, selected=0, rosterSeq=0, repaintReport=()=>{};
+ let editingPeriod=period.value,dirty=false;
  async function settingsFor(){
+  editingPeriod=period.value;dirty=false;
   const g=++seq,p=period.value,current=()=>valid()&&g===seq;settings.replaceChildren(note(doc,'取得中…'));
   try{
    const initial=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
    if(!current())return;let version=initial?.version??0;
-   mountReflectionSettings(settings,{initial:initial?{...initial,summaryMetrics:initial.metrics}:{period:p,enabled:false,fields:defaultFields},onSave:async payload=>{
+   mountReflectionSettings(settings,{onDirty:value=>{if(current())dirty=value;},initial:initial?{...initial,summaryMetrics:initial.metrics}:{period:p,enabled:false,fields:defaultFields},onSave:async payload=>{
     if(!current())throw Error('Inactive scope');
-    const result=await rpc(ctx.call,'settings_save',{p_team:ctx.team,p_period:p,p_enabled:payload.enabled,p_fields:payload.fields,p_metrics:payload.summaryMetrics,p_feedback:payload.feedbackEnabled,p_expected_version:version,p_submission_mode:payload.submissionMode});
-    if(result!==version+1)throw Error('Not confirmed');
-    version=result;repaintReport();
+    period.disabled=true;
+    try{
+     let failure;
+     try{
+      const result=await rpc(ctx.call,'settings_save',{p_team:ctx.team,p_period:p,p_enabled:payload.enabled,p_fields:payload.fields,p_metrics:payload.summaryMetrics,p_feedback:payload.feedbackEnabled,p_expected_version:version,p_submission_mode:payload.submissionMode});
+      if(result!==version+1)failure=Error('Not confirmed');
+     }catch(error){failure=error;}
+     if(!current())throw Error('Inactive scope');
+     const saved=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
+     const fields=items=>JSON.stringify(items.map(f=>[f.id,f.label,f.type,f.mode]));
+     if(!current()||saved?.version!==version+1||saved.period!==p||saved.enabled!==payload.enabled||
+        saved.feedbackEnabled!==payload.feedbackEnabled||saved.submissionMode!==payload.submissionMode||
+        fields(saved.fields)!==fields(payload.fields)||JSON.stringify(saved.metrics)!==JSON.stringify(payload.summaryMetrics))
+       throw failure||Error('Not confirmed');
+     version=saved.version;repaintReport();
+    }finally{period.disabled=false;}
    }});
   }catch(e){if(current())settings.replaceChildren(note(doc,statusError(e)));}
  }
- period.onchange=settingsFor;void settingsFor();
+ period.onchange=()=>{
+  if(dirty&&!doc.defaultView.confirm('更新していない設定を破棄して種類を切り替えますか？')){period.value=editingPeriod;return;}
+  void settingsFor();
+ };void settingsFor();
  void mountCoachAssignments(assignments,ctx,valid,loadAssigned);
  void loadAssigned();
  async function loadAssigned(){

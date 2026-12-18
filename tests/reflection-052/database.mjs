@@ -948,6 +948,10 @@ try{
     assert.equal(await runAs(db,coach,tx=>value(tx,
       'select public.reflection_settings_save_052($1,$2,true,$3,$4,false,4)',
       [team,'monthly',fields,metrics])),5);
+    const reopened=await runAs(db,coach,tx=>value(tx,
+      'select public.reflection_template_current_052($1,null,$2)',[team,'monthly']));
+    assert.deepEqual(reopened,{period:'monthly',version:5,enabled:true,fields:JSON.parse(fields),
+      metrics,feedbackEnabled:false,submissionMode:'submission'});
     await db.query(`insert into public.training_logs(team_id,athlete_id,log_date,distance_km,duration_minutes,session_kind) values
       ($1,$2,'2026-09-05',2,30,'morning'),($1,$2,'2026-09-05',3.2,null,'evening'),
       ($1,$2,'2026-09-06',0,0,'rest'),($1,$2,'2026-09-07',null,null,'other')`,[team,athlete]);

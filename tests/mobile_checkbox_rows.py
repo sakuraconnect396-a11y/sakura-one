@@ -7,8 +7,7 @@ def check(browser, root):
     page = browser.new_page()
     source = (root / "index.html").read_text()
     head = source.split("</head>")[0]
-    locations = next(line for line in source.splitlines()
-                     if line.startswith("async function appendAthleteLocations58("))
+    locations = source[source.index("async function appendAthleteLocations58("):].split("\n}",1)[0]+"\n}"
     def respond(route):
         url = route.request.url
         if url == "https://fixture.invalid/":
@@ -23,8 +22,18 @@ def check(browser, root):
     page.route("**/*", respond)
     page.goto("https://fixture.invalid/")
     page.evaluate("""async () => {
-        const epoch=0, request=async path=>path.includes('/team_locations')
-          ? [{id:'1',name:'横浜'},{id:'2',name:'世田谷陸上競技場の長い拠点名'.repeat(3)}] : [];
+        window.writes=0;
+        const selected=new Set(),epoch=0;
+        const request=async (path,options={})=>{
+          if(options.method){
+            window.writes++;
+            if(options.method==='POST')selected.add(JSON.parse(options.body).location_id);
+            else selected.delete(new URL(path,location.href).searchParams.get('location_id').slice(3));
+            if(window.writes===1)throw Error('lost response');
+          }
+          return path.includes('/team_locations')
+          ? [{id:'1',name:'横浜'},{id:'2',name:'世田谷陸上競技場の長い拠点名'.repeat(3)}] : Array.from(selected,location_id=>({location_id}));
+        };
     """ + locations + """
         await appendAthleteLocations58(document.querySelector('#locations'),'team',{id:'1'},0);
         document.querySelector('details').open=true;
@@ -52,6 +61,21 @@ def check(browser, root):
             before=control.is_checked()
             page.get_by_text(name,exact=True).click(position={"x":8,"y":20})
             assert control.is_checked()!=before
+    update=page.get_by_role("button", name="所属拠点を更新")
+    page.get_by_role("checkbox",name="横浜").check()
+    assert page.evaluate("writes")==0
+    update.click()
+    page.get_by_text("一部の変更",exact=False).wait_for()
+    update.click()
+    page.get_by_text("所属拠点を更新しました。").wait_for()
+    assert page.evaluate("writes")==1
+    page.get_by_role("checkbox",name="横浜").uncheck()
+    update.click()
+    assert page.evaluate("writes")==2
+    page.get_by_role("checkbox",name="練習日数").check()
+    page.get_by_text("未保存の変更",exact=False).first.wait_for()
+    page.get_by_role("button",name="振り返り設定を更新").click()
+    page.get_by_text("振り返り設定を更新しました。").first.wait_for()
     page.close()
 
 if __name__=="__main__":
