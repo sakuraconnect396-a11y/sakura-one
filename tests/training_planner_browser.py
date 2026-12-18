@@ -27,6 +27,7 @@ class TrainingApi:
         self.home_menu_failed = False
         self.home_attendance_failed = False
         self.home_attendance_requests = 0
+        self.sites = ["横浜","世田谷","未使用拠点"]
         self.event_detail_last_page_failed = True
         self.event_candidates_failed = True
         self.event_attendance_reads = 0
@@ -296,8 +297,15 @@ class TrainingApi:
             ]
             offset = int(query["offset"][0])
             route.fulfill(json=rows[offset:offset + 200])
-        elif url.path == "/rest/v1/team_locations" and parse_qs(url.query).get("select") == ["id,name"] and parse_qs(url.query).get("order") == ["name,id"]:
-            route.fulfill(json=[dict(id=name, name=name) for name in ("横浜", "世田谷")])
+        elif url.path == "/rest/v1/team_locations":
+            if request.method == "POST":
+                assert request.post_data_json == {"name":"新拠点","team_id":"fixture-team"}
+                self.sites.append("新拠点")
+                route.fulfill(status=201,body="")
+                return
+            assert request.method == "GET"
+            names = self.sites if parse_qs(url.query)["team_id"]==["eq.fixture-team"] else ["別チーム拠点"]
+            route.fulfill(json=[dict(id=name, name=name, is_active=True) for name in names])
         elif url.path == "/rest/v1/competition_records":
             filters = parse_qs(url.query)
             if self.competition_picker:
@@ -356,7 +364,6 @@ class TrainingApi:
             "/rest/v1/athlete_locations",
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
-            "/rest/v1/team_locations",
             "/rest/v1/training_log_corrections",
             "/rest/v1/training_ranking_preferences",
             "/rest/v1/training_targets",
@@ -697,6 +704,12 @@ def check_views(page):
     expect(page.locator(".planner-day")).to_have_count(7)
     page.get_by_role("button", name="カレンダー").click()
     expect(page.locator("#plannerGrid26")).to_be_visible()
+    expect(page.locator("#plannerGrid26 button[aria-current=date]")).to_have_text("11")
+    expect(page.locator(".planner-day[aria-current=date]")).to_have_id("training-day-2026-12-11")
+    page.locator("#plannerNext26").click()
+    expect(page.locator("#plannerGrid26 button[aria-current=date]")).to_have_count(0)
+    page.locator("#plannerToday58").click()
+    expect(page.locator("#plannerGrid26 button[aria-current=date]")).to_have_text("11")
     expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
 
     page.locator("#plannerJump28 summary").click()
@@ -818,6 +831,8 @@ def check_coach_home_attendance(page):
     for excluded in ("中止済み", "終了済み", "明日"):
         expect(home.get_by_text("ホームの" + excluded, exact=False)).to_have_count(0)
     venue = home.get_by_label("本日の出欠の拠点")
+    venue.select_option(label="未使用拠点")
+    expect(home.get_by_text("この拠点の本日の出欠対象予定はありません。")).to_be_visible()
     venue.select_option(label="世田谷")
     expect(home.get_by_role("heading", name="ホームの架空合宿", exact=False)).to_have_count(0)
     expect(home.get_by_role("heading", name="ホームの通常練習", exact=False)).to_be_visible()
@@ -827,6 +842,7 @@ def check_coach_home_attendance(page):
     page.locator("#team21").select_option("fixture-other-team")
     page.locator("#homeTab45").click()
     expect(home.get_by_text("本日の出欠対象予定はありません。")).to_be_visible()
+    expect(home.get_by_label("本日の出欠の拠点").locator("option")).to_have_text(["全拠点","別チーム拠点"])
     expect(home.get_by_text("架空の欠席理由", exact=False)).to_have_count(0)
     page.locator("#adminTab51").click()
     page.locator("#team21").select_option("fixture-team")
@@ -1104,6 +1120,21 @@ def main():
             expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
             check_coach_home_attendance(page)
             check_home_load_isolation(page, api)
+            page.locator("#adminTab51").click()
+            # Keep the already mounted athlete control open while registering a site.
+            details=page.locator("#list21 details").filter(has_text="所属拠点の設定").first
+            details.locator("summary").first.click()
+            expect(details.get_by_label("横浜")).to_be_visible()
+            details.get_by_label("横浜").check()
+            page.locator("#locationName58").fill("新拠点")
+            page.locator("#locationCreate58 button").click()
+            expect(details.get_by_label("新拠点")).to_be_visible()
+            expect(details.get_by_label("横浜")).to_be_checked()
+            expect(page.locator("#eventLocation47 option",has_text="新拠点")).to_have_count(1)
+            page.locator("#homeTab45").click()
+            home = page.locator("#homeMenus45")
+            home.get_by_label("本日の出欠の拠点").select_option(label="新拠点")
+            expect(home.get_by_text("この拠点の本日の出欠対象予定はありません。")).to_be_visible()
             page.locator("#adminTab51").click()
             check_athlete_filters(page)
             check_large_roster(page, api)
