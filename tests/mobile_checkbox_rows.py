@@ -35,18 +35,19 @@ def check(browser, root):
         });
     }""")
     page.get_by_text("横浜",exact=True).wait_for()
+    assert page.get_by_role("checkbox", name="練習回数").count()==0
     for width in (320,375,390,412):
         page.set_viewport_size({"width":width,"height":844})
         assert page.evaluate("""() => {
             const boxes=[...document.querySelectorAll('label > input[type=checkbox]')];
-            return boxes.length>=10 && document.documentElement.scrollWidth<=innerWidth &&
+            return boxes.length===9 && document.documentElement.scrollWidth<=innerWidth &&
             boxes.every(box=>{
                 const b=box.getBoundingClientRect(), l=box.parentNode.getBoundingClientRect();
                 return l.height>=44 && b.width>=20 && b.right<=innerWidth &&
                     Math.abs(l.right-b.right)<5 && Math.abs(b.top+b.height/2-l.top-l.height/2)<2;
             });
         }"""), width
-        for name in ("横浜","練習回数","コーチコメントを利用する"):
+        for name in ("横浜","練習日数","コーチコメントを利用する"):
             control=page.get_by_role("checkbox",name=name,exact=True)
             before=control.is_checked()
             page.get_by_text(name,exact=True).click(position={"x":8,"y":20})
