@@ -38,6 +38,36 @@ try{
   await file('tests/recovery_existing_rows.sql');
   await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  await check('practice roster is class-specific, active only and preserves absences',async()=>{
+    const test=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    try{
+      await test.exec(readFileSync('drafts/practice_roster_v1.sql','utf8'));
+      const [a,b,c]=[1,2,3].map(n=>toId('8',n));
+      for(const [id,name] of [[a,'世田谷'],[b,'横浜'],[c,'空']])
+        await test.query('insert into team_locations(team_id,id,name) values($1,$2,$3)',[team,id,name]);
+      for(const [n,site,status] of [[1,a,'active'],[2,b,'active'],[3,a,'graduated']]){
+        if(n>1)await test.query("insert into athletes(team_id,id,name,status) values($1,$2,$3,$4)",[team,toId('2',n),'Fixture '+n,status]);
+        await test.query('insert into athlete_locations(team_id,athlete_id,location_id) values($1,$2,$3)',[team,toId('2',n),site]);
+      }
+      const create=(site,who=coach)=>runAs(test,who,tx=>value(tx,"insert into team_events(team_id,event_type,event_date,title,calendar_location_id,attendance_required,cancelled) values($1,'practice','2030-02-10','練習',$2,true,false) returning id",[team,site]));
+      const roster=id=>query(test,'select athlete_id,status from event_attendance where event_id=$1',[id]);
+      await assert.rejects(create(null));
+      await assert.rejects(create(a,self));
+      const id=await create(a);
+      assert.deepEqual(await roster(id),[{athlete_id:athlete,status:'attending'}]);
+      const targetId=await create(b);
+      assert.deepEqual(await roster(targetId),[{athlete_id:toId('2',2),status:'attending'}]);
+      assert.deepEqual(await roster(await create(c)),[]);
+      await test.query("update event_attendance set status='absent',reason='Fixture' where event_id=$1",[id]);
+      await test.query("update team_events set notes='menu',calendar_location_id=$2 where id=$1",[id,a]);
+      await assert.rejects(test.query('update team_events set calendar_location_id=$2 where id=$1',[id,b]));
+      assert.deepEqual(await roster(id),[{athlete_id:athlete,status:'absent'}]);
+      await assert.rejects(runAs(test,coach,tx=>tx.query('select public.register_event_athletes($1,$2,$3)',[team,targetId,[athlete]])),/Practice class mismatch/);
+      const req=await value(test,'insert into makeup_requests(team_id,athlete_id,source_event_id,target_event_id,requested_by) values($1,$2,$3,$4,$5) returning id',[team,athlete,id,targetId,self]);
+      assert.equal(await runAs(test,coach,tx=>value(tx,'select public.decide_makeup_request($1,$2,true)',[team,req])),'approved');
+      assert.equal((await roster(targetId)).length,2);
+    }finally{await test.close();}
+  });
   await check('former athlete archive: own read-only records survive removal of club membership',async()=>{
     const archive=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     const call=(who,kind,tid=null,aid=null,date=null,after=null)=>runAs(archive,who,tx=>value(tx,
