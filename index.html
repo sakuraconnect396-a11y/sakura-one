@@ -162,6 +162,19 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
  #reportPrint046 tr{break-inside:avoid}
 }
 </style>
+<style>
+/* Keep each option and its touch target together, including text-node labels. */
+#cloud20 label:not([hidden]):has(> input[type=checkbox]:not([hidden])){
+ display:flex;align-items:center;gap:12px;width:100%;min-width:0;min-height:44px;
+ box-sizing:border-box;margin:0;padding:7px 2px;line-height:1.5;text-align:left;
+ overflow-wrap:anywhere;cursor:pointer;
+}
+#cloud20 label > input[type=checkbox]:not([hidden]){
+ order:1;flex:0 0 22px;width:22px;height:22px;min-width:22px;min-height:22px;
+ margin:0 0 0 auto;padding:0;accent-color:#b32260;cursor:inherit;
+}
+#cloud20 fieldset:has(> label > input[type=checkbox]){min-inline-size:0}
+</style>
 </head>
 <body><section id="cloud20">
 <div class="login-brand31">
