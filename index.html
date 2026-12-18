@@ -175,6 +175,25 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 }
 #cloud20 fieldset:has(> label > input[type=checkbox]){min-inline-size:0}
 </style>
+<style>
+#cloud20 .planner-day[aria-current=date],#cloud20 .homeDay52[aria-current=date]{
+ background:#fff0f6;border-radius:12px;box-shadow:inset 4px 0 #ba145c;padding-inline:6px;
+}
+#cloud20 .planner-date[aria-current=date] b{color:#ae124f}
+#cloud20 .planner-date[aria-current=date]::after{
+ content:"今日";display:block;background:#b31657;color:white;border-radius:12px;font-size:12px;font-weight:700;
+}
+#cloud20 :is(.planner-grid,.schedule-grid037) button[aria-current=date]{
+ color:white;background:#b31657;font-weight:800;box-shadow:inset 0 0 0 2px #901146;line-height:1.15;
+}
+#cloud20 :is(.planner-grid,.schedule-grid037) button[aria-current=date]::after{
+ content:"今日";display:block;font-size:10px;line-height:1.2;
+}
+#cloud20 .schedule-grid037 button[aria-current=date][aria-pressed=true]{outline:2px solid #73143d;outline-offset:1px}
+#cloud20 #plannerToday58{float:right;width:auto;min-height:40px;padding:6px 14px;margin:0}
+#plannerJump28{min-height:44px}
+#plannerJump28 summary{padding-block:10px}
+</style>
 </head>
 <body><section id="cloud20">
 <div class="login-brand31">
@@ -234,6 +253,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button type="button" data-view="week" aria-pressed="false">週間一覧</button>
 <button type="button" data-view="calendar" aria-pressed="false">カレンダー</button>
 </div>
+<button type="button" class="soft" id="plannerToday58">今日へ</button>
 <details id="plannerJump28">
 <summary>年月を指定</summary>
 <form id="plannerJumpForm28">
@@ -877,16 +897,22 @@ async function appendAttendance44(panel,team,athlete,session){
    if(!current())return;
    root.replaceChildren();
    rows.sort((a,b)=>a.team_events.event_date.localeCompare(b.team_events.event_date));
-   if(!rows.length){root.textContent='今後の出欠対象予定はありません。';return;}
+
    const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'}).catch(()=>[]);
    if(!current())return;
    const names=new Map(locations.map(l=>[l.id,l.name]));
    const scope=document.createElement('select');scope.setAttribute('aria-label','出欠の拠点');scope.add(new Option('全拠点',''));
-   for(const id of new Set(rows.map(r=>r.team_events.calendar_location_id).filter(Boolean)))scope.add(new Option(names.get(id)||rows.find(r=>r.team_events.calendar_location_id===id)?.team_events.location||'登録済み拠点',id));
+   for(const id of new Set([...names.keys(),...rows.map(r=>r.team_events.calendar_location_id).filter(Boolean)]))scope.add(new Option(names.get(id)||rows.find(r=>r.team_events.calendar_location_id===id)?.team_events.location||'登録済み拠点',id));
    if(rows.some(r=>!r.team_events.calendar_location_id))scope.add(new Option('拠点指定なし','unassigned'));
+   watchLocations58(scope,team,items=>syncOptions58(scope,items,true));
    root.append(scope);
    const forms=[];
-   const filter=()=>{for(const [form,id] of forms)form.hidden=!!venueFilter&&venueFilter!==id;};
+   const noEvents=document.createElement('p');root.append(noEvents);
+   const filter=()=>{
+    for(const [form,id] of forms)form.hidden=!!venueFilter&&venueFilter!==id;
+    noEvents.hidden=forms.some(([form])=>!form.hidden);
+    noEvents.textContent=venueFilter?'この拠点の出欠対象予定はありません。':'今後の出欠対象予定はありません。';
+   };
    if(!Array.from(scope.options).some(option=>option.value===venueFilter))venueFilter='';
    scope.value=venueFilter;
    scope.onchange=()=>{venueFilter=scope.value;filter();};
@@ -1205,11 +1231,12 @@ async function loadHome45(){
  const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'},current).catch(()=>[]);
  if(!current())return;
  const names=new Map(locations.map(l=>[l.id,l.name]));
- for(const id of new Set(attendance.map(r=>r.team_events.calendar_location_id).filter(Boolean)))scope.add(new Option(names.get(id)||'登録済み拠点',id));
+ for(const id of new Set([...names.keys(),...attendance.map(r=>r.team_events.calendar_location_id).filter(Boolean)]))scope.add(new Option(names.get(id)||'登録済み拠点',id));
  if(attendance.some(r=>!r.team_events.calendar_location_id))scope.add(new Option('拠点指定なし','unassigned'));
+ watchLocations58(scope,team,items=>syncOptions58(scope,items,true));
  const results=document.createElement('div');box.append(scope,results);
  function drawAttendance(){results.replaceChildren();const visible=[...groups.values()].filter(g=>!scope.value||(g[0].team_events.calendar_location_id||'unassigned')===scope.value);
- if(!visible.length){const p=document.createElement('p');p.textContent='本日の出欠対象予定はありません。';results.append(p);}
+ if(!visible.length){const p=document.createElement('p');p.textContent=scope.value?'この拠点の本日の出欠対象予定はありません。':'本日の出欠対象予定はありません。';results.append(p);}
  for(const group of visible){const title=document.createElement('h4');const event=group[0].team_events;const period=event.end_date&&event.end_date!==event.event_date?event.event_date+'〜'+event.end_date:null;title.textContent=[event.title,names.get(event.calendar_location_id)||event.location,period].filter(Boolean).join(' ／ ');results.append(title);
  const stats=document.createElement('div');stats.className='homeStats52';for(const [status,label,color] of [['attending','参加予定','#15803d'],['absent','欠席','#dc2626'],['undecided','未定','#202124']]){const cell=document.createElement('div'),caption=document.createElement('span'),count=document.createElement('strong');caption.textContent=label;count.textContent=group.filter(x=>x.status===status).length+'名';count.style.color=color;cell.append(caption,count);stats.append(cell);}results.append(stats);
  const abs=document.createElement('div');abs.className='homeAbs52';for(const row of group.filter(x=>x.status==='absent')){const line=document.createElement('div');line.textContent=(row.athletes?.name||'選手')+'：'+(row.reason||'理由未入力');abs.append(line);}if(abs.childNodes.length)results.append(abs);}}scope.onchange=drawAttendance;drawAttendance();
@@ -1232,7 +1259,7 @@ async function loadHome45(){
  const rows=await request('/rest/v1/training_menus?'+params);
  if(!valid())return;menus.replaceChildren();
  if(!rows.length){const p=document.createElement('p');p.textContent='公開済みメニューはありません。';menus.append(p);}
- for(const row of rows){const item=document.createElement('details');item.className='homeDay52';const summary=document.createElement('summary'),date=document.createElement('span'),name=document.createElement('span');const d=new Date(row.training_date+'T12:00:00');date.textContent=d.getDate()+' '+['日','月','火','水','木','金','土'][d.getDay()];if(d.getDay()===0)date.style.color='#dc2626';if(d.getDay()===6)date.style.color='#2563eb';name.textContent=row.detail.split('\n')[0];summary.append(date,name);const detail=document.createElement('p');detail.style.whiteSpace='pre-wrap';detail.textContent=row.detail+(row.notes?'\n'+row.notes:'');item.append(summary,detail);menus.append(item);}
+ for(const row of rows){const item=document.createElement('details');item.className='homeDay52';if(row.training_date===today)item.setAttribute('aria-current','date');const summary=document.createElement('summary'),date=document.createElement('span'),name=document.createElement('span');const d=new Date(row.training_date+'T12:00:00');date.textContent=(row.training_date===today?'今日 ':'')+d.getDate()+' '+['日','月','火','水','木','金','土'][d.getDay()];if(d.getDay()===0)date.style.color='#dc2626';if(d.getDay()===6)date.style.color='#2563eb';name.textContent=row.detail.split('\n')[0];summary.append(date,name);const detail=document.createElement('p');detail.style.whiteSpace='pre-wrap';detail.textContent=row.detail+(row.notes?'\n'+row.notes:'');item.append(summary,detail);menus.append(item);}
  }catch{if(valid())showRetry(menus,'練習メニューを取得できませんでした。','練習メニューを再取得',loadMenus);}
  }
  await Promise.all([loadAttendance(),loadMenus()]);
@@ -1443,6 +1470,13 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  const locationNames=new Map(locations.map(l=>[l.id,l.name]));
  const person=scheduleSelect037('選手の表示',[['','全員'],...athletes.map(a=>[a.id,a.name])]);
  const filter=scheduleSelect037('予定の絞り込み',[['all','全拠点'],['affiliation','所属拠点'],['personal','個人予定'],['team','チーム予定']]);
+ const setSites=items=>{
+  const previous=filter.select.value;
+  for(const o of [...filter.select.options].slice(4))o.remove();
+  for(const l of items)filter.select.add(new Option(l.name,'site:'+l.id));
+  if([...filter.select.options].some(o=>o.value===previous))filter.select.value=previous;
+ };
+ setSites(locations);
  const monthView=scheduleButton037('月間カレンダー',()=>setMode(false));
  const yearView=scheduleButton037('年間スケジュール',()=>setMode(true));
  const heading=scheduleElement037('strong');
@@ -1450,16 +1484,23 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  const message=scheduleElement037('p');message.setAttribute('role','status');
  const nav=scheduleElement037('div');nav.className='schedule-actions037';nav.append(back,heading,next);
  const editor=document.createElement('div'),display=document.createElement('div'),details=document.createElement('div');
- const now=new Date();
+ const now=new Date(trainingToday039()+'T12:00:00');
  let month=new Date(now.getFullYear(),now.getMonth(),1),day=plannerIso26(now),annual=false,loadedYear,rows=[],generation=0;
  const fiscal=()=>month.getFullYear()-(month.getMonth()<3?1:0);
  const iso=(y,m,d)=>plannerIso26(new Date(y,m,d));
  const controls=scheduleElement037('div');controls.className='schedule-actions037';
- controls.append(yearView,monthView);
+ controls.append(yearView,monthView,scheduleButton037('今日へ',()=>{
+  day=trainingToday039();month=new Date(day.slice(0,7)+'-01T12:00:00');annual=false;refresh();
+ }));
  const create=scheduleButton037('予定を追加',()=>edit());
  create.hidden=!coach&&!editable.length;
  view.replaceChildren(controls,person.wrap,filter.wrap,nav,create,message,editor,display,details);
  person.select.onchange=filter.select.onchange=draw;
+ watchLocations58(view,team,items=>{
+  locations=items.filter(l=>l.is_active!==false);
+  for(const l of items)locationNames.set(l.id,l.name);
+  setSites(locations);draw();
+ });
  function setMode(value){annual=value;draw();}
  function move(delta){
   month=new Date(month.getFullYear()+(annual?delta:0),month.getMonth()+(annual?0:delta),1);
@@ -1497,6 +1538,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  function filtered(){
   const athlete=person.select.value,mode=filter.select.value;
   const sites=new Set(affiliations.filter(a=>people.has(a.athlete_id)&&(!athlete||a.athlete_id===athlete)).map(a=>a.location_id));
+  if(mode.startsWith("site:"))return rows.filter(r=>r.common&&r.calendar_location_id===mode.slice(5));
   return rows.filter(r=>r.common
    ? mode!=='personal'&&(mode!=='affiliation'||!r.calendar_location_id||sites.has(r.calendar_location_id))
    : (mode==='all'||mode==='personal')&&(!athlete||r.athlete_id===athlete));
@@ -1526,6 +1568,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
    const date=iso(y,m,n),events=visible.filter(r=>r.start_date<=date&&r.end_date>=date);
    const button=scheduleButton037(String(n),()=>{day=date;draw();display.querySelector('[aria-pressed="true"]')?.focus();});
+   if(date===trainingToday039())button.setAttribute('aria-current','date');
    button.setAttribute('aria-label',date+' '+events.length+'件');button.setAttribute('aria-pressed',String(date===day));
    const marks=scheduleElement037('span');marks.className='schedule-marks037';marks.setAttribute('aria-hidden','true');
    for(const kind of new Set(events.map(e=>e.cancelled?'closure':e.kind))){const mark=document.createElement('i');mark.style.backgroundColor=(scheduleKinds037[kind]||scheduleKinds037.other)[1];marks.append(mark);}
@@ -1586,6 +1629,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   const [goalBox,goal]=field('目標記録','goal','text',row?.goal,120);
   const venue=scheduleSelect037('登録済み拠点',[['','指定なし'],...locations.map(l=>[l.id,l.name])]);
   venue.select.value=row?.calendar_location_id||'';
+  watchLocations58(venue.select,team,items=>syncOptions58(venue.select,items));
   const feedback=scheduleElement037('p');feedback.setAttribute('role','status');
   const save=scheduleElement037('button','予定を保存');save.type='submit';save.className='primary';
   function syncKind(){const competition=kind.select.value==='competition';disciplineBox.hidden=goalBox.hidden=!competition;}
@@ -2510,11 +2554,16 @@ async function openStaffDashboard040(){
     const data=await request('/rest/v1/rpc/staff_dashboard_040',{method:'POST',body:JSON.stringify({t,day})});
     if(!alive())return;
     const filters=document.createElement('div');filters.className='staff-filters040';
+    const registered=await scheduleRows037('team_locations',{team_id:'eq.'+t,is_active:'eq.true',select:'id,name',order:'name,id'},alive).catch(()=>[]);
+    if(!alive())return;
     const fields=[['種目','event'],['学年','grade'],['所属拠点','locations'],['練習グループ','group_name']];
     const controls=[];
     for(const [label,key] of fields){
-     const choices=[...new Set(data.athletes.flatMap(a=>a[key]||[]))].sort((a,b)=>a.localeCompare(b,'ja'));
+     const choices=[...new Set([...data.athletes.flatMap(a=>a[key]||[]),...(key==='locations'?registered.map(l=>l.name):[])])].sort((a,b)=>a.localeCompare(b,'ja'));
      const filter=scheduleSelect037(label,[['','すべて'],...choices.map(v=>[v,v])]);filter.select.onchange=draw;filters.append(filter.wrap);controls.push([key,filter.select]);
+     if(key==='locations')watchLocations58(filter.select,t,items=>{
+      for(const l of items)if(l.is_active!==false&&![...filter.select.options].some(o=>o.value===l.name))filter.select.add(new Option(l.name,l.name));
+     });
     }
     const details=document.createElement('div');details.className='staff-cards040';
     const daysLeft=date=>Math.round((new Date(date+'T00:00:00Z')-new Date(day+'T00:00:00Z'))/86400000);
@@ -2674,7 +2723,7 @@ async function renderFinance041(body,team,current){
   finally{register.disabled=false;}
  });
  body.append(controls,scheduleButton037('再集計',load),exportButton,register,feedback,list,transactions);
- let rows=[],generation=0;
+ let rows=[],generation=0,registeredSites=[];
  const match=(value,filter)=>filter==='all'||(filter==='unassigned'?value==null:value===filter.slice(2));
  const filtered=()=>rows.filter(r=>match(r.site,site.select.value)&&match(r.course,course.select.value));
  function filters(select,values){
@@ -2709,7 +2758,7 @@ async function renderFinance041(body,team,current){
   try{
    const result=await request('/rest/v1/rpc/club_finance_rows_041',{method:'POST',body:JSON.stringify({t:team,fiscal_year:yearValue})});
    if(!current()||g!==generation)return;
-   rows=result;filters(site.select,rows.map(r=>r.site));filters(course.select,rows.map(r=>r.course));draw();exportButton.disabled=false;
+   rows=result;filters(site.select,[...registeredSites,...rows.map(r=>r.site)]);filters(course.select,rows.map(r=>r.course));draw();exportButton.disabled=false;
   }catch(e){if(current()&&g===generation)list.textContent='収支データを取得できませんでした。';}
  }
  site.select.onchange=course.select.onchange=()=>{if(!exportButton.disabled)draw();};yearInput.onchange=load;load();
@@ -2717,6 +2766,8 @@ async function renderFinance041(body,team,current){
  try{
   const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'});
   if(!current())return;
+  registeredSites=locations.map(l=>l.name);
+  filters(site.select,[...registeredSites,...rows.map(r=>r.site)]);
   const choices=[['','拠点未割当'],...locations.map(l=>[l.id,l.name])],sites=new Map(locations.map(l=>[l.id,l.name]));
   const fields=[['title','名目','text',true,0,120],['amount','金額（円）','number',true,1,1000000000],
    ['location_id','記録する拠点',choices],['course','コース（任意）','text',false,0,100]];
@@ -2736,6 +2787,12 @@ async function renderFinance041(body,team,current){
   cashForm.elements.amount.step='1';cashForm.elements.occurred_on.value=trainingToday039();cashBody.append(ledger);
   const fixedForm=developmentForm038(fixedBody,[...fields,['from_month','開始月','month',true],['to_month','終了月（任意）','month']],
    (raw,status,form)=>write('club_expense_rules_041',raw,status,form,data=>({...data,from_month:data.from_month+'-01',to_month:data.to_month?data.to_month+'-01':null})),'固定経費ルールを保存');
+  watchLocations58(site.select,team,items=>{
+   registeredSites=items.map(l=>l.name);
+   filters(site.select,[...registeredSites,...rows.map(r=>r.site)]);
+   for(const loc of items)sites.set(loc.id,loc.name);
+   for(const form of [cashForm,fixedForm])syncOptions58(form.elements.location_id,items);
+  });
   fixedForm.elements.amount.step='1';fixedBody.append(rules);
   async function loadLedger(){
    try{
@@ -3595,6 +3652,7 @@ async function loadEvents46(keepMakeup=false){
   const events=await scheduleRows037('team_events',Object.fromEntries(parameters),current);
   if(!current())return;list.replaceChildren();
   const locationSelect=locationControl;
+  watchLocations58(locationSelect,team,items=>{syncOptions58(locationSelect,items);locationSelect.disabled=false;});
   try{const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name,id'},current);if(!current())return;for(const loc of locations)locationSelect.add(new Option(loc.name,loc.id));locationSelect.disabled=false;}catch{if(!current())return;locationSelect.replaceChildren(new Option('拠点取得失敗・一覧を更新',''));}
   if(!events.length){list.textContent=month?'この月の出欠対象予定はありません。':'今後の出欠対象予定はありません。';return;}
   for(const event of events){
@@ -3604,6 +3662,7 @@ async function loadEvents46(keepMakeup=false){
    const edit=document.createElement('form'),editMsg=document.createElement('p'),editSave=document.createElement('button'),cancel=document.createElement('button');
    const fields={};
    const venueLabel=document.createElement('label'),venueSelect=document.createElement('select');venueLabel.textContent='登録済み拠点';venueSelect.add(new Option('指定なし',''));for(const opt of locationControl.options){if(opt.value)venueSelect.add(new Option(opt.textContent,opt.value));}if(event.calendar_location_id&&![...venueSelect.options].some(o=>o.value===event.calendar_location_id))venueSelect.add(new Option('登録済み拠点（停止中または取得不可）',event.calendar_location_id));venueSelect.value=event.calendar_location_id||'';venueLabel.append(venueSelect);edit.append(venueLabel);fields.calendar_location_id=venueSelect;
+   watchLocations58(venueSelect,team,items=>syncOptions58(venueSelect,items));
    for(const [key,label,type] of [['title','名称','text'],['event_date','開催日','date'],['end_date','終了日','date'],['start_time','開始時刻','time'],['location','会場','text'],['notes','備考','text']]){
     const l=document.createElement('label'),input=document.createElement('input');input.type=type;input.value=type==='time'?(event[key]||'').slice(0,5):event[key]||'';input.required=['title','event_date'].includes(key);l.append(document.createTextNode(label),input);edit.append(l);fields[key]=input;
    }
@@ -3769,6 +3828,7 @@ function appendSharedDistance035(panel,team,session){
  const hint=document.createElement('p');hint.textContent='本人・関係保護者全員が氏名公開に同意した選手のみ表示します。匿名希望は現在非表示です。拠点不明の記録は全拠点にのみ含まれます。';
  root.append(heading,form,hint,out);panel.append(root);
  const current=()=>session===token&&root.isConnected;let generation=0;
+ watchLocations58(venue,team,items=>syncOptions58(venue,items,true));
  root.addEventListener('toggle',async()=>{if(!root.open||!current())return;try{const rows=await request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc'}));if(!current())return;const previous=venue.value;venue.replaceChildren(new Option('全拠点',''));for(const r of rows)venue.add(new Option(r.name+(r.is_active?'':'（停止中）'),r.id));venue.value=[...venue.options].some(o=>o.value===previous)?previous:'';}catch(e){if(current())out.textContent='拠点一覧を取得できませんでした。';}});
  for(const s of [period,school,category,venue])s.onchange=()=>{generation++;out.replaceChildren();run.disabled=false;};
  form.onsubmit=async e=>{e.preventDefault();if(!current()||run.disabled)return;const g=++generation;run.disabled=true;out.textContent='集計中…';const now=new Date(),from=new Date(now.getFullYear(),now.getMonth(),1),to=new Date(now.getFullYear(),now.getMonth()+1,0);if(period.value==='week'){from.setMonth(now.getMonth(),now.getDate()-((now.getDay()+6)%7));to.setTime(from.getTime());to.setDate(from.getDate()+6);}if(period.value==='year'){from.setMonth(0,1);to.setMonth(11,31);}
@@ -4101,10 +4161,41 @@ async function loadCompetitionSelection56(message='',resume=null){
   restoreFocus(target||feedback);
  }catch(e){if(current()){pb.replaceChildren();restoreFocus(competitionHistoryRetry56(root,()=>loadCompetitionSelection56(message,resume&&{...resume,focus:true}),message));}}
 }
-let locationCache58=[];
-async function loadLocations58(){const team=$('team21').value,session=token,root=$('locationRows58'),status=$('locationStatus58');root.replaceChildren();status.textContent='取得中…';try{const rows=await request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc'}));if(session!==token||team!==$('team21').value)return;locationCache58=rows;status.textContent=rows.length+'拠点';for(const row of rows){const line=document.createElement('div');line.className='item';const name=document.createElement('strong');name.textContent=row.name+(row.is_active?'':'（停止中）');const toggle=document.createElement('button');toggle.type='button';toggle.className='soft';toggle.textContent=row.is_active?'利用停止':'再開';toggle.onclick=async()=>{toggle.disabled=true;try{await request('/rest/v1/team_locations?id=eq.'+row.id,{method:'PATCH',body:JSON.stringify({is_active:!row.is_active})});loadLocations58();}catch(e){status.textContent='変更できません。権限またはDB設定を確認してください。';toggle.disabled=false;}};line.append(name,toggle);root.append(line);}}catch(e){if(session===token)status.textContent='拠点を取得できません。拠点用DB設定の適用状況を確認してください。';}}
+// Refresh only mounted controls for the edited team. Keep unsaved form data.
+const locationViews58=new WeakMap();
+function watchLocations58(node,team,refresh){
+ node.dataset.locationView='true';
+ locationViews58.set(node,{team,refresh});
+}
+function notifyLocations58(team,rows){
+ for(const node of document.querySelectorAll('[data-location-view]')){
+  const view=locationViews58.get(node);
+  if(view?.team===team)view.refresh(rows);
+ }
+}
+function syncOptions58(select,rows,keepHistory=false){
+ const previous=select.value;
+ const keep=new Set(rows.filter(l=>keepHistory||l.is_active!==false).map(l=>l.id));
+ for(const opt of [...select.options]){
+  if(!opt.value||opt.value==='unassigned'||keep.has(opt.value))continue;
+  if(opt.value===previous){opt.disabled=true;continue;}
+  opt.remove();
+ }
+ for(const loc of rows){
+  if(!keep.has(loc.id))continue;
+  let option=[...select.options].find(o=>o.value===loc.id);
+  if(!option){option=new Option(loc.name,loc.id);select.add(option);}
+  option.disabled=false;
+  option.textContent=loc.name+(loc.is_active===false?'（停止中）':'');
+ }
+ if([...select.options].some(o=>o.value===previous))select.value=previous;
+}
+let locationRevision58=0;
+async function loadLocations58(changed=false){const revision=++locationRevision58,team=$('team21').value,session=token,root=$('locationRows58'),status=$('locationStatus58');root.replaceChildren();status.textContent='取得中…';try{const rows=await request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc'}));if(session!==token||team!==$('team21').value||revision!==locationRevision58)return;
+if(changed)notifyLocations58(team,rows);
+status.textContent=rows.length+'拠点';for(const row of rows){const line=document.createElement('div');line.className='item';const name=document.createElement('strong');name.textContent=row.name+(row.is_active?'':'（停止中）');const toggle=document.createElement('button');toggle.type='button';toggle.className='soft';toggle.textContent=row.is_active?'利用停止':'再開';toggle.onclick=async()=>{toggle.disabled=true;try{await request('/rest/v1/team_locations?id=eq.'+row.id,{method:'PATCH',body:JSON.stringify({is_active:!row.is_active})});if(session===token&&team===$('team21').value)await loadLocations58(true);}catch(e){status.textContent='変更できません。権限またはDB設定を確認してください。';toggle.disabled=false;}};line.append(name,toggle);root.append(line);}}catch(e){if(session===token)status.textContent='拠点を取得できません。拠点用DB設定の適用状況を確認してください。';}}
 $('locationAdmin58').addEventListener('toggle',()=>{if($('locationAdmin58').open)loadLocations58();});
-$('locationCreate58').onsubmit=async e=>{e.preventDefault();const team=$('team21').value,name=$('locationName58').value.trim(),button=e.target.querySelector('button');if(!name||!team)return;button.disabled=true;try{await request('/rest/v1/team_locations',{method:'POST',body:JSON.stringify({team_id:team,name})});$('locationName58').value='';$('locationStatus58').textContent='拠点を追加しました。';await loadLocations58();}catch(err){$('locationStatus58').textContent='追加できません。拠点用DB設定の適用状況を確認してください。';}finally{button.disabled=false;}};
+$('locationCreate58').onsubmit=async e=>{e.preventDefault();const team=$('team21').value,session=token,name=$('locationName58').value.trim(),button=e.target.querySelector('button');if(!name||!team)return;button.disabled=true;try{await request('/rest/v1/team_locations',{method:'POST',body:JSON.stringify({team_id:team,name})});if(session!==token||team!==$('team21').value)return;$('locationName58').value='';await loadLocations58(true);}catch(err){$('locationStatus58').textContent='追加できません。拠点用DB設定の適用状況を確認してください。';}finally{button.disabled=false;}};
 async function appendAthleteLocations58(card,team,athlete,generation){
  const box=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
  summary.textContent='所属拠点の設定';box.append(summary,body);card.append(box);
@@ -4119,21 +4210,31 @@ async function appendAthleteLocations58(card,team,athlete,generation){
    const [locations,chosen]=await Promise.all([request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})),read()]);
    if(!current())return;
    body.replaceChildren();
-   if(!locations.length){body.textContent='先に拠点管理で拠点を登録してください。';return;}
+   const empty=document.createElement('p');empty.textContent='先に拠点管理で拠点を登録してください。';empty.hidden=!!locations.length;body.append(empty);
    const inputs=new Map(),save=document.createElement('button'),msg=document.createElement('p');
    save.type='button';save.textContent='所属拠点を更新';save.disabled=true;msg.setAttribute('role','status');
    const pending=new Set();
    const changes=()=>[...inputs].filter(([id,cb])=>pending.has(id)||cb.checked!==chosen.has(id));
-   for(const loc of locations){
+   function appendLocation(loc){
     const label=document.createElement('label'),cb=document.createElement('input');
     cb.type='checkbox';cb.checked=chosen.has(loc.id);inputs.set(loc.id,cb);
     cb.onchange=()=>{
      save.disabled=!changes().length;
      msg.textContent=save.disabled?'':'未保存の変更があります。所属拠点を更新してください。';
     };
-    label.append(cb,document.createTextNode(loc.name));body.append(label);
+    label.append(cb,document.createTextNode(loc.name));body.insertBefore(label,save);
    }
-   body.append(save,msg);
+   body.append(save,msg);save.hidden=!locations.length;
+   for(const loc of locations)appendLocation(loc);
+   watchLocations58(box,team,items=>{
+    for(const loc of items){
+     if(loc.is_active!==false&&!inputs.has(loc.id))appendLocation(loc);
+     if(loc.is_active===false&&inputs.has(loc.id)){
+      inputs.get(loc.id).parentNode.remove();inputs.delete(loc.id);pending.delete(loc.id);
+     }
+    }
+    empty.hidden=inputs.size>0;save.hidden=!inputs.size;
+   });
    save.onclick=async()=>{
     if(save.disabled||!current())return;
     save.disabled=true;inputs.forEach(cb=>cb.disabled=true);msg.textContent='更新中…';
@@ -4394,7 +4495,7 @@ let menuGeneration23=0;
 let menuContext24=0;
 let editingMenu24=null;
 const weekdays26=['日','月','火','水','木','金','土'];
-let plannerDate26=new Date();
+let plannerDate26=new Date(trainingToday039()+'T12:00:00');
 let plannerMode26='month';
 let plannerRows26=[];
 let menuNextOffset25=null;
@@ -4541,7 +4642,13 @@ $('plannerJumpForm28').onsubmit=event=>{
   }
   $('plannerJumpStatus28').textContent='年月を入力してください。例：2027-01';
 };
-$('plannerCurrent28').onclick=()=>plannerGo28(new Date());
+$('plannerCurrent28').onclick=()=>plannerGo28(new Date(trainingToday039()+'T12:00:00'));
+$('plannerToday58').onclick=async()=>{
+  plannerDate26=new Date(trainingToday039()+'T12:00:00');
+  updatePlannerHeading26();
+  await loadMenus23();
+  $('menuList23').querySelector('[aria-current=date]')?.scrollIntoView({block:'center'});
+};
 
 function updatePlannerHeading26(){
   const [first,end]=plannerRange26();
@@ -4634,7 +4741,7 @@ function diaryScores64(initial={},fatigueAvailable=true){
   clear:()=>{state.intensity=state.fatigue=null;refreshers.forEach(refresh=>refresh());}};
 }
 function diaryDistance035(initial=null){const root=document.createElement('label'),input=document.createElement('input');root.textContent='実走距離（km・任意）';input.type='number';input.min='0';input.max='999999';input.step='0.001';input.value=initial??'';input.setAttribute('aria-label','実走距離（km）');root.append(input);return {root,value:()=>input.value===''?null:Number(input.value),clear:()=>{input.value='';}};}
-function diaryVenue035(team,initial=null,name=''){const root=document.createElement('label'),select=document.createElement('select');root.textContent='実際の練習拠点（任意）';select.setAttribute('aria-label','実際の練習拠点');select.add(new Option('指定なし',''));if(initial)select.add(new Option(name||'登録済み拠点',initial));select.value=initial||'';root.append(select);const session=token;request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})).then(rows=>{if(session!==token)return;for(const row of rows){if(![...select.options].some(o=>o.value===row.id))select.add(new Option(row.name,row.id));}}).catch(()=>{if(session===token){const hint=document.createElement('small');hint.textContent='拠点一覧を取得できませんでした。';root.append(hint);}});return {root,value:()=>select.value||null,clear:()=>{select.value='';}};}
+function diaryVenue035(team,initial=null,name=''){const root=document.createElement('label'),select=document.createElement('select');root.textContent='実際の練習拠点（任意）';select.setAttribute('aria-label','実際の練習拠点');select.add(new Option('指定なし',''));if(initial)select.add(new Option(name||'登録済み拠点',initial));select.value=initial||'';root.append(select);watchLocations58(select,team,items=>syncOptions58(select,items));const session=token;request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})).then(rows=>{if(session!==token)return;for(const row of rows){if(![...select.options].some(o=>o.value===row.id))select.add(new Option(row.name,row.id));}}).catch(()=>{if(session===token){const hint=document.createElement('small');hint.textContent='拠点一覧を取得できませんでした。';root.append(hint);}});return {root,value:()=>select.value||null,clear:()=>{select.value='';}};}
 const diaryWeather036={sunny:['☀️','晴れ'],cloudy:['☁️','曇り'],rain:['☔','雨'],snow:['❄️','雪'],other:['…','その他']};
 const diarySurfaces036={track:'トラック',road:'ロード',grass:'芝',dirt:'土',other:'その他'};
 const diaryDirections036={N:'北',NE:'北東',E:'東',SE:'南東',S:'南',SW:'南西',W:'西',NW:'北西',calm:'無風'};
@@ -4911,6 +5018,7 @@ $('ranking41').addEventListener('toggle',async()=>{
  rankingPages68((cursor,limit)=>request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name',order:'id.asc',limit:String(limit),...(cursor?{id:'gt.'+cursor}:{})})),current),
  request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc,id.asc'})).catch(()=>null)]);
  if(!current())return;
+ watchLocations58($('rankingScope58'),team,items=>syncOptions58($('rankingScope58'),items,true));
  if(!Array.isArray(locations))$('rankingScopeNote58').textContent='拠点一覧を取得できませんでした。全拠点の集計は使えます。';
  else for(const loc of locations)$('rankingScope58').add(new Option(loc.name+(loc.is_active?'':'（停止中）'),loc.id));
  for(const m of metrics)$('rankingMetric41').add(new Option(m.label+'（'+m.unit+'）',m.id));
@@ -5144,6 +5252,7 @@ function renderPlanner26(generation){
   grid.replaceChildren();
   grid.hidden=plannerMode26!=='calendar';
   const [first,end]=plannerRange26();
+  const today=trainingToday039();
   const days=new Map();
   for(const row of plannerRows26){
     if(!days.has(row.training_date))days.set(row.training_date,[]);
@@ -5167,6 +5276,11 @@ function renderPlanner26(generation){
     date.className='planner-date';
     date.dataset.weekday=day.getDay();
     date.dateTime=key;
+    if(key===today){
+      line.setAttribute('aria-current','date');
+      date.setAttribute('aria-current','date');
+      date.setAttribute('aria-label','今日 '+key);
+    }
     const number=document.createElement('b');
     number.textContent=String(day.getDate()).padStart(2,'0');
     date.append(number,weekdays26[day.getDay()]);
@@ -5219,6 +5333,7 @@ function renderPlanner26(generation){
       const button=document.createElement('button');
       button.type='button';
       button.textContent=day.getDate();
+      if(key===today)button.setAttribute('aria-current','date');
       button.dataset.scheduled=String(rows.length>0);
       button.setAttribute('aria-label',key+' '+(rows.length?rows.length+'件':'予定なし'));
       button.onclick=()=>line.scrollIntoView({block:'center'});

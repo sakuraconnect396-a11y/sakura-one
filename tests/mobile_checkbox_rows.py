@@ -8,6 +8,7 @@ def check(browser, root):
     source = (root / "index.html").read_text()
     head = source.split("</head>")[0]
     locations = source[source.index("async function appendAthleteLocations58("):].split("\n}",1)[0]+"\n}"
+    locations=source[source.index("const locationViews58="):source.index("let locationRevision58=")]+locations
     def respond(route):
         url = route.request.url
         if url == "https://fixture.invalid/":
