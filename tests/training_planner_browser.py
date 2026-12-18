@@ -195,7 +195,13 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path == "/rest/v1/team_events" and parse_qs(url.query).get("event_type")==["eq.practice"]:
+            query=parse_qs(url.query)
+            assert query["cancelled"]==["eq.false"] and query["calendar_closure"]==["eq.false"]
+            include=self.practice and query["event_date"][0][3:]>"2026-12-18" and query["or"][0][14:24]<="2026-12-18" and query.get("team_id")!=["eq.fixture-other-team"]
+            route.fulfill(json=[dict(self.practice,team_locations={"name":"世田谷"})] if include else [])
         elif url.path == "/rest/v1/team_events" and request.method == "POST":
+            assert request.post_data_json["calendar_location_id"]=="世田谷"
             data=request.post_data_json
             assert data["title"]=="練習" and data["event_type"]=="practice"
             assert data["event_date"]=="2026-12-18" and data["attendance_required"]
@@ -232,6 +238,8 @@ class TrainingApi:
                      event_type="camp" if end else "practice", cancelled=False)
                 for i, title, start, end in matching[offset:offset + 200]
             ])
+        elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("event_id") == ["eq.new-practice"]:
+            route.fulfill(json=[dict(athlete_id="fixture",status="absent",reason="学校行事",athletes=dict(name="架空選手",status="active"))])
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("event_id") == ["eq.ongoing"]:
             query = parse_qs(url.query)
             self.event_attendance_reads += 1
@@ -714,6 +722,7 @@ def check_views(page):
     expect(page.locator(".planner-day")).to_have_count(7)
     page.get_by_role("button", name="カレンダー").click()
     expect(page.locator("#plannerGrid26")).to_be_visible()
+    expect(page.locator('#plannerGrid26 button[aria-label^="2026-12-18"]')).to_have_attribute("data-scheduled","true")
     expect(page.locator("#plannerGrid26 button[aria-current=date]")).to_have_text("11")
     expect(page.locator(".planner-day[aria-current=date]")).to_have_id("training-day-2026-12-11")
     page.locator("#plannerNext26").click()
@@ -919,6 +928,8 @@ def check_coach_attendance_navigation(page, api):
     kind.select_option("practice")
     assert title.evaluate("el=>!el.required && el.checkValidity()")
     form.locator("input[name=date]").fill("2026-12-18")
+    assert form.locator("#eventLocation47").evaluate("el=>el.required && !el.checkValidity()")
+    form.locator("#eventLocation47").select_option(label="世田谷")
     menu.fill("アップ\n400m × 5本")
     form.locator("textarea[name=notes]").fill("飲み物")
     form.get_by_role("button",name="予定を登録").click()
@@ -929,6 +940,14 @@ def check_coach_attendance_navigation(page, api):
     expect(card).to_have_count(1)
     expect(card.get_by_label("練習メニュー（任意）")).to_have_value("アップ\n400m × 5本")
     expect(card.get_by_label("備考")).to_have_value("飲み物")
+    scheduled=page.locator("#training-day-2026-12-18 .planner-menu").filter(has_text="世田谷")
+    expect(scheduled).to_contain_text("400m × 5本")
+    expect(scheduled).not_to_contain_text("飲み物")
+    expect(scheduled.locator("button")).to_have_count(0)
+    card.locator(":scope > summary").click()
+    expect(card.get_by_text("架空選手 ／ 欠席 ／ 学校行事")).to_be_visible()
+    expect(card.locator("[aria-label=参加対象を追加]")).to_have_count(0)
+    card.locator(":scope > summary").click()
     page.locator("#eventCreate47 > summary").click()
     month = root.get_by_label("出欠管理の対象月")
     month.fill("2026-12")

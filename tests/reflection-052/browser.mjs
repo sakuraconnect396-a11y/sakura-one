@@ -245,6 +245,7 @@ const setup=async(browser,device)=>{
     {...absence,event_id:'fixture-second-practice',status:'attending',reason:null,team_events:{title:'別拠点の予定',event_date:'2035-11-24',location:'架空の西拠点',calendar_location_id:'fixture-west'}},
    ];
   }
+  if(path==='/rest/v1/team_events'&&url.searchParams.get('event_type')==='eq.practice')data=[];
   if(path==='/rest/v1/team_events'&&auth==='coach'&&url.searchParams.get('select')?.includes('calendar_location_id')&&url.searchParams.get('order')==='event_date.asc,id.asc'){
    if(url.searchParams.has('event_date')){
     assert.deepEqual(url.searchParams.getAll('event_date'),['lt.2026-12-01']);
