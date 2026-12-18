@@ -24,6 +24,7 @@ class TrainingApi:
         self.accept_denied = True
         self.accept_calls = 0
         self.signups = 0
+        self.practice = None
         self.home_menu_failed = False
         self.home_attendance_failed = False
         self.home_attendance_requests = 0
@@ -194,6 +195,13 @@ class TrainingApi:
         elif url.path == "/rest/v1/rpc/revoke_invite":
             assert request.post_data_json == {"p_code": INVITE_CODE}
             route.fulfill(json=not self.revoke_denied)
+        elif url.path == "/rest/v1/team_events" and request.method == "POST":
+            data=request.post_data_json
+            assert data["title"]=="練習" and data["event_type"]=="practice"
+            assert data["event_date"]=="2026-12-18" and data["attendance_required"]
+            assert "400m × 5本" in data["notes"] and "飲み物" in data["notes"]
+            self.practice=dict(data,id="new-practice")
+            route.fulfill(status=201,json=[{"id":"new-practice"}])
         elif url.path == "/rest/v1/team_events" and "calendar_location_id" in parse_qs(url.query).get("select", [""])[0] and parse_qs(url.query).get("attendance_required") == ["eq.true"]:
             query = parse_qs(url.query)
             assert query["team_id"] in (["eq.fixture-team"], ["eq.fixture-other-team"])
@@ -216,9 +224,11 @@ class TrainingApi:
             assert query["order"] == ["event_date.asc,id.asc"] and query["limit"] == ["200"]
             events += [(f"future-{i:03d}", f"追加の架空大会{i:03d}", "2026-12-20", None) for i in range(201)]
             offset = int(query["offset"][0])
+            if self.practice:
+                events.append(("new-practice","練習","2026-12-18",None))
             matching = sorted((e for e in events if (e[3] or e[2]) >= first), key=lambda e: (e[2], e[0]))
             route.fulfill(json=[
-                dict(id=i, title=title, event_date=start, end_date=end,
+                self.practice if i=="new-practice" else dict(id=i, title=title, event_date=start, end_date=end,
                      event_type="camp" if end else "practice", cancelled=False)
                 for i, title, start, end in matching[offset:offset + 200]
             ])
@@ -255,7 +265,7 @@ class TrainingApi:
             ]
             route.fulfill(json=[
                 dict(event_id=i, status="attending", reason=None, updated_at="2026-12-09T09:00:00Z",
-                     team_events=dict(title=title, event_date=start, end_date=end, event_type=kind))
+                     team_events=dict(title=title, event_date=start, end_date=end, event_type=kind,notes=self.practice["notes"] if kind=="practice" and self.practice else None))
                 for i, title, start, end, kind, cancelled in events
                 if (end or start) >= "2026-12-11" and not cancelled
             ])
@@ -775,6 +785,8 @@ def check_member_attendance_dates(page):
     camp = panel.locator("form").filter(has_text="開催中の架空合宿")
     expect(camp).to_contain_text("2026-12-09〜2026-12-11")
     expect(camp.get_by_role("button", name="出欠を保存")).to_be_enabled()
+    expect(panel.get_by_text("400m × 5本",exact=False)).to_be_visible()
+    expect(panel.get_by_text("飲み物",exact=False)).to_have_count(0)
     expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
     expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
     expect(panel.get_by_text("終了済みの架空合宿", exact=False)).to_have_count(0)
@@ -895,6 +907,29 @@ def check_coach_attendance_navigation(page, api):
     expect(root.get_by_text("2026-12-20 ／ 追加の架空大会200", exact=True)).to_be_visible()
     expect(root.get_by_text("今日の練習", exact=False)).to_be_visible()
     expect(root.get_by_text("終了した練習", exact=False)).to_have_count(0)
+    page.locator("#eventCreate47 > summary").click()
+    form=page.locator("#eventForm47")
+    kind=form.locator("select[name=kind]")
+    title=form.locator("input[name=title]")
+    menu=form.locator("textarea[name=practice_menu]")
+    for required_kind in ("competition","camp"):
+        kind.select_option(required_kind)
+        assert title.evaluate("el=>el.required && !el.checkValidity()")
+        expect(menu).to_be_hidden()
+    kind.select_option("practice")
+    assert title.evaluate("el=>!el.required && el.checkValidity()")
+    form.locator("input[name=date]").fill("2026-12-18")
+    menu.fill("アップ\n400m × 5本")
+    form.locator("textarea[name=notes]").fill("飲み物")
+    form.get_by_role("button",name="予定を登録").click()
+    expect(page.locator("#eventStatus47")).to_contain_text("登録しました")
+    expect(menu).to_be_hidden()
+    assert title.evaluate("el=>el.required")
+    card=root.locator("details").filter(has_text="2026-12-18 ／ 練習")
+    expect(card).to_have_count(1)
+    expect(card.get_by_label("練習メニュー（任意）")).to_have_value("アップ\n400m × 5本")
+    expect(card.get_by_label("備考")).to_have_value("飲み物")
+    page.locator("#eventCreate47 > summary").click()
     month = root.get_by_label("出欠管理の対象月")
     month.fill("2026-12")
     month.blur()  # WebKit commits text-backed month inputs on focus loss.
