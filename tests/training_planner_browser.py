@@ -210,6 +210,13 @@ class TrainingApi:
             assert query["updated_at"]==["eq.2026-12-09T09:00:00Z"]
             assert request.post_data_json==dict(status="absent",reason="学校行事")
             route.fulfill(json=[dict(event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
+        elif url.path == "/rest/v1/team_events" and request.method=="PATCH":
+            query=parse_qs(url.query)
+            assert query["id"]==["eq.new-practice"] and query["notes"]==["eq."+self.practice["notes"]]
+            assert list(request.post_data_json)==["notes"]
+            self.practice.update(request.post_data_json)
+            assert "飲み物" in self.practice["notes"] and "400m × 5本" in self.practice["notes"]
+            route.fulfill(json=[{"id":"new-practice"}])
         elif url.path == "/rest/v1/team_events" and parse_qs(url.query).get("event_type")==["eq.practice"]:
             query=parse_qs(url.query)
             assert query["cancelled"]==["eq.false"] and query["calendar_closure"]==["eq.false"]
@@ -465,6 +472,11 @@ class TrainingApi:
         if "id" in query:
             row_id = query["id"][0].removeprefix("eq.")
             row = next(item for item in self.rows if item["id"] == row_id)
+            if row_id=="month-end" and request.method=="PATCH":
+                assert query["draft"]==["eq.false"] and query["detail"]==["eq."+row["detail"]]
+                row.update(request.post_data_json)
+                route.fulfill(json=[{"id":row_id}])
+                return
             assert query["draft"] == ["eq.true"]
             if request.method == "GET":
                 response = dict(row, notes="他のコーチが更新") if row_id == self.conflict_id else row
@@ -734,7 +746,16 @@ def check_views(page):
     expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
     page.get_by_role("button", name="週間一覧").click()
     expect(page.locator(".planner-day")).to_have_count(7)
-    page.get_by_role("button", name="カレンダー").click()
+    expect(page.locator("#plannerGrid26")).to_be_hidden()
+    expect(page.locator("#planner26 [data-view]")).to_have_count(2)
+    page.get_by_role("button", name="月間一覧").click()
+    expect(page.locator('#plannerGrid26 button[aria-label^="2026-12-18"] i[data-kind=rest]')).to_have_count(1)
+    published=page.locator("#training-day-2026-12-31 .planner-menu")
+    published.locator("summary").click()
+    published.get_by_label("練習種別").select_option("quality")
+    published.get_by_role("button",name="種別を更新").click()
+    expect(page.locator('#plannerGrid26 button[aria-label^="2026-12-31"] i[data-kind=quality]')).to_have_count(1)
+    expect(published.locator("p").first).to_have_text("休み")
     expect(page.locator("#plannerGrid26")).to_be_visible()
     expect(page.locator('#plannerGrid26 button[aria-label^="2026-12-18"]')).to_have_attribute("data-scheduled","true")
     expect(page.locator("#plannerGrid26 button[aria-current=date]")).to_have_text("11")
@@ -958,6 +979,7 @@ def check_coach_attendance_navigation(page, api):
     form.locator("input[name=date]").fill("2026-12-18")
     assert form.locator("#eventLocation47").evaluate("el=>el.required && !el.checkValidity()")
     form.locator("#eventLocation47").select_option(label="世田谷")
+    form.get_by_label("練習種別").select_option("jog")
     menu.fill("アップ\n400m × 5本")
     form.locator("textarea[name=notes]").fill("飲み物")
     form.get_by_role("button",name="予定を登録").click()
@@ -971,7 +993,14 @@ def check_coach_attendance_navigation(page, api):
     scheduled=page.locator("#training-day-2026-12-18 .planner-menu").filter(has_text="世田谷")
     expect(scheduled).to_contain_text("400m × 5本")
     expect(scheduled).not_to_contain_text("飲み物")
-    expect(scheduled.locator("button")).to_have_count(0)
+    expect(scheduled).to_have_attribute("data-kind","jog")
+    expect(card.get_by_label("練習種別")).to_have_value("jog")
+    scheduled.locator("summary").click()
+    scheduled.get_by_label("練習種別").select_option("rest")
+    scheduled.get_by_role("button",name="種別を更新").click()
+    expect(scheduled).to_have_attribute("data-kind","rest")
+    expect(card.get_by_label("練習種別")).to_have_value("rest")
+    expect(card.get_by_label("備考")).to_have_value("飲み物")
     card.locator(":scope > summary").click()
     expect(card.get_by_text("架空選手 ／ 欠席 ／ 学校行事")).to_be_visible()
     expect(card.locator("[aria-label=参加対象を追加]")).to_have_count(0)
