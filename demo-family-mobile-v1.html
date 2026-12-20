@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>SAKURA ONE｜生徒・保護者画面デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff5f9;color:#29232a;font-family:system-ui,sans-serif;line-height:1.55}main{max-width:580px;margin:auto;padding:18px}h1,h2,h3,p{margin:0 0 12px}
+section,article{background:#fff;border:1px solid #ead6e0;border-radius:14px;margin:12px 0;padding:14px;overflow-wrap:anywhere}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.controls>*{flex:1 1 125px;min-width:0}
+button,select,input,textarea{font:inherit;border:1px solid #795466;border-radius:8px;padding:8px;min-height:44px;color:inherit;background:white}
+select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=true],.primary{background:#9f2459;color:white;border-color:#9f2459}button:focus-visible,a:focus-visible{outline:3px solid #752141;outline-offset:2px}a{color:#8a1749}label{display:block}small{font-weight:650}[hidden]{display:none!important}
+</style>
+<main>
+<h1>SAKURA ONE</h1><p><small>画面デモ。架空データのみ。入力や回答は送信されません。</small></p>
+<div class="controls" aria-label="デモの表示モード" role="group"><button type="button" id="student" aria-pressed="true">生徒画面</button><button type="button" id="parent" aria-pressed="false">保護者画面</button></div>
+<section><h2>よく使うメニュー</h2><div class="controls"><button id="goSchedule" type="button">練習・大会の出欠</button><button id="goDiary" type="button">練習日誌・競技記録</button></div></section>
+<section id="schedule" hidden><h2 tabindex="-1" id="scheduleHeading">練習・大会の出欠</h2>
+<label id="childPicker" hidden>表示するお子さん<select id="child"><option>架空 はな</option><option>架空 そうた</option></select></label>
+<p id="viewer"></p>
+<div class="controls"><label>表示期間<select id="period"><option value="all">今後の予定</option><option value="week">週間（月曜始まり）</option><option value="month">月間</option></select></label>
+<label>表示する日付<input id="date" type="date" value="2026-12-20" disabled></label></div>
+<p id="range" role="status"></p><div id="events"></div>
+<button type="button" id="goMakeup">振替の申請・確認へ</button>
+<details id="makeup"><summary>振替申請</summary>
+<label>欠席した予定<select><option>12月18日 横浜練習</option></select></label>
+<label>振替希望日<select><option>12月23日 水曜練習</option><option>12月27日 週末練習</option></select></label>
+<p>このデモでは申請を送信しません。</p></details></section>
+<section id="diary" hidden><h2 tabindex="-1" id="diaryHeading">練習日誌</h2><div id="write"><h3>練習日誌を書く</h3><label>練習内容<textarea rows="3"></textarea></label></div>
+<h3>過去の練習日誌</h3><article><strong>12月18日</strong><p>ジョグ30分、流し2本。</p></article></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const data=[['2026-12-20','日曜練習'],['2026-12-23','水曜練習'],['2026-12-27','週末練習'],['2027-01-05','年始練習']];
+const monthAfter=value=>{const [y,m]=value.split('-').map(Number);return new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);};
+function drawEvents(){
+ const d=$('date').value||'2026-12-20',p=$('period').value;$('date').disabled=p==='all';
+ const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()-((dt.getUTCDay()+6)%7));
+ const start=p==='week'?dt.toISOString().slice(0,10):p==='month'?d.slice(0,7)+'-01':'';
+ dt.setUTCDate(dt.getUTCDate()+7);
+ const end=p==='week'?dt.toISOString().slice(0,10):p==='month'?monthAfter(d):'';
+ $('range').textContent=p==='all'?'':p==='month'?start.slice(0,7).replace('-','年')+'月':start+' の週';
+ $('viewer').textContent=$('parent').getAttribute('aria-pressed')==='true'?$('child').value+' の予定':'自分の予定';
+ $('events').replaceChildren();
+ for(const [day,name] of data.filter(([day])=>(!start||day>=start)&&(!end||day<end))){
+  const event=document.createElement('article'),heading=document.createElement('h3'),label=document.createElement('label'),select=document.createElement('select');
+  heading.textContent=day+' ／ '+name;label.textContent='出欠';
+  for(const v of ['参加','不参加','未定'])select.add(new Option(v));
+  label.append(select);event.append(heading,label);$('events').append(event);
+ }
+ if(!$('events').children.length)$('events').textContent='選んだ期間に出欠対象の予定はありません。';
+}
+function setRole(parent){
+ $('student').setAttribute('aria-pressed',String(!parent));$('parent').setAttribute('aria-pressed',String(parent));
+ $('childPicker').hidden=!parent;$('write').hidden=parent;
+ $('goDiary').textContent=parent?'お子さんの記録':'練習日誌・競技記録';
+ $('makeup').open=false;drawEvents();
+}
+$('student').onclick=()=>setRole(false);$('parent').onclick=()=>setRole(true);
+$('period').onchange=$('date').onchange=$('child').onchange=drawEvents;
+$('goSchedule').onclick=()=>{$('diary').hidden=true;$('schedule').hidden=false;$('scheduleHeading').focus();};
+$('goDiary').onclick=()=>{$('schedule').hidden=true;$('diary').hidden=false;$('diaryHeading').focus();};
+$('goMakeup').onclick=()=>{$('makeup').open=true;$('makeup').querySelector('summary').focus();};
+setRole(false);
+</script>

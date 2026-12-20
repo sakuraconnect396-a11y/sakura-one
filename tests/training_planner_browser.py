@@ -20,6 +20,7 @@ LONG_MENU = "10kmジョグ＋流し200m×2本\n" + "長い練習メニューを�
 class TrainingApi:
     def __init__(self):
         self.role = "coach"
+        self.linked_sibling = False
         self.revoke_denied = True
         self.accept_denied = True
         self.accept_calls = 0
@@ -157,11 +158,16 @@ class TrainingApi:
                     return
             if self.role in ("athlete", "parent"):
                 rows = [dict(rows[0], user_id="fixture-user" if self.role == "athlete" else "fixture-athlete")] if team == "fixture-team" else []
+                if rows and self.role == "parent" and self.linked_sibling:
+                    rows += [dict(id="sibling", name="架空のとても長いお子さんの名前" * 6,
+                                  grade="高1", event="跳躍", status="active")]
             route.fulfill(json=rows)
         elif url.path == "/rest/v1/parent_links":
             filters = parse_qs(url.query)
             assert filters["parent_user_id"] == ["eq.fixture-user"]
-            route.fulfill(json=[{"athlete_id": "a"}] if filters["team_id"] == ["eq.fixture-team"] else [])
+            ids = ["a"] + (["sibling"] if self.linked_sibling else [])
+            route.fulfill(json=[{"athlete_id": athlete_id} for athlete_id in ids]
+                          if filters["team_id"] == ["eq.fixture-team"] else [])
         elif url.path == "/rest/v1/rpc/register_event_athletes":
             assert request.method == "POST" and self.role == "coach"
             first = not self.event_registrations
@@ -835,6 +841,21 @@ def check_member_attendance_dates(page):
     expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
     expect(panel.get_by_text("終了済みの架空合宿", exact=False)).to_have_count(0)
     expect(panel.get_by_text("中止の架空大会", exact=False)).to_have_count(0)
+    period = panel.get_by_label("表示期間")
+    date = panel.get_by_label("表示する日付")
+    period.select_option("week")
+    expect(panel.get_by_text("2026-12-07 の週（回答できる予定）")).to_be_visible()
+    expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
+    date.fill("2026-12-21")
+    expect(panel.get_by_text("選んだ期間・拠点に出欠対象の予定はありません。")).to_be_visible()
+    period.select_option("month")
+    expect(panel.get_by_text("2026年12月（回答できる予定）")).to_be_visible()
+    expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
+    panel.get_by_role("button", name="振替の申請・確認へ").click()
+    makeup = page.locator("#member22 summary").filter(has_text="架空 Ａ：振替申請")
+    expect(makeup).to_be_focused()
+    expect(makeup.locator("..")).to_have_attribute("open", "")
+
     practice=panel.locator("form").filter(has_text="今日の架空練習")
     practice.get_by_label("出欠",exact=True).select_option("absent")
     practice.get_by_label("欠席理由",exact=True).select_option("学校行事")
@@ -847,10 +868,22 @@ def check_diary_roles(page, api):
     api.role = "athlete"
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+    quick = page.locator("#familyQuickV1")
+    expect(quick).to_be_visible()
+    quick.get_by_role("button", name="練習日誌・競技記録").click()
+    expect(page.locator("#recordsTab49")).to_be_focused()
+    expect(page.locator("#recordsTab49")).to_have_attribute("aria-pressed", "true")
+    expect(quick).to_be_hidden()
+    page.locator("#homeTab45").click()
+    quick.get_by_role("button", name="練習・大会の出欠").click()
+    expect(page.locator("#scheduleTab49")).to_be_focused()
+    page.locator("#homeTab45").click()
     check_member_attendance_dates(page)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
     diary.locator("summary").click()
+    expect(diary.get_by_role("heading", name="練習日誌を書く")).to_be_visible()
+    expect(diary.get_by_role("heading", name="過去の練習日誌")).to_be_visible()
     diary.get_by_label("練習内容").fill("架空の選手が保存した日誌")
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("保存結果を確認できませんでした")
@@ -871,12 +904,34 @@ def check_diary_roles(page, api):
     api.role = "parent"
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+    expect(quick.get_by_role("button", name="お子さんの記録")).to_be_visible()
+    quick.get_by_role("button", name="チームからの連絡").click()
+    expect(page.locator("#contactTab49")).to_be_focused()
+    page.locator("#homeTab45").click()
+    quick.get_by_role("button", name="お子さんの記録").click()
+    expect(page.get_by_label("表示するお子さん")).to_have_count(0)
+    page.locator("#homeTab45").click()
     check_member_attendance_dates(page)
     page.locator("#recordsTab49").click()
     diary.locator("summary").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
+    expect(diary.get_by_role("heading", name="過去の練習日誌")).to_be_visible()
+    expect(diary.get_by_role("heading", name="練習日誌を書く")).to_have_count(0)
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
+    page.locator("#logout20").click()
+    expect(page.locator("#login20")).to_be_visible()
+    api.linked_sibling = True
+    login(page)
+    quick.get_by_role("button", name="お子さんの記録").click()
+    selector = page.get_by_label("表示するお子さん")
+    expect(selector).to_be_visible()
+    selector.select_option("sibling")
+    expect(page.locator(".family-athlete-identity-v1").first).to_contain_text("架空のとても長い")
+    expect(page.get_by_text("架空 Ａの練習日誌", exact=True)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    selector.select_option("a")
+
 
 
 def check_coach_home_attendance(page):
@@ -1229,6 +1284,7 @@ def main():
             check_signup_invite(page, api)
             login(page)
             expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("#familyQuickV1")).to_be_hidden()
             check_coach_home_attendance(page)
             check_home_load_isolation(page, api)
             page.locator("#adminTab51").click()
