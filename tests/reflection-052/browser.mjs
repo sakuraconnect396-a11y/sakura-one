@@ -995,15 +995,41 @@ for(const [label,engine,descriptor] of targets){
   await switchRole('parent');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   assert.equal(await chat.getByText('メッセージを編集',{exact:true}).count(),0);
-  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを更新','前のメッセージを表示',
-   'メッセージはまだありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
+  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを読み直す','以前のメッセージを読む',
+   'このチームのチャットには、まだメッセージがありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
+  const parentRefresh=chat.getByRole('button',{name:'チャットを読み直す',exact:true});
+  const parentMore=chat.getByRole('button',{name:'以前のメッセージを読む',exact:true});
+  const fakePage=Array.from({length:31},(_,i)=>({id:'parent-fixture-'+i,role:'coach',body:'架空の親向け連絡 '+i,sentAt:'2026-12-19T16:30:00Z',revision:1}));
+  await page.route('**/rpc/team_messages_list_052',route=>route.fulfill({json:fakePage}),{times:1});
+  assert.ok((await parentRefresh.boundingBox()).height>=44);
+  await parentRefresh.click();
+  await parentMore.waitFor();
+  const stamp=chat.locator('time').first();
+  await stamp.waitFor();
+  assert.equal(await stamp.getAttribute('datetime'),'2026-12-19T16:30:00.000Z');
+  assert.match(await stamp.textContent(),/12月20日.*01:30/);
+  assert.ok((await parentMore.boundingBox()).height>=44);
+  await page.route('**/rpc/team_messages_list_052',route=>route.fulfill({json:[fakePage.at(-1)]}),{times:1});
+  await parentMore.focus();
+  await parentMore.press('Enter');
+  const added=chat.locator('article').filter({hasText:'架空の親向け連絡 30'});
+  await added.waitFor();
+  assert.equal(await added.evaluate(el=>el===document.activeElement),true);
+  await page.route('**/rpc/team_messages_list_052',route=>route.fulfill({
+   status:403,json:{code:'42501',message:'private-fixture-error'}
+  }),{times:1});
+  await parentRefresh.click();
+  await chat.getByText('チャットを表示できません。チームの登録状況を確認してください。').waitFor();
+  assert.equal(await chat.locator('article').count(),0);
+  assert.equal(await chat.getByText('private-fixture-error',{exact:false}).count(),0);
+  console.log('PASS '+label+' parent team chat: JST, accessible pagination focus and stale content removal on denied read');
   await switchRole('coach');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await chat.getByRole('button',{name:'メッセージを取り下げ'}).click();
   await chat.getByText('メッセージはまだありません。').waitFor();
   await switchRole('parent');await expandChat();
-  await chat.getByText('メッセージはまだありません。').waitFor();
+  await chat.getByText('このチームのチャットには、まだメッセージがありません。',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
   console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes, anonymous polls, shared chat and logout');

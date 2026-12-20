@@ -66,10 +66,12 @@ function createTeamNotes052(root, request) {
     const chat = el('details');
     chat.id = 'teamChat052';
     const chatArea = el('section');
-    chat.append(el('summary','全体チャット'),chatArea);
+    const chatSummary=el('summary',parent?'チーム全体のチャット':'全体チャット');
+    if(parent)chatSummary.style.minHeight='44px';
+    chat.append(chatSummary,chatArea);
     root.append(chat);
     chat.addEventListener('toggle',() => {
-      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites,checkChatCutover});
+      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,parent,valid,el,button,chatWrites,checkChatCutover});
     });
     let invalidated = false, parentLoading = false, refreshed = false;
     const notesValid = () => !invalidated && valid();
@@ -482,7 +484,7 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid, 
   load();
 }
 
-function renderTeamChat052(root, {request, team, coach, valid, el, button, chatWrites, checkChatCutover}) {
+function renderTeamChat052(root, {request, team, coach, parent=false, valid, el, button, chatWrites, checkChatCutover}) {
   const rpc = (method,payload={}) => request('/rest/v1/rpc/team_messages_'+method+'_052',{
     method:'POST',body:JSON.stringify({p_team:team,...payload})
   });
@@ -490,21 +492,29 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
     const label=el('label',caption), node=Object.assign(el(tag),settings);
     label.append(node);return [label,node];
   };
-  const status=el('p'), list=el('div'), form=el('form'), refresh=button('チャットを更新');
+  const touch = node => {if(parent)node.style.minHeight='44px';return node;};
+  const status=el('p'), list=el('div'), form=el('form'), refresh=touch(button(parent?'チャットを読み直す':'チャットを更新'));
+  const dateFormat=parent?new Intl.DateTimeFormat('ja-JP',{
+    month:'long',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'
+  }):null;
   status.setAttribute('role','status');
   const [nameLabel,name]=input('input','投稿に表示する名前（任意）',{maxLength:40});
   const [bodyLabel,body]=input('textarea','メッセージ',{rows:3,required:true,maxLength:2000});
-  const send=button('チーム全体に送信'),feedback=el('p');
+  const send=touch(button('チーム全体に送信')),feedback=el('p');
   send.type='submit';feedback.setAttribute('role','status');
   form.append(el('p','在籍中の選手と紐付け済みの保護者を含む、チーム全体に表示されます。連絡先などの個人情報は書かないでください。'),
     nameLabel,bodyLabel,send,feedback);
-  const archiveNote=el('p','旧チャットは履歴のみ表示します。新規投稿は「新しい連絡」をお使いください。');
+  const archiveNote=el('p',parent?'ここでは以前のメッセージだけ読めます。新しく送るときは「新しい連絡」を開いてください。':'旧チャットは履歴のみ表示します。新規投稿は「新しい連絡」をお使いください。');
   let readOnly=checkChatCutover?null:false;
   archiveNote.hidden=true;
   form.hidden=readOnly!==false;
   root.append(archiveNote,form,refresh,status,list);
   let generation=0;
   refresh.onclick=()=>{if(valid())load();};
+  const focusAfterMore=(origin,target)=>{
+    if(parent&&origin?.focused&&valid()&&root.closest('details')?.open&&
+       (document.activeElement===origin.node||document.activeElement===document.body))target?.focus();
+  };
   const changing=new Map();
   async function write(args,controls) {
     const id=args.p_id;
@@ -529,7 +539,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
         ++generation;
         list.replaceChildren();
         if(checkChatCutover)return load();
-        status.textContent='チャットの閲覧権限を確認できません。「チャットを更新」で再確認してください。';
+        status.textContent=parent?'チャットを表示できません。「チャットを読み直す」で確認できます。':'チャットの閲覧権限を確認できません。「チャットを更新」で再確認してください。';
         return;
       }
       current.buttons.forEach(b=>b.disabled=false);
@@ -546,7 +556,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
       if(body.value.trim()===entry.message)body.value='';
       feedback.textContent='送信しました。';
     }else{
-      feedback.textContent='送信結果を確認できません。チャットを更新してご確認ください。';
+      feedback.textContent=parent?'送れたか確認できませんでした。もう一度送る前に「チャットを読み直す」で確認してください。':'送信結果を確認できません。チャットを更新してご確認ください。';
     }
     await load();
   }
@@ -576,13 +586,21 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
     head.append(el('strong',({coach:'コーチ',athlete:'選手',parent:'保護者'})[row.role]??'チームメンバー'));
     if(row.label)head.append(' ／ 投稿名：'+row.label);
     if(row.mine)head.append('（自分）');
-    head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
+    if(parent){
+      const date=new Date(row.sentAt);
+      if(Number.isFinite(+date)){
+        const time=el('time',dateFormat.format(date));time.dateTime=date.toISOString();
+        time.style.display='block';head.append(time);
+      }
+      if(row.revision>1)head.append('編集済み');
+      head.style.overflowWrap='anywhere';
+    }else head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
     box.append(head,message);
     const controls={buttons:[],msg};
     if(row.mine&&readOnly===false){
       const editor=el('details'),editForm=el('form');
       const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:row.body});
-      const save=button('編集を保存');save.type='submit';
+      const save=touch(button('編集を保存'));save.type='submit';
       controls.buttons.push(save);
       editForm.append(editLabel,save);editor.append(el('summary','メッセージを編集'),editForm);box.append(editor);
       editForm.onsubmit=e=>{
@@ -592,7 +610,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
       };
     }
     if(row.mine||coach){
-      const withdraw=button('メッセージを取り下げ');
+      const withdraw=touch(button('メッセージを取り下げ'));
       withdraw.onclick=()=>{
         if(valid()&&confirm('チーム全体のチャットから取り下げますか？'))
           write({p_id:row.id,p_action:'archive',p_revision:row.revision},controls);
@@ -609,7 +627,7 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
   }
   async function load(cursor=null, previous=null){
     const step=++generation;
-    status.textContent='チャットを取得中…';
+    status.textContent=parent?'メッセージを読み込んでいます…':'チャットを取得中…';
     try{
       const page=cursor?{p_before:cursor.sentAt,p_cursor:cursor.id}:{};
       const state=checkChatCutover
@@ -622,29 +640,37 @@ function renderTeamChat052(root, {request, team, coach, valid, el, button, chatW
       readOnly=flag;
       form.hidden=flag;
       archiveNote.hidden=!flag;
-      if(cursor&&changed){
+      if(cursor&&(changed||!rows.length)){
         list.replaceChildren();
-        return load();
-      }
-      if(cursor&&!rows.length){
-        list.replaceChildren();
+        focusAfterMore(previous,refresh);
         return load();
       }
       if(!cursor)list.replaceChildren();
-      previous?.remove();
-      rows.slice(0,30).forEach(row=>list.append(card(row)));
+      previous?.node.remove();
+      const cards=rows.slice(0,30).map(card);list.append(...cards);
       if(rows.length>30){
-        const more=button('前のメッセージを表示');
-        more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+        const more=touch(button(parent?'以前のメッセージを読む':'前のメッセージを表示'));
+        more.onclick=()=>{
+          if(!valid()||more.disabled)return;
+          const focused=more===document.activeElement;more.disabled=true;
+          load(rows[29],{node:more,focused}).finally(()=>{more.disabled=false;});
+        };
         list.append(more);
       }
-      status.textContent=rows.length||cursor?'':'メッセージはまだありません。';
-    }catch{
+      status.textContent=parent&&cursor?'以前のメッセージを'+cards.length+'件表示しました。'
+        :rows.length?'':parent?'このチームのチャットには、まだメッセージがありません。':'メッセージはまだありません。';
+      if(parent&&cursor&&cards[0]){cards[0].tabIndex=-1;focusAfterMore(previous,cards[0]);}
+    }catch(error){
       if(valid()&&step===generation){
         // Do not leave older private content or an unverified editor on refresh failure.
         if(checkChatCutover){readOnly=null;form.hidden=true;archiveNote.hidden=true;}
         list.replaceChildren();
-        status.textContent='チャットを取得できません。「チャットを更新」でご確認ください。';
+        focusAfterMore(previous,refresh);
+        status.textContent=parent
+          ?error?.isAccessError||error?.code==='42501'
+            ?'チャットを表示できません。チームの登録状況を確認してください。'
+            :'メッセージを読み込めませんでした。「チャットを読み直す」でお試しください。'
+          :'チャットを取得できません。「チャットを更新」でご確認ください。';
       }
     }
   }
