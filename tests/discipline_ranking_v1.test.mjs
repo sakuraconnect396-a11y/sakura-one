@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { allowedMetrics, configureBoard, defaultBoard, viewBoard } from '../discipline-ranking-v1.mjs';
 const team = 'T1', discipline = 'middle_long', month = '2026-12';
 const request = { team, discipline, month, actor: 'u1', role: 'athlete' };
-const board = { ...defaultBoard(team, discipline), enabled: true, athleteVisible: true };
+const board = { ...defaultBoard(team, discipline), enabled: true, athleteVisible: true, revision: 1 };
 function fixture() {
   const athletes = [1,2,3,4,5,6].map(i => ({
     team: i === 5 ? 'T2' : team, discipline: i === 6 ? 'throws' : discipline,
@@ -33,7 +33,7 @@ test('チーム・種目単位の初期値は無効、変更は現役コーチ�
   }
   assert.throws(() => configureBoard(f,'c1',{...board, enabled: false }), /invalid board/);
   const next = configureBoard(f,'c1',{ ...other, enabled: true });
-  assert.deepEqual(next.boards, [board, {...other, enabled: true}]);
+  assert.deepEqual(next.boards, [board, {...other, enabled: true, revision: 1}]);
 });
 test('月間・全拠点の距離、同順位と順位飛び、同意のある選手だけ', () => {
   const f = fixture();
@@ -74,4 +74,12 @@ test('練習日数は同じ日の複数記録を一日として数え、無効�
   const next = configureBoard(f, 'c1', {...defaultBoard(team,'throws'),enabled:true});
   const out = viewBoard(next,{...request,discipline:'throws', actor:'c1',role:'coach'});
   assert.deepEqual(out.rows,[{ rank:1, name:'Fixture 1',total:2 },{rank:2,name:'Fixture 6',total:1}]);
+});
+
+test('古いコーチ画面で選手表示を上書きできない', () => {
+  const f = fixture();
+  const next = configureBoard(f, 'c1', { ...board, athleteVisible: false }, 1);
+  assert.equal(next.boards[0].revision, 2);
+  assert.throws(() => configureBoard(next, 'c1', board, 1), /ranking settings changed/);
+  assert.equal(viewBoard(next, request), null);
 });

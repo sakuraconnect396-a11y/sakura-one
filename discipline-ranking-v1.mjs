@@ -18,7 +18,7 @@ export function allowedMetrics(discipline) {
 }
 export function defaultBoard(team, discipline) {
   return { team, discipline, enabled: false, athleteVisible: false,
-    metric: allowedMetrics(discipline)[0] ?? null };
+    metric: allowedMetrics(discipline)[0] ?? null, revision: 0 };
 }
 function isMember(state, team, user, role) {
   return Boolean(team && user && state.members.some(m =>
@@ -32,13 +32,18 @@ const isValidBoard = b => b && validDiscipline(b.discipline) &&
   typeof b.enabled === 'boolean' && typeof b.athleteVisible === 'boolean' &&
   (b.enabled || !b.athleteVisible);
 
-export function configureBoard(state, actor, board) {
+export function configureBoard(state, actor, board, expectedRevision = board?.revision) {
   if (!isMember(state, board?.team, actor, 'coach')) throw new Error('forbidden');
   if (!isValidBoard(board)) throw new Error('invalid board');
   const { team, discipline, enabled, athleteVisible, metric } = board;
+  const current = state.boards.find(b => b.team === team && b.discipline === discipline);
+  const revision = current?.revision ?? 0;
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision !== revision) {
+    throw new Error('ranking settings changed');
+  }
   return { ...state, boards: [
     ...state.boards.filter(b => b.team !== team || b.discipline !== discipline),
-    { team, discipline, enabled, athleteVisible, metric },
+    { team, discipline, enabled, athleteVisible, metric, revision: revision + 1 },
   ] };
 }
 

@@ -37,6 +37,12 @@ p{line-height:1.55}small{color:#554751}
     <small>初期設定では選手に表示しません。公開できる記録は、本人と紐付いた保護者がこの種目・指標で同意した記録のみ。保護者画面にはランキングを出しません。</small>
     <button type="submit">デモの設定を保存</button>
     <div id="message" role="status"></div>
+    <button id="reload-settings" type="button" hidden>最新の設定を読み直す</button>
+    <details>
+      <summary>別のコーチと同時に変更した場合（デモ）</summary>
+      <p>一度選手表示をオンにして保存し、ここから別のコーチが選手表示をオフにした場合を試せます。</p>
+      <button id="other-coach" type="button">別のコーチが選手表示をオフにする</button>
+    </details>
   </form>
   <section aria-labelledby="rank-title">
     <h2 id="rank-title">チーム内ランキング</h2>

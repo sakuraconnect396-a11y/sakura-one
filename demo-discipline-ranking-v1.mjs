@@ -11,6 +11,7 @@ let state = {
   athletes, links, boards: [],
   members: [
     { team, user: 'coach', role: 'coach', active: true },
+    { team, user: 'other-coach', role: 'coach', active: true },
     { team, user: 'guardian', role: 'parent', active: true },
     ...athletes.map(a => ({ team, user: a.user, role: 'athlete', active: true })),
   ],
@@ -30,6 +31,9 @@ const visibility = document.querySelector('#visible');
 const metric = document.querySelector('#metric');
 const results = document.querySelector('#results');
 const msg = document.querySelector('#message');
+const reload = document.querySelector('#reload-settings');
+const otherCoach = document.querySelector('#other-coach');
+let loadedRevision = 0;
 function options(select, items) {
   select.replaceChildren(...items.map(([id, label]) => new Option(label, id)));
 }
@@ -40,6 +44,8 @@ function board() {
 }
 function loadBoard() {
   const b = board();
+  loadedRevision = b.revision;
+  reload.hidden = true;
   options(metric, allowedMetrics(b.discipline).map(m => [m, metrics[m].label]));
   metric.value = b.metric;
   enabled.checked = b.enabled;
@@ -48,6 +54,7 @@ function loadBoard() {
 }
 function render() {
   editor.hidden = role.value !== 'coach';
+  otherCoach.disabled = !board().athleteVisible;
   const actor = role.value === 'athlete' ? `u${demoDisciplines.indexOf(discipline.value)}-0` : role.value === 'parent' ? 'guardian' : 'coach';
   const result = viewBoard(state, { team, discipline: discipline.value, month: '2026-12', actor, role: role.value });
   results.replaceChildren();
@@ -75,10 +82,30 @@ enabled.addEventListener('change', () => {
 editor.addEventListener('submit', e => {
   e.preventDefault();
   if (role.value !== 'coach') return;
-  state = configureBoard(state, 'coach', { ...board(),
-    enabled: enabled.checked, athleteVisible: visibility.checked, metric: metric.value });
+  try {
+    state = configureBoard(state, 'coach', { ...board(),
+      enabled: enabled.checked, athleteVisible: visibility.checked, metric: metric.value }, loadedRevision);
+  } catch (error) {
+    if (error.message !== 'ranking settings changed') throw error;
+    msg.textContent = '別のコーチが設定を変更しました。上書きせず、最新の設定を読み直してください。';
+    reload.hidden = false;
+    return;
+  }
+  loadBoard();
   msg.textContent = 'デモの設定を保存しました。';
   render();
+});
+otherCoach.addEventListener('click', () => {
+  if (role.value !== 'coach' || !board().athleteVisible) return;
+  state = configureBoard(state, 'other-coach', { ...board(), athleteVisible: false });
+  msg.textContent = '別のコーチが選手表示をオフにしました（デモ）。';
+  render();
+});
+reload.addEventListener('click', () => {
+  loadBoard();
+  msg.textContent = '最新の設定を読み込みました。';
+  render();
+  enabled.focus();
 });
 loadBoard();
 render();
