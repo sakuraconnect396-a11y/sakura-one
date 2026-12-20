@@ -4,7 +4,9 @@ import {readFileSync} from 'node:fs';
 import {targets,launchOptions} from './browser-targets.mjs';
 
 const origin='https://fixture.invalid';
-const feesModule=readFileSync(new URL('../../parent-fees-v1.mjs',import.meta.url),'utf8');
+const familyModules=new Map(['parent-fees-v1.mjs','parent-makeup-v1.mjs'].map(name=>[
+  '/'+name,readFileSync(new URL('../../'+name,import.meta.url),'utf8')
+]));
 const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8')
   .replace(/^const base='[^']+';$/m,"const base='"+origin+"';")
   .replace(/^const key='[^']+';$/m,"const key='fixture';");
@@ -24,7 +26,7 @@ for(const [label,engine,device] of targets){
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url()),path=url.pathname;
       if(path==='/')return route.fulfill({contentType:'text/html',body:html});
-      if(path==='/parent-fees-v1.mjs')return route.fulfill({contentType:'text/javascript',body:feesModule});
+      if(familyModules.has(path))return route.fulfill({contentType:'text/javascript',body:familyModules.get(path)});
       if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'parent'}}});
       if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'parent',teams:{id:'team',name:'架空'}}]});
       if(path==='/rest/v1/athletes')return route.fulfill({json:['A','B','C'].map(id=>({id,name:id,status:'active'}))});
@@ -151,9 +153,9 @@ for(const [label,engine,device] of targets){
     await page.click('#scheduleTab49');
     const makeup=panel.getByText('A：振替申請',{exact:true});
     await makeup.click();
-    const source=panel.getByLabel('欠席した予定');
+    const source=panel.getByRole('combobox',{name:'欠席した練習',exact:true});
     await source.selectOption('event');
-    await panel.getByLabel('振替希望日').selectOption('target');
+    await panel.getByRole('combobox',{name:'振替で参加したい練習',exact:true}).selectOption('target');
     const posting=page.waitForRequest(req=>req.url().endsWith('/submit_makeup_request'));
     await panel.getByText('振替を申請',{exact:true}).click();
     await posting;
@@ -163,7 +165,10 @@ for(const [label,engine,device] of targets){
       await panel.getByText('申請結果を確認中…',{exact:true}).waitFor();
       assert.equal(await source.count(),0);
     }finally{complete()}
-    await panel.getByText(/欠席日 → 振替先 ／ 承認待ち/).waitFor();
+    const history=panel.getByRole('article').filter({hasText:'コーチの確認待ち'});
+    await history.getByText('欠席した練習：2025年1月1日 ／ 欠席日',{exact:true}).waitFor();
+    await history.getByText('振替先：2099年2月1日 ／ 振替先',{exact:true}).waitFor();
+    assert.equal(await history.count(),1);
     assert.equal(await source.locator('option[value="event"]').count(),0);
     assert.deepEqual(submissions,[{p_team:'team',p_athlete:'A',p_source:'event',p_target:'target'}]);
     console.log('PASS',label,'makeup submission survives reopening without duplicate selection');
