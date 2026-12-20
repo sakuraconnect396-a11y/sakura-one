@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 保護者の振替 デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.55 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.5rem}h2{font-size:1.15rem}
+article,section{background:#fff;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
+article p{margin:.4rem 0}button{font:inherit;min-height:44px;max-width:100%;background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem}
+:focus-visible{outline:2px solid #781344}[hidden]{display:none!important}
+</style>
+<main>
+<h1>保護者画面のデモ</h1>
+<p>架空のチームです。ログイン不要、誰にも送信されません。</p>
+<section aria-labelledby="title">
+<h2 id="title">架空のお子さん：振替申請</h2>
+<div id="controls"></div>
+<p id="status" role="status" tabindex="-1">振替の履歴を確認できます。</p>
+<div id="history"></div>
+</section>
+</main>
+<script type="module">
+import { parentMakeupButton, parentMakeupResult, renderParentMakeupHistory } from './parent-makeup-v1.mjs';
+const controls=document.getElementById('controls'),status=document.getElementById('status'),historyRoot=document.getElementById('history');
+const events=new Map([
+ ['a',{event_date:'2026-12-15',title:'火曜練習',location:'世田谷（架空）'}],
+ ['b',{event_date:'2026-12-19',title:'土曜練習',location:'横浜（架空）'}],
+ ['c',{event_date:'2026-12-05',title:'土曜練習',location:'横浜（架空）'}],
+ ['d',{event_date:'2026-12-08',title:'火曜練習',location:'世田谷（架空）'}]
+]);
+const rows=[{id:'old',source_event_id:'c',target_event_id:'d',status:'approved'}];
+let pending=null;
+const render=()=>{historyRoot.replaceChildren();renderParentMakeupHistory(historyRoot,rows,events);};
+render();
+const check=parentMakeupButton('申請が届いたか確認する',()=>{
+  if(!pending)return;
+  status.textContent=parentMakeupResult(rows,pending);render();status.focus();pending=null;check.hidden=true;
+});
+check.hidden=true;
+const simulate=parentMakeupButton('送信後に通信が切れる場面を試す',()=>{
+  pending={source:'a',target:'b',previousIds:new Set(rows.map(row=>row.id))};
+  rows.unshift({id:'new',source_event_id:'a',target_event_id:'b',status:'pending'});
+  status.textContent='送信できたか確認できません。もう一度送る前に、履歴を読み直してください。';
+  simulate.disabled=true;check.hidden=false;status.focus();
+});
+controls.append(simulate,check);
+</script>
+</html>

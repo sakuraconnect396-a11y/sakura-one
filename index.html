@@ -1211,13 +1211,14 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
  return {section,root};
 }
 const pendingMakeup50=new Map();
-function appendMakeup50(panel,team,athlete,session){
+function appendMakeup50(panel,team,athlete,session,role){
  const section=document.createElement('details'),head=document.createElement('summary'),root=document.createElement('div');head.textContent=athlete.name+'：振替申請';section.append(head,root);panel.append(section);
  const key=JSON.stringify([authRevision,team,athlete.id]);
+ const isParent=role==='parent';
  let generation=0, requestedSource='';
- async function load(preferredSource=''){
+ async function load(preferredSource='',lookup=null,restoreFocus=false){
  const turn=++generation;
- const current=()=>turn===generation&&session===token&&section.isConnected&&section.open;
+ const current=()=>turn===generation&&session===token&&section.isConnected&&section.open&&!section.hidden;
  root.replaceChildren();
  if(!current())return;
  const pending=pendingMakeup50.get(key);
@@ -1226,22 +1227,30 @@ function appendMakeup50(panel,team,athlete,session){
    await Promise.allSettled([pending]);
    if(!current())return;
  }
- root.textContent='取得中…';try{
- const [attendance,events,history]=await Promise.all([
+ root.textContent=isParent?'振替の情報を読み込んでいます…':'取得中…';try{
+ const [attendance,events,history,parentUI]=await Promise.all([
  scheduleRows037('event_attendance',{team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status',order:'event_id'},current),
  scheduleRows037('team_events',{team_id:'eq.'+team,event_type:'in.(practice,makeup)',cancelled:'eq.false',attendance_required:'eq.true',select:'id,title,event_date,location,event_type',order:'event_date.desc,id'},current),
- scheduleRows037('makeup_requests',{team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,source_event_id,target_event_id,status',order:'requested_at.desc,id'},current)]);
+ scheduleRows037('makeup_requests',{team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,source_event_id,target_event_id,status',order:'requested_at.desc,id'},current),
+ isParent?import('./parent-makeup-v1.mjs'):null]);
  if(!current())return;root.replaceChildren();
- const label=e=>[e.event_date,e.title,e.location].filter(Boolean).join(' ／ ');
+ const label=e=>parentUI?parentUI.parentMakeupDateLabel(e):[e.event_date,e.title,e.location].filter(Boolean).join(' ／ ');
  const eventsById=new Map(events.map(e=>[e.id,e]));
- for(const h of history.slice(0,100)){const p=document.createElement('p');p.textContent=(eventsById.get(h.source_event_id)?.title||'元の予定')+' → '+(eventsById.get(h.target_event_id)?.title||'振替先')+' ／ '+({pending:'承認待ち',approved:'承認済み',rejected:'否認'}[h.status]||h.status);root.append(p);}
+ if(parentUI){
+   const state=document.createElement('p');state.tabIndex=-1;state.setAttribute('role','status');
+   state.textContent=parentUI.parentMakeupResult(history,lookup)||'欠席した練習と、振替で参加したい練習を選んでください。';
+   root.append(state,parentUI.parentMakeupButton('振替の情報を読み直す',()=>{if(current())load(preferredSource,lookup,true);}));
+   const title=document.createElement('h3');title.textContent='新しく振替を申請';root.append(title);
+   if(restoreFocus)state.focus();
+ }else for(const h of history.slice(0,100)){const p=document.createElement('p');p.textContent=(eventsById.get(h.source_event_id)?.title||'元の予定')+' → '+(eventsById.get(h.target_event_id)?.title||'振替先')+' ／ '+({pending:'承認待ち',approved:'承認済み',rejected:'否認'}[h.status]||h.status);root.append(p);}
  const assigned=new Map(attendance.map(r=>[r.event_id,r.status]));
  const activeHistory=history.filter(h=>['pending','approved'].includes(h.status));
  const usedSources=new Set(activeHistory.map(h=>h.source_event_id)),usedTargets=new Set(activeHistory.map(h=>h.target_event_id));
  const source=document.createElement('select'),target=document.createElement('select'),button=document.createElement('button'),msg=document.createElement('p'),guide=document.createElement('p');
  const sourceLabel=document.createElement('label'),targetLabel=document.createElement('label');
- sourceLabel.textContent='欠席した予定';targetLabel.textContent='振替希望日';sourceLabel.append(source);targetLabel.append(target);
- source.add(new Option('欠席した予定を選択',''));target.add(new Option('振替希望日を選択',''));
+ sourceLabel.textContent=isParent?'欠席した練習':'欠席した予定';targetLabel.textContent=isParent?'振替で参加したい練習':'振替希望日';sourceLabel.append(source);targetLabel.append(target);
+ source.add(new Option(isParent?'欠席した練習を選ぶ':'欠席した予定を選択',''));target.add(new Option(isParent?'参加したい練習を選ぶ':'振替希望日を選択',''));
+ if(isParent)for(const label of [sourceLabel,targetLabel]){label.style.display='block';label.style.marginBlock='.6em';const field=label.querySelector('select');field.style.display='block';field.style.width='100%';field.style.minHeight='44px';}
  guide.setAttribute('role','status');msg.setAttribute('role','status');
  for(const e of events){
   if(e.event_type==='practice'&&assigned.get(e.id)==='absent'&&!usedSources.has(e.id))source.add(new Option(label(e),e.id));
@@ -1250,21 +1259,30 @@ function appendMakeup50(panel,team,athlete,session){
  if(preferredSource){
   if(Array.from(source.options).some(option=>option.value===preferredSource)){
    source.value=preferredSource;
-   guide.textContent='カレンダーで選んだ欠席を選択しました。振替希望日を選んでから申請してください。';
-  }else guide.textContent='選んだ練習は、欠席の変更や申請済みなどで振替元に指定できません。申請履歴と現在の候補をご確認ください。';
+   guide.textContent=isParent?'カレンダーで選んだ欠席が入っています。振替で参加したい練習を選んでください。':'カレンダーで選んだ欠席を選択しました。振替希望日を選んでから申請してください。';
+  }else guide.textContent=isParent?'この欠席からは新しく申請できません。すでに申請していないか、下の履歴をご確認ください。':'選んだ練習は、欠席の変更や申請済みなどで振替元に指定できません。申請履歴と現在の候補をご確認ください。';
  }
- if(source.options.length===1||target.options.length===1){
+ if(isParent){
+   for(const [field,message] of [[source,'選べる欠席がありません。欠席した練習の出欠を確認してください。'],[target,'振替で参加できる練習が見つかりません。日程はコーチにご確認ください。']]){
+     if(field.options.length===1){field.disabled=true;const empty=document.createElement('p');empty.textContent=message;root.append(empty);}
+   }
+   button.style.minHeight='44px';
+ }else if(source.options.length===1||target.options.length===1){
   const empty=document.createElement('p');empty.textContent=source.options.length===1?'申請に使える欠席はありません。':'選べる振替希望日はありません。';root.append(empty);
  }
  button.type='button';button.textContent='振替を申請';
  const updateButton=()=>{button.disabled=!source.value||!target.value||source.value===target.value;};
  source.onchange=target.onchange=updateButton;updateButton();
  root.append(guide,sourceLabel,targetLabel,button,msg);
+ const resultActions=document.createElement('div');
+ if(parentUI){root.append(resultActions);parentUI.renderParentMakeupHistory(root,history,eventsById);}
  button.onclick=async()=>{
    if(!current()||button.disabled||pendingMakeup50.has(key))return;
    if(!source.value||!target.value||source.value===target.value){
      msg.textContent='異なる予定を選択してください。';return;
    }
+   const selection={source:source.value,target:target.value,previousIds:new Set(history.map(row=>row.id))};
+   const showCheck=()=>{if(parentUI)resultActions.append(parentUI.parentMakeupButton('申請が届いたか確認する',()=>{if(current())load('',selection,true);}));};
    button.disabled=source.disabled=target.disabled=true;
    const write=request('/rest/v1/rpc/submit_makeup_request',{method:'POST',body:JSON.stringify({
      p_team:team,p_athlete:athlete.id,p_source:source.value,p_target:target.value
@@ -1273,19 +1291,20 @@ function appendMakeup50(panel,team,athlete,session){
    try{
      const id=await write;
      if(!current())return;
-     if(id){msg.textContent='申請しました。コーチの承認をお待ちください。';return;}
+     if(id){selection.id=id;msg.textContent='申請しました。コーチの承認をお待ちください。';showCheck();return;}
    }catch{
      if(!current())return;
    }finally{
      if(pendingMakeup50.get(key)===write)pendingMakeup50.delete(key);
    }
-   msg.textContent='申請結果を確認できませんでした。振替申請を開き直し、履歴を確認してください。';
+   msg.textContent=isParent?'送信できたか確認できません。もう一度送る前に、履歴を読み直してください。':'申請結果を確認できませんでした。振替申請を開き直し、履歴を確認してください。';
+   showCheck();
  };
  }catch{
   if(!current())return;
-  const retry=document.createElement('button');retry.type='button';retry.textContent='振替の情報を再取得';
-  retry.onclick=()=>{if(current())load(preferredSource);};
-  root.textContent='振替の情報を取得できませんでした。';root.append(retry);
+  const retry=document.createElement('button');retry.type='button';retry.textContent=isParent?'振替の情報を読み直す':'振替の情報を再取得';if(isParent)retry.style.minHeight='44px';
+  retry.onclick=()=>{if(current())load(preferredSource,lookup,isParent);};
+  root.textContent=isParent?'振替の情報を読み込めませんでした。通信を確認して読み直してください。':'振替の情報を取得できませんでした。';root.append(retry);if(restoreFocus)retry.focus();
  }
  }
  section.ontoggle=()=>{if(section.open)load(requestedSource);else{generation++;requestedSource='';root.replaceChildren();}};
@@ -1643,7 +1662,7 @@ function appendMemberAthlete035(panel,team,athlete,role,session){
  let openMakeup;
  const {section,root}=appendAttendance44(panel,team,athlete,session,id=>openMakeup?.(id),writeDiary);
  if(athlete.status==='active'){
-  openMakeup=appendMakeup50(panel,team,athlete,session);
+  openMakeup=appendMakeup50(panel,team,athlete,session,role);
   const link=document.createElement('button');
   link.type='button';link.className='soft';link.textContent='振替の申請・確認へ';link.style.minHeight='44px';
   link.onclick=()=>openMakeup();

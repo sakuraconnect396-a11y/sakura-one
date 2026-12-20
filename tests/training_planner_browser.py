@@ -38,6 +38,7 @@ class TrainingApi:
         self.calendar_menu_failed = False
         self.makeup_saved = False
         self.makeup_failure = False
+        self.makeup_ack_lost = False
         self.makeup_removed_absence = False
         self.makeup_submissions = []
         self.diary_rows = []
@@ -258,7 +259,10 @@ class TrainingApi:
             assert self.role in ("athlete","parent") and request.method == "POST"
             assert request.post_data_json==dict(p_team="fixture-team",p_athlete="a",p_source="practice",p_target="target")
             self.makeup_submissions.append(request.post_data_json)
-            route.fulfill(json="applied")
+            if self.makeup_ack_lost:
+                route.abort("connectionreset")
+            else:
+                route.fulfill(json="applied")
         elif url.path == "/rest/v1/event_attendance" and request.method=="PATCH":
             assert self.role in ("parent","athlete")
             query=parse_qs(url.query)
@@ -926,7 +930,9 @@ def check_copy_and_bulk_edit(page, api):
 
 
 def check_member_attendance_dates(page, api, expect_menu_retry=False):
+    parent = api.role == "parent"
     api.makeup_saved = False
+    api.makeup_ack_lost = parent
     api.makeup_submissions.clear()
     api.makeup_removed_absence = False
     # Dec 10 in UTC, but already Dec 11 in Japan.
@@ -1022,9 +1028,9 @@ def check_member_attendance_dates(page, api, expect_menu_retry=False):
     direct.click()
     expect(makeup).to_be_focused()
     form = makeup.locator("..")
-    form.get_by_role("button", name="振替の情報を再取得").click()
-    source = form.get_by_label("欠席した予定")
-    target = form.get_by_label("振替希望日")
+    form.get_by_role("button", name="振替の情報を読み直す" if parent else "振替の情報を再取得").click()
+    source = form.get_by_label("欠席した練習" if parent else "欠席した予定")
+    target = form.get_by_label("振替で参加したい練習" if parent else "振替希望日")
     send = form.get_by_role("button", name="振替を申請", exact=True)
     expect(source).to_have_value("practice")
     expect(target).to_have_value("")
@@ -1034,7 +1040,7 @@ def check_member_attendance_dates(page, api, expect_menu_retry=False):
     assert not api.makeup_submissions
     api.makeup_removed_absence = True
     direct.click()
-    expect(form).to_contain_text("振替元に指定できません")
+    expect(form).to_contain_text("この欠席からは新しく申請できません" if parent else "振替元に指定できません")
     expect(source).to_have_value("")
     expect(send).to_be_disabled()
     api.makeup_removed_absence = False
@@ -1042,10 +1048,25 @@ def check_member_attendance_dates(page, api, expect_menu_retry=False):
     expect(source).to_have_value("practice")
     target.select_option("target")
     send.click()
-    expect(form).to_contain_text("申請しました。")
+    if parent:
+        expect(form).to_contain_text("送信できたか確認できません")
+        expect(send).to_be_disabled()
+        check = form.get_by_role("button", name="申請が届いたか確認する")
+        expect(check).to_be_visible()
+        assert check.evaluate("el=>el.getBoundingClientRect().height>=44")
+        api.makeup_failure = True
+        check.click()
+        expect(form.get_by_role("button", name="振替の情報を読み直す")).to_be_focused()
+        assert len(api.makeup_submissions) == 1
+        form.get_by_role("button", name="振替の情報を読み直す").click()
+        result = form.get_by_text("振替の申請を確認できました。", exact=False)
+        expect(result).to_be_focused()
+        expect(form.get_by_text("振替先：2026年12月19日 ／ 別の拠点の練習 ／ 架空拠点")).to_be_visible()
+    else:
+        expect(form).to_contain_text("申請しました。")
     assert len(api.makeup_submissions) == 1
     direct.click()
-    expect(form).to_contain_text("承認待ち")
+    expect(form).to_contain_text("コーチの確認待ち" if parent else "承認待ち")
     expect(source).to_have_value("")
     expect(send).to_be_disabled()
     assert len(api.makeup_submissions) == 1
