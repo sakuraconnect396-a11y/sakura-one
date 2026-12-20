@@ -47,6 +47,23 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .family-athlete-picker-v1{display:block;margin:0 0 12px;padding:10px 12px;border:1px solid #ecd6df;border-radius:12px;overflow-wrap:anywhere}
 .family-athlete-picker-v1 select{display:block;width:100%;min-width:0;min-height:44px;margin:6px 0 0;font-size:16px}
 .family-athlete-identity-v1{overflow-wrap:anywhere}
+[data-team-fee039]>summary{min-height:44px;align-content:center;overflow-wrap:anywhere}
+.parent-fees-v1 button,.fee-history-v1>summary{min-height:44px;align-content:center}
+.parent-fees-v1 h3{font-size:1rem;margin:14px 0 6px}
+.parent-fees-v1 p{line-height:1.55}
+.fee-guide-v1{font-size:.92rem}
+.fee-card-v1{overflow-wrap:anywhere;background:#fff;border:1px solid #e5cfd9;border-radius:12px;padding:12px;margin:8px 0}
+.fee-card-head-v1{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.fee-card-v1 h4{font-size:.98rem;margin:0}
+.fee-state-v1{color:#44414b;background:#efedf0;padding:3px 8px;border-radius:6px;font-weight:700}
+.fee-state-v1[data-tone=waiting]{color:#732e08;background:#fff1dc}
+.fee-state-v1[data-tone=paid]{color:#16583f;background:#e7f6ed}
+.fee-amount-v1{display:block;font-size:1.45rem;margin-top:5px}
+.fee-card-v1 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:6px 0 0}
+.fee-card-v1 dd{margin:0}
+.fee-overdue-v1{margin:.6rem 0 0;color:#842b0d;font-size:.9rem}
+.fee-history-v1{margin-top:10px}
+
 .family-period-v1{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:0 0 10px}
 .family-period-v1 label{flex:1 1 125px;min-width:0}
 .family-period-v1 :is(select,input,button){min-height:44px;max-width:100%}
@@ -1400,10 +1417,21 @@ function renderFamilyQuickV1(coach,tab){
  const items=[['練習・大会の出欠','schedule','scheduleTab49'],
   [athlete?'練習日誌・競技記録':'お子さんの記録','records','recordsTab49'],
   ['チームからの連絡','contact','contactTab49']];
+ const fees=[...$('member22').querySelectorAll('[data-team-fee039]')]
+  .filter(el=>teamSettings039.get(el.dataset.teamFee039)?.show_fees!==false);
+ if(parent&&fees.length)items.splice(2,0,['月謝の確認','fee','recordsTab49']);
  for(const [label,view,target] of items){
   const button=document.createElement('button');button.type='button';button.className='soft';button.textContent=label;
-  const icon=scheduleElement037('span',view==='schedule'?'▦':view==='records'?'✎':'✉');icon.setAttribute('aria-hidden','true');icon.style.fontSize='1.45rem';button.prepend(icon);
-  button.onclick=()=>{chooseCloudTab49(view);$(target).focus();};
+  const icon=scheduleElement037('span',view==='schedule'?'▦':view==='records'?'✎':view==='fee'?'¥':'✉');icon.setAttribute('aria-hidden','true');icon.style.fontSize='1.45rem';button.prepend(icon);
+  if(view==='fee')button.setAttribute('aria-label',label);
+  button.onclick=()=>{
+   if(view!=='fee'){chooseCloudTab49(view);$(target).focus();return;}
+   chooseCloudTab49('records');
+   const fee=fees.find(el=>el.isConnected&&!el.hidden);
+   if(!fee){$(target).focus();return;}
+   fee.open=true;
+   fee.firstElementChild.focus({preventScroll:true});fee.scrollIntoView({block:'nearest'});
+  };
   group.append(button);
  }
 }
@@ -1602,10 +1630,12 @@ function appendParentAthletes035(panel,team,athletes,session){
   if(session!==token||!content.isConnected)return;
   const athlete=athletes.find(a=>a.id===select.value);
   if(!athlete)return;
+  const feeWasOpen=!!content.querySelector('[data-team-fee039][open]:not([hidden])');
   content.replaceChildren();
   appendMemberAthlete035(content,team,athlete,'parent',session);
-  appendParentFees035(content,team,athlete,session);
+  const fee=appendParentFees035(content,team,athlete,session);
   updateMemberTab035(panel,$('manage45').dataset.cloudTab);
+  if(feeWasOpen&&!fee.hidden)fee.open=true;
  }
  select.onchange=draw;draw();
 }
@@ -1613,29 +1643,40 @@ function appendParentFees035(panel,team,athlete,session){
  const section=document.createElement('details'),heading=document.createElement('summary'),root=document.createElement('div');
  section.dataset.teamFee039=team;
  heading.textContent=athlete.name+'の月謝';section.append(heading,root);panel.append(section);
- const current=()=>session===token&&section.isConnected&&section.open&&!section.hidden;
+ const current=()=>!!token&&session===token&&section.isConnected&&section.open&&!section.hidden&&
+  $('manage45').dataset.cloudTab==='records'&&teamSettings039.get(team)?.show_fees!==false;
  let generation=0;
  function clear(){
-  generation++;
-  section.open=false;
-  root.replaceChildren();
+  generation++;section.open=false;root.replaceChildren();
  }
  clearParentView035.set(section,clear);
- section.addEventListener('toggle',async()=>{
-  if(!current()){clear();return;}
-  const requestGeneration=++generation;root.textContent='取得中…';
+ async function load(event){
+  if(!current())return;
+  const turn=++generation;
+  const active=()=>current()&&turn===generation;
+  const restoreFocus=event?.type==='click';
+  root.replaceChildren();
+  const status=scheduleElement037('p','月謝を読み込んでいます…');
+  status.setAttribute('role','status');root.append(status);
+  if(restoreFocus){status.tabIndex=-1;status.focus();}
+  let render;
   try{
+   ({renderParentFeeStatus:render}=await import('./parent-fees-v1.mjs'));
+   if(!active())return;
    const rows=await request('/rest/v1/monthly_fees?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'billing_month,amount,payment_method,due_date,payment_status',order:'billing_month.desc',limit:'24'}));
-   if(!current()||requestGeneration!==generation)return;
-   root.replaceChildren();
-   for(const row of rows){
-    const line=document.createElement('p');
-    line.textContent=[row.billing_month.slice(0,7).replace('-','年')+'月',Number(row.amount).toLocaleString('ja-JP')+'円',({cash:'現金手渡し',bank:'銀行振込'})[row.payment_method],row.due_date?'期限 '+row.due_date:'',({unpaid:'未払い',paid:'支払済み',waived:'免除'})[row.payment_status]].filter(Boolean).join(' ／ ');
-    root.append(line);
+   if(active())render(root,{kind:'ready',rows,today:trainingToday039()},{refresh:load,restoreFocus:document.activeElement===status});
+  }catch{
+   if(!active())return;
+   const focus=document.activeElement===status;
+   if(render)render(root,{kind:'error'},{refresh:load,restoreFocus:focus});
+   else {
+    status.textContent='月謝の画面を開けませんでした。通信を確認して再読み込みしてください。';
+    const retry=scheduleButton037('月謝を再読み込み',load);root.append(retry);if(focus)retry.focus();
    }
-   if(!rows.length)root.textContent='表示できる月謝の記録はありません。';
-  }catch(e){if(current()&&requestGeneration===generation)root.textContent='月謝の記録を取得できませんでした。';}
- });
+  }
+ }
+ section.addEventListener('toggle',()=>{if(current())load();else clear();});
+ return section;
 }
 const scheduleKinds037={
  competition:['大会・記録会','#a3254e'],practice:['クラブ練習','#16644a'],school_club:['学校の部活動','#61509a'],
