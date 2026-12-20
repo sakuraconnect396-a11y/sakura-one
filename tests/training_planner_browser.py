@@ -267,6 +267,13 @@ class TrainingApi:
             assert request.post_data_json==dict(status="absent",reason="学校行事")
             self.makeup_saved = True
             route.fulfill(json=[dict(event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
+        elif url.path == "/rest/v1/team_events" and request.method=="POST" and request.post_data_json.get("calendar_closure"):
+            data=request.post_data_json
+            assert self.role=="coach" and data["event_type"]=="other" and not data["attendance_required"]
+            self.holidays=[dict(data,id="break1",cancelled=False)]
+            route.fulfill(status=201,json=[{"id":"break1"}])
+        elif url.path == "/rest/v1/team_events" and "calendar_closure" in parse_qs(url.query).get("select",[""])[0]:
+            route.fulfill(json=getattr(self,"holidays",[]))
         elif url.path == "/rest/v1/team_events" and request.method=="PATCH":
             query=parse_qs(url.query)
             assert query["id"]==["eq.new-practice"] and query["notes"]==["eq."+self.practice["notes"]]
@@ -845,6 +852,34 @@ def check_invites(page, api):
           Object.values(storage).some(value => String(value).includes(code)))""",
         INVITE_CODE,
     )
+
+
+def check_holiday(page,api):
+    cal=page.locator("#seasonSchedule037")
+    shortcut=cal.get_by_role("button",name="練習なしを一括登録")
+    form=cal.locator(".schedule-editor037")
+    shortcut.click()
+    form.get_by_label("休みの名称").select_option("お盆休み")
+    form.get_by_label("登録済み拠点").select_option("世田谷")
+    form.locator("[name=start]").fill("2026-08-13")
+    form.locator("[name=end]").fill("2026-08-12")
+    save=form.get_by_role("button",name="休みをカレンダーに掲載")
+    save.click()
+    expect(form).to_contain_text("確認してください")
+    form.locator("[name=end]").fill("2026-08-16")
+    save.click()
+    expect(cal.locator(".break100")).to_contain_text("世田谷 ／ お盆休み")
+    expect(cal.locator("[data-break]")).to_have_count(4)
+    shortcut.click()
+    form.locator("[name=end]").fill("2026-08-16")
+    save.click()
+    expect(form).to_contain_text("すでに登録")
+    form.get_by_role("button",name="閉じる").click()
+    cal.get_by_label("予定の絞り込み").select_option("site:横浜")
+    expect(cal.locator("[data-break]")).to_have_count(0)
+    cal.get_by_label("予定の絞り込み").select_option("all")
+    api.holidays=[]
+    cal.get_by_role("button",name="今日へ",exact=True).click()
 
 
 def check_views(page):
@@ -1626,6 +1661,7 @@ def main():
             check_invites(page, api)
             check_large_competition_picker(page, api)
             page.locator("#scheduleTab49").click()
+            check_holiday(page,api)
             check_coach_attendance_navigation(page, api)
             check_views(page)
             check_copy_and_bulk_edit(page, api)
