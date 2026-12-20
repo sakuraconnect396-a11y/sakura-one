@@ -628,6 +628,8 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     calendar.get_by_role("button",name="欠席を連絡する").click()
     expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
     calendar.get_by_role("button",name="2026-12-12 ").tap()
+    if calendar.locator(".actions99").count():
+        calendar.locator(".actions99").get_by_text("練習日誌を書く").tap()
     diary=calendar.locator("[data-entry]")
     expect(diary.get_by_label("練習日",exact=True)).to_have_value("2026-12-12")
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")

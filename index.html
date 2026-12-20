@@ -67,7 +67,12 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #cloud20 #seasonSchedule037 .schedule-actions037{gap:4px}
 #cloud20 .coach-modes98{display:grid;grid-template-columns:1fr 1fr auto}
 #cloud20 .coach-modes98 button{padding:6px 4px;font-size:14px}
-#cloud20 .menu-key98{font-size:13px;display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+#cloud20 .actions99{display:flex;gap:6px;flex-wrap:wrap}
+#cloud20 .actions99 button{flex:1 1 130px;font-size:14px;font-weight:700;min-height:48px;margin:4px 0;padding:6px}
+#cloud20 .actions99 button:first-child{background:#a60050;color:white}
+#seasonSchedule037 .schedule-marks037 i{width:9px;height:9px}
+#cloud20 [data-kind=camp]{--kind:#7144b8}
+#cloud20 .menu-key98{font-size:14px;display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
 #cloud20 .menu-key98 span:before{content:'●';color:var(--kind);margin-right:3px}
 #seasonSchedule037[data-player] .schedule-grid037 button{padding:2px;margin:0;min-height:44px}
 .logs92 p{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1044,6 +1049,14 @@ async function familyPublishedMenusV1(team,athleteId,range,current){
  }
  return [...byId.values()].sort((a,b)=>a.training_date.localeCompare(b.training_date)||a.id.localeCompare(b.id));
 }
+function calendarLegend99(){
+  const categories=new Map([...menuKindLabels29,['camp','合宿']]);
+  const key=scheduleElement037('div');key.className='menu-key98';key.setAttribute('aria-label','練習種別の色分け');
+  for(const [kind,name] of categories){
+   const label=scheduleElement037('span',name);label.dataset.kind=kind;key.append(label);
+  }
+  return key;
+}
 function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect,menus=[]){
  grid.replaceChildren();
  for(const weekday of ['月','火','水','木','金','土','日']){
@@ -1056,6 +1069,16 @@ function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,on
   const menuCount=menus.filter(menu=>menu.training_date===day).length;
   dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件'+(menuCount?'、練習メニュー'+menuCount+'件':''));
   if(menuCount){const badge=document.createElement('small');badge.textContent='練'+menuCount;badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
+  const marks=scheduleElement037('span');marks.className='schedule-marks037';marks.setAttribute('aria-hidden','true');
+  const kinds=menus.filter(r=>r.training_date===day).map(r=>readMenuKind29(r.detail).kind||menuKind26(r.detail));
+  for(const e of visibleEvents.filter(r=>familyEventOverlapsV1(r,day,end))){
+   const parts=eventParts47(e.event_type,e.notes);
+   kinds.push(e.event_type==='competition'?'meet':e.event_type==='camp'?'camp':parts.category||menuKind26(parts.menu));
+  }
+  for(const kind of kinds.filter(Boolean)){
+   const mark=scheduleElement037('i');mark.dataset.kind=kind;mark.style.backgroundColor='var(--kind)';marks.append(mark);
+  }
+  if(marks.childElementCount)dayButton.append(marks);
   dayButton.setAttribute('aria-pressed',String(day===selectedDay));
   if(day===today)dayButton.setAttribute('aria-current','date');
   if(count){const badge=document.createElement('small');badge.textContent=count+'件';badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
@@ -1115,7 +1138,7 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
    const [prev,now,next,clear]=Array.from({length:4},()=>{const button=document.createElement('button');button.type='button';button.className='soft';return button;});
    now.textContent='今日';clear.textContent='期間内をすべて表示';clear.style.marginTop='8px';
    const caption=document.createElement('p');caption.setAttribute('role','status');
-   nav.append(prev,now,next);calendar.append(nav,caption,grid,clear);root.append(calendar);
+   nav.append(prev,now,next);calendar.append(nav,caption,calendarLegend99(),grid,clear);root.append(calendar);
    const menuPanel=document.createElement('section');menuPanel.className='family-menu-v1';menuPanel.hidden=true;root.append(menuPanel);
    const menuHeading=document.createElement('h4'),menuStatus=document.createElement('p'),menuBody=document.createElement('div'),menuRetry=document.createElement('button');
    menuHeading.textContent='公開済みの練習メニュー';menuStatus.setAttribute('role','status');
@@ -1530,7 +1553,7 @@ function showCloudTab49(tab){
  if($('staffDashboard040').hidden)$('staffDashboard040').open=false;
  $('member22').hidden=other;
  const coachPanel=$('athletes21');coachPanel.hidden=!coach||other;
- for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='schedule'&&tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
+ for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
  $('planner26').dataset.cloudTab=tab;
  updateMemberTab035($('member22'),tab);
  const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatRehearsalEnabledV1());}else{$('familyQuickV1').after(notices);teamNotes052?.clear();}
@@ -2082,7 +2105,7 @@ function familyWeek90(view,team,person,people,coach,current,draw){
  }
  return {panel,status,load,mark,actions,upcoming};
 }
-const diaryColors98=new Map([['ポイント練習','#c22c77'],['ジョグ','#16825e'],['休養','#767780'],['大会','#cd3535'],['合宿','#7144b8']]);
+const diaryColors98=new Map([['ポイント練習','#bb3979'],['ジョグ','#328362'],['休養','#777478'],['大会','#ca4a53'],['合宿','#7144b8']]);
 function readDiary98(text=''){
  const match=/^【練習種別：(ポイント練習|ジョグ|休養|大会|合宿)】\n/.exec(text);
  return {kind:match?.[1]||'',body:text.slice(match?.[0].length||0)};
@@ -2183,7 +2206,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  view.replaceChildren(controls,person.wrap,filter.wrap,nav,create,message,editor,display,details);
  if(linked98()){
   const links=scheduleElement037('div');links.className='coach-links98';
-  links.append(scheduleButton037('練習メニュー',()=>$('planner26').scrollIntoView({block:'start'})),scheduleButton037('出欠管理',()=>$('events46').scrollIntoView({block:'start'})));
+  links.append(scheduleButton037('練習メニュー',openMenuList99),scheduleButton037('出欠管理',()=>$('events46').scrollIntoView({block:'start'})));
   const filters=scheduleElement037('div');filters.className='filters98';controls.after(filters);filters.append(person.wrap,filter.wrap);
   create.className='primary';links.prepend(create);nav.before(links);
  }
@@ -2231,7 +2254,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  weekly.panel.hidden=true;nav.before(weekly.panel,weekly.status);
  view.addEventListener('attendance90',()=>weekly.load());
  if(own){
-  const help=scheduleElement037('p','日付をタップすると、その日の練習メニューを書けます。');
+  const help=scheduleElement037('p','日付をタップして練習日誌を書けます。参加予定の日は欠席連絡もできます。');
   display.before(help);help.style.margin='6px 0';
  }
  person.select.onchange=()=>{
@@ -2271,7 +2294,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    }).map(e=>({...e,common:true,kind:e.calendar_closure?'closure':e.event_type,start_date:e.event_date,end_date:e.end_date||e.event_date,
     discipline:e.calendar_discipline,goal:e.calendar_goal})).concat(
      personal.filter(e=>people.has(e.athlete_id)),
-     menus.map(e=>({id:e.id,common:true,menu:true,practiceText:readMenuKind29(e.detail).detail,kind:'practice',start_date:e.training_date,end_date:e.training_date,
+     menus.map(e=>({id:e.id,common:true,menu:true,category:readMenuKind29(e.detail).kind,practiceText:readMenuKind29(e.detail).detail,kind:'practice',start_date:e.training_date,end_date:e.training_date,
        title:e.detail.split('\n')[0],notes:[e.detail.split('\n').slice(1).join('\n'),e.notes].filter(Boolean).join('\n')})),
      goals.filter(g=>people.has(g.athlete_id)).map(g=>({id:g.id,athlete_id:g.athlete_id,kind:'goal',readOnly:true,
        title:g.event+'の目標期限',start_date:g.deadline,end_date:g.deadline,notes:developmentMark038(g.target,g.unit)}))
@@ -2371,6 +2394,14 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    const target=[...details.querySelectorAll('.absence90')].find(b=>b.dataset.event97===id);
    (target||details).scrollIntoView({block:'center'});
   });
+  const categories=new Map([...menuKindLabels29,['camp','合宿']]);
+  function category(r){
+   if(r.cancelled)return 'closure';
+   if(r.kind==='competition')return 'meet';
+   if(r.kind!=='practice')return r.kind;
+   const parts=eventParts47(r.kind,r.notes);
+   return r.category||parts.category||menuKind26(r.practiceText||parts.menu)||'practice';
+  }
   const grid=scheduleElement037('div');grid.className='schedule-grid037';
   for(const weekday of ['日','月','火','水','木','金','土'])grid.append(scheduleElement037('span',weekday));
   for(let pad=0;pad<month.getDay();pad++)grid.append(scheduleElement037('span'));
@@ -2381,8 +2412,13 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
     const writer=[...$('member22').querySelectorAll('.family-diary-v1')].find(el=>el.writer89?.team===team&&el.writer89.id===person.select.value);
     if(!coach&&writer&&editable.some(a=>a.id===person.select.value)){
      const menus=events.filter(e=>e.kind==='practice'&&!e.cancelled).map(e=>e.practiceText||eventParts47(e.kind,e.notes).menu).filter(Boolean);
+     const write=()=>{
      const slot=scheduleElement037('div');slot.dataset.entry='';details.append(slot);
      writer.writer89.open(date,[...new Set(menus)].join('\n'),slot);
+     };
+     const actions=details.querySelector('.actions99');
+     if(actions)actions.append(scheduleButton037('練習日誌を書く',()=>{if(!details.querySelector('[data-entry]'))write();else details.querySelector('[data-entry]').scrollIntoView({block:'start'});}));
+     else write();
     }else display.querySelector('[aria-pressed="true"]')?.focus();
     if(coach||details.querySelector('.absence90,.logs92 article')||!coach&&!editable.length)details.scrollIntoView({block:'start'});
    });
@@ -2390,7 +2426,12 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    button.setAttribute('aria-label',date+' '+events.length+'件');button.setAttribute('aria-pressed',String(date===day));
    weekly.mark(button,date);button.dataset.logDate=date;button.dataset.baseLabel=button.getAttribute('aria-label');
    const marks=scheduleElement037('span');marks.className='schedule-marks037';marks.setAttribute('aria-hidden','true');
-   for(const kind of new Set(events.map(e=>e.cancelled?'closure':e.kind))){const mark=document.createElement('i');mark.style.backgroundColor=(scheduleKinds037[kind]||scheduleKinds037.other)[1];marks.append(mark);}
+   for(const kind of events.map(category)){
+    const mark=document.createElement('i');
+    if(categories.has(kind)){mark.dataset.kind=kind;mark.style.backgroundColor='var(--kind)';}
+    else mark.style.backgroundColor=(scheduleKinds037[kind]||scheduleKinds037.other)[1];
+    marks.append(mark);
+   }
    if(linked98()&&filter.select.value==='all'){
     const menus=[...plannerRows26,...plannerPractices47].filter(r=>r.training_date===date);
     if(menus.length)button.dataset.scheduled='true';
@@ -2408,23 +2449,17 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   }
   display.append(grid);
   const legend=scheduleElement037('p');legend.className='schedule-legend037';
-  for(const kind of new Set(visible.filter(r=>r.start_date<=iso(y,m+1,0)&&r.end_date>=iso(y,m,1)).map(r=>r.cancelled?'closure':r.kind))){
+  for(const kind of new Set(visible.filter(r=>r.start_date<=iso(y,m+1,0)&&r.end_date>=iso(y,m,1)).map(category))){
+   if(categories.has(kind))continue;
    const [name,color]=scheduleKinds037[kind]||scheduleKinds037.other;
    const label=scheduleElement037('span',kind==='closure'?'休業・中止':name);label.style.color=color;legend.append(label);
   }
   display.append(legend);
-  if(!coach){
-   const key=scheduleElement037('div');key.className='log-key98';
-   for(const kind of diaryColors98.keys())key.append(diaryTag98(kind));display.append(key);
-  }
+  grid.before(calendarLegend99());
   if(linked98()){
-   const key=scheduleElement037('div');key.className='menu-key98';
-   for(const kind of ['quality','jog','rest']){
-    const label=scheduleElement037('span',menuKindLabels29.get(kind));label.dataset.kind=kind;key.append(label);
-   }
-   display.append(key);
    const jump=scheduleButton037('この日の練習メニューへ',()=>{
     syncPlanner98();
+    openMenuList99();
     const line=$('training-day-'+day);
     (line||$('planner26')).scrollIntoView({block:line?'center':'start'});
     if(line){line.tabIndex=-1;line.focus({preventScroll:true});}
@@ -2434,6 +2469,15 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   details.append(scheduleElement037('h3',day+' の予定'));
   const items=visible.filter(r=>r.start_date<=day&&r.end_date>=day);
   weekly.actions(details,day,locationNames);
+  const first=details.querySelector('.absence90');
+  if(first){
+   const actions=scheduleElement037('div');actions.className='actions99';
+   actions.append(scheduleButton037('出欠確認・欠席連絡',()=>{
+    first.scrollIntoView({block:'center'});
+    if(details.querySelectorAll('.absence90').length===1)first.querySelector('textarea,button')?.focus({preventScroll:true});
+   }));
+   first.before(actions);
+  }
   details.append(logPanel);
   if(logKey!==JSON.stringify([person.select.value,plannerIso26(month)]))reloadLogs();else paintLogs();
   const drafts98=linked98()&&filter.select.value==='all'?plannerRows26.filter(r=>r.draft&&r.training_date===day):[];
@@ -2441,8 +2485,9 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   if(!items.length&&!drafts98.length&&!details.querySelector('.absence90'))details.append(scheduleElement037('p','予定なし'));
   for(const r of items){
    const card=scheduleElement037('article');card.className='schedule-row037';
-   const [kind,color]=scheduleKinds037[r.kind]||scheduleKinds037.other;card.style.borderInlineStartColor=color;
-   card.append(scheduleElement037('strong',(r.cancelled?'中止 ／ ':'')+r.title),scheduleElement037('p',[kind,r.common?'チーム共通':people.get(r.athlete_id),
+   const [kind,color]=scheduleKinds037[r.kind]||scheduleKinds037.other;const label99=categories.get(category(r));
+   card.style.borderInlineStartColor=diaryColors98.get(label99)||color;
+   card.append(scheduleElement037('strong',(r.cancelled?'中止 ／ ':'')+r.title),scheduleElement037('p',[label99||kind,r.common?'チーム共通':people.get(r.athlete_id),
     r.start_date+(r.start_date===r.end_date?'':'〜'+r.end_date),[r.start_time?.slice(0,5),r.end_time?.slice(0,5)].filter(Boolean).join('〜'),
     r.location||locationNames.get(r.calendar_location_id)].filter(Boolean).join(' ／ ')));
    const parts=eventParts47(r.menu?'menu':r.kind,r.notes);
@@ -5669,6 +5714,11 @@ $('calendarBack98').onclick=()=>{
  chooseCloudTab49('schedule');notifyCalendar98('date');
  $('seasonSchedule037').scrollIntoView({block:'start'});
 };
+function openMenuList99(){
+ $('seasonSchedule037').hidden=true;
+ $('planner26').hidden=false;
+ $('planner26').scrollIntoView({block:'start'});
+}
 function updatePlannerHeading26(){
   notifyCalendar98('date');
   const [first,end]=plannerRange26();
