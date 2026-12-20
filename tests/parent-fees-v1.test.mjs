@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {classifyParentFees} from '../parent-fees-v1.mjs';
+import {classifyParentFees,readParentFees} from '../parent-fees-v1.mjs';
 const fee=(month,status,due,amount=12000,method='bank')=>({billing_month:month+'-01',amount,payment_method:method,due_date:due,payment_status:status});
 
 test('prioritizes this month and previous unconfirmed months with neutral dates',()=>{
@@ -47,5 +47,40 @@ test('only a known positive amount, supported method and usable deadline get dir
  }
  for(const row of [fee('2026-12','unpaid',null,1000,'unknown'),fee('2026-12','unpaid','?',1000),fee('2026-12','unpaid',null,null)]){
   assert.equal(classifyParentFees([row],'2026-12-20').current[0].guidance,'check');
+ }
+});
+
+test('shows only a reconciled per-child sibling snapshot and does not rename old discounts',()=>{
+ const base={...fee('2026-12','paid',null,18500),'base_amount':'20000','discount_amount':1500};
+ const get=changes=>classifyParentFees([{...base,...changes}],'2026-12-20').current[0].breakdown;
+ assert.deepEqual(get({sibling_discount_amount:1500}),{base:'20,000円',sibling:'−1,500円',other:null});
+ assert.deepEqual(get({sibling_discount_amount:1000}),{base:'20,000円',sibling:'−1,000円',other:'−500円'});
+ for(const changes of [{},{sibling_discount_amount:0},{sibling_discount_amount:1501},{sibling_discount_amount:-1},
+  {sibling_discount_amount:1500,amount:0},{sibling_discount_amount:1500,base_amount:null}]){
+  assert.equal(get(changes),null);
+ }
+});
+
+test('optional column fallback stays in the same team/child and stops when access or page changes',async()=>{
+ const seen=[];
+ const scope={team:'team-1',athleteId:'child-1',active:()=>true};
+ const missing=Object.assign(new Error(),{missingSiblingDiscountColumn:true});
+ const result=await readParentFees(async path=>{
+  const params=new URL(path,'https://example.invalid').searchParams;
+  seen.push(params.get('select'));
+  assert.equal(params.get('team_id'),'eq.team-1');
+  assert.equal(params.get('athlete_id'),'eq.child-1');
+  assert.equal(params.get('limit'),'24');
+  if(seen.length===1)throw missing;
+  return ['existing'];
+ },scope);
+ assert.deepEqual(result,['existing']);
+ assert.match(seen[0],/sibling_discount_amount$/);
+ assert.doesNotMatch(seen[1],/sibling_discount_amount/);
+ for(const [error,active] of [[missing,()=>false],[new Error(),()=>true],
+  [Object.assign(new Error(),{missingSiblingDiscountColumn:true,isAccessError:true}),()=>true]]){
+  let calls=0;
+  await assert.rejects(readParentFees(async()=>{calls++;throw error;},{...scope,active}),err=>err===error);
+  assert.equal(calls,1);
  }
 });

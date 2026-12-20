@@ -862,10 +862,12 @@ async function request(path,opts={}){
   const response=await fetch(base+path,{...opts,headers,cache:'no-store'});
   const raw=await response.text();
   if(!response.ok){
-    let code;
+    let code,missingSiblingDiscountColumn=false;
     try{
       const body=JSON.parse(raw);
       code=body?.error_code??body?.code;
+      missingSiblingDiscountColumn=['42703','PGRST204'].includes(code)&&
+        typeof body?.message==='string'&&/\bsibling_discount_amount\b/.test(body.message);
     }catch{
       // A gateway or proxy can return a non-JSON error page.
     }
@@ -887,6 +889,7 @@ async function request(path,opts={}){
             : '通信またはサーバーでエラーが発生しました。'
     );
     error.code=code;
+    error.missingSiblingDiscountColumn=missingSiblingDiscountColumn;
     error.isAccessError=code==='42501'||[401,403].includes(response.status);
     error.isKnownAuthError=Object.hasOwn(messages,code);
     throw error;
@@ -1730,9 +1733,10 @@ function appendParentFees035(panel,team,athlete,session){
   if(restoreFocus){status.tabIndex=-1;status.focus();}
   let render;
   try{
-   ({renderParentFeeStatus:render}=await import('./parent-fees-v1.mjs'));
+   const fees=await import('./parent-fees-v1.mjs');
+   render=fees.renderParentFeeStatus;
    if(!active())return;
-   const rows=await request('/rest/v1/monthly_fees?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'billing_month,amount,payment_method,due_date,payment_status',order:'billing_month.desc',limit:'24'}));
+   const rows=await fees.readParentFees(request,{team,athleteId:athlete.id,active});
    if(active())render(root,{kind:'ready',rows,today:trainingToday039()},{refresh:load,restoreFocus:document.activeElement===status,expandedGroups});
   }catch{
    if(!active())return;
