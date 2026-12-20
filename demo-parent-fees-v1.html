@@ -31,7 +31,6 @@ aside{margin-top:1rem;border-top:1px solid #ecd6df;padding-top:.6rem}
 .fee-amount-v1{display:block;font-size:1.45rem;margin-top:5px}
 .fee-card-v1 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:6px 0 0}
 .fee-card-v1 dd{margin:0}
-.fee-overdue-v1{margin:.6rem 0 0;color:#842b0d;font-size:.9rem}
 .fee-history-v1{margin-top:10px}
 </style>
 <main>
@@ -41,13 +40,13 @@ aside{margin-top:1rem;border-top:1px solid #ecd6df;padding-top:.6rem}
 <label>表示するお子さん<select id="child"><option value="a">見本 はな</option><option value="b">見本 そうた</option></select></label>
 <h2 id="childHeading" tabindex="-1">見本 はなの月謝</h2>
 <div id="fees"></div>
-<aside><p>デモ操作</p><button type="button" id="confirm">コーチが支払いを確認した場合を見る</button> <button type="button" id="fail">読み込みエラーを試す</button></aside>
+<aside><p>デモ操作（架空の月謝。支払い済みかどうかは画面から判定しません）</p><button type="button" id="confirm">コーチが支払いを確認した場合を見る</button> <button type="button" id="fail">読み込みエラーを試す</button></aside>
 </section>
 </main>
 <script type="module">
 import {renderParentFeeStatus} from './parent-fees-v1.mjs';
 const $=id=>document.getElementById(id);
-const today='2026-12-20';
+const today='2026-12-22';
 const make=(billing_month,amount,payment_method,due_date,payment_status)=>({billing_month,amount,payment_method,due_date,payment_status});
 const a=[make('2026-12-01',12000,'bank','2026-12-20','unpaid'),make('2026-11-01',12000,'bank','2026-11-20','unpaid'),make('2026-10-01',12000,'bank','2026-10-20','paid')];
 const b=[make('2026-12-01',10000,'cash',null,'paid'),make('2026-11-01',0,'cash',null,'waived')];

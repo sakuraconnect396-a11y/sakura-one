@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {targets,launchOptions} from './browser-targets.mjs';
 
 const origin='https://fixture.invalid';
+const feesModule=readFileSync(new URL('../../parent-fees-v1.mjs',import.meta.url),'utf8');
 const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8')
   .replace(/^const base='[^']+';$/m,"const base='"+origin+"';")
   .replace(/^const key='[^']+';$/m,"const key='fixture';");
@@ -12,6 +13,7 @@ for(const [label,engine,device] of targets){
   try{
     const page=await browser.newPage({...devices[device],serviceWorkers:'block'});
     page.setDefaultTimeout(6000);
+    await page.clock.setFixedTime(new Date('2026-12-20T01:00:00Z'));
     let release,revoked=false;
     const waiting=new Promise(resolve=>{release=resolve});
     const reads=[],competitionReads=[],submissions=[];
@@ -22,6 +24,7 @@ for(const [label,engine,device] of targets){
     await page.route('**/*',async route=>{
       const url=new URL(route.request().url()),path=url.pathname;
       if(path==='/')return route.fulfill({contentType:'text/html',body:html});
+      if(path==='/parent-fees-v1.mjs')return route.fulfill({contentType:'text/javascript',body:feesModule});
       if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'parent'}}});
       if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'parent',teams:{id:'team',name:'架空'}}]});
       if(path==='/rest/v1/athletes')return route.fulfill({json:['A','B','C'].map(id=>({id,name:id,status:'active'}))});
@@ -39,8 +42,8 @@ for(const [label,engine,device] of targets){
         return route.fulfill({json:diaryRevoked?[]:[{id:'log',log_date:'2026-12-10',detail:'練習内容 '+id}]});
       }
       if(path==='/rest/v1/team_events'&&url.searchParams.has('attendance_required')){
-        return route.fulfill({json:[{id:'event',event_date:'2025-01-01',title:'欠席日'},
-          {id:'target',event_date:'2099-02-01',title:'振替先'}]});
+        return route.fulfill({json:[{id:'event',event_date:'2025-01-01',title:'欠席日',event_type:'practice'},
+          {id:'target',event_date:'2099-02-01',title:'振替先',event_type:'makeup'}]});
       }
       if(path==='/rest/v1/makeup_requests'){
         return route.fulfill({json:submitted?[{id:'request',source_event_id:'event',target_event_id:'target',status:'pending'}]:[]});
@@ -54,7 +57,7 @@ for(const [label,engine,device] of targets){
       if(path==='/rest/v1/event_attendance'){
         const id=url.searchParams.get('athlete_id');
         return route.fulfill({json:[{event_id:'event',status:'absent',reason:'その他：欠席 '+id,
-          team_events:{event_date:'2099-01-01',title:'予定 '+id}}]});
+          team_events:{event_date:'2026-12-23',title:'予定 '+id}}]});
       }
       if(path==='/rest/v1/monthly_fees'){
         const id=url.searchParams.get('athlete_id');
@@ -71,9 +74,12 @@ for(const [label,engine,device] of targets){
     await page.fill('#email20','parent@example.invalid');
     await page.fill('#password20','fixture-only');
     await page.click('#login20 button[type=submit]');
+    await page.getByRole('heading',{name:'よく使うメニュー'}).waitFor();
     await page.click('#recordsTab49');
-    const selector=page.locator('#member22').getByLabel('表示する選手',{exact:true});
+    const picker=page.locator('#member22 .family-athlete-picker-v1');
+    const selector=picker.locator('select');
     await selector.waitFor();
+    assert.equal(await picker.evaluate(el=>el.firstChild.textContent),'表示するお子さん');
     assert.deepEqual(await selector.locator('option').allTextContents(),['A','B']);
     const fees=page.locator('[data-parent-athlete] [data-team-fee039]');
     const summary=fees.locator('summary');
@@ -81,29 +87,37 @@ for(const [label,engine,device] of targets){
     await summary.click();
     await first;
     await selector.selectOption('B');
-    await summary.click();
-    await fees.getByText(/5,678円 ／ 現金手渡し ／ 支払済み/).waitFor();
-    await fees.getByText(/6,000円 ／ 銀行振込 ／ 期限 2026-11-25 ／ 未払い/).waitFor();
+    assert.equal(await fees.evaluate(el=>el.open),true);
+    const paid=fees.locator('[data-fee-month="2026-12-01"]');
+    await paid.getByText('5,678円',{exact:true}).waitFor();
+    await paid.getByText('現金手渡し',{exact:true}).waitFor();
+    await paid.getByText('支払い確認済み',{exact:true}).waitFor();
+    const unconfirmed=fees.locator('[data-fee-month="2026-11-01"]');
+    for(const caption of ['6,000円','銀行振込','2026年11月25日','コーチの支払い確認はまだです','すでに支払った方：払い直さず、コーチの確認をお待ちください。','まだ支払っていない方：金額と期限を確認し、表示の方法でお支払いください。']){
+      await unconfirmed.getByText(caption,{exact:true}).waitFor();
+    }
     const stale=page.waitForResponse(res=>res.url().includes('athlete_id=eq.A')&&res.url().includes('/monthly_fees?'));
     release();
     await (await stale).finished();
+    await paid.getByText('5,678円',{exact:true}).waitFor();
+    assert.doesNotMatch(await fees.textContent(),/1,234円/);
     await page.click('#scheduleTab49');
     assert.doesNotMatch(await fees.textContent(),/円/);
     revoked=true;
     await page.click('#recordsTab49');
     assert.equal(await fees.evaluate(el=>el.open),false);
     await summary.click();
-    await fees.getByText('表示できる月謝の記録はありません。').waitFor();
+    await fees.getByText('表示できる月謝はありません。月謝が見つからないときはコーチにご確認ください。').waitFor();
     assert.doesNotMatch(await fees.textContent(),/円/);
     assert.deepEqual(reads,[['eq.team','eq.A'],['eq.team','eq.B'],['eq.team','eq.B']]);
     console.log('PASS',label,'sibling fee isolation and recheck after leaving records');
     const panel=page.locator('[data-parent-athlete]');
     await page.click('#scheduleTab49');
-    await panel.getByText('B：練習・大会の出欠').click();
+    await panel.getByText('B：練習メニュー・出欠').click();
     await panel.getByText(/予定 eq.B/).waitFor();
     await selector.selectOption('A');
     assert.doesNotMatch(await panel.textContent(),/予定 eq.B/);
-    await panel.getByText('A：練習・大会の出欠').click();
+    await panel.getByText('A：練習メニュー・出欠').click();
     await panel.getByText(/予定 eq.A/).waitFor();
     await page.click('#recordsTab49');
     await panel.getByText('Aの練習日誌').click();
@@ -117,7 +131,7 @@ for(const [label,engine,device] of targets){
     diaryRevoked=true;
     await page.click('#recordsTab49');
     await panel.getByText('Bの練習日誌').click();
-    await panel.getByText('日誌はまだありません。').waitFor();
+    await panel.getByText('お子さんの練習日誌はまだありません。').waitFor();
     console.log('PASS',label,'sibling attendance and diary isolation after revocation');
     await panel.getByText('Bの競技記録').click();
     await panel.getByText(/架空大会 eq.B ／ 1500m.*公式 ／ 承認済/).waitFor();
@@ -137,9 +151,9 @@ for(const [label,engine,device] of targets){
     await page.click('#scheduleTab49');
     const makeup=panel.getByText('A：振替申請',{exact:true});
     await makeup.click();
-    const source=panel.getByLabel('欠席した予定',{exact:true});
+    const source=panel.getByLabel('欠席した予定');
     await source.selectOption('event');
-    await panel.getByLabel('振替希望日',{exact:true}).selectOption('target');
+    await panel.getByLabel('振替希望日').selectOption('target');
     const posting=page.waitForRequest(req=>req.url().endsWith('/submit_makeup_request'));
     await panel.getByText('振替を申請',{exact:true}).click();
     await posting;

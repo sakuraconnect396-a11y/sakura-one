@@ -4,7 +4,7 @@ const yen = new Intl.NumberFormat('ja-JP');
 const labelMonth = date => date.slice(0,4) + '年' + Number(date.slice(5,7)) + '月';
 const labelDate = date => labelMonth(date) + Number(date.slice(8,10)) + '日';
 const methods = new Map([['bank','銀行振込'],['cash','現金手渡し']]);
-const statuses = new Map([['paid','支払い確認済み'],['waived','支払い不要（免除）'],['unpaid','コーチの確認待ち']]);
+const statuses = new Map([['paid','支払い確認済み'],['waived','支払い不要（免除）'],['unpaid','コーチの支払い確認はまだです']]);
 
 export function classifyParentFees(rows,today) {
  if(!Array.isArray(rows)||!DAY.test(today))throw Error('Invalid fee list');
@@ -23,7 +23,8 @@ export function classifyParentFees(rows,today) {
    deadline:due?labelDate(due):row.due_date==null?'期限なし':'期限を確認できません',
    deadlineDate:due, status:statuses.get(row.payment_status)||'確認状況不明',
    tone:unpaid?'waiting':row.payment_status==='paid'?'paid':'other',
-   overdue:unpaid&&!!due&&due<today,
+   guidance:unpaid&&methods.has(row.payment_method)&&Number.isSafeInteger(amount)&&amount>0&&
+    (due||row.due_date==null) ? 'pay' : 'check',
   };
   const group = fee.month===thisMonth ? 'current' : unpaid&&(fee.month<thisMonth||due&&due<=today)
    ? 'waiting' : fee.month>thisMonth ? 'upcoming' : 'history';
@@ -78,14 +79,22 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false}={}
   const due=el(dl,'dd');
   if(fee.deadlineDate)el(due,'time',fee.deadline).dateTime=fee.deadlineDate;
   else due.textContent=fee.deadline;
-  if(fee.overdue)el(article,'p','支払い期限を過ぎています。','fee-overdue-v1');
-  if(fee.tone==='waiting')el(article,'p','すでに支払った場合は、コーチの確認をお待ちください。','fee-guide-v1');
+  if(fee.tone==='waiting'){
+   const alreadyPaid=el(article,'p',null,'fee-guide-v1');
+   el(alreadyPaid,'strong','すでに支払った方：');
+   alreadyPaid.append('払い直さず、コーチの確認をお待ちください。');
+   const notPaid=el(article,'p',null,'fee-guide-v1');
+   el(notPaid,'strong','まだ支払っていない方：');
+   notPaid.append(fee.guidance==='pay'
+     ? '金額と期限を確認し、表示の方法でお支払いください。'
+     : '支払う前に、コーチにご確認ください。');
+  }
  }
  el(root,'h3','今月の月謝');
  if(current.length)for(const fee of current)card(root,fee);
  else el(root,'p','今月分の月謝はまだ表示されていません。');
  if(waiting.length){
-  el(root,'h3','ほかの月で確認待ち');
+  el(root,'h3','ほかの月で支払い確認が済んでいない分');
   for(const fee of waiting)card(root,fee);
  }
  for(const [name,entries] of [['来月以降の請求',upcoming],['過去の月謝',history]]){
