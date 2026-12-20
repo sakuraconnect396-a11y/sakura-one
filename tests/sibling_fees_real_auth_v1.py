@@ -56,12 +56,17 @@ def expected(month, base, discount, method, due=None, status="unpaid"):
                 base_amount=base, discount_amount=discount, sibling_discount_amount=discount)
 
 
-def sibling_checks(phase):
-    assert phase in ("sibling-before-revocation", "sibling-after-revocation")
-    coach, parent, former = map(login, (1, 3, 6))
+def billing_months():
     first, second = month_ahead(2), month_ahead(3)
     if first <= date(2026, 12, 1) <= second:
         first, second = month_ahead(4), month_ahead(5)
+    return first, second
+
+
+def sibling_checks(phase):
+    assert phase in ("sibling-before-revocation", "sibling-after-revocation")
+    coach, parent, former = map(login, (1, 3, 6))
+    first, second = billing_months()
     a_discounted = expected(first, 20000, 1500, "bank", first-timedelta(days=1))
     b_discounted = expected(first, 12000, 1500, "cash")
     if phase == "sibling-after-revocation":
@@ -123,4 +128,7 @@ def sibling_checks(phase):
 
 
 if __name__ == "__main__":
-    sibling_checks(sys.argv[1])
+    if sys.argv[1] == "billing-months":
+        print(*(month.isoformat() for month in billing_months()))
+    else:
+        sibling_checks(sys.argv[1])
