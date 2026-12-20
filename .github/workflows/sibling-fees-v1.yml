@@ -1,0 +1,26 @@
+name: Sibling fees v1
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/sibling-fees-v1.yml'
+      - 'drafts/sibling_fee_*_v1.sql'
+      - 'sibling-fee-v1.mjs'
+      - 'tests/sibling-fee-v1.test.mjs'
+      - 'tests/reflection-052/sibling-fee-*.mjs'
+      - 'tests/reflection-052/package-lock.json'
+      - 'tests/fixtures/legacy_catalog_*.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sibling-fees:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix tests/reflection-052
+      - run: node --test tests/sibling-fee-v1.test.mjs
+      - run: node tests/reflection-052/sibling-fee-settings.mjs
