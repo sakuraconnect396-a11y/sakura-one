@@ -44,6 +44,17 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .family-period-v1 label{flex:1 1 125px;min-width:0}
 .family-period-v1 :is(select,input,button){min-height:44px;max-width:100%}
 .family-period-v1 :is(select,input){width:100%;margin:4px 0 0;font-size:16px}
+.family-calendar-v1{margin:0 0 12px}
+.family-calendar-nav-v1{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
+.family-calendar-grid-v1{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.family-calendar-grid-v1 span{text-align:center;font-size:.8rem}
+.family-calendar-v1 button{min-height:44px;min-width:0;margin:0;padding:4px;font:inherit;line-height:1.2}
+.family-calendar-grid-v1 button{color:#50283b;background:#fff3f7;border:1px solid #ddbccb}
+.family-calendar-grid-v1 button[aria-current=date]{border:2px solid #9b2054}
+.family-calendar-grid-v1 button[aria-pressed=true]{background:#921b4d;color:#fff;border-color:#921b4d}
+.family-calendar-grid-v1 small{display:block;font-size:.65rem;line-height:1}
+.family-calendar-v1 button:focus-visible{outline:2px solid #762347;outline-offset:1px}
+
 .family-attendance-v1 form{margin:10px 0;padding:10px;border:1px solid #ecd6df;border-radius:12px;overflow-wrap:anywhere}
 </style><link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
@@ -908,17 +919,43 @@ function attendanceOnOrAfterV1(date){
  return '(end_date.gte.'+date+',and(end_date.is.null,event_date.gte.'+date+'))';
 }
 
+function familyShiftDayV1(day,delta){
+ const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+delta);return date.toISOString().slice(0,10);
+}
+function familyShiftMonthV1(day,delta){
+ const date=new Date(day.slice(0,7)+'-01T12:00:00Z');date.setUTCMonth(date.getUTCMonth()+delta);return date.toISOString().slice(0,10);
+}
+function familyMondayOffsetV1(day){return (new Date(day+'T12:00:00Z').getUTCDay()+6)%7;}
 function familyAttendanceRangeV1(date,period){
  if(period==='all'||!date)return null;
- if(period==='month'){const [year,month]=date.split('-').map(Number);return [date.slice(0,7)+'-01',new Date(Date.UTC(year,month,1)).toISOString().slice(0,10)];}
- const start=new Date(date+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-((start.getUTCDay()+6)%7));
- const end=new Date(start);end.setUTCDate(end.getUTCDate()+7);
- return [start.toISOString().slice(0,10),end.toISOString().slice(0,10)];
+ if(period==='month')return [date.slice(0,7)+'-01',familyShiftMonthV1(date,1)];
+ const start=familyShiftDayV1(date,-familyMondayOffsetV1(date));
+ return [start,familyShiftDayV1(start,7)];
+}
+function familyEventOverlapsV1(event,start,end){
+ return event.event_date<end&&(event.end_date||event.event_date)>=start;
+}
+function familyDateLabelV1(day){return day.replace(/^(\d{4})-(\d{2})-(\d{2})$/,(_,y,m,d)=>y+'年'+Number(m)+'月'+Number(d)+'日');}
+function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect){
+ grid.replaceChildren();
+ for(const weekday of ['月','火','水','木','金','土','日']){
+  const label=document.createElement('span');label.textContent=weekday;label.setAttribute('aria-hidden','true');grid.append(label);
+ }
+ if(period==='month')for(let n=familyMondayOffsetV1(range[0]);n>0;n--)grid.append(document.createElement('span'));
+ for(let day=range[0];day<range[1];day=familyShiftDayV1(day,1)){
+  const end=familyShiftDayV1(day,1),dayButton=document.createElement('button'),count=visibleEvents.filter(event=>familyEventOverlapsV1(event,day,end)).length;
+  dayButton.type='button';dayButton.dataset.familyDay=day;dayButton.textContent=String(Number(day.slice(-2)));
+  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件');
+  dayButton.setAttribute('aria-pressed',String(day===selectedDay));
+  if(day===today)dayButton.setAttribute('aria-current','date');
+  if(count){const badge=document.createElement('small');badge.textContent=count+'件';badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
+  const value=day;dayButton.onclick=()=>onSelect(value);grid.append(dayButton);
+ }
 }
 function appendAttendance44(panel,team,athlete,session){
  const section=document.createElement('details'), heading=document.createElement('summary'), root=document.createElement('div');
  section.className='family-attendance-v1';heading.textContent=athlete.name+'：練習・大会の出欠';section.append(heading,root);panel.append(section);
- let generation=0, venueFilter='', period='all', anchor=trainingToday039();
+ let generation=0, venueFilter='', period='all', anchor=trainingToday039(), selectedDay='';
  const saving=new Set();
  async function load(previousDraft=null){
   const g=++generation, current=()=>session===token&&section.isConnected&&section.open&&g===generation;
@@ -955,23 +992,46 @@ function appendAttendance44(panel,team,athlete,session){
    dateLabel.textContent='表示する日付';dateInput.type='date';dateInput.value=anchor;dateLabel.append(dateInput);
    const scopeLabel=document.createElement('label');scopeLabel.textContent='拠点';scopeLabel.append(scope);
    toolbar.append(periodLabel,dateLabel,scopeLabel);root.append(toolbar);
-   const caption=document.createElement('p');caption.setAttribute('role','status');root.append(caption);
+   const calendar=document.createElement('div'),nav=document.createElement('div'),grid=document.createElement('div');
+   calendar.className='family-calendar-v1';nav.className='family-calendar-nav-v1';grid.className='family-calendar-grid-v1';
+   grid.setAttribute('role','group');grid.setAttribute('aria-label','出欠カレンダー');
+   const [prev,now,next,clear]=Array.from({length:4},()=>{const button=document.createElement('button');button.type='button';button.className='soft';return button;});
+   now.textContent='今日';clear.textContent='期間内をすべて表示';clear.style.marginTop='8px';
+   const caption=document.createElement('p');caption.setAttribute('role','status');
+   nav.append(prev,now,next);calendar.append(nav,caption,grid,clear);root.append(calendar);
    const forms=[];
-   const noEvents=document.createElement('p');root.append(noEvents);
-   const filter=()=>{
-    const range=familyAttendanceRangeV1(anchor,period);
-    dateInput.disabled=!range;
-    caption.textContent=range?(period==='week'?range[0]+' の週':range[0].slice(0,7).replace('-','年')+'月')+'（回答できる予定）':'';
-    for(const [form,id,event] of forms)form.hidden=(!!venueFilter&&venueFilter!==id)||
-      (!!range&&(event.event_date>=range[1]||(event.end_date||event.event_date)<range[0]));
-    noEvents.hidden=forms.some(([form])=>!form.hidden);
-    noEvents.textContent=range?'選んだ期間・拠点に出欠対象の予定はありません。':venueFilter?'この拠点の出欠対象予定はありません。':'今後の出欠対象予定はありません。';
+   const noEvents=document.createElement('p');noEvents.setAttribute('role','status');root.append(noEvents);
+   const matchesVenue=id=>!venueFilter||venueFilter===id;
+   const filter=(focusDay='')=>{
+    const range=familyAttendanceRangeV1(anchor,period),dayEnd=selectedDay?familyShiftDayV1(selectedDay,1):'';
+    dateInput.disabled=!range;dateInput.value=anchor;calendar.hidden=!range;clear.hidden=!selectedDay;
+    if(range){
+     prev.textContent=period==='week'?'前の週':'前の月';next.textContent=period==='week'?'次の週':'次の月';
+     caption.textContent=(period==='week'?range[0]+' の週':range[0].slice(0,4)+'年'+Number(range[0].slice(5,7))+'月')+'（回答できる予定）'+(selectedDay?' ／ '+familyDateLabelV1(selectedDay):'');
+     renderFamilyDaysV1(grid,range,period,forms.filter(([,id])=>matchesVenue(id)).map(([, ,event])=>event),today,selectedDay,day=>{selectedDay=selectedDay===day?'':day;filter(day);});
+     if(focusDay)Array.from(grid.querySelectorAll('button')).find(el=>el.dataset.familyDay===focusDay)?.focus();
+    }
+    let remaining=0;
+    for(const [form,id,event] of forms){
+     form.hidden=!matchesVenue(id)||(!!range&&!familyEventOverlapsV1(event,selectedDay||range[0],selectedDay?dayEnd:range[1]));
+     if(!form.hidden)remaining++;
+    }
+    noEvents.hidden=remaining>0;
+    noEvents.textContent=selectedDay?'この日に出欠対象の予定はありません。':range?'選んだ期間・拠点に出欠対象の予定はありません。':venueFilter?'この拠点の出欠対象予定はありません。':'今後の出欠対象予定はありません。';
    };
    if(!Array.from(scope.options).some(option=>option.value===venueFilter))venueFilter='';
    scope.value=venueFilter;
    scope.onchange=()=>{venueFilter=scope.value;filter();};
-   periodSelect.onchange=()=>{period=periodSelect.value;filter();};
-   dateInput.onchange=()=>{if(dateInput.validity.valid&&dateInput.value)anchor=dateInput.value;else dateInput.value=anchor;filter();};
+   periodSelect.onchange=()=>{period=periodSelect.value;if(selectedDay)anchor=selectedDay;selectedDay='';filter();};
+   dateInput.min='1900-01-01';dateInput.max='9998-12-31';
+   dateInput.onchange=()=>{if(dateInput.validity.valid&&/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)){anchor=dateInput.value;selectedDay='';}filter();};
+   const move=delta=>{
+    const nextAnchor=period==='week'?familyShiftDayV1(anchor,7*delta):familyShiftMonthV1(anchor,delta);
+    if(nextAnchor<dateInput.min||nextAnchor>dateInput.max)return;anchor=nextAnchor;selectedDay='';filter();
+   };
+   prev.onclick=()=>move(-1);next.onclick=()=>move(1);
+   now.onclick=()=>{anchor=today;selectedDay=today;filter(today);};
+   clear.onclick=()=>{const day=selectedDay;selectedDay='';filter(day);};
    for(const row of rows){
     const form=document.createElement('form'),title=document.createElement('p'),reason=document.createElement('input'),status=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
     status.setAttribute('aria-label','出欠');msg.setAttribute('role','status');

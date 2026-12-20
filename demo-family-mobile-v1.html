@@ -8,6 +8,16 @@ section,article{background:#fff;border:1px solid #ead6e0;border-radius:14px;marg
 .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.controls>*{flex:1 1 125px;min-width:0}
 button,select,input,textarea{font:inherit;border:1px solid #795466;border-radius:8px;padding:8px;min-height:44px;color:inherit;background:white}
 select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=true],.primary{background:#9f2459;color:white;border-color:#9f2459}button:focus-visible,a:focus-visible{outline:3px solid #752141;outline-offset:2px}a{color:#8a1749}label{display:block}small{font-weight:650}[hidden]{display:none!important}
+.family-calendar-v1{margin:0 0 12px}
+.family-calendar-nav-v1{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
+.family-calendar-grid-v1{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.family-calendar-grid-v1 span{text-align:center;font-size:.8rem}
+.family-calendar-v1 button{min-height:44px;min-width:0;margin:0;padding:4px;font:inherit;line-height:1.2}
+.family-calendar-grid-v1 button{color:#50283b;background:#fff3f7;border:1px solid #ddbccb}
+.family-calendar-grid-v1 button[aria-current=date]{border:2px solid #9b2054}
+.family-calendar-grid-v1 button[aria-pressed=true]{background:#921b4d;color:#fff;border-color:#921b4d}
+.family-calendar-grid-v1 small{display:block;font-size:.65rem;line-height:1}
+.family-calendar-v1 button:focus-visible{outline:2px solid #762347;outline-offset:1px}
 </style>
 <main>
 <h1>SAKURA ONE</h1><p><small>画面デモ。架空データのみ。入力や回答は送信されません。</small></p>
@@ -17,8 +27,11 @@ select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=t
 <label id="childPicker" hidden>表示するお子さん<select id="child"><option>架空 はな</option><option>架空 そうた</option></select></label>
 <p id="viewer"></p>
 <div class="controls"><label>表示期間<select id="period"><option value="all">今後の予定</option><option value="week">週間（月曜始まり）</option><option value="month">月間</option></select></label>
-<label>表示する日付<input id="date" type="date" value="2026-12-20" disabled></label></div>
-<p id="range" role="status"></p><div id="events"></div>
+<label>表示する日付<input id="date" type="date" min="1900-01-01" max="9998-12-31" value="2026-12-20" disabled></label></div>
+<div class="family-calendar-v1" id="calendar" hidden><div class="family-calendar-nav-v1">
+<button type="button" id="prev">前へ</button><button type="button" id="today">今日</button><button type="button" id="next">次へ</button>
+</div><p id="range" role="status"></p><div id="days" class="family-calendar-grid-v1" role="group" aria-label="出欠カレンダー"></div>
+<button type="button" id="clear" style="margin-top:8px" hidden>期間内をすべて表示</button></div><div id="events"></div>
 <button type="button" id="goMakeup">振替の申請・確認へ</button>
 <details id="makeup"><summary>振替申請</summary>
 <label>欠席した予定<select><option>12月18日 横浜練習</option></select></label>
@@ -29,33 +42,87 @@ select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=t
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const data=[['2026-12-20','日曜練習'],['2026-12-23','水曜練習'],['2026-12-27','週末練習'],['2027-01-05','年始練習']];
-const monthAfter=value=>{const [y,m]=value.split('-').map(Number);return new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);};
-function drawEvents(){
- const d=$('date').value||'2026-12-20',p=$('period').value;$('date').disabled=p==='all';
- const dt=new Date(d+'T12:00:00Z');dt.setUTCDate(dt.getUTCDate()-((dt.getUTCDay()+6)%7));
- const start=p==='week'?dt.toISOString().slice(0,10):p==='month'?d.slice(0,7)+'-01':'';
- dt.setUTCDate(dt.getUTCDate()+7);
- const end=p==='week'?dt.toISOString().slice(0,10):p==='month'?monthAfter(d):'';
- $('range').textContent=p==='all'?'':p==='month'?start.slice(0,7).replace('-','年')+'月':start+' の週';
- $('viewer').textContent=$('parent').getAttribute('aria-pressed')==='true'?$('child').value+' の予定':'自分の予定';
+function familyShiftDayV1(day,delta){
+ const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+delta);return date.toISOString().slice(0,10);
+}
+function familyShiftMonthV1(day,delta){
+ const date=new Date(day.slice(0,7)+'-01T12:00:00Z');date.setUTCMonth(date.getUTCMonth()+delta);return date.toISOString().slice(0,10);
+}
+function familyMondayOffsetV1(day){return (new Date(day+'T12:00:00Z').getUTCDay()+6)%7;}
+function familyAttendanceRangeV1(date,period){
+ if(period==='all'||!date)return null;
+ if(period==='month')return [date.slice(0,7)+'-01',familyShiftMonthV1(date,1)];
+ const start=familyShiftDayV1(date,-familyMondayOffsetV1(date));
+ return [start,familyShiftDayV1(start,7)];
+}
+function familyEventOverlapsV1(event,start,end){
+ return event.event_date<end&&(event.end_date||event.event_date)>=start;
+}
+function familyDateLabelV1(day){return day.replace(/^(\d{4})-(\d{2})-(\d{2})$/,(_,y,m,d)=>y+'年'+Number(m)+'月'+Number(d)+'日');}
+function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect){
+ grid.replaceChildren();
+ for(const weekday of ['月','火','水','木','金','土','日']){
+  const label=document.createElement('span');label.textContent=weekday;label.setAttribute('aria-hidden','true');grid.append(label);
+ }
+ if(period==='month')for(let n=familyMondayOffsetV1(range[0]);n>0;n--)grid.append(document.createElement('span'));
+ for(let day=range[0];day<range[1];day=familyShiftDayV1(day,1)){
+  const end=familyShiftDayV1(day,1),dayButton=document.createElement('button'),count=visibleEvents.filter(event=>familyEventOverlapsV1(event,day,end)).length;
+  dayButton.type='button';dayButton.dataset.familyDay=day;dayButton.textContent=String(Number(day.slice(-2)));
+  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件');
+  dayButton.setAttribute('aria-pressed',String(day===selectedDay));
+  if(day===today)dayButton.setAttribute('aria-current','date');
+  if(count){const badge=document.createElement('small');badge.textContent=count+'件';badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
+  const value=day;dayButton.onclick=()=>onSelect(value);grid.append(dayButton);
+ }
+}
+const today='2026-12-20';
+const data=[
+ {event_date:today,title:'日曜練習',child:0},
+ {event_date:today,title:'記録会',child:0},
+ {event_date:'2026-12-23',title:'水曜練習',child:1},
+ {event_date:'2026-12-26',end_date:'2026-12-28',title:'冬合宿',child:0},
+ {event_date:'2027-01-05',title:'年始練習',child:0}
+];
+let selectedDay='';
+function drawEvents(focusDay=''){
+ const d=$('date').value||today,p=$('period').value,range=familyAttendanceRangeV1(d,p);
+ const isParent=$('parent').getAttribute('aria-pressed')==='true';
+ const eligible=data.filter(event=>event.child===(isParent?$('child').selectedIndex:0));
+ $('date').disabled=!range;$('calendar').hidden=!range;$('clear').hidden=!selectedDay;
+ if(range){
+  $('prev').textContent=p==='week'?'前の週':'前の月';$('next').textContent=p==='week'?'次の週':'次の月';
+  $('range').textContent=(p==='month'?range[0].slice(0,4)+'年'+Number(range[0].slice(5,7))+'月':range[0]+' の週')+(selectedDay?' ／ '+familyDateLabelV1(selectedDay):'');
+  renderFamilyDaysV1($('days'),range,p,eligible,today,selectedDay,day=>{selectedDay=day===selectedDay?'':day;drawEvents(day);});
+  if(focusDay)Array.from($('days').querySelectorAll('button')).find(el=>el.dataset.familyDay===focusDay)?.focus();
+ }
+ $('viewer').textContent=isParent?$('child').value+' の予定':'自分の予定';
  $('events').replaceChildren();
- for(const [day,name] of data.filter(([day])=>(!start||day>=start)&&(!end||day<end))){
+ for(const row of eligible.filter(event=>!range||familyEventOverlapsV1(event,selectedDay||range[0],selectedDay?familyShiftDayV1(selectedDay,1):range[1]))){
   const event=document.createElement('article'),heading=document.createElement('h3'),label=document.createElement('label'),select=document.createElement('select');
-  heading.textContent=day+' ／ '+name;label.textContent='出欠';
-  for(const v of ['参加','不参加','未定'])select.add(new Option(v));
+  heading.textContent=(row.end_date?row.event_date+'〜'+row.end_date:row.event_date)+' ／ '+row.title;label.textContent='出欠';
+  for(const value of ['参加','不参加','未定'])select.add(new Option(value));
   label.append(select);event.append(heading,label);$('events').append(event);
  }
- if(!$('events').children.length)$('events').textContent='選んだ期間に出欠対象の予定はありません。';
+ if(!$('events').children.length)$('events').textContent=selectedDay?'この日に出欠対象の予定はありません。':'選んだ期間に出欠対象の予定はありません。';
 }
+function move(delta){
+ const value=$('date').value||today,nextDate=$('period').value==='week'?familyShiftDayV1(value,7*delta):familyShiftMonthV1(value,delta);
+ if(nextDate<$('date').min||nextDate>$('date').max)return;$('date').value=nextDate;
+ selectedDay='';drawEvents();
+}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('today').onclick=()=>{$('date').value=today;selectedDay=today;drawEvents(today);};
+$('clear').onclick=()=>{const day=selectedDay;selectedDay='';drawEvents(day);};
 function setRole(parent){
  $('student').setAttribute('aria-pressed',String(!parent));$('parent').setAttribute('aria-pressed',String(parent));
  $('childPicker').hidden=!parent;$('write').hidden=parent;
  $('goDiary').textContent=parent?'お子さんの記録':'練習日誌・競技記録';
- $('makeup').open=false;drawEvents();
+ $('makeup').open=false;selectedDay='';drawEvents();
 }
 $('student').onclick=()=>setRole(false);$('parent').onclick=()=>setRole(true);
-$('period').onchange=$('date').onchange=$('child').onchange=drawEvents;
+$('period').onchange=()=>{if(selectedDay)$('date').value=selectedDay;selectedDay='';drawEvents();};
+$('date').onchange=()=>{if(!$('date').validity.valid)$('date').value=today;selectedDay='';drawEvents();};
+$('child').onchange=()=>{$('makeup').open=false;selectedDay='';drawEvents();};
 $('goSchedule').onclick=()=>{$('diary').hidden=true;$('schedule').hidden=false;$('scheduleHeading').focus();};
 $('goDiary').onclick=()=>{$('schedule').hidden=true;$('diary').hidden=false;$('diaryHeading').focus();};
 $('goMakeup').onclick=()=>{$('makeup').open=true;$('makeup').querySelector('summary').focus();};
