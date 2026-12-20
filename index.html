@@ -67,6 +67,10 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #cloud20 #seasonSchedule037 .schedule-actions037{gap:4px}
 #cloud20 .coach-modes98{display:grid;grid-template-columns:1fr 1fr auto}
 #cloud20 .coach-modes98 button{padding:6px 4px;font-size:14px}
+#cloud20 .holiday100{display:block;width:100%;margin:8px 0;min-height:46px;border:1px solid #a60050;font-weight:700;font-size:15px}
+#cloud20 .break100{border-left:4px solid #69419b;background:#f5f0fa;color:#482464;padding:8px 10px;margin:6px 0;font-weight:700;overflow-wrap:anywhere}
+#seasonSchedule037 [data-break] small.break-label100{display:block;font-size:11px;font-weight:700;line-height:1.4}
+#seasonSchedule037 button[data-break]:not([aria-pressed=true]):not([aria-current=date]){background:#eee6fa;color:#542579}
 #cloud20 .actions99{display:flex;gap:6px;flex-wrap:wrap}
 #cloud20 .actions99 button{flex:1 1 130px;font-size:14px;font-weight:700;min-height:48px;margin:4px 0;padding:6px}
 #cloud20 .actions99 button:first-child{background:#a60050;color:white}
@@ -1935,11 +1939,11 @@ function tripCard049(team,event,coach,current){
  };
  return card;
 }
-function familyWeek90(view,team,person,people,coach,current,draw){
+function familyWeek90(view,team,person,people,coach,current,draw,closed){
  const panel=scheduleElement037('details'),summary=scheduleElement037('summary'),status=scheduleElement037('p');
  panel.className='week90';status.setAttribute('role','status');
  let version=0,week=null,answers=[],notices=[],ready=false;
- const matches=date=>week&&date>=trainingToday039()&&Boolean(week.days&(1<<new Date(date+'T12:00:00').getDay()));
+ const matches=date=>week&&!closed(date)&&date>=trainingToday039()&&Boolean(week.days&(1<<new Date(date+'T12:00:00').getDay()));
  const family=()=>!coach&&people.has(person.value);
  const notice=(date,id)=>notices.find(n=>n.practice_date===date&&n.athlete_id===id);
  const assigned=date=>answers.filter(a=>a.team_events.event_date<=date&&(a.team_events.end_date||a.team_events.event_date)>=date);
@@ -2250,7 +2254,20 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    defaultSite();draw();
   }catch{if(valid())message.textContent='所属拠点を再取得できませんでした。前回の設定を表示しています。';}
  });
- const weekly=familyWeek90(view,team,person.select,people,coach,current,draw);
+ const holiday=r=>r.common&&r.kind==='closure'&&!r.cancelled;
+ const weekly=familyWeek90(view,team,person.select,people,coach,current,draw,date=>{
+  const sites=assignedSites();
+  const covered=new Set();
+  for(const r of rows)if(holiday(r)&&r.start_date<=date&&date<=r.end_date){
+   if(!r.calendar_location_id)return true;
+   covered.add(r.calendar_location_id);
+  }
+  return sites.size>0&&[...sites].every(id=>covered.has(id));
+ });
+ if(coach){
+  const shortcut=scheduleButton037('練習なしを一括登録',()=>edit(null,true));
+  shortcut.classList.add('holiday100');nav.before(shortcut);
+ }
  weekly.panel.hidden=true;nav.before(weekly.panel,weekly.status);
  view.addEventListener('attendance90',()=>weekly.load());
  if(own){
@@ -2389,6 +2406,12 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    }
    return;
   }
+  for(const r of visible.filter(r=>holiday(r)&&r.start_date<=iso(month.getFullYear(),month.getMonth()+1,0)&&r.end_date>=plannerIso26(month).slice(0,7)+'-01')){
+   const period=r.start_date+(r.end_date===r.start_date?'':' 〜 '+r.end_date);
+   const name=r.calendar_location_id?locationNames.get(r.calendar_location_id)||r.location||'指定拠点':'全拠点';
+   const notice=scheduleElement037('p','練習なし ／ '+name+' ／ '+r.title+'　'+period);
+   notice.className='break100';display.append(notice);
+  }
   weekly.upcoming(display,plannerIso26(month),locationNames,(date,id)=>{
    day=date;draw();
    const target=[...details.querySelectorAll('.absence90')].find(b=>b.dataset.event97===id);
@@ -2424,6 +2447,11 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    });
    if(date===trainingToday039())button.setAttribute('aria-current','date');
    button.setAttribute('aria-label',date+' '+events.length+'件');button.setAttribute('aria-pressed',String(date===day));
+   if(events.some(holiday)){
+    button.dataset.break='true';
+    const badge=scheduleElement037('small','休み');badge.className='break-label100';button.append(badge);
+    button.setAttribute('aria-label',button.getAttribute('aria-label')+' 練習なし');
+   }
    weekly.mark(button,date);button.dataset.logDate=date;button.dataset.baseLabel=button.getAttribute('aria-label');
    const marks=scheduleElement037('span');marks.className='schedule-marks037';marks.setAttribute('aria-hidden','true');
    for(const kind of events.map(category)){
@@ -2510,7 +2538,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    if(row.common&&row.kind==='practice'&&current()){refreshPractice47(team,row.start_date,false);loadEvents46();}
   }catch(e){if(current())message.textContent='変更を確認できませんでした。';}
  }
- function edit(row){
+ function edit(row,quick=false){
   const form=document.createElement('form');form.className='schedule-editor037';
   const source=scheduleSelect037('登録先',[...(coach?[['team','チーム共通']]:[]),...editable.map(a=>[a.id,a.name+'の個人予定'])]);
   if(row)source.select.value=row.common?'team':row.athlete_id;
@@ -2560,6 +2588,20 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   source.select.onchange=syncSource;kind.select.onchange=syncKind;syncSource();
   form.append(source.wrap,kind.wrap,titleBox,startBox,endBox,startTimeBox,endTimeBox,venue.wrap,placeBox,type85.wrap,menuBox,notesBox,disciplineBox,goalBox,
    save,scheduleButton037('閉じる',()=>editor.replaceChildren()),feedback);editor.replaceChildren(form);title.focus();
+  if(quick&&coach){
+   source.select.value='team';syncSource();kind.select.value='closure';syncKind();
+   const preset=scheduleSelect037('休みの名称',[['年末年始休み','年末年始休み'],['お盆休み','お盆休み'],['練習なし','練習なし'],['','自由入力']]);
+   preset.select.value='練習なし';
+   preset.select.onchange=()=>{title.value=preset.select.value;titleBox.hidden=!!title.value;if(!title.value)title.focus();};
+   preset.select.onchange();
+   venue.wrap.firstChild.textContent='対象拠点';
+   venue.select.options[0].textContent='全拠点';
+   if(filter.select.value.startsWith('site:'))venue.select.value=filter.select.value.slice(5);
+   endBox.firstChild.textContent='終了日（1日だけなら空欄）';
+   save.textContent='休みをカレンダーに掲載';
+   form.replaceChildren(scheduleElement037('h3','練習なしを一括登録'),scheduleElement037('p','開始日から終了日まで、選手・保護者の予定に「休み」と表示します。登録済みの練習や大会は自動で中止されません。'),preset.wrap,titleBox,venue.wrap,startBox,endBox,notesBox,save,scheduleButton037('閉じる',()=>editor.replaceChildren()),feedback);
+   form.scrollIntoView({block:'start'});
+  }
   form.onsubmit=async e=>{
    e.preventDefault();if(save.disabled||!current())return;
    const common=source.select.value==='team',endDate=end.value||start.value;
@@ -2580,11 +2622,22 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    if(!row){data.team_id=team;if(!common)data.athlete_id=source.select.value;}
    save.disabled=true;
    try{
+    if(quick){
+     const overlaps=await scheduleRows037('team_events',{team_id:'eq.'+team,event_date:'lte.'+endDate,or:'(end_date.gte.'+start.value+',and(end_date.is.null,event_date.gte.'+start.value+'))',cancelled:'eq.false',select:'id,title,event_date,end_date,event_type,calendar_location_id,calendar_closure',order:'event_date,id'},current);
+     if(!current()||!form.isConnected)return;
+     const same=overlaps.filter(r=>!venue.select.value||!r.calendar_location_id||r.calendar_location_id===venue.select.value);
+     if(same.some(r=>r.calendar_closure&&r.event_date===data.event_date&&(r.end_date||r.event_date)===endDate&&(!r.calendar_location_id||r.calendar_location_id===data.calendar_location_id))){
+      feedback.textContent='同じ期間の休みがすでに登録されています。';return;
+     }
+     const practices=same.filter(r=>r.event_type==='practice');
+     if(practices.length&&!confirm('この期間に登録済みの練習が'+practices.length+'件あります。練習と出欠はそのまま残ります。休みを掲載しますか？'))return;
+    }
     const query=row?{id:'eq.'+row.id,team_id:'eq.'+team,select:'id'}:{select:'id'};
     const result=await request('/rest/v1/'+(common?'team_events':'athlete_schedule_entries')+'?'+new URLSearchParams(query),
      {method:row?'PATCH':'POST',prefer:'return=representation',body:JSON.stringify(data)});
     if(!current()||!form.isConnected)return;if(result?.length!==1)throw Error();
     const [y,m]=start.value.split('-').map(Number);month=new Date(y,m-1,1);day=start.value;annual=false;editor.replaceChildren();
+    if(quick)filter.select.value=data.calendar_location_id?'site:'+data.calendar_location_id:'all';
     loadedYear=null;await refresh();if(common&&coach&&current()&&$('team21').value===team){
      if(eventKind==='practice'||row?.kind==='practice')refreshPractice47(team,start.value,false);
      loadEvents46();
