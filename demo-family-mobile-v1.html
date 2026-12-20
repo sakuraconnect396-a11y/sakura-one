@@ -31,7 +31,7 @@ select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=t
 <div class="family-calendar-v1" id="calendar" hidden><div class="family-calendar-nav-v1">
 <button type="button" id="prev">前へ</button><button type="button" id="today">今日</button><button type="button" id="next">次へ</button>
 </div><p id="range" role="status"></p><div id="days" class="family-calendar-grid-v1" role="group" aria-label="出欠カレンダー"></div>
-<button type="button" id="clear" style="margin-top:8px" hidden>期間内をすべて表示</button></div><div id="events"></div>
+<button type="button" id="clear" style="margin-top:8px" hidden>期間内をすべて表示</button></div><section id="publishedMenus" hidden><h3>公開済みの練習メニュー</h3><div id="menuList"></div></section><div id="events"></div>
 <button type="button" id="goMakeup">振替の申請・確認へ</button>
 <details id="makeup"><summary>振替申請</summary>
 <label>欠席した予定<select><option>12月18日 横浜練習</option></select></label>
@@ -59,7 +59,7 @@ function familyEventOverlapsV1(event,start,end){
  return event.event_date<end&&(event.end_date||event.event_date)>=start;
 }
 function familyDateLabelV1(day){return day.replace(/^(\d{4})-(\d{2})-(\d{2})$/,(_,y,m,d)=>y+'年'+Number(m)+'月'+Number(d)+'日');}
-function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect){
+function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect,menus=[]){
  grid.replaceChildren();
  for(const weekday of ['月','火','水','木','金','土','日']){
   const label=document.createElement('span');label.textContent=weekday;label.setAttribute('aria-hidden','true');grid.append(label);
@@ -68,7 +68,9 @@ function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,on
  for(let day=range[0];day<range[1];day=familyShiftDayV1(day,1)){
   const end=familyShiftDayV1(day,1),dayButton=document.createElement('button'),count=visibleEvents.filter(event=>familyEventOverlapsV1(event,day,end)).length;
   dayButton.type='button';dayButton.dataset.familyDay=day;dayButton.textContent=String(Number(day.slice(-2)));
-  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件');
+  const menuCount=menus.filter(menu=>menu.training_date===day).length;
+  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件'+(menuCount?'、練習メニュー'+menuCount+'件':''));
+  if(menuCount){const badge=document.createElement('small');badge.textContent='練'+menuCount;badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
   dayButton.setAttribute('aria-pressed',String(day===selectedDay));
   if(day===today)dayButton.setAttribute('aria-current','date');
   if(count){const badge=document.createElement('small');badge.textContent=count+'件';badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
@@ -83,19 +85,35 @@ const data=[
  {event_date:'2026-12-26',end_date:'2026-12-28',title:'冬合宿',child:0},
  {event_date:'2027-01-05',title:'年始練習',child:0}
 ];
+const sharedMenus=[
+ {training_date:'2026-12-22',name:'ジョグ30分',detail:'最後に流しを3本。',child:0},
+ {training_date:'2026-12-22',name:'補強メニュー',detail:'片脚スクワットと体幹。',child:0},
+ {training_date:'2026-12-22',name:'フォーム練習',detail:'姿勢を意識して流しを5本。',child:1}
+];
 let selectedDay='';
 function drawEvents(focusDay=''){
  const d=$('date').value||today,p=$('period').value,range=familyAttendanceRangeV1(d,p);
  const isParent=$('parent').getAttribute('aria-pressed')==='true';
- const eligible=data.filter(event=>event.child===(isParent?$('child').selectedIndex:0));
+ const child=isParent?$('child').selectedIndex:0;
+ const eligible=data.filter(event=>event.child===child),menus=sharedMenus.filter(menu=>menu.child===child);
  $('date').disabled=!range;$('calendar').hidden=!range;$('clear').hidden=!selectedDay;
  if(range){
   $('prev').textContent=p==='week'?'前の週':'前の月';$('next').textContent=p==='week'?'次の週':'次の月';
   $('range').textContent=(p==='month'?range[0].slice(0,4)+'年'+Number(range[0].slice(5,7))+'月':range[0]+' の週')+(selectedDay?' ／ '+familyDateLabelV1(selectedDay):'');
-  renderFamilyDaysV1($('days'),range,p,eligible,today,selectedDay,day=>{selectedDay=day===selectedDay?'':day;drawEvents(day);});
+  renderFamilyDaysV1($('days'),range,p,eligible,today,selectedDay,day=>{selectedDay=day===selectedDay?'':day;drawEvents(day);},menus);
   if(focusDay)Array.from($('days').querySelectorAll('button')).find(el=>el.dataset.familyDay===focusDay)?.focus();
  }
  $('viewer').textContent=isParent?$('child').value+' の予定':'自分の予定';
+ $('publishedMenus').hidden=!range;
+ $('menuList').replaceChildren();
+ if(range){
+  const selected=menus.filter(row=>selectedDay?row.training_date===selectedDay:row.training_date>=range[0]&&row.training_date<range[1]);
+  if(!selected.length)$('menuList').textContent='公開済みの練習メニューはありません。';
+  for(const row of selected){
+   const card=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');
+   summary.textContent=familyDateLabelV1(row.training_date)+' ／ '+row.name;body.textContent=row.detail;card.append(summary,body);$('menuList').append(card);
+  }
+ }
  $('events').replaceChildren();
  for(const row of eligible.filter(event=>!range||familyEventOverlapsV1(event,selectedDay||range[0],selectedDay?familyShiftDayV1(selectedDay,1):range[1]))){
   const event=document.createElement('article'),heading=document.createElement('h3'),label=document.createElement('label'),select=document.createElement('select');

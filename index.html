@@ -54,6 +54,9 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .family-calendar-grid-v1 button[aria-pressed=true]{background:#921b4d;color:#fff;border-color:#921b4d}
 .family-calendar-grid-v1 small{display:block;font-size:.65rem;line-height:1}
 .family-calendar-v1 button:focus-visible{outline:2px solid #762347;outline-offset:1px}
+.family-menu-v1{margin:12px 0;border:1px solid #ddbccb;border-radius:10px;padding:8px;overflow-wrap:anywhere}
+.family-menu-v1 p{white-space:pre-wrap}
+.family-menu-v1 button{min-height:44px}
 
 .family-attendance-v1 form{margin:10px 0;padding:10px;border:1px solid #ecd6df;border-radius:12px;overflow-wrap:anywhere}
 </style><link rel="manifest" href="./manifest.webmanifest">
@@ -936,7 +939,24 @@ function familyEventOverlapsV1(event,start,end){
  return event.event_date<end&&(event.end_date||event.event_date)>=start;
 }
 function familyDateLabelV1(day){return day.replace(/^(\d{4})-(\d{2})-(\d{2})$/,(_,y,m,d)=>y+'年'+Number(m)+'月'+Number(d)+'日');}
-function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect){
+async function familyPublishedMenusV1(team,athleteId,range,current){
+ const rows=await scheduleRows037('training_targets',{
+  team_id:'eq.'+team,athlete_id:'eq.'+athleteId,order:'menu_id',
+  select:'team_id,athlete_id,training_menus!inner(id,team_id,training_date,detail,notes,draft)',
+  'training_menus.draft':'eq.false',
+  'training_menus.and':'(training_date.gte.'+range[0]+',training_date.lt.'+range[1]+')'
+ },current);
+ const byId=new Map();
+ for(const row of rows){
+  const menu=row.training_menus;
+  if(row.team_id!==team||row.athlete_id!==athleteId||menu?.team_id!==team||menu.draft!==false||
+     typeof menu.id!=='string'||typeof menu.detail!=='string'||!menu.detail.trim()||
+     typeof menu.training_date!=='string'||menu.training_date<range[0]||menu.training_date>=range[1])continue;
+  byId.set(menu.id,menu);
+ }
+ return [...byId.values()].sort((a,b)=>a.training_date.localeCompare(b.training_date)||a.id.localeCompare(b.id));
+}
+function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect,menus=[]){
  grid.replaceChildren();
  for(const weekday of ['月','火','水','木','金','土','日']){
   const label=document.createElement('span');label.textContent=weekday;label.setAttribute('aria-hidden','true');grid.append(label);
@@ -945,7 +965,9 @@ function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,on
  for(let day=range[0];day<range[1];day=familyShiftDayV1(day,1)){
   const end=familyShiftDayV1(day,1),dayButton=document.createElement('button'),count=visibleEvents.filter(event=>familyEventOverlapsV1(event,day,end)).length;
   dayButton.type='button';dayButton.dataset.familyDay=day;dayButton.textContent=String(Number(day.slice(-2)));
-  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件');
+  const menuCount=menus.filter(menu=>menu.training_date===day).length;
+  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件'+(menuCount?'、練習メニュー'+menuCount+'件':''));
+  if(menuCount){const badge=document.createElement('small');badge.textContent='練'+menuCount;badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
   dayButton.setAttribute('aria-pressed',String(day===selectedDay));
   if(day===today)dayButton.setAttribute('aria-current','date');
   if(count){const badge=document.createElement('small');badge.textContent=count+'件';badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
@@ -990,7 +1012,7 @@ function appendAttendance44(panel,team,athlete,session){
    periodSelect.value=period;
    const dateLabel=document.createElement('label'),dateInput=document.createElement('input');
    dateLabel.textContent='表示する日付';dateInput.type='date';dateInput.value=anchor;dateLabel.append(dateInput);
-   const scopeLabel=document.createElement('label');scopeLabel.textContent='拠点';scopeLabel.append(scope);
+   const scopeLabel=document.createElement('label');scopeLabel.textContent='出欠の拠点';scopeLabel.append(scope);
    toolbar.append(periodLabel,dateLabel,scopeLabel);root.append(toolbar);
    const calendar=document.createElement('div'),nav=document.createElement('div'),grid=document.createElement('div');
    calendar.className='family-calendar-v1';nav.className='family-calendar-nav-v1';grid.className='family-calendar-grid-v1';
@@ -999,16 +1021,48 @@ function appendAttendance44(panel,team,athlete,session){
    now.textContent='今日';clear.textContent='期間内をすべて表示';clear.style.marginTop='8px';
    const caption=document.createElement('p');caption.setAttribute('role','status');
    nav.append(prev,now,next);calendar.append(nav,caption,grid,clear);root.append(calendar);
+   const menuPanel=document.createElement('section');menuPanel.className='family-menu-v1';menuPanel.hidden=true;root.append(menuPanel);
+   const menuHeading=document.createElement('h4'),menuStatus=document.createElement('p'),menuBody=document.createElement('div'),menuRetry=document.createElement('button');
+   menuHeading.textContent='公開済みの練習メニュー';menuStatus.setAttribute('role','status');
+   menuRetry.type='button';menuRetry.className='soft';menuRetry.textContent='練習メニューを再取得';menuRetry.hidden=true;
+   menuPanel.append(menuHeading,menuStatus,menuRetry,menuBody);
    const forms=[];
+   let menuKey='',menus=[],menuState='',menuSequence=0;
+   const readMenus=(range,key)=>{
+    const seq=++menuSequence;menuKey=key;menus=[];menuState='loading';
+    const valid=()=>current()&&seq===menuSequence&&key===menuKey;
+    familyPublishedMenusV1(team,athlete.id,range,valid).then(rows=>{
+     if(!valid())return;menus=rows;menuState='done';filter('',true);
+    }).catch(()=>{if(valid()){menuState='error';filter('',true);}});
+   };
+   const renderMenus=range=>{
+    menuPanel.hidden=!range||athlete.status!=='active';
+    if(menuPanel.hidden){if(menuKey){menuKey='';menus=[];menuSequence++;}menuBody.replaceChildren();return;}
+    const key=range.join('/');
+    if(key!==menuKey)readMenus(range,key);
+    menuRetry.hidden=menuState!=='error';
+    const visible=selectedDay?menus.filter(menu=>menu.training_date===selectedDay):menus;
+    menuStatus.textContent=menuState==='loading'?'練習メニューを取得中…':menuState==='error'?'練習メニューを取得できませんでした。出欠はそのまま回答できます。':!visible.length?'公開済みの練習メニューはありません。':'';
+    menuBody.replaceChildren();
+    for(const menu of visible){
+     const item=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');
+     const {detail,kind}=readMenuKind29(menu.detail);
+     summary.textContent=familyDateLabelV1(menu.training_date)+' ／ '+(detail.split('\n')[0]||'練習メニュー');
+     body.textContent=[menuKindLabels29.get(kind),detail,menu.notes].filter(Boolean).join('\n');item.append(summary,body);menuBody.append(item);
+    }
+   };
+   menuRetry.onclick=()=>{menuKey='';filter();};
    const noEvents=document.createElement('p');noEvents.setAttribute('role','status');root.append(noEvents);
    const matchesVenue=id=>!venueFilter||venueFilter===id;
-   const filter=(focusDay='')=>{
+   const filter=(focusDay='',preserveFocus=false)=>{
     const range=familyAttendanceRangeV1(anchor,period),dayEnd=selectedDay?familyShiftDayV1(selectedDay,1):'';
+    if(preserveFocus&&grid.contains(document.activeElement))focusDay=document.activeElement.dataset.familyDay||'';
+    renderMenus(range);
     dateInput.disabled=!range;dateInput.value=anchor;calendar.hidden=!range;clear.hidden=!selectedDay;
     if(range){
      prev.textContent=period==='week'?'前の週':'前の月';next.textContent=period==='week'?'次の週':'次の月';
      caption.textContent=(period==='week'?range[0]+' の週':range[0].slice(0,4)+'年'+Number(range[0].slice(5,7))+'月')+'（回答できる予定）'+(selectedDay?' ／ '+familyDateLabelV1(selectedDay):'');
-     renderFamilyDaysV1(grid,range,period,forms.filter(([,id])=>matchesVenue(id)).map(([, ,event])=>event),today,selectedDay,day=>{selectedDay=selectedDay===day?'':day;filter(day);});
+     renderFamilyDaysV1(grid,range,period,forms.filter(([,id])=>matchesVenue(id)).map(([, ,event])=>event),today,selectedDay,day=>{selectedDay=selectedDay===day?'':day;filter(day);},range.join('/')===menuKey?menus:[]);
      if(focusDay)Array.from(grid.querySelectorAll('button')).find(el=>el.dataset.familyDay===focusDay)?.focus();
     }
     let remaining=0;

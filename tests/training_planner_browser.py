@@ -35,6 +35,7 @@ class TrainingApi:
         self.event_attendance_reads = 0
         self.event_registrations = []
         self.event_registered_fixture_athletes = set()
+        self.calendar_menu_failed = False
         self.diary_rows = []
         self.diary_requests = []
         self.conflict_id = None
@@ -287,6 +288,9 @@ class TrainingApi:
             ])
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"] and self.role in ("athlete", "parent"):
             query = parse_qs(url.query)
+            if query["athlete_id"] == ["eq.sibling"] and self.linked_sibling:
+                route.fulfill(json=[])
+                return
             assert query["team_id"] == ["eq.fixture-team"] and query["athlete_id"] == ["eq.a"]
             assert query["team_events.cancelled"] == ["eq.false"] and request.method == "GET"
             if query.get("team_events.or") != ["(end_date.gte.2026-12-11,and(end_date.is.null,event_date.gte.2026-12-11))"]:
@@ -405,6 +409,32 @@ class TrainingApi:
             assert request.method == "POST"
             assert request.post_data_json["p_team"] in self.athletes
             route.fulfill(json=[])
+        elif url.path == "/rest/v1/training_targets" and "training_menus.and" in parse_qs(url.query):
+            query = parse_qs(url.query)
+            assert self.role in ("athlete", "parent") and request.method == "GET"
+            assert query["team_id"] == ["eq.fixture-team"] and query["training_menus.draft"] == ["eq.false"]
+            athlete = query["athlete_id"][0].removeprefix("eq.")
+            assert athlete == "a" or (athlete == "sibling" and self.linked_sibling)
+            first, last = [part.split(".")[-1] for part in query["training_menus.and"][0].strip("()").split(",")]
+            if first <= "2026-12-13" < last and not self.calendar_menu_failed:
+                self.calendar_menu_failed = True
+                route.fulfill(status=503, json={"message": "fixture menu outage"})
+                return
+            items = []
+            def add(id,detail,draft=False,linked=athlete,team="fixture-team"):
+                items.append(dict(team_id="fixture-team",athlete_id=linked,training_menus=dict(
+                    id=id,team_id=team,training_date="2026-12-13",detail=detail,notes=None,draft=draft)))
+            if first <= "2026-12-13" < last:
+                if athlete == "a":
+                    add("one","架空の公開メニュー\nジョグ30分")
+                    add("two","同じ日の別メニュー")
+                else:
+                    add("sibling-only","きょうだい専用メニュー")
+                # A malformed response must still not be displayed.
+                add("draft","表示してはいけない下書き",draft=True)
+                add("wrong-child","表示してはいけない他の選手",linked="different")
+                add("wrong-team","表示してはいけない別チーム",team="fixture-other-team")
+            route.fulfill(json=items)
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -830,7 +860,7 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
-def check_member_attendance_dates(page):
+def check_member_attendance_dates(page, expect_menu_retry=False):
     # Dec 10 in UTC, but already Dec 11 in Japan.
     page.clock.set_fixed_time(datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
     page.locator("#scheduleTab49").click()
@@ -849,6 +879,11 @@ def check_member_attendance_dates(page):
     period = panel.get_by_label("表示期間")
     date = panel.get_by_label("表示する日付")
     period.select_option("week")
+    if expect_menu_retry:
+        retry = panel.get_by_role("button", name="練習メニューを再取得")
+        expect(retry).to_be_visible()
+        expect(camp).to_be_visible()
+        retry.click()
     expect(panel.get_by_text("2026-12-07 の週（回答できる予定）")).to_be_visible()
     expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
     calendar = panel.get_by_role("group", name="出欠カレンダー")
@@ -866,6 +901,18 @@ def check_member_attendance_dates(page):
     expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
     panel.get_by_role("button", name="次の週", exact=True).click()
     expect(panel.get_by_text("2026-12-14 の週（回答できる予定）")).to_be_visible()
+    panel.get_by_role("button", name="前の週", exact=True).click()
+    menu_day = calendar.get_by_role("button", name="2026年12月13日 日曜日、出欠対象0件、練習メニュー2件")
+    retry = panel.get_by_role("button", name="練習メニューを再取得")
+    if retry.is_visible():
+        expect(camp).to_be_visible()
+        retry.click()
+    expect(menu_day).to_be_visible()
+    menu_day.click()
+    expect(panel.get_by_text("架空の公開メニュー", exact=False).first).to_be_visible()
+    expect(panel.get_by_text("同じ日の別メニュー", exact=False)).to_be_visible()
+    expect(panel.get_by_text("表示してはいけない", exact=False)).to_have_count(0)
+    expect(panel.get_by_role("button", name="出欠を保存")).to_have_count(0)
     date.fill("2026-12-21")
     expect(panel.get_by_text("選んだ期間・拠点に出欠対象の予定はありません。")).to_be_visible()
     period.select_option("month")
@@ -906,7 +953,7 @@ def check_diary_roles(page, api):
     quick.get_by_role("button", name="練習・大会の出欠").click()
     expect(page.locator("#scheduleTab49")).to_be_focused()
     page.locator("#homeTab45").click()
-    check_member_attendance_dates(page)
+    check_member_attendance_dates(page, expect_menu_retry=True)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
     diary.locator("summary").click()
@@ -958,7 +1005,14 @@ def check_diary_roles(page, api):
     expect(page.locator(".family-athlete-identity-v1").first).to_contain_text("架空のとても長い")
     expect(page.get_by_text("架空 Ａの練習日誌", exact=True)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.locator("#scheduleTab49").click()
+    sibling_panel=page.locator("#member22 details.family-attendance-v1")
+    sibling_panel.locator("summary").click()
+    sibling_panel.get_by_label("表示期間").select_option("month")
+    expect(sibling_panel.get_by_text("きょうだい専用メニュー",exact=False)).to_be_visible()
+    expect(sibling_panel.get_by_text("架空の公開メニュー",exact=False)).to_have_count(0)
     selector.select_option("a")
+    expect(page.get_by_text("きょうだい専用メニュー",exact=False)).to_have_count(0)
 
 
 
