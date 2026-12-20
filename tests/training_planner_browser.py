@@ -41,6 +41,7 @@ class TrainingApi:
         self.makeup_removed_absence = False
         self.makeup_submissions = []
         self.diary_rows = []
+        self.diary_read_failure = False
         self.diary_requests = []
         self.conflict_id = None
         self.patches = []
@@ -502,7 +503,15 @@ class TrainingApi:
         elif url.path == "/rest/v1/training_logs":
             filters = parse_qs(url.query)
             assert request.method == "GET"
-            assert filters["team_id"] == ["eq.fixture-team"] and filters["athlete_id"] == ["eq.a"]
+            assert filters["team_id"] == ["eq.fixture-team"] and self.role in ("athlete","parent")
+            if filters["athlete_id"] == ["eq.sibling"] and self.role == "parent" and self.linked_sibling:
+                route.fulfill(json=[dict(id="sibling-diary",log_date="2026-12-10",detail="きょうだい専用の日誌",distance_km=0)])
+                return
+            assert filters["athlete_id"] == ["eq.a"]
+            if self.diary_read_failure:
+                self.diary_read_failure = False
+                route.fulfill(status=503,json={"message":"diary read fixture failure"})
+                return
             route.fulfill(json=self.diary_rows)
         elif url.path == "/rest/v1/rpc/read_health_040":
             route.fulfill(json=[])
@@ -522,7 +531,8 @@ class TrainingApi:
                 return
             self.diary_rows.append({
                 "id": payload["p_request_id"], "log_date": payload["p_log_date"],
-                "detail": payload["p_detail"], "intensity": None, "condition": None,
+                "detail": payload["p_detail"], "intensity": 6, "condition": None,
+                "distance_km": 4.2, "duration_minutes": 25,
                 "training_metric_values": [],
             })
             route.fulfill(json=payload["p_request_id"])
@@ -1043,9 +1053,14 @@ def check_diary_roles(page, api):
     check_member_attendance_dates(page, api, expect_menu_retry=True)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     expect(diary.get_by_role("heading", name="練習日誌を書く")).to_be_visible()
-    expect(diary.get_by_role("heading", name="過去の練習日誌")).to_be_visible()
+    past=diary.get_by_role("heading", name="過去の練習日誌")
+    expect(past).to_be_visible()
+    diary.get_by_role("button", name="過去の日誌へ").click()
+    expect(past).to_be_focused()
+    diary.get_by_role("button", name="日誌を書く欄へ戻る").click()
+    expect(diary.get_by_role("heading", name="練習日誌を書く")).to_be_focused()
     diary.get_by_label("練習内容").fill("架空の選手が保存した日誌")
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("保存結果を確認できませんでした")
@@ -1053,6 +1068,16 @@ def check_diary_roles(page, api):
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
     assert api.diary_requests[0] == api.diary_requests[1]
+    card=diary.locator(".family-diary-card-v1")
+    expect(card.locator("time")).to_have_attribute("datetime","2026-12-11")
+    expect(card.get_by_text("実走距離 4.2 km")).to_be_visible()
+    expect(card.get_by_text("練習時間 25分")).to_be_visible()
+    expect(card.get_by_text("練習強度：6/10")).to_be_hidden()
+    card.get_by_text("強度・練習環境など").click()
+    expect(card.get_by_text("練習強度：6/10")).to_be_visible()
+    expect(diary.get_by_label("集計期間",exact=True)).to_be_hidden()
+    diary.get_by_text("練習の集計・グラフ").click()
+    expect(diary.get_by_label("集計期間",exact=True)).to_be_visible()
     diary.get_by_role("button", name="編集", exact=True).click()
     diary.locator("textarea").filter(visible=True).last.fill("変更中の架空日誌")
     diary.get_by_role("button", name="変更を保存").click()
@@ -1075,8 +1100,12 @@ def check_diary_roles(page, api):
     page.locator("#homeTab45").click()
     check_member_attendance_dates(page, api)
     page.locator("#recordsTab49").click()
-    diary.locator("summary").click()
+    api.diary_read_failure=True
+    diary.locator(":scope > summary").click()
+    diary.get_by_role("button", name="日誌を再取得").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
+    expect(diary.get_by_text("実走距離 4.2 km")).to_be_visible()
+    expect(diary.get_by_text("練習時間 25分")).to_be_visible()
     expect(diary.get_by_role("heading", name="過去の練習日誌")).to_be_visible()
     expect(diary.get_by_role("heading", name="練習日誌を書く")).to_have_count(0)
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
@@ -1092,6 +1121,15 @@ def check_diary_roles(page, api):
     expect(page.locator(".family-athlete-identity-v1").first).to_contain_text("架空のとても長い")
     expect(page.get_by_text("架空 Ａの練習日誌", exact=True)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    child_diary=page.locator("#member22 .family-diary-v1")
+    child_diary.locator(":scope > summary").click()
+    expect(child_diary.get_by_text("きょうだい専用の日誌")).to_be_visible()
+    expect(child_diary.get_by_text("実走距離 0 km")).to_be_visible()
+    expect(child_diary.get_by_text("練習時間",exact=False)).to_have_count(0)
+    expect(child_diary.get_by_text("架空の選手が保存した日誌")).to_have_count(0)
+    selector.select_option("a")
+    expect(child_diary.get_by_text("きょうだい専用の日誌")).to_have_count(0)
+    selector.select_option("sibling")
     page.locator("#scheduleTab49").click()
     sibling_panel=page.locator("#member22 details.family-attendance-v1")
     sibling_panel.locator("summary").click()

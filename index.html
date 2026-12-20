@@ -58,6 +58,17 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .family-menu-v1 p{white-space:pre-wrap}
 .family-menu-v1 button{min-height:44px}
 
+.family-diary-links-v1{display:flex;flex-wrap:wrap;gap:0 .6rem}
+.family-diary-v1 button{min-height:44px}
+.family-diary-card-v1{border:1px solid #ecd6df;border-radius:12px;background:#fff;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.family-diary-card-v1 time{font-weight:700;color:#762347}
+.family-diary-card-v1 p{margin:.55rem 0}
+.family-diary-card-v1 .family-diary-text-v1{white-space:pre-wrap}
+.family-diary-stats-v1{display:flex;flex-wrap:wrap;gap:5px;margin:.55rem 0;padding:0;list-style:none}
+.family-diary-stats-v1 li{background:#fff0f6;color:#58283d;border-radius:6px;padding:3px 7px}
+.family-diary-v1 .family-diary-summary-v1>summary,.family-diary-card-v1 details>summary{min-height:44px;align-content:center}
+.family-diary-v1 form input,.family-diary-v1 form textarea{font-size:16px;max-width:100%}
+.family-diary-v1 h3{scroll-margin-block-start:5rem}
 .family-attendance-v1 form{margin:10px 0;padding:10px;border:1px solid #ecd6df;border-radius:12px;overflow-wrap:anywhere}
 </style><link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
@@ -5156,19 +5167,20 @@ function renderDiaryEnvironment036(item,environment){
 }
 function appendMemberDiary40(panel,team,athlete,role,session){
   const section=document.createElement('details');
-  section.className='diary036';
+  section.className='diary036 family-diary-v1';
   const summary=document.createElement('summary');summary.textContent=athlete.name+'の練習日誌';
   const brand=document.createElement('img');brand.className='diary-brand036';brand.src='./sakura-one-logo-transparent.png';brand.alt='SAKURA ONE';brand.width=1536;brand.height=1024;
   const status=document.createElement('p');status.setAttribute('role','status');
   const history=document.createElement('div');
-  let viewGeneration=0;
+  const retry=document.createElement('button');retry.type='button';retry.className='soft';retry.textContent='日誌を再取得';retry.hidden=true;
+  let viewGeneration=0, historyGeneration=0;
   const current=()=>session===token&&section.isConnected&&
     (role!=='parent'||(section.open&&!section.hidden));
   async function load(){
-    const view=viewGeneration;
-    const valid=()=>current()&&view===viewGeneration;
+    const view=viewGeneration, generation=++historyGeneration;
+    const valid=()=>current()&&view===viewGeneration&&generation===historyGeneration;
     if(!valid())return;
-    history.replaceChildren();status.textContent='取得中…';
+    history.replaceChildren();retry.hidden=true;status.textContent='日誌を読み込み中…';
     try{
       const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,distance_km,location_id,weather,environment,session_kind,duration_minutes,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
       if(!valid())return;
@@ -5180,19 +5192,29 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       for(const entry of health){const values=fieldsByLog.get(entry.id)||{};values[entry.field]=entry.numeric_value;fieldsByLog.set(entry.id,values);}
       for(const row of rows){
         const healthFields=fieldsByLog.get(row.id)||{};row.condition=healthFields.diary_condition;row.fatigue=healthFields.diary_fatigue;
-        const item=document.createElement('div');
-        const date=document.createElement('strong');date.textContent=row.log_date;
-        const detail=document.createElement('p');detail.textContent=row.detail;
-        item.append(date,detail);if(row.location_id){const v=document.createElement('p');v.textContent='練習拠点：'+(row.team_locations?.name||'登録済み拠点');item.append(v);}if(row.distance_km!=null){const p=document.createElement('p');p.textContent='実走距離：'+row.distance_km+' km';item.append(p);}for(const [label,value] of [['練習強度',row.intensity],['練習前疲労度',row.fatigue],['体調',row.condition]]){if(value!=null){const p=document.createElement('p');p.textContent=label+'：'+value+'/10';item.append(p);}}
-        if(row.session_kind||row.duration_minutes!=null)item.append(scheduleElement037('p',[sessionKinds039[row.session_kind],row.duration_minutes==null?'':'練習時間 '+row.duration_minutes+'分'].filter(Boolean).join(' ／ ')));
-        if(healthFields.diary_sleep!=null)item.append(scheduleElement037('p',legacyHealth040.diary_sleep+'：'+healthFields.diary_sleep));
-        if(role==='athlete'&&athlete.user_id===uid)appendFeedback040(item,team,athlete.id,row.id,current);
-        renderDiaryEnvironment036(item,row.environment);
-        if(row.weather&&!row.environment?.weather){const legacy=document.createElement('p');legacy.textContent='旧記録の天気：'+row.weather;item.append(legacy);}
+        const item=document.createElement('article');item.className='family-diary-card-v1';
+        const date=document.createElement('time');date.dateTime=row.log_date;date.textContent=familyDateLabelV1(row.log_date);
+        const detail=document.createElement('p');detail.className='family-diary-text-v1';detail.textContent=row.detail;
+        const stats=document.createElement('ul');stats.className='family-diary-stats-v1';stats.setAttribute('aria-label','練習の概要');
+        for(const value of [
+          row.distance_km==null?'':'実走距離 '+row.distance_km+' km',
+          row.duration_minutes==null?'':'練習時間 '+row.duration_minutes+'分',
+          sessionKinds039[row.session_kind],
+          row.location_id?(row.team_locations?.name||'登録済み拠点'):'',
+        ].filter(Boolean))stats.append(scheduleElement037('li',value));
+        item.append(date);if(stats.children.length)item.append(stats);item.append(detail);
+        const extra=document.createElement('details'),extraSummary=document.createElement('summary');
+        extraSummary.textContent='強度・練習環境など';extra.append(extraSummary);
+        for(const [label,value] of [['練習強度',row.intensity],['練習前疲労度',row.fatigue],['体調',row.condition]])if(value!=null)extra.append(scheduleElement037('p',label+'：'+value+'/10'));
+        if(healthFields.diary_sleep!=null)extra.append(scheduleElement037('p',legacyHealth040.diary_sleep+'：'+healthFields.diary_sleep));
+        renderDiaryEnvironment036(extra,row.environment);
+        if(row.weather&&!row.environment?.weather)extra.append(scheduleElement037('p','旧記録の天気：'+row.weather));
         for(const metric of row.training_metric_values||[]){
-          const p=document.createElement('p');const def=metric.training_metric_definitions;
-          p.textContent=(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'');item.append(p);
+          const def=metric.training_metric_definitions;
+          extra.append(scheduleElement037('p',(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'')));
         }
+        if(extra.children.length>1)item.append(extra);
+        if(role==='athlete'&&athlete.user_id===uid)appendFeedback040(item,team,athlete.id,row.id,current);
         if(role==='athlete'&&athlete.user_id===uid&&athlete.status==='active'){
           const edit=document.createElement('button');edit.type='button';edit.textContent='編集';
           edit.onclick=()=>{
@@ -5239,8 +5261,9 @@ function appendMemberDiary40(panel,team,athlete,role,session){
         history.append(item);
       }
       status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
-    }catch(e){if(valid())status.textContent='取得できませんでした。'+e.message;}
+    }catch{if(valid()){status.textContent='日誌を取得できませんでした。';retry.hidden=false;}}
   }
+  retry.onclick=load;
   const totals=document.createElement('div');
   const period=document.createElement('select');period.setAttribute('aria-label','集計期間');
   for(const [value,label] of [['week','今週'],['month','今月'],['year','今年']])period.add(new Option(label,value));
@@ -5296,14 +5319,20 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   });
   period.onchange=loadTotals;
   section.addEventListener('toggle',()=>{if(section.open)loadTotals();});
-  const past=scheduleElement037('h3','過去の練習日誌');
-  section.append(summary,brand,past,status,period,totals,graphMetric,graph,history);panel.append(section);
+  const past=scheduleElement037('h3','過去の練習日誌');past.tabIndex=-1;
+  const statsPanel=document.createElement('details'),statsSummary=document.createElement('summary');
+  statsPanel.className='family-diary-summary-v1';statsSummary.textContent='練習の集計・グラフ';
+  const periodLabel=document.createElement('label'),metricLabel=document.createElement('label');
+  periodLabel.textContent='集計期間';periodLabel.append(period);metricLabel.textContent='グラフの集計項目';metricLabel.append(graphMetric);
+  statsPanel.append(statsSummary,periodLabel,totals,metricLabel,graph);
+  section.append(summary,brand,past,status,retry,history,statsPanel);panel.append(section);
   if(role==='parent'){
     const clear=()=>{
       viewGeneration++;
       totalGeneration++;
       graphGeneration++;
       section.open=false;
+      retry.hidden=true;statsPanel.open=false;
       for(const node of [history,status,totals,graphMetric,graph])node.replaceChildren();
     };
     clearParentView035.set(section,clear);
@@ -5317,7 +5346,12 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const fields=document.createElement('div');
   const save=document.createElement('button');save.type='submit';save.className='primary';save.textContent='日誌を保存';save.disabled=true;
   const feedback=document.createElement('p');feedback.setAttribute('role','status');
-  const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);const environment=diaryEnvironment036(venue);const sessionFields=sessionFields039();form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,save,feedback);section.insertBefore(scheduleElement037('h3','練習日誌を書く'),past);section.insertBefore(form,past);
+  const scores=diaryScores64();const distance=diaryDistance035();const venue=diaryVenue035(team);const environment=diaryEnvironment036(venue);const sessionFields=sessionFields039();form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,save,feedback);const writeHeading=scheduleElement037('h3','練習日誌を書く');
+  const diaryLinks=document.createElement('div'),pastLink=document.createElement('button'),returnLink=document.createElement('button');
+  diaryLinks.className='family-diary-links-v1';pastLink.type=returnLink.type='button';pastLink.className=returnLink.className='soft';
+  pastLink.textContent='過去の日誌へ';returnLink.textContent='日誌を書く欄へ戻る';writeHeading.tabIndex=-1;
+  pastLink.onclick=()=>{if(current())past.focus();};returnLink.onclick=()=>{if(current())writeHeading.focus();};diaryLinks.append(pastLink);
+  section.insertBefore(diaryLinks,past);section.insertBefore(writeHeading,past);section.insertBefore(form,past);section.insertBefore(returnLink,statsPanel);
   let loaded=false,loading=false;
   section.addEventListener('toggle',async()=>{
     if(!section.open||loaded||loading||!current())return;
