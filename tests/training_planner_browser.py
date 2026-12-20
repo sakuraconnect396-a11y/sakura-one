@@ -508,6 +508,12 @@ class TrainingApi:
             filters = parse_qs(url.query)
             assert request.method == "GET"
             assert filters["team_id"] == ["eq.fixture-team"] and self.role in ("athlete","parent")
+            if filters.get("select")==["id,athlete_id,log_date,detail"]:
+                if filters["athlete_id"]==["eq.sibling"]:
+                    route.fulfill(json=[dict(id="sibling-diary",athlete_id="sibling",log_date="2026-12-10",detail="きょうだい専用の日誌")])
+                else:
+                    route.fulfill(json=[dict(r,athlete_id="a") for r in self.diary_rows])
+                return
             if filters["athlete_id"] == ["eq.sibling"] and self.role == "parent" and self.linked_sibling:
                 route.fulfill(json=[dict(id="sibling-diary",log_date="2026-12-10",detail="きょうだい専用の日誌",distance_km=0)])
                 return
@@ -840,16 +846,17 @@ def check_invites(page, api):
 
 
 def check_views(page):
+    expect(page.locator("#seasonSchedule037")).to_have_attribute("open","")
     expect(page.locator("#plannerPeriod26")).to_have_text("2026年12月")
     expect(page.locator(".planner-day")).to_have_count(31)
     expect(page.locator(".planner-date").first).to_have_attribute("datetime", "2026-12-01")
     expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
-    page.get_by_role("button", name="翌月").click()
+    page.locator("#planner26").get_by_role("button", name="翌月").click()
     expect(page.locator("#plannerPeriod26")).to_have_text("2027年1月")
     expect(page.locator("#menuStatus23")).to_contain_text("ありません")
-    page.get_by_role("button", name="前月").click()
+    page.locator("#planner26").get_by_role("button", name="前月").click()
     expect(page.locator(".planner-menu p").first).to_have_text(LONG_MENU)
     page.get_by_role("button", name="週間一覧").click()
     expect(page.locator(".planner-day")).to_have_count(7)
@@ -1172,6 +1179,9 @@ def check_diary_roles(page, api):
     expect(child_diary.get_by_text("きょうだい専用の日誌")).to_have_count(0)
     selector.select_option("sibling")
     page.locator("#scheduleTab49").click()
+    cal.get_by_role("button",name="2026-12-10 0件 日誌").click()
+    expect(cal.locator(".logs92")).to_contain_text("きょうだい専用の日誌")
+    expect(cal.locator(".logs92 button")).to_have_count(0)
     sibling_panel=page.locator("#member22 details.family-attendance-v1")
     sibling_panel.locator("summary").click()
     expect(sibling_panel.get_by_role("button",name="このメニューで日誌を書く")).to_have_count(0)
@@ -1312,6 +1322,8 @@ def check_coach_attendance_navigation(page, api):
     month = root.get_by_label("出欠管理の対象月")
     month.fill("2026-12")
     month.blur()  # WebKit commits text-backed month inputs on focus loss.
+    if not root.get_by_role("button",name="今日以降に戻す").is_visible():
+        month.dispatch_event("change")
     expect(root.get_by_text("2026-11-29〜2026-12-02 ／ 前月から続く合宿", exact=True)).to_be_visible()
     old = root.locator("details").filter(has_text="終了した練習")
     old.locator("summary").click()
