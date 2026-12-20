@@ -974,7 +974,7 @@ function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,on
   const value=day;dayButton.onclick=()=>onSelect(value);grid.append(dayButton);
  }
 }
-function appendAttendance44(panel,team,athlete,session){
+function appendAttendance44(panel,team,athlete,session,openMakeup){
  const section=document.createElement('details'), heading=document.createElement('summary'), root=document.createElement('div');
  section.className='family-attendance-v1';heading.textContent=athlete.name+'：練習・大会の出欠';section.append(heading,root);panel.append(section);
  let generation=0, venueFilter='', period='all', anchor=trainingToday039(), selectedDay='';
@@ -1094,7 +1094,7 @@ function appendAttendance44(panel,team,athlete,session){
     title.textContent=[dateRange,event.title,names.get(event.calendar_location_id),event.location].filter(Boolean).join(' ／ ');
     for(const [v,l] of [['attending','参加'],['absent','不参加'],['undecided','未定']])status.add(new Option(l,v));
     status.value=row.status;
-    let savedAt=row.updated_at, stale=false;
+    let savedAt=row.updated_at, savedStatus=row.status, stale=false, savingRow=false;
     const category=document.createElement('select');category.setAttribute('aria-label','欠席理由');
     const categories=['体調不良','怪我','学校行事','家庭の都合','その他'];
     category.add(new Option('欠席理由を選択',''));for(const c of categories)category.add(new Option(c,c));
@@ -1106,6 +1106,11 @@ function appendAttendance44(panel,team,athlete,session){
     const reload=document.createElement('button');reload.type='button';reload.textContent='最新の回答を読み直す';reload.hidden=true;
     reload.onclick=()=>load({eventId:row.event_id,status:status.value,category:category.value,reason:reason.value});
     form.append(title);showPracticeMenu47(form,eventParts47(event.event_type,event.notes).menu);form.append(status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned',event]);
+    const makeup=document.createElement('button');
+    makeup.type='button';makeup.className='soft';makeup.textContent='この欠席から振替申請';makeup.style.minHeight='44px';
+    const syncMakeup=()=>{makeup.hidden=!(athlete.status==='active'&&event.event_type==='practice'&&savedStatus==='absent'&&!stale);makeup.disabled=savingRow;};
+    makeup.onclick=()=>{if(current()&&form.isConnected&&!form.hidden&&!makeup.hidden&&!makeup.disabled)openMakeup?.(row.event_id);};
+    form.append(makeup);syncMakeup();
     let restore;
     if(previousDraft?.eventId===row.event_id&&athlete.status==='active'){
      restore=document.createElement('button');restore.type='button';restore.textContent='送信前の入力に戻す';
@@ -1124,7 +1129,7 @@ function appendAttendance44(panel,team,athlete,session){
      if(status.value==='absent'&&!category.value){msg.textContent='理由を入力してください。';return;}
      const payload={status:status.value,reason:status.value==='absent'?category.value+(reason.value.trim()?'：'+reason.value.trim():''):null};
      const controls=[status,category,reason,save];
-     controls.forEach(el=>el.disabled=true);msg.textContent='保存中…';
+     controls.forEach(el=>el.disabled=true);savingRow=true;syncMakeup();msg.textContent='保存中…';
      const write=request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,event_id:'eq.'+row.event_id,athlete_id:'eq.'+athlete.id,
       updated_at:'eq.'+savedAt,select:'event_id,athlete_id,status,reason,updated_at'}),{method:'PATCH',prefer:'return=representation',body:JSON.stringify(payload)});
      saving.add(write);
@@ -1132,13 +1137,16 @@ function appendAttendance44(panel,team,athlete,session){
       const result=await write, saved=Array.isArray(result)&&result.length===1?result[0]:null;
       if(!current()||!form.isConnected)return;
       if(saved?.event_id===row.event_id&&saved?.athlete_id===athlete.id&&saved.status===payload.status&&saved.reason===payload.reason&&typeof saved.updated_at==='string'&&saved.updated_at){
-       savedAt=saved.updated_at;restore?.remove();msg.textContent='保存しました。';
+       savedAt=saved.updated_at;savedStatus=saved.status;restore?.remove();msg.textContent='保存しました。';
       }else{
        stale=true;restore?.remove();reload.hidden=false;
        msg.textContent='別の端末や保護者・選手が回答を変更したか、予定や所属が変わりました。上書きせず、最新の回答を読み直してください。';
       }
-     }catch{if(current()&&form.isConnected)msg.textContent='保存結果を確認できませんでした。通信状態を確認し、もう一度お試しください。';}
-     finally{saving.delete(write);if(current()&&form.isConnected)controls.forEach(el=>el.disabled=false);if(current()&&form.isConnected&&stale)save.disabled=true;}
+     }catch{if(current()&&form.isConnected){savedStatus='';msg.textContent='保存結果を確認できませんでした。通信状態を確認し、もう一度お試しください。';}}
+     finally{
+      saving.delete(write);
+      if(current()&&form.isConnected){controls.forEach(el=>el.disabled=false);save.disabled=stale;savingRow=false;syncMakeup();}
+     }
     };
    }
    filter();
@@ -1155,8 +1163,8 @@ const pendingMakeup50=new Map();
 function appendMakeup50(panel,team,athlete,session){
  const section=document.createElement('details'),head=document.createElement('summary'),root=document.createElement('div');head.textContent=athlete.name+'：振替申請';section.append(head,root);panel.append(section);
  const key=JSON.stringify([authRevision,team,athlete.id]);
- let generation=0;
- section.ontoggle=async()=>{
+ let generation=0, requestedSource='';
+ async function load(preferredSource=''){
  const turn=++generation;
  const current=()=>turn===generation&&session===token&&section.isConnected&&section.open;
  root.replaceChildren();
@@ -1168,16 +1176,39 @@ function appendMakeup50(panel,team,athlete,session){
    if(!current())return;
  }
  root.textContent='取得中…';try{
- const [absences,events,history]=await Promise.all([
- request('/rest/v1/event_attendance?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,status:'eq.absent',select:'event_id'})),
- request('/rest/v1/team_events?'+new URLSearchParams({team_id:'eq.'+team,event_type:'in.(practice,makeup)',cancelled:'eq.false',attendance_required:'eq.true',select:'id,title,event_date,location',order:'event_date.desc',limit:'1000'})),
- request('/rest/v1/makeup_requests?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,source_event_id,target_event_id,status',order:'requested_at.desc',limit:'100'}))]);
+ const [attendance,events,history]=await Promise.all([
+ scheduleRows037('event_attendance',{team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'event_id,status',order:'event_id'},current),
+ scheduleRows037('team_events',{team_id:'eq.'+team,event_type:'in.(practice,makeup)',cancelled:'eq.false',attendance_required:'eq.true',select:'id,title,event_date,location,event_type',order:'event_date.desc,id'},current),
+ scheduleRows037('makeup_requests',{team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,source_event_id,target_event_id,status',order:'requested_at.desc,id'},current)]);
  if(!current())return;root.replaceChildren();
  const label=e=>[e.event_date,e.title,e.location].filter(Boolean).join(' ／ ');
- for(const h of history){const p=document.createElement('p');p.textContent=(events.find(e=>e.id===h.source_event_id)?.title||'元の予定')+' → '+(events.find(e=>e.id===h.target_event_id)?.title||'振替先')+' ／ '+({pending:'承認待ち',approved:'承認済み',rejected:'否認'}[h.status]||h.status);root.append(p);}
- const source=document.createElement('select'),target=document.createElement('select'),button=document.createElement('button'),msg=document.createElement('p');source.setAttribute('aria-label','欠席した予定');target.setAttribute('aria-label','振替希望日');source.add(new Option('欠席した予定を選択',''));target.add(new Option('振替希望日を選択',''));
- for(const e of events){if(absences.some(a=>a.event_id===e.id)&&!history.some(h=>h.source_event_id===e.id&&h.status!=='rejected'))source.add(new Option(label(e),e.id));if(e.event_date>=plannerIso26(new Date()))target.add(new Option(label(e),e.id));}
- button.type='button';button.textContent='振替を申請';root.append(source,target,button,msg);
+ const eventsById=new Map(events.map(e=>[e.id,e]));
+ for(const h of history.slice(0,100)){const p=document.createElement('p');p.textContent=(eventsById.get(h.source_event_id)?.title||'元の予定')+' → '+(eventsById.get(h.target_event_id)?.title||'振替先')+' ／ '+({pending:'承認待ち',approved:'承認済み',rejected:'否認'}[h.status]||h.status);root.append(p);}
+ const assigned=new Map(attendance.map(r=>[r.event_id,r.status]));
+ const activeHistory=history.filter(h=>['pending','approved'].includes(h.status));
+ const usedSources=new Set(activeHistory.map(h=>h.source_event_id)),usedTargets=new Set(activeHistory.map(h=>h.target_event_id));
+ const source=document.createElement('select'),target=document.createElement('select'),button=document.createElement('button'),msg=document.createElement('p'),guide=document.createElement('p');
+ const sourceLabel=document.createElement('label'),targetLabel=document.createElement('label');
+ sourceLabel.textContent='欠席した予定';targetLabel.textContent='振替希望日';sourceLabel.append(source);targetLabel.append(target);
+ source.add(new Option('欠席した予定を選択',''));target.add(new Option('振替希望日を選択',''));
+ guide.setAttribute('role','status');msg.setAttribute('role','status');
+ for(const e of events){
+  if(e.event_type==='practice'&&assigned.get(e.id)==='absent'&&!usedSources.has(e.id))source.add(new Option(label(e),e.id));
+  if(['practice','makeup'].includes(e.event_type)&&e.event_date>=trainingToday039()&&!assigned.has(e.id)&&!usedTargets.has(e.id))target.add(new Option(label(e),e.id));
+ }
+ if(preferredSource){
+  if(Array.from(source.options).some(option=>option.value===preferredSource)){
+   source.value=preferredSource;
+   guide.textContent='カレンダーで選んだ欠席を選択しました。振替希望日を選んでから申請してください。';
+  }else guide.textContent='選んだ練習は、欠席の変更や申請済みなどで振替元に指定できません。申請履歴と現在の候補をご確認ください。';
+ }
+ if(source.options.length===1||target.options.length===1){
+  const empty=document.createElement('p');empty.textContent=source.options.length===1?'申請に使える欠席はありません。':'選べる振替希望日はありません。';root.append(empty);
+ }
+ button.type='button';button.textContent='振替を申請';
+ const updateButton=()=>{button.disabled=!source.value||!target.value||source.value===target.value;};
+ source.onchange=target.onchange=updateButton;updateButton();
+ root.append(guide,sourceLabel,targetLabel,button,msg);
  button.onclick=async()=>{
    if(!current()||button.disabled||pendingMakeup50.has(key))return;
    if(!source.value||!target.value||source.value===target.value){
@@ -1199,7 +1230,20 @@ function appendMakeup50(panel,team,athlete,session){
    }
    msg.textContent='申請結果を確認できませんでした。振替申請を開き直し、履歴を確認してください。';
  };
- }catch(e){if(current())root.textContent='振替の情報を取得できませんでした。時間をおいて再度お試しください。';}};
+ }catch{
+  if(!current())return;
+  const retry=document.createElement('button');retry.type='button';retry.textContent='振替の情報を再取得';
+  retry.onclick=()=>{if(current())load(preferredSource);};
+  root.textContent='振替の情報を取得できませんでした。';root.append(retry);
+ }
+ }
+ section.ontoggle=()=>{if(section.open)load(requestedSource);else{generation++;requestedSource='';root.replaceChildren();}};
+ return preferredSource=>{
+  if(session!==token||!section.isConnected||section.hidden)return;
+  requestedSource=preferredSource||'';
+  if(section.open)load(requestedSource);else section.open=true;
+  head.focus();
+ };
 }
 const decidingMakeup50=new Set();
 let makeupGeneration50=0;
@@ -1492,12 +1536,13 @@ function appendMemberAthlete035(panel,team,athlete,role,session){
  appendMemberDiary40(panel,team,athlete,role,session);
  appendMemberCompetition66(panel,team,athlete,role,session);
  if(athlete.status==='active'&&['athlete','parent'].includes(role))appendMemberReflection052(panel,team,athlete,role,session);
- const {section,root}=appendAttendance44(panel,team,athlete,session);
+ let openMakeup;
+ const {section,root}=appendAttendance44(panel,team,athlete,session,id=>openMakeup?.(id));
  if(athlete.status==='active'){
-  appendMakeup50(panel,team,athlete,session);
-  const makeup=panel.lastElementChild, link=document.createElement('button');
+  openMakeup=appendMakeup50(panel,team,athlete,session);
+  const link=document.createElement('button');
   link.type='button';link.className='soft';link.textContent='振替の申請・確認へ';link.style.minHeight='44px';
-  link.onclick=()=>{if(session!==token||!makeup.isConnected||makeup.hidden)return;makeup.open=true;makeup.firstElementChild.focus();};
+  link.onclick=()=>openMakeup();
   section.insertBefore(link,root);
   appendRankingPreference57(panel,team,athlete,session);
  }

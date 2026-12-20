@@ -36,6 +36,10 @@ class TrainingApi:
         self.event_registrations = []
         self.event_registered_fixture_athletes = set()
         self.calendar_menu_failed = False
+        self.makeup_saved = False
+        self.makeup_failure = False
+        self.makeup_removed_absence = False
+        self.makeup_submissions = []
         self.diary_rows = []
         self.diary_requests = []
         self.conflict_id = None
@@ -210,12 +214,57 @@ class TrainingApi:
             assert request.method=="POST" and request.post_data_json=={"p_notification_id":"news"}
             self.notice_read="2026-12-11T00:00:00Z"
             route.fulfill(json=True)
+        elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("select") == ["event_id,status"]:
+            query = parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and request.method == "GET"
+            if query["athlete_id"] == ["eq.sibling"] and self.linked_sibling:
+                route.fulfill(json=[])
+                return
+            assert query["athlete_id"] == ["eq.a"]
+            if self.makeup_failure:
+                self.makeup_failure = False
+                route.fulfill(status=503,json={"message":"fixture makeup read outage"})
+                return
+            route.fulfill(json=[
+                dict(event_id="practice",status="absent" if self.makeup_saved and not self.makeup_removed_absence else "attending"),
+                dict(event_id="already-assigned",status="attending"),
+                dict(event_id="not-source",status="absent"),
+            ])
+        elif url.path == "/rest/v1/team_events" and parse_qs(url.query).get("event_type") == ["in.(practice,makeup)"]:
+            query = parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and query["cancelled"] == ["eq.false"] and query["attendance_required"] == ["eq.true"]
+            route.fulfill(json=[dict(id=i,title=title,event_date=date,event_type=kind,location="架空拠点")
+                               for i,title,date,kind in [
+                                 ("practice","今日の架空練習","2026-12-11","practice"),
+                                 ("target","別の拠点の練習","2026-12-19","makeup"),
+                                 ("already-assigned","出欠割当済みの練習","2026-12-19","practice"),
+                                 ("already-requested","申請済みの振替先","2026-12-19","makeup"),
+                                 ("not-source","通常練習ではない振替枠","2026-12-11","makeup"),
+                                 ("past","昨日の練習","2026-12-10","practice"),
+                               ]])
+        elif url.path == "/rest/v1/makeup_requests" and self.role in ("athlete","parent"):
+            query=parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and request.method == "GET"
+            if query["athlete_id"] == ["eq.sibling"] and self.linked_sibling:
+                route.fulfill(json=[])
+                return
+            assert query["athlete_id"] == ["eq.a"]
+            route.fulfill(json=[
+                dict(id="history",source_event_id="past",target_event_id="already-requested",status="pending"),
+            ] + [dict(id="applied",source_event_id="practice",target_event_id="target",status="pending")
+                 for _ in self.makeup_submissions])
+        elif url.path == "/rest/v1/rpc/submit_makeup_request":
+            assert self.role in ("athlete","parent") and request.method == "POST"
+            assert request.post_data_json==dict(p_team="fixture-team",p_athlete="a",p_source="practice",p_target="target")
+            self.makeup_submissions.append(request.post_data_json)
+            route.fulfill(json="applied")
         elif url.path == "/rest/v1/event_attendance" and request.method=="PATCH":
             assert self.role in ("parent","athlete")
             query=parse_qs(url.query)
             assert query["event_id"]==["eq.practice"] and query["athlete_id"]==["eq.a"]
             assert query["updated_at"]==["eq.2026-12-09T09:00:00Z"]
             assert request.post_data_json==dict(status="absent",reason="学校行事")
+            self.makeup_saved = True
             route.fulfill(json=[dict(event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
         elif url.path == "/rest/v1/team_events" and request.method=="PATCH":
             query=parse_qs(url.query)
@@ -860,7 +909,10 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
-def check_member_attendance_dates(page, expect_menu_retry=False):
+def check_member_attendance_dates(page, api, expect_menu_retry=False):
+    api.makeup_saved = False
+    api.makeup_submissions.clear()
+    api.makeup_removed_absence = False
     # Dec 10 in UTC, but already Dec 11 in Japan.
     page.clock.set_fixed_time(datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
     page.locator("#scheduleTab49").click()
@@ -934,8 +986,43 @@ def check_member_attendance_dates(page, expect_menu_retry=False):
     practice=panel.locator("form").filter(has_text="今日の架空練習")
     practice.get_by_label("出欠",exact=True).select_option("absent")
     practice.get_by_label("欠席理由",exact=True).select_option("学校行事")
+    direct = practice.get_by_role("button", name="この欠席から振替申請")
+    expect(direct).to_be_hidden()
     practice.get_by_role("button",name="出欠を保存").click()
     expect(practice).to_contain_text("保存しました。")
+    expect(direct).to_be_visible()
+    expect(camp.get_by_role("button", name="この欠席から振替申請")).to_have_count(0)
+    api.makeup_failure = True
+    direct.click()
+    expect(makeup).to_be_focused()
+    form = makeup.locator("..")
+    form.get_by_role("button", name="振替の情報を再取得").click()
+    source = form.get_by_label("欠席した予定")
+    target = form.get_by_label("振替希望日")
+    send = form.get_by_role("button", name="振替を申請", exact=True)
+    expect(source).to_have_value("practice")
+    expect(target).to_have_value("")
+    assert target.locator("option").evaluate_all("options=>options.map(el=>el.value)") == ["", "target"]
+    assert source.locator("option").evaluate_all("options=>options.map(el=>el.value)") == ["", "practice"]
+    expect(send).to_be_disabled()
+    assert not api.makeup_submissions
+    api.makeup_removed_absence = True
+    direct.click()
+    expect(form).to_contain_text("振替元に指定できません")
+    expect(source).to_have_value("")
+    expect(send).to_be_disabled()
+    api.makeup_removed_absence = False
+    direct.click()
+    expect(source).to_have_value("practice")
+    target.select_option("target")
+    send.click()
+    expect(form).to_contain_text("申請しました。")
+    assert len(api.makeup_submissions) == 1
+    direct.click()
+    expect(form).to_contain_text("承認待ち")
+    expect(source).to_have_value("")
+    expect(send).to_be_disabled()
+    assert len(api.makeup_submissions) == 1
     page.clock.set_fixed_time(TEST_TIME)
 
 
@@ -953,7 +1040,7 @@ def check_diary_roles(page, api):
     quick.get_by_role("button", name="練習・大会の出欠").click()
     expect(page.locator("#scheduleTab49")).to_be_focused()
     page.locator("#homeTab45").click()
-    check_member_attendance_dates(page, expect_menu_retry=True)
+    check_member_attendance_dates(page, api, expect_menu_retry=True)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
     diary.locator("summary").click()
@@ -986,7 +1073,7 @@ def check_diary_roles(page, api):
     quick.get_by_role("button", name="お子さんの記録").click()
     expect(page.get_by_label("表示するお子さん")).to_have_count(0)
     page.locator("#homeTab45").click()
-    check_member_attendance_dates(page)
+    check_member_attendance_dates(page, api)
     page.locator("#recordsTab49").click()
     diary.locator("summary").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
