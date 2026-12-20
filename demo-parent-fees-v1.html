@@ -56,13 +56,14 @@ function draw(){
  const child=$('child');
  const first=child.value==='a';
  $('childHeading').textContent=child.selectedOptions[0].textContent+'の月謝';
- $('confirm').hidden=!first||confirmed;
+ $('confirm').hidden=!first;
+ $('confirm').textContent=confirmed?'受領確認を取り消した場合を試す':'コーチの受領確認後を試す';
  const rows=first?a.map((fee,i)=>i===0&&confirmed?{...fee,payment_status:'paid'}:fee):b;
  renderParentFeeStatus($('fees'),{kind:'ready',rows,today},{refresh:draw});
 }
 $('start').onclick=()=>{$('example').hidden=false;draw();$('childHeading').focus();};
 $('child').onchange=draw;
-$('confirm').onclick=()=>{confirmed=true;draw();$('fees').querySelector('button').focus();};
+$('confirm').onclick=()=>{confirmed=!confirmed;draw();$('fees').querySelector('button').focus();};
 $('fail').onclick=()=>renderParentFeeStatus($('fees'),{kind:'error'},{refresh:draw,restoreFocus:true});
 </script>
 </html>

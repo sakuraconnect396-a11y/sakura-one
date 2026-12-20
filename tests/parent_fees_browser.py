@@ -168,6 +168,8 @@ def test_demo(browser, base):
     expect(page.get_by_text("12,000円").first).to_be_visible()
     page.get_by_role("button", name="コーチの受領確認後を試す").click()
     expect(page.locator("[data-fee-month='2026-12-01']").get_by_text("受領確認済み")).to_be_visible()
+    page.get_by_role("button", name="受領確認を取り消した場合を試す").click()
+    expect(page.locator("[data-fee-month='2026-12-01']").get_by_text("受領確認待ち")).to_be_visible()
     page.get_by_role("button", name="読み込みエラーを試す").click()
     page.get_by_role("button", name="月謝を再読み込み").click()
     page.get_by_label("表示するお子さん").select_option("b")
