@@ -397,6 +397,8 @@ class TrainingApi:
             ]
             offset = int(query["offset"][0])
             route.fulfill(json=rows[offset:offset + 200])
+        elif url.path == "/rest/v1/athlete_locations":
+            route.fulfill(json=[dict(athlete_id="a",location_id="世田谷")]+[dict(athlete_id="sibling",location_id=n) for n in self.sites])
         elif url.path == "/rest/v1/team_locations":
             if request.method == "POST":
                 assert request.post_data_json == {"name":"新拠点","team_id":"fixture-team"}
@@ -492,7 +494,7 @@ class TrainingApi:
             "/rest/v1/training_team_settings",
 
             "/rest/v1/team_events",
-            "/rest/v1/athlete_locations",
+
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
             "/rest/v1/team_notes_052",
@@ -1078,6 +1080,20 @@ def check_diary_roles(page, api):
     expect(page.locator("#scheduleTab49")).to_be_focused()
     cal=page.locator("#seasonSchedule037")
     expect(cal).to_have_attribute("open","")
+    expect(cal.get_by_label("予定の絞り込み")).to_have_value("site:世田谷")
+    week=cal.locator(".week90")
+    week.locator("summary").click()
+    week.get_by_label("通い方（必須）").select_option("free")
+    for label in ("月曜","金曜"):
+        week.get_by_text(label,exact=True).click()
+        expect(week.get_by_label(label,exact=True)).to_be_checked()
+    assert week.locator("fieldset label").evaluate_all("ls=>ls.length===7 && ls.every(l=>l.offsetHeight>=44 && l.firstChild.getBoundingClientRect().right<l.lastChild.getBoundingClientRect().left && l.scrollWidth<=l.clientWidth)")
+    week.get_by_label("通い方（必須）").select_option("weekly")
+    for label in ("月曜","金曜"):
+        week.get_by_text(label,exact=True).click()
+    expect(week.get_by_label("月曜",exact=True)).not_to_be_checked()
+    expect(week.get_by_label("金曜",exact=True)).to_be_checked()
+    week.locator("summary").click()
     practice=cal.locator(".absence90").filter(has_text="今日の架空練習")
     practice.get_by_label("欠席理由（必須）").fill("学校行事")
     practice.get_by_role("button",name="欠席を連絡する").click()
@@ -1184,6 +1200,7 @@ def check_diary_roles(page, api):
     expect(child_diary.get_by_text("きょうだい専用の日誌")).to_have_count(0)
     selector.select_option("sibling")
     page.locator("#scheduleTab49").click()
+    expect(cal.get_by_label("予定の絞り込み")).to_have_value("all")
     cal.get_by_role("button",name="2026-12-10 0件 日誌").click()
     expect(cal.locator(".logs92")).to_contain_text("きょうだい専用の日誌")
     expect(cal.locator(".logs92 button")).to_have_count(0)
@@ -1193,6 +1210,7 @@ def check_diary_roles(page, api):
     expect(sibling_panel.get_by_text("2026年12月13日 ／ きょうだい専用メニュー",exact=True)).to_be_visible()
     expect(sibling_panel.get_by_text("架空の公開メニュー",exact=False)).to_have_count(0)
     selector.select_option("a")
+    expect(cal.get_by_label("予定の絞り込み")).to_have_value("site:世田谷")
     expect(page.get_by_text("きょうだい専用メニュー",exact=False)).to_have_count(0)
 
 
