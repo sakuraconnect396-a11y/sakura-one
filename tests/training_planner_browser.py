@@ -488,7 +488,7 @@ class TrainingApi:
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
-            "/rest/v1/training_metric_definitions",
+
             "/rest/v1/team_events",
             "/rest/v1/athlete_locations",
             "/rest/v1/event_attendance",
@@ -500,6 +500,8 @@ class TrainingApi:
         }:
             assert request.method == "GET"
             route.fulfill(json=[])
+        elif url.path == "/rest/v1/training_metric_definitions":
+            route.fulfill(json=[dict(id="duration",label="練習時間",unit="分",active=True)] if self.diary_rows else [])
         elif url.path == "/rest/v1/training_logs":
             filters = parse_qs(url.query)
             assert request.method == "GET"
@@ -515,7 +517,7 @@ class TrainingApi:
             route.fulfill(json=self.diary_rows)
         elif url.path == "/rest/v1/rpc/read_health_040":
             route.fulfill(json=[])
-        elif url.path == "/rest/v1/rpc/get_training_metric_totals":
+        elif url.path in {"/rest/v1/rpc/get_training_metric_totals","/rest/v1/rpc/get_training_metric_series"}:
             assert request.method == "POST"
             route.fulfill(json=[])
         elif url.path == "/rest/v1/rpc/save_training_session_039":
@@ -927,7 +929,7 @@ def check_member_attendance_dates(page, api, expect_menu_retry=False):
     page.clock.set_fixed_time(datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
     page.locator("#scheduleTab49").click()
     panel = page.locator("#member22 details").filter(
-        has=page.get_by_text("架空 Ａ：練習・大会の出欠", exact=True))
+        has=page.get_by_text("架空 Ａ：練習メニュー・出欠", exact=True))
     panel.locator("summary").click()
     camp = panel.locator("form").filter(has_text="開催中の架空合宿")
     expect(camp).to_contain_text("2026-12-09〜2026-12-11")
@@ -938,14 +940,14 @@ def check_member_attendance_dates(page, api, expect_menu_retry=False):
     expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
     expect(panel.get_by_text("終了済みの架空合宿", exact=False)).to_have_count(0)
     expect(panel.get_by_text("中止の架空大会", exact=False)).to_have_count(0)
-    period = panel.get_by_label("表示期間")
+    expect(panel.get_by_role("button",name="月間一覧")).to_have_attribute("aria-pressed","true")
     date = panel.get_by_label("表示する日付")
-    period.select_option("week")
     if expect_menu_retry:
         retry = panel.get_by_role("button", name="練習メニューを再取得")
         expect(retry).to_be_visible()
         expect(camp).to_be_visible()
         retry.click()
+    panel.get_by_role("button",name="週間一覧").click()
     expect(panel.get_by_text("2026-12-07 の週（回答できる予定）")).to_be_visible()
     expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
     calendar = panel.get_by_role("group", name="出欠カレンダー")
@@ -975,9 +977,19 @@ def check_member_attendance_dates(page, api, expect_menu_retry=False):
     expect(panel.get_by_text("2026年12月13日 ／ 同じ日の別メニュー", exact=True)).to_be_visible()
     expect(panel.get_by_text("表示してはいけない", exact=False)).to_have_count(0)
     expect(panel.get_by_role("button", name="出欠を保存")).to_have_count(0)
+    if expect_menu_retry:
+        panel.get_by_role("button",name="このメニューで日誌を書く").first.click()
+        entry=page.locator(".family-diary-v1")
+        expect(entry.get_by_label("練習日",exact=True)).to_have_value("2026-12-13")
+        expect(entry.get_by_label("練習内容")).to_have_value("架空の公開メニュー\nジョグ30分")
+        expect(entry.get_by_label("練習時間（分）")).to_be_hidden()
+        expect(entry.locator(".diary-weather036 button")).to_have_count(4)
+        entry.get_by_label("実際の練習拠点").select_option(label="合宿")
+        entry.locator(":scope > summary").click()
+        page.locator("#scheduleTab49").click()
     date.fill("2026-12-21")
     expect(panel.get_by_text("選んだ期間・拠点に出欠対象の予定はありません。")).to_be_visible()
-    period.select_option("month")
+    panel.get_by_role("button",name="月間一覧").click()
     expect(panel.get_by_text("2026年12月（回答できる予定）")).to_be_visible()
     expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
     expect(calendar.get_by_role("button")).to_have_count(31)
@@ -1069,7 +1081,10 @@ def check_diary_roles(page, api):
     expect(diary).to_contain_text("架空の選手が保存した日誌")
     assert api.diary_requests[0] == api.diary_requests[1]
     card=diary.locator(".family-diary-card-v1")
-    expect(card.locator("time")).to_have_attribute("datetime","2026-12-11")
+    expect(card.locator("time")).to_have_attribute("datetime","2026-12-13")
+    assert api.diary_requests[0]["p_location_id"] is None
+    assert api.diary_requests[0]["p_detail"].startswith("【練習場所：合宿】")
+    assert api.diary_requests[0]["p_duration"] is None
     expect(card.get_by_text("実走距離 4.2 km")).to_be_visible()
     expect(card.get_by_text("練習時間 25分")).to_be_visible()
     expect(card.get_by_text("練習強度：6/10")).to_be_hidden()
@@ -1079,10 +1094,14 @@ def check_diary_roles(page, api):
     diary.get_by_text("練習の集計・グラフ").click()
     expect(diary.get_by_label("集計期間",exact=True)).to_be_visible()
     diary.get_by_role("button", name="編集", exact=True).click()
+    editor=card.locator("form")
+    expect(editor.get_by_label("実際の練習拠点")).to_have_value("place:合宿")
+    editor.get_by_label("練習時間（分）").fill("45")
     diary.locator("textarea").filter(visible=True).last.fill("変更中の架空日誌")
     diary.get_by_role("button", name="変更を保存").click()
     expect(diary).to_contain_text("変更結果を確認できませんでした")
     expect(diary.locator("textarea").last).to_have_value("変更中の架空日誌")
+    assert api.diary_requests[-1]["p_duration"] == 45
     assert len(api.diary_rows) == 1
     page.locator("#logout20").click()
     expect(page.locator("#login20")).to_be_visible()
@@ -1125,7 +1144,8 @@ def check_diary_roles(page, api):
     child_diary.locator(":scope > summary").click()
     expect(child_diary.get_by_text("きょうだい専用の日誌")).to_be_visible()
     expect(child_diary.get_by_text("実走距離 0 km")).to_be_visible()
-    expect(child_diary.get_by_text("練習時間",exact=False)).to_have_count(0)
+    expect(child_diary.get_by_text("練習時間 25分",exact=False)).to_have_count(0)
+    expect(child_diary.locator(".family-diary-card-v1").get_by_text("練習時間",exact=False)).to_have_count(0)
     expect(child_diary.get_by_text("架空の選手が保存した日誌")).to_have_count(0)
     selector.select_option("a")
     expect(child_diary.get_by_text("きょうだい専用の日誌")).to_have_count(0)
@@ -1133,7 +1153,7 @@ def check_diary_roles(page, api):
     page.locator("#scheduleTab49").click()
     sibling_panel=page.locator("#member22 details.family-attendance-v1")
     sibling_panel.locator("summary").click()
-    sibling_panel.get_by_label("表示期間").select_option("month")
+    expect(sibling_panel.get_by_role("button",name="このメニューで日誌を書く")).to_have_count(0)
     expect(sibling_panel.get_by_text("2026年12月13日 ／ きょうだい専用メニュー",exact=True)).to_be_visible()
     expect(sibling_panel.get_by_text("架空の公開メニュー",exact=False)).to_have_count(0)
     selector.select_option("a")

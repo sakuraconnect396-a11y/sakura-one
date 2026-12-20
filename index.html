@@ -55,6 +55,8 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .family-calendar-grid-v1 small{display:block;font-size:.65rem;line-height:1}
 .family-calendar-v1 button:focus-visible{outline:2px solid #762347;outline-offset:1px}
 .family-menu-v1{margin:12px 0;border:1px solid #ddbccb;border-radius:10px;padding:8px;overflow-wrap:anywhere}
+.family-menu-v1 details{border-left:4px solid var(--kind,#dfd9df);padding-left:8px;margin:12px 0}
+.family-attendance-v1 .planner-modes button{min-height:44px;padding:4px;margin:0}
 .family-menu-v1 p{white-space:pre-wrap}
 .family-menu-v1 button{min-height:44px}
 
@@ -88,10 +90,10 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #planner26 .planner-nav button,#planner26 .planner-modes button{min-height:44px;margin:0;padding:4px}
 .planner-modes button[aria-pressed=true]{background:#b8286b;color:#fff}
 .planner-legend{display:flex;flex-wrap:wrap;gap:.3rem .8rem;margin:.7rem 0;font-size:.82rem}
-:is(#planner26,#homeMenus45) [data-kind=meet]{--kind:#ca4a53}
-:is(#planner26,#homeMenus45) [data-kind=quality]{--kind:#bb3979}
-:is(#planner26,#homeMenus45) [data-kind=jog]{--kind:#328362}
-:is(#planner26,#homeMenus45) [data-kind=rest]{--kind:#777478}
+:is(#planner26,#homeMenus45,.family-attendance-v1) [data-kind=meet]{--kind:#ca4a53}
+:is(#planner26,#homeMenus45,.family-attendance-v1) [data-kind=quality]{--kind:#bb3979}
+:is(#planner26,#homeMenus45,.family-attendance-v1) [data-kind=jog]{--kind:#328362}
+:is(#planner26,#homeMenus45,.family-attendance-v1) [data-kind=rest]{--kind:#777478}
 .planner-legend span::before{content:"";display:inline-block;background:var(--kind);width:.58em;height:.58em;border-radius:50%;margin-right:.28em}
 .planner-day{display:grid;grid-template-columns:3rem minmax(0,1fr);gap:.5rem;padding:.55rem 0;border-bottom:1px solid #e9e4ea}
 .planner-date{text-align:center;font-size:.8rem}
@@ -370,6 +372,8 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <summary>練習種別・集計項目の設定</summary>
 <p>チーム共通の設定です。非表示にしても過去の記録は削除されません。</p>
 <button class="soft" type="button" id="reloadTrainingSettings38">設定を読み込む</button>
+<p>練習時間の入力は初期設定でオフです。集計項目「練習時間」（分）を追加すると選手の日誌に表示されます。「表示する」で切り替えられます。</p>
+<button type="button" class="soft" id="durationAdd88" hidden>練習時間（分）を追加</button>
 <div id="trainingSettingsRows38"></div>
 <form id="trainingSettingsForm38">
 <label>設定の種類<select id="trainingSettingType38"><option value="training_categories">練習種別</option><option value="training_metric_definitions">集計項目</option></select></label>
@@ -985,10 +989,15 @@ function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,on
   const value=day;dayButton.onclick=()=>onSelect(value);grid.append(dayButton);
  }
 }
-function appendAttendance44(panel,team,athlete,session,openMakeup){
+function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+ const writeButton=(container,day,menu)=>{
+  if(!writeDiary)return;
+  const button=scheduleElement037('button',menu?'このメニューで日誌を書く':'この日の練習日誌を書く');
+  button.type='button';button.className='soft';button.onclick=()=>writeDiary(day,menu);container.append(button);
+ };
  const section=document.createElement('details'), heading=document.createElement('summary'), root=document.createElement('div');
- section.className='family-attendance-v1';heading.textContent=athlete.name+'：練習・大会の出欠';section.append(heading,root);panel.append(section);
- let generation=0, venueFilter='', period='all', anchor=trainingToday039(), selectedDay='';
+ section.className='family-attendance-v1';heading.textContent=athlete.name+'：練習メニュー・出欠';section.append(heading,root);panel.append(section);
+ let generation=0, venueFilter='', period='month', anchor=trainingToday039(), selectedDay='';
  const saving=new Set();
  async function load(previousDraft=null){
   const g=++generation, current=()=>session===token&&section.isConnected&&section.open&&g===generation;
@@ -1017,14 +1026,16 @@ function appendAttendance44(panel,team,athlete,session,openMakeup){
    if(rows.some(r=>!r.team_events.calendar_location_id))scope.add(new Option('拠点指定なし','unassigned'));
    watchLocations58(scope,team,items=>syncOptions58(scope,items,true));
    const toolbar=document.createElement('div');toolbar.className='family-period-v1';
-   const periodLabel=document.createElement('label'),periodSelect=document.createElement('select');
-   periodLabel.textContent='表示期間';periodLabel.append(periodSelect);
-   for(const [value,label] of [['all','今後の予定'],['week','週間（月曜始まり）'],['month','月間']])periodSelect.add(new Option(label,value));
-   periodSelect.value=period;
    const dateLabel=document.createElement('label'),dateInput=document.createElement('input');
    dateLabel.textContent='表示する日付';dateInput.type='date';dateInput.value=anchor;dateLabel.append(dateInput);
    const scopeLabel=document.createElement('label');scopeLabel.textContent='出欠の拠点';scopeLabel.append(scope);
-   toolbar.append(periodLabel,dateLabel,scopeLabel);root.append(toolbar);
+   const modes=document.createElement('div');modes.className='planner-modes';
+   for(const [value,title] of [['month','月間一覧'],['week','週間一覧'],['all','今後']]){
+    const button=scheduleElement037('button',title);button.type='button';button.value=value;
+    button.onclick=()=>{period=value;if(selectedDay)anchor=selectedDay;selectedDay='';filter();};modes.append(button);
+   }
+   modes.style.gridTemplateColumns='repeat(3,minmax(0,1fr))';
+   root.append(modes);toolbar.append(dateLabel,scopeLabel);root.append(toolbar);
    const calendar=document.createElement('div'),nav=document.createElement('div'),grid=document.createElement('div');
    calendar.className='family-calendar-v1';nav.className='family-calendar-nav-v1';grid.className='family-calendar-grid-v1';
    grid.setAttribute('role','group');grid.setAttribute('aria-label','出欠カレンダー');
@@ -1055,11 +1066,14 @@ function appendAttendance44(panel,team,athlete,session,openMakeup){
     const visible=selectedDay?menus.filter(menu=>menu.training_date===selectedDay):menus;
     menuStatus.textContent=menuState==='loading'?'練習メニューを取得中…':menuState==='error'?'練習メニューを取得できませんでした。出欠はそのまま回答できます。':!visible.length?'公開済みの練習メニューはありません。':'';
     menuBody.replaceChildren();
+    if(selectedDay&&!visible.length&&menuState!=='loading')writeButton(menuBody,selectedDay,'');
     for(const menu of visible){
      const item=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');
-     const {detail,kind}=readMenuKind29(menu.detail);
+     const category=readMenuKind29(menu.detail),detail=category.detail,kind=category.kind||menuKind26(detail);
+     item.dataset.kind=kind;
      summary.textContent=familyDateLabelV1(menu.training_date)+' ／ '+(detail.split('\n')[0]||'練習メニュー');
-     body.textContent=[menuKindLabels29.get(kind),detail,menu.notes].filter(Boolean).join('\n');item.append(summary,body);menuBody.append(item);
+     body.textContent=[menuKindLabels29.get(kind),detail.split('\n').slice(1).join('\n'),menu.notes].filter(Boolean).join('\n');item.append(summary,body);item.open=true;
+     writeButton(item,menu.training_date,detail);menuBody.append(item);
     }
    };
    menuRetry.onclick=()=>{menuKey='';filter();};
@@ -1068,6 +1082,7 @@ function appendAttendance44(panel,team,athlete,session,openMakeup){
    const filter=(focusDay='',preserveFocus=false)=>{
     const range=familyAttendanceRangeV1(anchor,period),dayEnd=selectedDay?familyShiftDayV1(selectedDay,1):'';
     if(preserveFocus&&grid.contains(document.activeElement))focusDay=document.activeElement.dataset.familyDay||'';
+    for(const b of modes.children){b.className=b.value===period?'primary':'soft';b.setAttribute('aria-pressed',String(b.value===period));}
     renderMenus(range);
     dateInput.disabled=!range;dateInput.value=anchor;calendar.hidden=!range;clear.hidden=!selectedDay;
     if(range){
@@ -1087,7 +1102,6 @@ function appendAttendance44(panel,team,athlete,session,openMakeup){
    if(!Array.from(scope.options).some(option=>option.value===venueFilter))venueFilter='';
    scope.value=venueFilter;
    scope.onchange=()=>{venueFilter=scope.value;filter();};
-   periodSelect.onchange=()=>{period=periodSelect.value;if(selectedDay)anchor=selectedDay;selectedDay='';filter();};
    dateInput.min='1900-01-01';dateInput.max='9998-12-31';
    dateInput.onchange=()=>{if(dateInput.validity.valid&&/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)){anchor=dateInput.value;selectedDay='';}filter();};
    const move=delta=>{
@@ -1116,7 +1130,9 @@ function appendAttendance44(panel,team,athlete,session,openMakeup){
     const sync=()=>{category.required=status.value==='absent';category.hidden=status.value!=='absent';reason.hidden=status.value!=='absent';};status.onchange=()=>{if(!stale)msg.textContent='';sync();};category.onchange=reason.oninput=()=>{if(!stale)msg.textContent='';};sync();
     const reload=document.createElement('button');reload.type='button';reload.textContent='最新の回答を読み直す';reload.hidden=true;
     reload.onclick=()=>load({eventId:row.event_id,status:status.value,category:category.value,reason:reason.value});
-    form.append(title);showPracticeMenu47(form,eventParts47(event.event_type,event.notes).menu);form.append(status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned',event]);
+    form.append(title);const practice=eventParts47(event.event_type,event.notes).menu;
+    showPracticeMenu47(form,practice);
+    if(event.event_type==='practice')writeButton(form,event.event_date,practice);form.append(status,category,reason,save,msg,reload);root.append(form);forms.push([form,row.team_events.calendar_location_id||'unassigned',event]);
     const makeup=document.createElement('button');
     makeup.type='button';makeup.className='soft';makeup.textContent='この欠席から振替申請';makeup.style.minHeight='44px';
     const syncMakeup=()=>{makeup.hidden=!(athlete.status==='active'&&event.event_type==='practice'&&savedStatus==='absent'&&!stale);makeup.disabled=savingRow;};
@@ -1544,11 +1560,11 @@ function appendMemberReflection052(panel,team,athlete,role,session){
 }
 function appendMemberAthlete035(panel,team,athlete,role,session){
  const p=document.createElement('p');p.className='family-athlete-identity-v1';p.textContent=[athlete.name,athlete.grade,athlete.event].filter(Boolean).join(' ／ ');panel.append(p);
- appendMemberDiary40(panel,team,athlete,role,session);
+ const writeDiary=appendMemberDiary40(panel,team,athlete,role,session);
  appendMemberCompetition66(panel,team,athlete,role,session);
  if(athlete.status==='active'&&['athlete','parent'].includes(role))appendMemberReflection052(panel,team,athlete,role,session);
  let openMakeup;
- const {section,root}=appendAttendance44(panel,team,athlete,session,id=>openMakeup?.(id));
+ const {section,root}=appendAttendance44(panel,team,athlete,session,id=>openMakeup?.(id),writeDiary);
  if(athlete.status==='active'){
   openMakeup=appendMakeup50(panel,team,athlete,session);
   const link=document.createElement('button');
@@ -2333,12 +2349,17 @@ async function trainingSettings039(team){
 function rowWrite039(table,filters,body,method){
  return request('/rest/v1/'+table+'?'+new URLSearchParams(filters),{method,prefer:'return=representation',...(body?{body:JSON.stringify(body)}:{})});
 }
+function durationMetric88(m){return m?.label==='練習時間'&&m.unit==='分';}
 function sessionFields039(row={}){
  const active=scheduleSelect037('練習の時間帯',[['','指定なし'],...Object.entries(sessionKinds039)]);
  active.select.value=row.session_kind||'';
  const time=developmentField038(['duration039','練習時間（分）','number',false,0,1440]);
  const minutes=time.querySelector('input');minutes.step='1';minutes.value=row.duration_minutes??'';
- return {nodes:[active.wrap,time],data:()=>({p_session_kind:active.select.value||null,p_duration:minutes.value===''?null:Number(minutes.value)}),
+ time.hidden=true;minutes.disabled=true;
+ return {nodes:[active.wrap,time],enable(metric,fields){
+   minutes.dataset.metricId=metric.id;minutes.disabled=false;time.hidden=false;
+   fields.prepend(time);
+ },data:()=>({p_session_kind:active.select.value||null,p_duration:active.select.value==='rest'&&(minutes.disabled||minutes.value==='')?0:minutes.value===''?null:Number(minutes.value)}),
  clear(){active.select.value='';minutes.value='';}};
 }
 function appendTeamTraining039(root,team,current){
@@ -5126,7 +5147,12 @@ function diaryScores64(initial={},fatigueAvailable=true){
   clear:()=>{state.intensity=state.fatigue=null;refreshers.forEach(refresh=>refresh());}};
 }
 function diaryDistance035(initial=null){const root=document.createElement('label'),input=document.createElement('input');root.textContent='実走距離（km・任意）';input.type='number';input.min='0';input.max='999999';input.step='0.001';input.value=initial??'';input.setAttribute('aria-label','実走距離（km）');root.append(input);return {root,value:()=>input.value===''?null:Number(input.value),clear:()=>{input.value='';}};}
-function diaryVenue035(team,initial=null,name=''){const root=document.createElement('label'),select=document.createElement('select');root.textContent='実際の練習拠点（任意）';select.setAttribute('aria-label','実際の練習拠点');select.add(new Option('指定なし',''));if(initial)select.add(new Option(name||'登録済み拠点',initial));select.value=initial||'';root.append(select);watchLocations58(select,team,items=>syncOptions58(select,items));const session=token;request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})).then(rows=>{if(session!==token)return;for(const row of rows){if(![...select.options].some(o=>o.value===row.id))select.add(new Option(row.name,row.id));}}).catch(()=>{if(session===token){const hint=document.createElement('small');hint.textContent='拠点一覧を取得できませんでした。';root.append(hint);}});return {root,value:()=>select.value||null,clear:()=>{select.value='';}};}
+const diaryPlaces88=['合宿','合同練習','トラック'];
+function diaryVenue035(team,initial=null,name='',place=''){const root=document.createElement('label'),select=document.createElement('select');root.textContent='実際の練習拠点（任意）';select.setAttribute('aria-label','実際の練習拠点');select.add(new Option('指定なし',''));if(initial)select.add(new Option(name||'登録済み拠点',initial));for(const text of diaryPlaces88)select.add(new Option(text,'place:'+text));
+select.value=initial||(place?'place:'+place:'');root.append(select);
+watchLocations58(select,team,items=>syncOptions58(select,[...items,...diaryPlaces88.map(name=>({id:'place:'+name,name}))]));const session=token;request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,is_active:'eq.true',select:'id,name',order:'name.asc'})).then(rows=>{if(session!==token)return;for(const row of rows){if(![...select.options].some(o=>o.value===row.id))select.add(new Option(row.name,row.id));}}).catch(()=>{if(session===token){const hint=document.createElement('small');hint.textContent='拠点一覧を取得できませんでした。';root.append(hint);}});return {root,value:()=>select.value.startsWith('place:')?null:select.value||null,
+ detail:text=>select.value.startsWith('place:')?'【練習場所：'+select.value.slice(6)+'】'+String.fromCharCode(10)+text:text,
+ clear:()=>{select.value='';}};}
 const diaryWeather036={sunny:['☀️','晴れ'],cloudy:['☁️','曇り'],rain:['☔','雨'],snow:['❄️','雪'],other:['…','その他']};
 const diarySurfaces036={track:'トラック',road:'ロード',grass:'芝',dirt:'土',other:'その他'};
 const diaryDirections036={N:'北',NE:'北東',E:'東',SE:'南東',S:'南',SW:'南西',W:'西',NW:'北西',calm:'無風'};
@@ -5138,6 +5164,7 @@ function diaryEnvironment036(venue,initial={}){
  let selected=initial.weather||'';
  function refresh(){for(const b of weather.children)b.setAttribute('aria-pressed',String(b.value===selected));}
  for(const [key,[icon,name]] of Object.entries(diaryWeather036)){
+  if(key==="other")continue;
   const button=document.createElement('button'),mark=document.createElement('span');
   button.type='button';button.className='soft';button.value=key;mark.textContent=icon;mark.setAttribute('aria-hidden','true');button.append(mark,name);
   button.onclick=()=>{selected=selected===key?'':key;refresh();};weather.append(button);
@@ -5211,6 +5238,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
         if(row.weather&&!row.environment?.weather)extra.append(scheduleElement037('p','旧記録の天気：'+row.weather));
         for(const metric of row.training_metric_values||[]){
           const def=metric.training_metric_definitions;
+          if(durationMetric88(def)&&row.duration_minutes!=null)continue;
           extra.append(scheduleElement037('p',(def?.label||'集計項目')+'：'+metric.value+' '+(def?.unit||'')));
         }
         if(extra.children.length>1)item.append(extra);
@@ -5221,24 +5249,30 @@ function appendMemberDiary40(panel,team,athlete,role,session){
             edit.disabled=true;
             const form=document.createElement('form');
             const date=document.createElement('input');date.type='date';date.required=true;date.value=row.log_date;
-            const detail=document.createElement('textarea');detail.required=true;detail.maxLength=20000;detail.value=row.detail||'';
+            const detail=document.createElement('textarea');detail.required=true;detail.maxLength=20000;const place=(row.detail||'').match(/^【練習場所：(合宿|合同練習|トラック)】\n/);
+            detail.value=(row.detail||'').slice(place?.[0].length||0);
             const save=document.createElement('button');save.type='submit';save.textContent='変更を保存';
             const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消';
             const feedback=document.createElement('p');feedback.setAttribute('role','status');
             cancel.onclick=()=>{form.remove();edit.disabled=false;};
             const fields=document.createElement('div');
             for(const metric of row.training_metric_values||[]){
+              if(durationMetric88(metric.training_metric_definitions))continue;
               const label=document.createElement('label');
               label.textContent=(metric.training_metric_definitions?.label||'集計項目')+'（'+(metric.training_metric_definitions?.unit||'')+'）';
               const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.value=metric.value;input.dataset.metricId=metric.metric_id;
               label.append(input);fields.append(label);
             }
             const hint=document.createElement('p');hint.textContent='数値を空欄にすると、その項目の記録を削除します。';
-            const scores=diaryScores64(row,healthLoaded);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name);const environment=diaryEnvironment036(venue,row.environment||{});const sessionFields=sessionFields039(row);form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,hint,save,cancel,feedback);item.append(form);
+            const scores=diaryScores64(row,healthLoaded);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name,place?.[1]);const environment=diaryEnvironment036(venue,row.environment||{});const sessionFields=sessionFields039(row);form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,detail,distance.root,environment.root,scores.root,fields,hint,save,cancel,feedback);item.append(form);
             const original=new Map([...fields.querySelectorAll('input')].map(input=>[input.dataset.metricId,input.value]));
             request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc'})).then(rows=>{
               if(!current()||!form.isConnected)return;
               for(const metric of rows.filter(m=>metricMatchesEvent43(m,athlete.event))){
+                if(durationMetric88(metric)){
+                  sessionFields.enable(metric,fields);
+                  original.set(metric.id,String(row.duration_minutes??''));continue;
+                }
                 if(original.has(metric.id))continue;
                 const label=document.createElement('label');label.textContent=metric.label+'（'+metric.unit+'）';
                 const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;original.set(metric.id,'');label.append(input);fields.append(label);
@@ -5249,7 +5283,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
               save.disabled=true;cancel.disabled=true;
               try{
                 form.inert=true;
-                const saved=await request('/rest/v1/rpc/save_training_session_039',{method:'POST',body:JSON.stringify({p_edit:true,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_request_id:row.id,p_environment:environment.values(),p_location_id:venue.value(),p_log_date:date.value,p_detail:detail.value.trim(),p_scores:{...scores.values(),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
+                const saved=await request('/rest/v1/rpc/save_training_session_039',{method:'POST',body:JSON.stringify({p_edit:true,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_request_id:row.id,p_environment:environment.values(),p_location_id:venue.value(),p_log_date:date.value,p_detail:venue.detail(detail.value.trim()),p_scores:{...scores.values(),distance_km:distance.value()},p_metrics:Object.fromEntries([...fields.querySelectorAll('input')].filter(input=>input.value!==original.get(input.dataset.metricId)).map(input=>[input.dataset.metricId,input.value===''?null:Number(input.value)]))})});
                 if(saved!==row.id)throw new Error('保存した日誌のIDが一致しません。');
                 if(current())await Promise.all([load(),loadTotals(),loadGraph()]);
               }catch(e){if(current())feedback.textContent='変更結果を確認できませんでした。'+e.message;}
@@ -5360,6 +5394,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       const metrics=await request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit,event_scope',order:'sort_order.asc,label.asc'}));
       if(!current())return;
       for(const metric of metrics.filter(m=>metricMatchesEvent43(m,athlete.event))){
+        if(durationMetric88(metric)){sessionFields.enable(metric,fields);continue;}
         const label=document.createElement('label');label.textContent=metric.label+'（'+metric.unit+'）';
         const input=document.createElement('input');input.type='number';input.min='0';input.max='99999999999.999';input.step='0.001';input.dataset.metricId=metric.id;label.append(input);fields.append(label);
       }
@@ -5378,10 +5413,26 @@ function appendMemberDiary40(panel,team,athlete,role,session){
     save.disabled=true;
     try{
       form.inert=true;
-      await saveDiaryOnce42({p_edit:false,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:detail.value.trim(),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
-      if(current()){scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
+      await saveDiaryOnce42({p_edit:false,...sessionFields.data(),p_team_id:team,p_athlete_id:athlete.id,p_log_date:date.value,p_detail:venue.detail(detail.value.trim()),p_metrics:metrics,p_environment:environment.values(),p_location_id:venue.value(),p_scores:{...scores.values(),distance_km:distance.value()}});
+      if(current()){dirty=false;writeHeading.textContent='練習日誌を書く';scores.clear();distance.clear();environment.clear();sessionFields.clear();detail.value='';for(const input of fields.querySelectorAll('input'))input.value='';feedback.textContent='保存しました。';await Promise.all([load(),loadTotals(),loadGraph()]);}
     }catch(e){if(current()){feedback.textContent='保存結果を確認できませんでした。履歴を確認してください。'+e.message;await load();}}
     finally{form.inert=false;if(current())save.disabled=false;}
+  };
+  feedback.tabIndex=-1;let dirty=false;
+  date.onchange=()=>{writeHeading.textContent='練習日誌を書く';};
+  form.addEventListener('click',e=>{if(e.target.closest('button:not([type=submit])'))dirty=true;});
+  form.addEventListener('input',()=>{dirty=true;});
+  form.addEventListener('change',()=>{dirty=true;});
+  return (day,menu)=>{
+    if(!current()||form.inert)return;
+    chooseCloudTab49('records');section.open=true;
+    if(dirty){
+      feedback.textContent='未保存の入力があります。保存してから予定を選び直してください。';
+      feedback.focus();return;
+    }
+    date.value=day;detail.value=menu||'';
+    feedback.textContent='';writeHeading.textContent=familyDateLabelV1(day)+'の練習日誌を書く';
+    writeHeading.focus();
   };
 }
 
@@ -5576,6 +5627,7 @@ async function loadTrainingSettings38(){
       historical.disabled=true;
       select.add(historical);select.value=previous;
     }
+    $('durationAdd88').hidden=results[1].some(durationMetric88);
     results.forEach((rows,i)=>{
       const h=document.createElement('h4');h.textContent=i?'集計項目':'練習種別';root.append(h);
       for(const row of rows){
@@ -5605,6 +5657,11 @@ async function loadTrainingSettings38(){
 }
 $('reloadTrainingSettings38').onclick=loadTrainingSettings38;
 $('trainingSettings38').addEventListener('toggle',()=>{if($('trainingSettings38').open)loadTrainingSettings38();});
+$('durationAdd88').onclick=()=>{
+ $('trainingSettingType38').value='training_metric_definitions';
+ $('trainingSettingLabel38').value='練習時間';$('trainingSettingUnit38').value='分';
+ $('trainingSettingsForm38').requestSubmit();
+};
 $('trainingSettingsForm38').onsubmit=async ev=>{
   ev.preventDefault();
   const team=$('team21').value,session=token,generation=settingsGeneration38;
