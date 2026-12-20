@@ -4,7 +4,7 @@ const yen = new Intl.NumberFormat('ja-JP');
 const labelMonth = date => date.slice(0,4) + '年' + Number(date.slice(5,7)) + '月';
 const labelDate = date => labelMonth(date) + Number(date.slice(8,10)) + '日';
 const methods = new Map([['bank','銀行振込'],['cash','現金手渡し']]);
-const statuses = new Map([['paid','受領確認済み'],['waived','免除'],['unpaid','受領確認待ち']]);
+const statuses = new Map([['paid','支払い確認済み'],['waived','支払い不要（免除）'],['unpaid','コーチの確認待ち']]);
 
 export function classifyParentFees(rows,today) {
  if(!Array.isArray(rows)||!DAY.test(today))throw Error('Invalid fee list');
@@ -48,19 +48,22 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false}={}
   return;
  }
  if(state.kind==='error'){
-  el(root,'p','月謝を読み込めませんでした。通信を確認して再読み込みしてください。').setAttribute('role','status');
-  el(root,'button','月謝を再読み込み','soft').type='button';
+  el(root,'p','月謝を読み込めませんでした。通信を確認して「もう一度読み込む」を押してください。').setAttribute('role','status');
+  el(root,'button','もう一度読み込む','soft').type='button';
   root.lastElementChild.onclick=refresh;
   if(restoreFocus)root.lastElementChild.focus();
   return;
  }
  const {current,waiting,history,upcoming}=classifyParentFees(state.rows,state.today);
  const notice=el(root,'p',state.rows.length
-   ? 'お支払い後、コーチが確認するまで「受領確認待ち」と表示されます。この画面での決済はできません。'
-   : '表示できる月謝の記録はありません。請求が発行されるとここに表示されます。','fee-guide-v1');
+   ? 'この画面では月謝の状況を確認できます。アプリ内で支払うことはできません。'
+   : '表示できる月謝はありません。月謝が見つからないときはコーチにご確認ください。','fee-guide-v1');
  if(!state.rows.length)notice.setAttribute('role','status');
- const button=el(root,'button','最新の確認状況を読み込む','soft');button.type='button';button.onclick=refresh;
- if(restoreFocus)button.focus();
+ const button=el(root,'button','月謝の状況を更新','soft');button.type='button';button.onclick=refresh;
+ if(restoreFocus){
+  button.focus();
+  if(state.rows.length)el(root,'p','月謝の表示を更新しました。','fee-guide-v1').setAttribute('role','status');
+ }
  if(!state.rows.length)return;
  function card(panel,fee){
   const article=el(panel,'article',null,'fee-card-v1');
@@ -71,23 +74,24 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false}={}
   el(article,'strong',fee.amount,'fee-amount-v1');
   const dl=el(article,'dl');
   el(dl,'dt','支払い方法');el(dl,'dd',fee.method);
-  el(dl,'dt','支払期限');
+  el(dl,'dt','支払い期限');
   const due=el(dl,'dd');
   if(fee.deadlineDate)el(due,'time',fee.deadline).dateTime=fee.deadlineDate;
   else due.textContent=fee.deadline;
-  if(fee.overdue)el(article,'p','支払期限を過ぎています。お支払い済みの場合は、コーチの確認をお待ちください。','fee-overdue-v1');
+  if(fee.overdue)el(article,'p','支払い期限を過ぎています。','fee-overdue-v1');
+  if(fee.tone==='waiting')el(article,'p','すでに支払った場合は、コーチの確認をお待ちください。','fee-guide-v1');
  }
  el(root,'h3','今月の月謝');
  if(current.length)for(const fee of current)card(root,fee);
- else el(root,'p','今月分の請求はまだ表示されていません。');
+ else el(root,'p','今月分の月謝はまだ表示されていません。');
  if(waiting.length){
-  el(root,'h3','今月分以外の受領確認待ち');
+  el(root,'h3','ほかの月で確認待ち');
   for(const fee of waiting)card(root,fee);
  }
- for(const [name,entries] of [['来月以降の請求',upcoming],['過去の確認済み・免除など',history]]){
+ for(const [name,entries] of [['来月以降の請求',upcoming],['過去の月謝',history]]){
   if(!entries.length)continue;
   const detail=el(root,'details',null,'fee-history-v1');el(detail,'summary',name+'（'+entries.length+'件）');
   for(const fee of entries)card(detail,fee);
  }
- if(state.rows.length===24)el(root,'p','最新24件の請求を表示しています。','fee-guide-v1');
+ if(state.rows.length===24)el(root,'p','新しい月謝を24件まで表示しています。','fee-guide-v1');
 }

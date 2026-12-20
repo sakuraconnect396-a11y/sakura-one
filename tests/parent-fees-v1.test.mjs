@@ -9,10 +9,10 @@ test('prioritizes this month and previous pending confirmation; due today has no
   fee('2027-01','unpaid','2027-01-20'),fee('2026-12','unpaid','2026-12-20'),
   fee('2026-10','paid','2026-10-20'),
  ],'2026-12-20');
- assert.equal(groups.current[0].status,'受領確認待ち');
+ assert.equal(groups.current[0].status,'コーチの確認待ち');
  assert.equal(groups.current[0].overdue,false);
  assert.equal(groups.waiting[0].overdue,true);
- assert.deepEqual(groups.history.map(x=>x.status),['受領確認済み','免除']);
+ assert.deepEqual(groups.history.map(x=>x.status),['支払い確認済み','支払い不要（免除）']);
  assert.equal(groups.upcoming[0].monthLabel,'2027年1月');
 });
 

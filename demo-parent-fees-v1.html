@@ -41,7 +41,7 @@ aside{margin-top:1rem;border-top:1px solid #ecd6df;padding-top:.6rem}
 <label>表示するお子さん<select id="child"><option value="a">見本 はな</option><option value="b">見本 そうた</option></select></label>
 <h2 id="childHeading" tabindex="-1">見本 はなの月謝</h2>
 <div id="fees"></div>
-<aside><p>デモ操作</p><button type="button" id="confirm">コーチの受領確認後を試す</button> <button type="button" id="fail">読み込みエラーを試す</button></aside>
+<aside><p>デモ操作</p><button type="button" id="confirm">コーチが支払いを確認した場合を見る</button> <button type="button" id="fail">読み込みエラーを試す</button></aside>
 </section>
 </main>
 <script type="module">
@@ -57,7 +57,7 @@ function draw(){
  const first=child.value==='a';
  $('childHeading').textContent=child.selectedOptions[0].textContent+'の月謝';
  $('confirm').hidden=!first;
- $('confirm').textContent=confirmed?'受領確認を取り消した場合を試す':'コーチの受領確認後を試す';
+ $('confirm').textContent=confirmed?'確認を取り消した場合を見る':'コーチが支払いを確認した場合を見る';
  const rows=first?a.map((fee,i)=>i===0&&confirmed?{...fee,payment_status:'paid'}:fee):b;
  renderParentFeeStatus($('fees'),{kind:'ready',rows,today},{refresh:draw});
 }
