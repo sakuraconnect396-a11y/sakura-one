@@ -22,4 +22,5 @@ jobs:
           python -m playwright install --with-deps chromium
       - run: python tests/parent_fees_browser.py
       - run: python tests/parent_notices_browser.py
+      - run: python tests/parent_diary_filter_browser.py
       - run: bash tests/run_parent_fees_auth_v1.sh

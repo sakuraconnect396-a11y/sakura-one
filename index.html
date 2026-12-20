@@ -5272,15 +5272,30 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const brand=document.createElement('img');brand.className='diary-brand036';brand.src='./sakura-one-logo-transparent.png';brand.alt='SAKURA ONE';brand.width=1536;brand.height=1024;
   const status=document.createElement('p');status.setAttribute('role','status');
   const history=document.createElement('div');
-  const retry=document.createElement('button');retry.type='button';retry.className='soft';retry.textContent='日誌を再取得';retry.hidden=true;
+  const parent=role==='parent';
+  const monthLabel=document.createElement('label'),monthPicker=document.createElement('select');
+  monthLabel.textContent='表示する月';monthLabel.hidden=true;monthLabel.append(monthPicker);
+  monthPicker.style.minHeight='44px';monthPicker.style.fontSize='1rem';
+  function filterDiaryMonth(){
+    let count=0;
+    for(const card of history.children){
+      card.hidden=Boolean(monthPicker.value&&monthPicker.value!==card.dataset.diaryMonth);
+      if(!card.hidden)count++;
+    }
+    status.textContent=count ? (monthPicker.value ? count+'件を表示（直近30件の中から）'
+      : '新しい順に'+count+'件を表示（最大30件）') : 'お子さんの練習日誌はまだありません。';
+  }
+  monthPicker.onchange=filterDiaryMonth;
+  const retry=document.createElement('button');retry.type='button';retry.className='soft';retry.textContent=parent?'日誌をもう一度読み込む':'日誌を再取得';retry.hidden=true;
   let viewGeneration=0, historyGeneration=0;
   const current=()=>session===token&&section.isConnected&&
     (role!=='parent'||(section.open&&!section.hidden));
-  async function load(){
+  async function load(focusAfterRetry=false){
     const view=viewGeneration, generation=++historyGeneration;
     const valid=()=>current()&&view===viewGeneration&&generation===historyGeneration;
     if(!valid())return;
     history.replaceChildren();retry.hidden=true;status.textContent='日誌を読み込み中…';
+    monthLabel.hidden=true;monthPicker.replaceChildren();
     try{
       const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,distance_km,location_id,weather,environment,session_kind,duration_minutes,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
       if(!valid())return;
@@ -5293,6 +5308,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
       for(const row of rows){
         const healthFields=fieldsByLog.get(row.id)||{};row.condition=healthFields.diary_condition;row.fatigue=healthFields.diary_fatigue;
         const item=document.createElement('article');item.className='family-diary-card-v1';
+        if(parent)item.dataset.diaryMonth=row.log_date.slice(0,7);
         const date=document.createElement('time');date.dateTime=row.log_date;date.textContent=familyDateLabelV1(row.log_date);
         const detail=document.createElement('p');detail.className='family-diary-text-v1';detail.textContent=row.detail;
         const stats=document.createElement('ul');stats.className='family-diary-stats-v1';stats.setAttribute('aria-label','練習の概要');
@@ -5304,7 +5320,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
         ].filter(Boolean))stats.append(scheduleElement037('li',value));
         item.append(date);if(stats.children.length)item.append(stats);item.append(detail);
         const extra=document.createElement('details'),extraSummary=document.createElement('summary');
-        extraSummary.textContent='強度・練習環境など';extra.append(extraSummary);
+        extraSummary.textContent=parent?'練習の強さ・天気など':'強度・練習環境など';extra.append(extraSummary);
         for(const [label,value] of [['練習強度',row.intensity],['練習前疲労度',row.fatigue],['体調',row.condition]])if(value!=null)extra.append(scheduleElement037('p',label+'：'+value+'/10'));
         if(healthFields.diary_sleep!=null)extra.append(scheduleElement037('p',legacyHealth040.diary_sleep+'：'+healthFields.diary_sleep));
         renderDiaryEnvironment036(extra,row.environment);
@@ -5367,10 +5383,21 @@ function appendMemberDiary40(panel,team,athlete,role,session){
         }
         history.append(item);
       }
-      status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
-    }catch{if(valid()){status.textContent='日誌を取得できませんでした。';retry.hidden=false;}}
+      if(parent){
+        const months=[...new Set(rows.map(row=>row.log_date.slice(0,7)))];
+        monthPicker.add(new Option('すべての月',''));
+        for(const month of months)monthPicker.add(new Option(month.slice(0,4)+'年'+Number(month.slice(5))+'月',month));
+        monthLabel.hidden=months.length<2;
+        filterDiaryMonth();
+        if(focusAfterRetry&&document.activeElement===document.body)past.focus({preventScroll:true});
+      }else status.textContent=rows.length?'最新30件まで表示':'日誌はまだありません。';
+    }catch{if(valid()){
+      status.textContent=parent?'練習日誌を読み込めませんでした。通信を確認してから、もう一度お試しください。':'日誌を取得できませんでした。';
+      retry.hidden=false;
+      if(focusAfterRetry&&document.activeElement===document.body)retry.focus({preventScroll:true});
+    }}
   }
-  retry.onclick=load;
+  retry.onclick=()=>load(parent);
   const totals=document.createElement('div');
   const period=document.createElement('select');period.setAttribute('aria-label','集計期間');
   for(const [value,label] of [['week','今週'],['month','今月'],['year','今年']])period.add(new Option(label,value));
@@ -5432,14 +5459,16 @@ function appendMemberDiary40(panel,team,athlete,role,session){
   const periodLabel=document.createElement('label'),metricLabel=document.createElement('label');
   periodLabel.textContent='集計期間';periodLabel.append(period);metricLabel.textContent='グラフの集計項目';metricLabel.append(graphMetric);
   statsPanel.append(statsSummary,periodLabel,totals,metricLabel,graph);
-  section.append(summary,brand,past,status,retry,history,statsPanel);panel.append(section);
+  section.append(summary,brand,past);
+  if(parent)section.append(monthLabel);
+  section.append(status,retry,history,statsPanel);panel.append(section);
   if(role==='parent'){
     const clear=()=>{
       viewGeneration++;
       totalGeneration++;
       graphGeneration++;
       section.open=false;
-      retry.hidden=true;statsPanel.open=false;
+      retry.hidden=true;monthLabel.hidden=true;monthPicker.replaceChildren();statsPanel.open=false;
       for(const node of [history,status,totals,graphMetric,graph])node.replaceChildren();
     };
     clearParentView035.set(section,clear);

@@ -1136,7 +1136,7 @@ def check_diary_roles(page, api):
     page.locator("#recordsTab49").click()
     api.diary_read_failure=True
     diary.locator(":scope > summary").click()
-    diary.get_by_role("button", name="日誌を再取得").click()
+    diary.get_by_role("button", name="日誌をもう一度読み込む").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
     expect(diary.get_by_text("実走距離 4.2 km")).to_be_visible()
     expect(diary.get_by_text("練習時間 25分")).to_be_visible()
