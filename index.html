@@ -70,7 +70,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #home45:has(.coachToday103):not([hidden]){display:flex;flex-direction:column}
 #home45:has(.coachToday103) #homeMenus45{display:contents}
 #home45 .coachToday103{order:-2}
-#home45 .weekNotices103{order:-1}
+
 #homeMenus45 .coachToday103 h4{font-size:15px;line-height:1.5;margin:17px 0 8px;overflow-wrap:anywhere}
 #homeMenus45 .homeStats52{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 12px}
 #homeMenus45 .homeStats52>*{margin:0;padding:9px 1px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:13px;min-width:0;background:#f4f4f7;color:#444454;border:1px solid transparent;line-height:1.35}
@@ -84,7 +84,15 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #homeMenus45 .homeAbs52{font-size:15px;padding:0 12px;border:1px solid #efbfd1;border-radius:12px;background:#fff9fb;overflow-wrap:anywhere}
 #homeMenus45 .homeAbs52>div{padding:10px 0;white-space:pre-wrap}
 #homeMenus45 .homeAbs52>div+div{border-top:1px solid #efdce3}
-#homeMenus45 .weekNotices103 summary{font-weight:700;color:#991348;cursor:pointer;padding:8px 0}
+#homeMenus45 .dates104:not([hidden]){display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:5px;margin-top:10px}
+#homeMenus45 .dates104>*{min-width:0;margin:0;padding:4px;min-height:46px;font-size:16px;font-weight:700;color:#941043;background:#fff1f6;border:1px solid #f4cede;text-align:center}
+#homeMenus45 .dates104 button{font-size:24px}
+#homeMenus45 .dates104 button:disabled{opacity:.35}
+#homeMenus45 .homeHead52 button{margin:0;padding:6px 10px}
+#homeMenus45 .homeStats52.weekly104{grid-template-columns:1fr 1fr}
+#homeMenus45 .homeStats52.weekly104>div{background:#f6f6f8;color:#5a5160}
+#homeMenus45 .more104{display:flex;gap:6px;overflow-x:auto;margin:6px 0}
+#homeMenus45 .more104 button{margin:0;white-space:nowrap;padding:9px 12px;font-weight:bold;min-height:44px;color:#a10b43;border:1px solid #e5a4be}
 #cloud20 .holiday100{display:block;width:100%;margin:8px 0;min-height:46px;border:1px solid #a60050;font-weight:700;font-size:15px}
 #cloud20 .break100{border-left:4px solid #cb6100;background:#fff3dd;color:#883900;padding:8px 10px;margin:6px 0;font-weight:700;overflow-wrap:anywhere}
 #seasonSchedule037 [data-break] small.break-label100{display:block;font-size:11px;font-weight:700;line-height:1.4}
@@ -1632,24 +1640,6 @@ async function loadHome45(){
  const box=coach103?document.createElement('section'):null;
  if(box){
   box.className='homeCard52 coachToday103';root.append(box);
-  const notices=scheduleElement037('div');root.append(notices);
-  scheduleRows037('practice_absence_090',{team_id:'eq.'+team,practice_date:'gte.'+today,select:'practice_date,reason,athlete_id,athletes(name)',order:'practice_date,athlete_id'},current).then(rows=>{
-   if(!current()||!rows.length)return;
-   notices.className='homeCard52 weekNotices103';
-   notices.append(scheduleElement037('h3','曜日指定の欠席連絡（全拠点）'));
-   const dates=new Map();
-   for(const row of rows){
-    if(!dates.has(row.practice_date))dates.set(row.practice_date,[]);
-    dates.get(row.practice_date).push(row);
-   }
-   for(const [date,people] of dates){
-    const panel=document.createElement('details');
-    panel.append(scheduleElement037('summary',(date===today?'本日 ／ ':'')+familyDateLabelV1(date)+'　欠席 '+people.length+'名'));
-    const list=scheduleElement037('div');list.className='homeAbs52';
-    for(const row of people)list.append(scheduleElement037('div',(row.athletes?.name||'選手')+'：'+(row.reason?.trim()||'理由未入力')));
-    panel.append(list);notices.append(panel);
-   }
-  }).catch(()=>{if(current())notices.textContent='曜日指定の欠席連絡を取得できませんでした。';});
  }
  const monthCard=document.createElement('section'),nav=document.createElement('div'),heading=document.createElement('strong'),menus=document.createElement('div');
  monthCard.className='homeCard52';nav.className='homeMonth52';monthCard.append(nav,menus);root.append(monthCard);
@@ -1662,32 +1652,86 @@ async function loadHome45(){
  function shiftMonth(month,delta){const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,10);}
  async function loadAttendance(){
  if(!box||!current())return;
- box.textContent='本日の出欠を取得中…';
+ box.textContent='出欠を取得中…';
  try{
- const attendance=await scheduleRows037('event_attendance',{
-  team_id:'eq.'+team,select:'athlete_id,event_id,status,reason,athletes(name),team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,end_date,cancelled,attendance_required,calendar_location_id,location)',
-  'team_events.event_date':'lte.'+today,'team_events.or':attendanceOnOrAfterV1(today),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true',
+ const horizon=shiftDay039(today,30);
+ const read=(table,query)=>scheduleRows037(table,{team_id:'eq.'+team,...query},current);
+ const [attendance,notices,links]=await Promise.all([scheduleRows037('event_attendance',{
+  team_id:'eq.'+team,select:'athlete_id,event_id,status,reason,athletes(name),team_events!event_attendance_team_id_event_id_fkey!inner(title,event_type,event_date,end_date,start_time,cancelled,attendance_required,calendar_location_id,location)',
+  'team_events.event_date':'lte.'+horizon,'team_events.or':attendanceOnOrAfterV1(today),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true',
   order:'event_id,athlete_id'
- },current);
+ },current),
+ read('practice_absence_090',{practice_date:'gte.'+today,select:'practice_date,reason,athlete_id,athletes(name)',order:'practice_date,athlete_id'}),
+ read('athlete_locations',{select:'athlete_id,location_id',order:'athlete_id,location_id'})
+ ]);
  if(!current())return;box.replaceChildren();
- const head=document.createElement('div');head.className='homeHead52';const h=document.createElement('h3');h.textContent='本日の出欠状況';const stamp=document.createElement('span');const [,month,day]=today.split('-');stamp.textContent=Number(month)+'/'+Number(day);head.append(h,stamp);box.append(head);
- const groups=new Map();for(const row of attendance){if(!groups.has(row.event_id))groups.set(row.event_id,[]);groups.get(row.event_id).push(row);}
- const scope=document.createElement('select');scope.setAttribute('aria-label','本日の出欠の拠点');scope.add(new Option('全拠点',''));
+ const head=document.createElement('div');head.className='homeHead52';const h=document.createElement('h3');h.textContent='出欠・欠席連絡';const stamp=document.createElement('span');const [,month,day]=today.split('-');stamp.textContent='今日 '+Number(month)+'/'+Number(day);head.append(h,stamp,scheduleButton037('更新',loadAttendance));box.append(head);
+ const dates=new Map();
+ function groupsOn(date){
+  if(!dates.has(date))dates.set(date,new Map());
+  return dates.get(date);
+ }
+ for(const row of attendance){
+  const e=row.team_events;
+  for(let d=e.event_date<today?today:e.event_date;d<=horizon&&d<=(e.end_date||e.event_date);d=shiftDay039(d,1)){
+   const groups=groupsOn(d);
+   if(!groups.has(row.event_id))groups.set(row.event_id,[]);
+   groups.get(row.event_id).push({...row});
+  }
+ }
+ for(const n of notices){
+  const groups=groupsOn(n.practice_date);
+  const matches=[...groups.values()].flat().filter(r=>r.athlete_id===n.athlete_id&&r.team_events.event_type==='practice');
+  if(matches.length===1){
+   const row=matches[0];
+   row.reason=[...new Set([row.status==='absent'?row.reason:null,n.reason].filter(Boolean))].join(' ／ ');
+   row.status='absent';continue;
+  }
+  const sites=links.filter(l=>l.athlete_id===n.athlete_id);
+  const id=sites.length===1?sites[0].location_id:null;
+  const key='weekly-'+id;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({...n,status:'absent',weekly:true,team_events:{title:'曜日指定の欠席連絡',calendar_location_id:id,location:id?null:'拠点指定なし'}});
+ }
+ const scope=document.createElement('select');scope.setAttribute('aria-label','出欠の拠点');scope.add(new Option('全拠点',''));
  const locations=await scheduleRows037('team_locations',{team_id:'eq.'+team,select:'id,name',order:'name,id'},current).catch(()=>[]);
  if(!current())return;
  const names=new Map(locations.map(l=>[l.id,l.name]));
  for(const id of new Set([...names.keys(),...attendance.map(r=>r.team_events.calendar_location_id).filter(Boolean)]))scope.add(new Option(names.get(id)||'登録済み拠点',id));
- if(attendance.some(r=>!r.team_events.calendar_location_id))scope.add(new Option('拠点指定なし','unassigned'));
+ if(attendance.some(r=>!r.team_events.calendar_location_id)||notices.some(n=>links.filter(l=>l.athlete_id===n.athlete_id).length!==1))scope.add(new Option('拠点指定なし','unassigned'));
  watchLocations58(scope,team,items=>syncOptions58(scope,items,true));
- const results=document.createElement('div');box.append(scope,results);
- function drawAttendance(){results.replaceChildren();const visible=[...groups.values()].filter(g=>!scope.value||(g[0].team_events.calendar_location_id||'unassigned')===scope.value);
- if(!visible.length){const p=document.createElement('p');p.textContent=scope.value?'この拠点の本日の出欠対象予定はありません。':'本日の出欠対象予定はありません。';results.append(p);}
- for(const group of visible){const title=document.createElement('h4');const event=group[0].team_events;const period=event.end_date&&event.end_date!==event.event_date?event.event_date+'〜'+event.end_date:null;title.textContent=[event.title,names.get(event.calendar_location_id)||event.location,period].filter(Boolean).join(' ／ ');results.append(title);
+ const results=scheduleElement037('div'),nav=scheduleElement037('div'),picker=document.createElement('select');
+ nav.className='dates104';picker.setAttribute('aria-label','出欠を確認する日');
+ const move=step=>{picker.selectedIndex+=step;drawAttendance();};
+ const prev=scheduleButton037('‹',()=>move(-1)),next=scheduleButton037('›',()=>move(1));
+ prev.setAttribute('aria-label','前の練習日');next.setAttribute('aria-label','次の練習日');
+ nav.append(prev,picker,next);box.append(scope,nav,results);
+ const visibleOn=d=>[...dates.get(d).values()].filter(g=>!scope.value||(g[0].team_events.calendar_location_id||'unassigned')===scope.value);
+ function chooseDate(){
+  picker.replaceChildren();
+  for(const d of [...dates.keys()].sort()){
+   const groups=visibleOn(d);if(!groups.length)continue;
+   const count=new Set(groups.flat().filter(r=>r.status==='absent').map(r=>r.athlete_id)).size;
+   const dayLabel=Number(d.slice(5,7))+'/'+Number(d.slice(8))+'（'+'日月火水木金土'[new Date(d+'T12:00:00').getDay()]+'）';
+   picker.add(new Option((today===d?'今日 ':!picker.length?'次回 ':'')+dayLabel+(count?' 欠席'+count+'名':''),d));
+  }
+  drawAttendance();
+ }
+ function drawAttendance(){
+ results.replaceChildren();nav.hidden=!picker.length;
+ prev.disabled=picker.selectedIndex<=0;next.disabled=picker.selectedIndex>=picker.length-1;
+ if(!picker.length){results.append(scheduleElement037('p',scope.value?'この拠点には今後31日間の出欠予定・欠席連絡がありません。':'今後31日間の出欠予定・欠席連絡がありません。'));return;}
+ const visible=visibleOn(picker.value);
+ for(const group of visible){const title=document.createElement('h4');const event=group[0].team_events;const period=event.end_date&&event.end_date!==event.event_date?event.event_date+'〜'+event.end_date:null;title.textContent=[event.start_time?.slice(0,5),event.title,names.get(event.calendar_location_id)||event.location,period].filter(Boolean).join(' ／ ');results.append(title);
  const stats=scheduleElement037('div');stats.className='homeStats52';
  const abs=scheduleElement037('div');abs.className='homeAbs52';abs.hidden=true;
  abs.id='homeAbs103-'+generation+'-'+visible.indexOf(group);
  for(const [status,label] of [['attending','参加予定'],['absent','欠席'],['undecided','未定']]){
-  const people=group.filter(row=>row.status===status);
+  if(group[0].weekly&&status==='undecided')continue;
+ if(group[0].weekly&&status==='attending'){
+  const unknown=scheduleElement037('div');unknown.append(scheduleElement037('span','参加予定'),scheduleElement037('strong','未集計'));stats.classList.add('weekly104');stats.append(unknown);continue;
+ }
+ const people=group.filter(row=>row.status===status);
   const show=status==='absent'&&people.length>0;
   const cell=scheduleElement037(show?'button':'div');
   cell.append(scheduleElement037('span',label),scheduleElement037('strong',people.length+'名'));
@@ -1706,9 +1750,24 @@ async function loadHome45(){
   stats.append(cell);
  }
  results.append(stats,abs);
- }}
- scope.onchange=drawAttendance;drawAttendance();
- }catch{if(current())showRetry(box,'本日の出欠を取得できませんでした。','出欠を再取得',loadAttendance);}
+ if(group[0].weekly)results.append(scheduleElement037('small','曜日指定の連絡には参加者の名簿がありません。'));
+ }
+ const others=Array.from(picker.options).filter(o=>o.value!==picker.value&&o.text.includes('欠席'));
+ if(others.length){
+  const strip=scheduleElement037('div');strip.className='more104';
+  for(const o of others){
+   strip.append(scheduleButton037(o.text,()=>{
+    picker.value=o.value;drawAttendance();
+    for(const button of results.querySelectorAll('.homeStats52 button'))button.click();
+    nav.scrollIntoView({block:'start'});
+   }));
+  }
+  results.append(scheduleElement037('h4','ほかの日の欠席連絡'),strip);
+ }
+ results.append(scheduleElement037('small','出欠対象の予定は今日から31日分を表示します。'));
+ }
+ picker.onchange=drawAttendance;scope.onchange=chooseDate;chooseDate();
+ }catch{if(current())showRetry(box,'出欠を取得できませんでした。','出欠を再取得',loadAttendance);}
  }
  function showRetry(target,message,label,run){
   const p=document.createElement('p'),retry=document.createElement('button');

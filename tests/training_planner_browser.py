@@ -374,7 +374,7 @@ class TrainingApi:
                 route.fulfill(status=503, json={"message": "fictional outage"})
                 return
             today = "2026-12-11"
-            if (query.get("team_events.event_date") != [f"lte.{today}"]
+            if (query.get("team_events.event_date") != ["lte.2027-01-10"]
                     or query.get("team_events.or") != [f"(end_date.gte.{today},and(end_date.is.null,event_date.gte.{today}))"]):
                 route.fulfill(json=[])
                 return
@@ -399,7 +399,7 @@ class TrainingApi:
                      team_events=dict(title=title, event_date=start, end_date=end,
                                       location=location, calendar_location_id=location))
                 for key, title, start, end, location, cancelled, count in events
-                if start <= today <= (end or start) and not cancelled
+                if start <= "2027-01-10" and today <= (end or start) and not cancelled
                 for i in range(count)
             ]
             offset = int(query["offset"][0])
@@ -496,7 +496,7 @@ class TrainingApi:
             route.fulfill(json=items)
         elif url.path=="/rest/v1/practice_absence_090" and "athletes(name)" in parse_qs(url.query).get("select",[""])[0]:
             assert self.role=="coach"
-            route.fulfill(json=[dict(practice_date="2026-12-11",athlete_id="weekly",athletes=dict(name="曜日選手"),reason="学校行事")] if parse_qs(url.query).get("team_id")==["eq.fixture-team"] else [])
+            route.fulfill(json=[dict(practice_date="2026-12-27",athlete_id="weekly",athletes=dict(name="曜日選手"),reason="学校行事")] if parse_qs(url.query).get("team_id")==["eq.fixture-team"] else [])
         elif url.path in {
             "/rest/v1/practice_week_090", "/rest/v1/practice_absence_090",
             "/rest/v1/athlete_schedule_entries", "/rest/v1/athlete_goals",
@@ -1307,12 +1307,19 @@ def check_coach_home_attendance(page):
     expect(home.get_by_role("heading", name="ホームの架空合宿", exact=False)).to_have_text(
         "ホームの架空合宿 ／ 横浜 ／ 2026-12-09〜2026-12-11")
     expect(home.get_by_text("200名", exact=True)).to_be_visible()
-    weekly=home.locator(".weekNotices103")
-    expect(weekly.locator("summary")).to_contain_text("欠席 1名")
-    expect(weekly.get_by_text("曜日選手：学校行事")).to_be_hidden()
-    weekly.locator("summary").click()
-    expect(weekly.get_by_text("曜日選手：学校行事")).to_be_visible()
-    weekly.locator("summary").click()
+    picker=home.get_by_label("出欠を確認する日")
+    expect(picker).to_have_value("2026-12-11")
+    home.get_by_role("button",name="次の練習日").click()
+    expect(picker).to_have_value("2026-12-12")
+    home.locator(".more104 button").filter(has_text="12/27").click()
+    expect(home.get_by_text("曜日選手：学校行事")).to_be_visible()
+    home.locator(".weekly104 button").click()
+    expect(home.get_by_text("未集計",exact=True)).to_be_visible()
+    expect(home.get_by_text("曜日選手：学校行事")).to_have_count(0)
+    home.locator(".weekly104 button").click()
+    expect(home.get_by_text("曜日選手：学校行事")).to_be_visible()
+    picker.select_option("2026-12-11")
+    expect(home.get_by_text("曜日選手：学校行事")).to_have_count(0)
     reason=home.get_by_text("架空選手：架空の欠席理由")
     absent=home.locator(".homeStats52 button")
     expect(absent).to_have_count(1)
@@ -1326,20 +1333,25 @@ def check_coach_home_attendance(page):
     expect(home.get_by_role("heading", name="ホームの通常練習", exact=False)).to_be_visible()
     for excluded in ("中止済み", "終了済み", "明日"):
         expect(home.get_by_text("ホームの" + excluded, exact=False)).to_have_count(0)
-    venue = home.get_by_label("本日の出欠の拠点")
+    venue = home.get_by_label("出欠の拠点")
     venue.select_option(label="未使用拠点")
     expect(reason).to_have_count(0)
-    expect(home.get_by_text("この拠点の本日の出欠対象予定はありません。")).to_be_visible()
+    expect(home.get_by_text("この拠点には今後31日間の出欠予定・欠席連絡がありません。")).to_be_visible()
     venue.select_option(label="世田谷")
     expect(home.get_by_role("heading", name="ホームの架空合宿", exact=False)).to_have_count(0)
     expect(home.get_by_role("heading", name="ホームの通常練習", exact=False)).to_be_visible()
     venue.select_option(label="全拠点")
     expect(home.get_by_text("200名", exact=True)).to_be_visible()
+    page.clock.set_fixed_time(datetime(2026,12,21,1,tzinfo=timezone.utc))
+    page.locator("#homeTab45").click()
+    expect(picker).to_have_value("2026-12-27")
+    expect(home.locator(".weekly104 button")).to_contain_text("1名")
+    page.clock.set_fixed_time(TEST_TIME)
     page.locator("#adminTab51").click()
     page.locator("#team21").select_option("fixture-other-team")
     page.locator("#homeTab45").click()
-    expect(home.get_by_text("本日の出欠対象予定はありません。")).to_be_visible()
-    expect(home.get_by_label("本日の出欠の拠点").locator("option")).to_have_text(["全拠点","別チーム拠点"])
+    expect(home.get_by_text("今後31日間の出欠予定・欠席連絡がありません。")).to_be_visible()
+    expect(home.get_by_label("出欠の拠点").locator("option")).to_have_text(["全拠点","別チーム拠点"])
     expect(home.get_by_text("架空の欠席理由", exact=False)).to_have_count(0)
     page.locator("#adminTab51").click()
     page.locator("#team21").select_option("fixture-team")
@@ -1353,7 +1365,7 @@ def check_home_load_isolation(page, api):
     expect(home.get_by_text("練習メニューを取得できませんでした。")).to_be_visible()
     home.locator(".homeStats52 button").click()
     expect(home.get_by_text("架空の欠席理由", exact=False)).to_be_visible()
-    venue = home.get_by_label("本日の出欠の拠点")
+    venue = home.get_by_label("出欠の拠点")
     venue.select_option(label="横浜")
     requests = api.home_attendance_requests
     api.home_menu_failed = False
@@ -1367,7 +1379,7 @@ def check_home_load_isolation(page, api):
 
     api.home_attendance_failed = True
     page.locator("#homeTab45").click()
-    expect(home.get_by_text("本日の出欠を取得できませんでした。")).to_be_visible()
+    expect(home.get_by_text("出欠を取得できませんでした。")).to_be_visible()
     home.get_by_role("button", name="前月").click()
     expect(home.locator("summary").get_by_text("休み", exact=True)).to_be_visible()
     api.home_attendance_failed = False
@@ -1678,8 +1690,8 @@ def main():
             expect(page.locator("#eventLocation47 option",has_text="新拠点")).to_have_count(1)
             page.locator("#homeTab45").click()
             home = page.locator("#homeMenus45")
-            home.get_by_label("本日の出欠の拠点").select_option(label="新拠点")
-            expect(home.get_by_text("この拠点の本日の出欠対象予定はありません。")).to_be_visible()
+            home.get_by_label("出欠の拠点").select_option(label="新拠点")
+            expect(home.get_by_text("この拠点には今後31日間の出欠予定・欠席連絡がありません。")).to_be_visible()
             page.locator("#adminTab51").click()
             check_athlete_filters(page)
             check_large_roster(page, api)
