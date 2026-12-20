@@ -87,6 +87,8 @@ docker run --rm -i --network "container:$db" -e FIXTURE_JWT_KEY="$key" \
   -e FIXTURE_REAL_AUTH=1 python:3.12-alpine python - < tests/diary_postgrest.py
 
 if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
+  # Mirror the athlete DELETE policy for the isolated browser only.
+  psql_fixture -c "create policy calendar_delete_own on public.training_logs for delete to authenticated using (public.is_team_member(team_id) and exists(select 1 from public.athletes a where a.id=training_logs.athlete_id and a.team_id=training_logs.team_id and a.user_id=auth.uid() and a.status='active'));"
   psql_fixture < tests/sibling_fixture.sql
   psql_fixture < tests/multisite_billing_fixture.sql
   psql_fixture < drafts/parent_withdrawn_records.sql
