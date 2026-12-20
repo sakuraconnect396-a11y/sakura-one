@@ -47,15 +47,22 @@ export function configureBoard(state, actor, board, expectedRevision = board?.re
   ] };
 }
 
-function consentsToBoard(state, athlete, board) {
+function consentDate(state, athlete, board, month) {
   const { team, id, user } = athlete;
-  const users = [user, ...state.links.filter(l => l.team === team && l.athlete === id && l.active === true)
-    .map(l => l.parent)];
-  // Old distance-only consent does not carry over. A new board AND metric need explicit consent.
-  return users.every(u => u && state.consents.filter(c =>
-    c.team === team && c.athlete === id && c.user === u &&
-    c.discipline === board.discipline && c.metric === board.metric
-  ).map(c => c.visibility).join() === 'named');
+  const parties = [{ user, role: 'athlete' }, ...state.links
+    .filter(l => l.team === team && l.athlete === id && l.active === true)
+    .map(l => ({ user: l.parent, role: 'parent' }))];
+  let from = month + '-01';
+  for (const party of parties) {
+    if (!isMember(state, team, party.user, party.role)) return null;
+    const approvals = state.consents.filter(c => c.team === team && c.athlete === id &&
+      c.user === party.user && c.role === party.role && c.discipline === board.discipline &&
+      c.metric === board.metric && c.month === month && c.revision === board.revision);
+    if (approvals.length !== 1 || approvals[0].visibility !== 'named' ||
+        !validLogDate(approvals[0].eligibleFrom, month)) return null;
+    if (approvals[0].eligibleFrom > from) from = approvals[0].eligibleFrom;
+  }
+  return from;
 }
 const validMonth = value => typeof value === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value);
 function validLogDate(value, month) {
@@ -73,11 +80,14 @@ export function viewBoard(state, { team, discipline, month, actor, role }) {
   const board = state.boards.find(b => b.team === team && b.discipline === discipline);
   if (!isValidBoard(board) || !board.enabled || (role === 'athlete' && !board.athleteVisible)) return null;
   const totals = new Map();
-  const eligible = new Map(roster
-    .filter(a => role === 'coach' || consentsToBoard(state, a, board)).map(a => [a.id, a]));
+  const eligible = new Map(roster.flatMap(a => {
+    const from = role === 'coach' ? month + '-01' : consentDate(state, a, board, month);
+    return from ? [[a.id, { ...a, from }]] : [];
+  }));
   const dates = new Map();
   for (const row of state.logs) {
-    if (row.team !== team || !validLogDate(row.date, month) || !eligible.has(row.athlete)) continue;
+    if (row.team !== team || !validLogDate(row.date, month) || !eligible.has(row.athlete) ||
+        row.date < eligible.get(row.athlete).from) continue;
     if (board.metric === 'days') {
       if (!dates.has(row.athlete)) dates.set(row.athlete, new Set());
       dates.get(row.athlete).add(row.date);

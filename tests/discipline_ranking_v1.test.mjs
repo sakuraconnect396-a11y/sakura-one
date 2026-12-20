@@ -13,7 +13,7 @@ function fixture() {
     athletes, boards: [board],
     members: [...athletes.map(a => ({ team: a.team, user: a.user, role: 'athlete', active: true })),
       { team, user: 'p1', role: 'parent', active: true }, { team, user: 'c1', role: 'coach', active: true }],
-    consents: athletes.slice(0, 4).map(a => ({ team, discipline, athlete: a.id, user: a.user, metric: 'distance', visibility: a.id === 'a4' ? 'anonymous' : 'named' })),
+    consents: athletes.slice(0, 4).map(a => ({ team, discipline, athlete: a.id, user: a.user, metric: 'distance', role:'athlete', month, revision:1, eligibleFrom:'2026-12-01', visibility: a.id === 'a4' ? 'anonymous' : 'named' })),
     links: [],
     logs: [...athletes.map((a,i) => ({ team: a.team, athlete: a.id, date: '2026-12-01', km: [8,10,10,99,999,999][i], minutes: 32 })),
       { team, athlete: 'a1', date: '2026-12-12', km: 1.5, minutes: 12 },
@@ -61,7 +61,7 @@ test('保護者の未同意・取消、旧同意、少数グループは氏名/�
   const f = fixture();
   f.links.push({ team, athlete:'a1',parent:'p1',active:true });
   assert.deepEqual(viewBoard(f,request).rows,[]);
-  f.consents.push({...f.consents[0],user:'p1'});
+  f.consents.push({...f.consents[0],user:'p1',role:'parent'});
   assert.equal(viewBoard(f,request).rows.length,3);
   f.consents.at(-1).visibility = 'excluded';
   assert.deepEqual(viewBoard(f,request).rows,[]);
@@ -82,4 +82,15 @@ test('古いコーチ画面で選手表示を上書きできない', () => {
   assert.equal(next.boards[0].revision, 2);
   assert.throws(() => configureBoard(next, 'c1', board, 1), /ranking settings changed/);
   assert.equal(viewBoard(next, request), null);
+});
+
+test('同意を前月・旧版から持ち越さず、記録対象日は最も遅い同意の翌日以降', () => {
+  const f = fixture();
+  f.consents[0].eligibleFrom = '2026-12-11';
+  assert.equal(viewBoard(f, request).rows.find(r => r.name === 'Fixture 1').total, 1.5);
+  f.consents[0].month = '2026-11';
+  assert.deepEqual(viewBoard(f, request).rows, []);
+  f.consents[0].month = month;
+  const revised = configureBoard(f, 'c1', board, 1);
+  assert.deepEqual(viewBoard(revised, request).rows, []);
 });

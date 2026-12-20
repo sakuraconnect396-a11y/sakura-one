@@ -20,3 +20,10 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/ranking_fixture.sql \
             -c 'alter table public.athletes add column event text' \
             -f drafts/discipline_ranking_settings_v1.sql -f tests/discipline_ranking_settings_checks.sql
+      - name: Check consent and withdrawal in a separate disposable cluster
+        shell: bash tests/with_fixture_postgres.sh {0}
+        run: |
+          psql -v ON_ERROR_STOP=1 -f tests/ranking_fixture.sql \
+            -c 'alter table public.athletes add column event text' \
+            -f drafts/training_ranking_preferences.sql -f drafts/discipline_ranking_settings_v1.sql \
+            -f drafts/discipline_ranking_consent_v1.sql -f tests/discipline_ranking_consent_checks.sql
