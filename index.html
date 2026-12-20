@@ -1671,7 +1671,21 @@ function appendMemberAthlete035(panel,team,athlete,role,session){
  }
 }
 function appendParentAthletes035(panel,team,athletes,session){
- if(!athletes.length){panel.append('紐付けられた選手はいません。');return;}
+ if(!athletes.length){
+  const help=document.createElement('div');help.className='item';help.dataset.parentAccessV1='';
+  help.textContent='表示できるお子さんがいません。コーチにご確認ください。';panel.append(help);
+  import('./parent-access-v1.mjs').then(({renderParentAccessHelp})=>{
+   if(session!==token||!help.isConnected)return;
+   renderParentAccessHelp(help,()=>{
+    if(session!==token||!help.isConnected)return;
+    chooseCloudTab49('manage');
+    const input=$('code22');
+    input.setAttribute('aria-label','招待コード');
+    input.focus();
+   });
+  }).catch(()=>{});
+  return;
+ }
  athletes.sort((a,b)=>a.name.localeCompare(b.name,'ja')||a.id.localeCompare(b.id));
  const select=document.createElement('select'),label=document.createElement('label'),content=document.createElement('div');
  label.className='family-athlete-picker-v1';label.textContent='表示するお子さん';label.append(select);content.dataset.parentAthlete='';
