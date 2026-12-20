@@ -61,7 +61,7 @@ REST_PATHS = {
     "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
-    "notifications", "training_menus", "training_categories",
+    "notifications", "training_menus", "training_targets", "training_categories",
     "athlete_locations",
 }
 
@@ -202,8 +202,9 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             login(2, target=athlete_page)
             athlete_page.locator("#scheduleTab49").click()
             section = athlete_page.locator("#member22 details").filter(
-                has=athlete_page.get_by_text("Synthetic A：練習・大会の出欠", exact=True))
+                has=athlete_page.get_by_text("Synthetic A：練習メニュー・出欠", exact=True))
             section.locator("summary").click()
+            section.get_by_role("button",name="今後",exact=True).click()
             form = section.locator("form").filter(has_text="Fixture East")
             choice = form.get_by_label("出欠", exact=True)
             expect(choice).to_have_value("undecided")
@@ -606,7 +607,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     expect(page.locator("#teams20")).not_to_contain_text("チーム名取得不可")
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="Synthetic Aの練習日誌")
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     diary.get_by_label("練習内容").fill("ブラウザから保存した架空日誌")
     diary.get_by_label("実走距離（km）").fill("6.25")
     creator = diary.locator("form").filter(has=page.get_by_role("button", name="日誌を保存"))
@@ -628,9 +629,9 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌", timeout=12000)
     assert ("/rest/v1/rpc/save_training_session_039", 200) in events
-    expect(diary).to_contain_text("実走距離：6.25 km")
+    expect(diary).to_contain_text("実走距離 6.25 km")
     expect(diary).to_contain_text("練習前疲労度：6/10")
-    expect(diary).to_contain_text("練習拠点：Fixture East")
+    expect(diary.locator(".family-diary-stats-v1").get_by_text("Fixture East", exact=True).first).to_be_visible()
     expect(diary).to_contain_text("晴れ ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 風速 3.2 m/s ／ 北西")
     saved_entry = diary.get_by_text("ブラウザから保存した架空日誌", exact=True).locator("..")
     saved_entry.get_by_role("button", name="編集", exact=True).click()
@@ -655,7 +656,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
         diary.get_by_label("実際の練習拠点").select_option(label=location)
         diary.get_by_role("button", name="日誌を保存").click()
         expect(diary).to_contain_text(location + " diary")
-        expect(diary).to_contain_text("練習拠点：" + location)
+        expect(diary.locator(".family-diary-stats-v1").get_by_text(location, exact=True).first).to_be_visible()
     page.locator("#scheduleTab49").click()
     calendar.locator(":scope > summary").click()
     calendar.get_by_label("予定の絞り込み").select_option("affiliation")
@@ -765,17 +766,17 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     expect(page.locator("#joinStatus22")).to_contain_text("参加を確認できませんでした")
     assert ("/rest/v1/rpc/accept_invite", 400) in events
     page.locator("#recordsTab49").click()
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
     expect(diary).to_contain_text("ブラウザから保存した架空日誌")
-    expect(diary).to_contain_text("実走距離：6.25 km")
-    expect(diary).to_contain_text("練習拠点：Fixture East")
+    expect(diary).to_contain_text("実走距離 6.25 km")
+    expect(diary.locator(".family-diary-stats-v1").get_by_text("Fixture East", exact=True).first).to_be_visible()
     expect(diary).to_contain_text("雨 ／ トラック ／ 気温 -2.5 ℃ ／ 湿度 0 ％ ／ 北西")
     expect(diary).to_contain_text("Fixture West diary")
     expect(diary).to_contain_text("Fixture Central diary")
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
 
-    siblings = page.locator("#member22").get_by_label("表示する選手", exact=True)
+    siblings = page.locator("#member22").get_by_label("表示するお子さん")
     expect(siblings.locator("option")).to_have_text(["Synthetic A", "Synthetic B", "Synthetic C"])
     for index, name in enumerate(("Synthetic A", "Synthetic B", "Synthetic C"), 1):
         siblings.select_option(label=name)
@@ -793,8 +794,9 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             if index == 2:
                 expect(sibling_diary).to_contain_text("旧記録の天気：小雨")
         page.locator("#scheduleTab49").click()
-        attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習・大会の出欠", exact=True))
+        attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習メニュー・出欠", exact=True))
         attendance.locator("summary").click()
+        attendance.get_by_role("button",name="今後",exact=True).click()
         expect(attendance).to_contain_text(name + " practice")
         places = ("Fixture East", "Fixture West", "Fixture Central") if index == 1 else ("Fixture East",)
         expect(attendance.locator("form")).to_have_count(len(places))

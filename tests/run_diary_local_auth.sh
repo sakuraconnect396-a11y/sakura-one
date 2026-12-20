@@ -42,6 +42,7 @@ psql_fixture < drafts/training_diary_venue.sql
 psql_fixture < drafts/training_ranking_preferences.sql
 psql_fixture < drafts/shared_distance_ranking.sql
 psql_fixture <<'SQL'
+insert into public.training_metric_definitions(team_id,label,unit) values ('00000000-0000-0000-0000-000000000001','練習時間','分');
 insert into public.team_locations(id,team_id,name) values ('51000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','Fixture East'),
  ('51000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','Fixture West'),
  ('51000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','Fixture Central');
