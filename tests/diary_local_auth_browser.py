@@ -572,6 +572,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     expect(printable.get_by_role("heading", name="年間収支")).to_have_count(0)
     printable.get_by_role("button", name="閉じる").tap()
     page.locator("#recordsTab49").tap()
+    development.get_by_role("button",name="怪我・体調",exact=True).tap()
     roster = development.locator("details").filter(has=page.get_by_text("健康データの担当者・年齢区分", exact=True))
     roster.locator("summary").tap()
     roster.get_by_label("確認済み年齢区分").select_option("minor")
