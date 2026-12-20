@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from training_planner_browser import ROOT, TrainingApi, login
+from training_planner_browser import INVITE_CODE, ROOT, TrainingApi, login
 
 
 def main():
@@ -26,13 +26,28 @@ def main():
                     del api.athletes["fixture-other-team"]
                     page = browser.new_page(viewport={"width": 320, "height": 812}, service_workers="block")
                     calls = []
+                    linked = state == "linked"
+                    submitted_codes = []
 
                     def guard(route):
+                        nonlocal linked
                         url = urlsplit(route.request.url)
                         if f"{url.scheme}://{url.netloc}" != base:
                             route.abort()
-                        elif url.path == "/rest/v1/parent_links" and state != "linked":
-                            route.fulfill(status=503, json={}) if state == "link lookup failed" else route.fulfill(json=[])
+                        elif url.path == "/rest/v1/parent_links" and not linked:
+                            if state == "link lookup failed":
+                                route.fulfill(status=503, json={})
+                            else:
+                                route.fulfill(json=[])
+                        elif url.path == "/rest/v1/rpc/accept_invite":
+                            assert route.request.method == "POST" and state == "unlinked"
+                            code = route.request.post_data_json["p_code"]
+                            submitted_codes.append(code)
+                            if code == INVITE_CODE:
+                                linked = True
+                                route.fulfill(status=204)
+                            else:
+                                route.fulfill(status=400, json={"code": "P0001"})
                         elif url.path.startswith(("/auth/v1/", "/rest/v1/")):
                             calls.append((route.request.method, url.path))
                             api.respond(route)
@@ -65,9 +80,29 @@ def main():
                             action = page.get_by_role("button", name="招待コードの入力へ")
                             assert action.bounding_box()["height"] >= 44
                             action.click()
-                            expect(page.get_by_role("textbox", name="招待コード")).to_be_focused()
+                            field = page.get_by_role("textbox", name="招待コード")
+                            expect(field).to_be_focused()
                             expect(page.get_by_role("button", name="その他")).to_have_attribute("aria-pressed", "true")
+                            assert not submitted_codes
                             assert not any(method == "POST" and path.startswith("/rest/v1/") for method, path in calls)
+                            submit = page.locator("#join22").get_by_role("button", name="参加する")
+                            invalid = "00000000-0000-0000-0000-000000000000"
+                            field.fill(invalid)
+                            submit.click()
+                            expect(page.locator("#joinStatus22")).to_contain_text("参加を確認できませんでした")
+                            expect(field).to_have_value(invalid)
+                            assert submitted_codes == [invalid] and not linked
+                            expect(page.locator("[data-parent-athlete]")).to_have_count(0)
+                            field.fill(INVITE_CODE)
+                            expect(submit).to_be_enabled()
+                            submit.click()
+                            expect(submit).to_be_enabled()
+                            expect(field).to_have_value("")
+                            page.get_by_role("button", name="記録", exact=True).click()
+                            expect(page.locator("[data-parent-athlete]")).to_be_visible()
+                            expect(page.locator("[data-parent-access-v1]")).to_have_count(0)
+                            assert submitted_codes == [invalid, INVITE_CODE]
+                            assert [path for method, path in calls if method == "POST"] == ["/auth/v1/token"]
                     page.close()
                 demo = browser.new_page(viewport={"width": 320, "height": 812}, service_workers="block")
                 demo.route("**/*", lambda route: route.continue_() if route.request.method == "GET" and
