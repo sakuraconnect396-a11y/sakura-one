@@ -113,10 +113,10 @@ def open_panel(page, base, today, athlete=None):
     page.locator("#email20").fill("fees-test-3@example.invalid")
     page.locator("#password20").fill("synthetic-fees-password")
     page.locator("#login20 button[type=submit]").click()
-    picker = page.get_by_label("表示するお子さん")
-    if athlete is not None:
-        picker.select_option(athlete)
     page.get_by_role("button", name="月謝の確認", exact=True).click()
+    picker = page.get_by_label("表示するお子さん")
+    if athlete is not None and picker.input_value() != athlete:
+        picker.select_option(athlete)
     return seen, blocked, picker
 
 
