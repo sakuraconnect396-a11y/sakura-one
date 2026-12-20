@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAKURA ONE｜兄弟割のデモ</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:16px;max-width:36rem;font:1rem/1.55 system-ui;color:#272128;background:#fff8fb}main{display:grid;gap:16px}h1,h2,p{margin:0 0 8px}h1{font-size:1.55rem}h2{font-size:1.15rem}section,fieldset{margin:0;border:1px solid #e4cbd6;border-radius:12px;padding:14px;background:white;min-inline-size:0}fieldset+fieldset{margin-top:12px}legend{font-weight:700}label{display:block;margin-top:8px}input:not([type=checkbox]),select{width:100%;min-height:44px;font:inherit;border:1px solid #866e79;border-radius:8px;padding:6px;background:white;color:inherit}.toggle{display:flex;align-items:center;gap:10px;min-height:44px}.toggle input{width:24px;height:24px;flex:none}:focus-visible{outline:3px solid #81204d;outline-offset:2px}dl{margin:0}dl div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-bottom:6px}dd{margin:0;font-variant-numeric:tabular-nums}.total{border-top:1px solid #e4cbd6;padding-top:6px;font-weight:bold}.minor{color:#634854}
+</style>
+<header><strong>SAKURA ONE</strong><h1>月謝の兄弟割</h1><p class="minor">架空のチームで試せます。設定の保存や請求は行いません。</p></header>
+<main>
+<section aria-labelledby="config">
+<h2 id="config">チームの設定</h2>
+<label for="team">チーム</label>
+<select id="team"><option value="sample-a">見本チーム A</option><option value="sample-b">見本チーム B</option></select>
+<label class="toggle"><input type="checkbox" id="enabled">このチームで兄弟割を使う</label>
+<fieldset id="rules">
+<legend>2人分の合計から引く額（円）</legend>
+<label for="ff">フリー × フリー</label><input id="ff" type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="4000">
+<label for="fw">フリー × 週1</label><input id="fw" type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="3000">
+<label for="ww">週1 × 週1</label><input id="ww" type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="2000">
+</fieldset>
+</section>
+<section aria-labelledby="preview">
+<h2 id="preview">月謝の試算（2人分）</h2>
+<label for="first">1人目のコース</label><select id="first"><option value="free">フリー（20,000円）</option><option value="weekly">週1（12,000円・見本）</option></select>
+<label for="second">2人目のコース</label><select id="second"><option value="free">フリー（20,000円）</option><option value="weekly">週1（12,000円・見本）</option></select>
+<div id="result" aria-live="polite"></div>
+</section>
+</main>
+<script type="module">
+import {previewSiblingFee} from './sibling-fee-v1.mjs';
+const get = id => document.getElementById(id);
+const configs = {'sample-a':{enabled:false,amounts:['4000','3000','2000']},'sample-b':{enabled:false,amounts:['0','0','0']}};
+const pairs = [['ff','free','free'],['fw','free','weekly'],['ww','weekly','weekly']];
+const money = new Intl.NumberFormat('ja-JP');
+const yen = value => money.format(value) + '円';
+function render(){
+  const teamId=get('team').value, enabled=get('enabled').checked;
+  get('rules').disabled=!enabled;
+  const rules=[];
+  for(const [id,courseA,courseB] of pairs){
+    const input=get(id);
+    if(enabled && (!input.validity.valid || input.value==='')){
+      get('result').textContent='割引額は0円以上の整数で入力してください。';
+      return;
+    }
+    if(enabled) rules.push({teamId,courseA,courseB,discount:Number(input.value)});
+  }
+  const members=['first','second'].map(id=>{
+    const courseId=get(id).value;
+    return {teamId,id,courseId,amount:courseId==='free'?20000:12000};
+  });
+  const {subtotal,discount,total,reason}=previewSiblingFee({teamId,enabled,rules,members});
+  if(reason==='over-amount'){
+    get('result').textContent='割引額が2人分の月謝を超えています。金額を見直してください。';
+    return;
+  }
+  const list=document.createElement('dl');
+  for(const [label,value,cls] of [['割引前の合計',yen(subtotal),''],['兄弟割',discount?'−'+yen(discount):yen(0),''],['割引後の合計',yen(total),'total']]){
+    const row=document.createElement('div'),title=document.createElement('dt'),sum=document.createElement('dd');
+    row.className=cls;title.textContent=label;sum.textContent=value;row.append(title,sum);list.append(row);
+  }
+  const message=document.createElement('p');
+  message.className='minor';message.textContent=enabled?'この試算は発行済みの月謝に影響しません。':'このチームの兄弟割はオフです。';
+  get('result').replaceChildren(list,message);
+}
+get('team').addEventListener('change',()=>{
+  const {enabled,amounts}=configs[get('team').value];
+  get('enabled').checked=enabled;
+  pairs.forEach(([id],i)=>{get(id).value=amounts[i];});
+  render();
+});
+for(const id of ['enabled','ff','fw','ww','first','second']){
+  get(id).addEventListener('input',()=>{
+    configs[get('team').value]={enabled:get('enabled').checked, amounts:pairs.map(([key])=>get(key).value)};
+    render();
+  });
+}
+render();
+</script>
+</html>
