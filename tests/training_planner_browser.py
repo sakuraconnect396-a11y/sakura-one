@@ -486,6 +486,7 @@ class TrainingApi:
                 add("wrong-team","表示してはいけない別チーム",team="fixture-other-team")
             route.fulfill(json=items)
         elif url.path in {
+            "/rest/v1/athlete_schedule_entries", "/rest/v1/athlete_goals",
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
 
@@ -591,6 +592,9 @@ class TrainingApi:
             return
 
         assert request.method == "GET"
+        if "and" in query:
+            route.fulfill(json=[dict(id="calendar",training_date="2026-12-09",detail="種別：ジョグ\nジョグ20分",notes=None)])
+            return
         first, end = query["training_date"]
         offset = int(query.get("offset", ["0"])[0])
         limit = int(query.get("limit", ["1000"])[0])
@@ -1054,6 +1058,7 @@ def check_diary_roles(page, api):
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
     quick = page.locator("#familyQuickV1")
     expect(quick).to_be_visible()
+    assert quick.locator("button").evaluate_all("buttons=>buttons.length===3 && buttons.every(b=>b.offsetHeight>=58 && parseFloat(getComputedStyle(b).fontSize)>=16)")
     quick.get_by_role("button", name="練習日誌・競技記録").click()
     expect(page.locator("#recordsTab49")).to_be_focused()
     expect(page.locator("#recordsTab49")).to_have_attribute("aria-pressed", "true")
@@ -1061,6 +1066,16 @@ def check_diary_roles(page, api):
     page.locator("#homeTab45").click()
     quick.get_by_role("button", name="練習・大会の出欠").click()
     expect(page.locator("#scheduleTab49")).to_be_focused()
+    cal=page.locator("#seasonSchedule037")
+    expect(cal).to_have_attribute("open","")
+    cal.get_by_role("button",name="2026-12-08 0件").click()
+    expect(cal.get_by_label("練習内容")).to_have_value("")
+    expect(cal.get_by_label("練習日",exact=True)).to_have_value("2026-12-08")
+    cal.get_by_role("button",name="2026-12-09 1件").click()
+    expect(cal.get_by_label("選手の表示")).to_have_count(0)
+    expect(cal.get_by_label("練習内容")).to_have_value("ジョグ20分")
+    expect(cal.get_by_label("練習日",exact=True)).to_have_value("2026-12-09")
+    cal.get_by_role("button",name="予定に戻る").click()
     page.locator("#homeTab45").click()
     check_member_attendance_dates(page, api, expect_menu_retry=True)
     page.locator("#recordsTab49").click()
