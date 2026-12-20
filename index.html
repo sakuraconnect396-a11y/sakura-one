@@ -1711,9 +1711,9 @@ function appendParentFees035(panel,team,athlete,session){
  heading.textContent=athlete.name+'の月謝';section.append(heading,root);panel.append(section);
  const current=()=>!!token&&session===token&&section.isConnected&&section.open&&!section.hidden&&
   $('manage45').dataset.cloudTab==='records'&&teamSettings039.get(team)?.show_fees!==false;
- let generation=0;
+ let generation=0,expandedGroups=[];
  function clear(){
-  generation++;section.open=false;root.replaceChildren();
+  generation++;expandedGroups=[];section.open=false;root.replaceChildren();
  }
  clearParentView035.set(section,clear);
  async function load(event){
@@ -1721,6 +1721,9 @@ function appendParentFees035(panel,team,athlete,session){
   const turn=++generation;
   const active=()=>current()&&turn===generation;
   const restoreFocus=event?.type==='click';
+  if(!restoreFocus)expandedGroups=[];
+  else if(root.querySelector('[data-fee-ready-v1]'))
+   expandedGroups=[...root.querySelectorAll('details[data-fee-group][open]')].map(node=>node.dataset.feeGroup);
   root.replaceChildren();
   const status=scheduleElement037('p','月謝を読み込んでいます…');
   status.setAttribute('role','status');root.append(status);
@@ -1730,7 +1733,7 @@ function appendParentFees035(panel,team,athlete,session){
    ({renderParentFeeStatus:render}=await import('./parent-fees-v1.mjs'));
    if(!active())return;
    const rows=await request('/rest/v1/monthly_fees?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'billing_month,amount,payment_method,due_date,payment_status',order:'billing_month.desc',limit:'24'}));
-   if(active())render(root,{kind:'ready',rows,today:trainingToday039()},{refresh:load,restoreFocus:document.activeElement===status});
+   if(active())render(root,{kind:'ready',rows,today:trainingToday039()},{refresh:load,restoreFocus:document.activeElement===status,expandedGroups});
   }catch{
    if(!active())return;
    const focus=document.activeElement===status;

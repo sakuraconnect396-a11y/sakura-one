@@ -41,7 +41,7 @@ function el(parent,tag,value,cls){
  return node;
 }
 
-export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false}={}) {
+export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,expandedGroups=[]}={}) {
  root.replaceChildren();
  root.className='parent-fees-v1';
  if(state.kind==='loading'){
@@ -59,6 +59,7 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false}={}
  const notice=el(root,'p',state.rows.length
    ? 'この画面では月謝の状況を確認できます。アプリ内で支払うことはできません。'
    : '表示できる月謝はありません。月謝が見つからないときはコーチにご確認ください。','fee-guide-v1');
+ notice.dataset.feeReadyV1='';
  if(!state.rows.length)notice.setAttribute('role','status');
  const button=el(root,'button','月謝の状況を更新','soft');button.type='button';button.onclick=refresh;
  if(restoreFocus){
@@ -99,9 +100,10 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false}={}
   el(root,'h3','ほかの月で支払い確認が済んでいない分');
   for(const fee of waiting)card(root,fee);
  }
- for(const [name,entries,future] of [['来月以降の請求',upcoming,true],['過去の月謝',history,false]]){
+ for(const [key,name,entries,future] of [['upcoming','来月以降の請求',upcoming,true],['history','過去の月謝',history,false]]){
   if(!entries.length)continue;
-  const detail=el(root,'details',null,'fee-history-v1');el(detail,'summary',name+'（'+entries.length+'件）');
+  const detail=el(root,'details',null,'fee-history-v1');detail.dataset.feeGroup=key;detail.open=expandedGroups.includes(key);
+  el(detail,'summary',name+'（'+entries.length+'件）');
   for(const fee of entries)card(detail,fee,{future});
  }
  if(state.rows.length===24)el(root,'p','新しい月謝を24件まで表示しています。','fee-guide-v1');

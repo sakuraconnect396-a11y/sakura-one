@@ -51,18 +51,25 @@ const make=(billing_month,amount,payment_method,due_date,payment_status)=>({bill
 const a=[make('2026-12-01',12000,'bank','2026-12-20','unpaid'),make('2026-11-01',12000,'bank','2026-11-20','unpaid'),make('2026-10-01',12000,'bank','2026-10-20','paid'),make('2027-01-01',12000,'bank','2027-01-20','unpaid')];
 const b=[make('2026-12-01',10000,'cash',null,'paid'),make('2026-11-01',0,'cash',null,'waived')];
 let confirmed=false;
-function draw(){
+let expandedGroups=[];
+function rememberGroups(){
+ const fees=$('fees');
+ if(fees.querySelector('[data-fee-ready-v1]'))
+  expandedGroups=[...fees.querySelectorAll('details[data-fee-group][open]')].map(node=>node.dataset.feeGroup);
+}
+function refresh(){rememberGroups();draw(true);}
+function draw(restoreFocus=false){
  const child=$('child');
  const first=child.value==='a';
  $('childHeading').textContent=child.selectedOptions[0].textContent+'の月謝';
  $('confirm').hidden=!first;
  $('confirm').textContent=confirmed?'確認を取り消した場合を見る':'コーチが支払いを確認した場合を見る';
  const rows=first?a.map((fee,i)=>i===0&&confirmed?{...fee,payment_status:'paid'}:fee):b;
- renderParentFeeStatus($('fees'),{kind:'ready',rows,today},{refresh:draw});
+ renderParentFeeStatus($('fees'),{kind:'ready',rows,today},{refresh,restoreFocus,expandedGroups});
 }
 $('start').onclick=()=>{$('example').hidden=false;draw();$('childHeading').focus();};
-$('child').onchange=draw;
-$('confirm').onclick=()=>{confirmed=!confirmed;draw();$('fees').querySelector('button').focus();};
-$('fail').onclick=()=>renderParentFeeStatus($('fees'),{kind:'error'},{refresh:draw,restoreFocus:true});
+$('child').onchange=()=>{expandedGroups=[];draw();};
+$('confirm').onclick=()=>{confirmed=!confirmed;refresh();};
+$('fail').onclick=()=>{rememberGroups();renderParentFeeStatus($('fees'),{kind:'error'},{refresh,restoreFocus:true});};
 </script>
 </html>
