@@ -1,0 +1,84 @@
+import { disciplines, metrics, allowedMetrics, configureBoard, defaultBoard, viewBoard } from './discipline-ranking-v1.mjs';
+
+const team = 'demo';
+const athletes = ['middle_long','throws'].flatMap((discipline, index) =>
+  ['A','B','C','D'].map((label, i) => ({
+    team, discipline, status: 'active', name: `見本選手 ${index + 1}${label}`,
+    id: `a${index}-${i}`, user: `u${index}-${i}`,
+  })));
+const links = [{ team, athlete: 'a0-3', parent: 'guardian', active: true }];
+let state = {
+  athletes, links, boards: [],
+  members: [
+    { team, user: 'coach', role: 'coach', active: true },
+    { team, user: 'guardian', role: 'parent', active: true },
+    ...athletes.map(a => ({ team, user: a.user, role: 'athlete', active: true })),
+  ],
+  consents: athletes.flatMap(a => allowedMetrics(a.discipline).map(metric => ({
+    team, discipline: a.discipline, metric, athlete: a.id, user: a.user, visibility: 'named',
+  }))),
+  logs: athletes.flatMap((a, i) => [1,2,3].slice(0, [3,3,2,2][i % 4]).map(day => ({
+    team, athlete: a.id, date: `2026-12-0${day}`, km: [4,4,3,5][i % 4], minutes: [40,40,35,45][i % 4],
+  }))),
+};
+
+const role = document.querySelector('#role');
+const discipline = document.querySelector('#discipline');
+const editor = document.querySelector('#editor');
+const enabled = document.querySelector('#enabled');
+const visibility = document.querySelector('#visible');
+const metric = document.querySelector('#metric');
+const results = document.querySelector('#results');
+const msg = document.querySelector('#message');
+function options(select, items) {
+  select.replaceChildren(...items.map(([id, label]) => new Option(label, id)));
+}
+const demoDisciplines = ['middle_long', 'throws'];
+options(discipline, demoDisciplines.map(d => [d, disciplines[d]]));
+function board() {
+  return state.boards.find(b => b.discipline === discipline.value) ?? defaultBoard(team, discipline.value);
+}
+function loadBoard() {
+  const b = board();
+  options(metric, allowedMetrics(b.discipline).map(m => [m, metrics[m].label]));
+  metric.value = b.metric;
+  enabled.checked = b.enabled;
+  visibility.checked = b.athleteVisible;
+  visibility.disabled = !enabled.checked;
+}
+function render() {
+  editor.hidden = role.value !== 'coach';
+  const actor = role.value === 'athlete' ? `u${demoDisciplines.indexOf(discipline.value)}-0` : role.value === 'parent' ? 'guardian' : 'coach';
+  const result = viewBoard(state, { team, discipline: discipline.value, month: '2026-12', actor, role: role.value });
+  results.replaceChildren();
+  if (!result?.rows.length) {
+    const empty = document.createElement('p');
+    empty.textContent = result ? '表示できる記録はありません。' :
+      role.value === 'coach' ? 'この種目のランキングは利用していません。' : '表示できるランキングはありません。';
+    results.append(empty);
+    return;
+  }
+  const list = document.createElement('ol');
+  for (const row of result.rows) {
+    const li = document.createElement('li');
+    li.textContent = `${row.rank}位　${row.name}　${row.total} ${metrics[result.metric].unit}`;
+    list.append(li);
+  }
+  results.append(list);
+}
+discipline.addEventListener('change', () => { msg.textContent = ''; loadBoard(); render(); });
+role.addEventListener('change', () => { msg.textContent = ''; loadBoard(); render(); });
+enabled.addEventListener('change', () => {
+  visibility.disabled = !enabled.checked;
+  if (!enabled.checked) visibility.checked = false;
+});
+editor.addEventListener('submit', e => {
+  e.preventDefault();
+  if (role.value !== 'coach') return;
+  state = configureBoard(state, 'coach', { ...board(),
+    enabled: enabled.checked, athleteVisible: visibility.checked, metric: metric.value });
+  msg.textContent = 'デモの設定を保存しました。';
+  render();
+});
+loadBoard();
+render();

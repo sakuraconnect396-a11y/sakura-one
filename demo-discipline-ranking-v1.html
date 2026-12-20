@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>SAKURA ONE｜種目別チームランキング（デモ）</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#322332;background:#fff6f9}
+main{max-width:32rem;margin:auto;padding:1rem}
+section,form{background:white;border:1px solid #e6c8d7;border-radius:1rem;padding:1rem;margin-block:1rem}
+h1{font-size:1.55rem}h2{font-size:1.15rem}
+select,button{font:inherit;min-height:44px;width:100%;margin:.3rem 0 .6rem}
+.hidden,[hidden]{display:none}
+label{display:block;margin:.4rem 0;line-height:1.6}
+label:has(input){min-height:44px;display:flex;align-items:center;gap:.6rem}
+input[type=checkbox]{width:1.2rem;height:1.2rem;flex-shrink:0}
+button{border:0;border-radius:.6rem;background:#a20e52;color:white;font-weight:650}
+ol{padding:0;list-style:none}li{padding:.55rem .1rem;border-bottom:1px solid #eddbe4}
+p{line-height:1.55}small{color:#554751}
+</style>
+<main>
+  <header>
+    <small>SAKURA ONE · 操作デモ（架空データ）</small>
+    <h1>種目別チームランキング</h1>
+    <p>種目ごとに使うかを決め、選手に見せるかは別に選べます。設定はこのページ内の見本です。</p>
+  </header>
+  <section aria-label="プレビューの切替">
+    <label for="role">画面の見本</label>
+    <select id="role"><option value="coach">コーチ</option><option value="athlete">選手</option><option value="parent">保護者</option></select>
+    <label for="discipline">種目</label><select id="discipline"></select>
+  </section>
+  <form id="editor">
+    <h2>コーチの設定</h2>
+    <label><input id="enabled" type="checkbox">この種目でランキングを使う</label>
+    <label for="metric">集計する項目</label><select id="metric"></select>
+    <label><input id="visible" type="checkbox">同じ種目の選手にも表示する</label>
+    <small>初期設定では選手に表示しません。公開できる記録は、本人と紐付いた保護者がこの種目・指標で同意した記録のみ。保護者画面にはランキングを出しません。</small>
+    <button type="submit">デモの設定を保存</button>
+    <div id="message" role="status"></div>
+  </form>
+  <section aria-labelledby="rank-title">
+    <h2 id="rank-title">チーム内ランキング</h2>
+    <p>2026年12月 · 全拠点（見本）</p>
+    <div id="results" aria-live="polite"></div>
+  </section>
+</main>
+<script type="module" src="./demo-discipline-ranking-v1.mjs"></script>
+</html>
