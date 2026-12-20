@@ -61,6 +61,7 @@ const setup=async(browser,device)=>{
   id:'50000000-0000-0000-0000-00000000000'+(i+1),competition_name:'架空の'+name+'記録会',
   competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
  }));
+ let parentReflectionListFailure=false,parentReflectionBodyFailure=false;
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord,secondCompetitionRecord,emptyAttempt,duplicateAttempt,duplicateReads=0;const competitionWrites=[];const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  let coachCompetitionRecord,coachCompetitionPostCount=0,releaseCoachPost,observeCoachPost;
  await context.route('**/*',async route=>{
@@ -316,7 +317,11 @@ const setup=async(browser,device)=>{
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
    assert.equal(url.searchParams.get('select'),'id,period,target_key,status,submitted_at,updated_at');
-   assert.equal(url.searchParams.get('status'),'in.(submitted,memo)');
+   assert.equal(url.searchParams.get('status'),auth==='parent'?'eq.submitted':'in.(submitted,memo)');
+   if(auth==='parent'&&parentReflectionListFailure){
+    parentReflectionListFailure=false;
+    return route.fulfill({status:503,json:{message:'private-fixture-error'},headers:{'access-control-allow-origin':'*'}});
+   }
    assert.equal(url.searchParams.get('order'),'id.asc');
    const after=url.searchParams.get('id')?.slice(3)??'';
    data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft'&&row.id>after)
@@ -331,7 +336,13 @@ const setup=async(browser,device)=>{
   if(path.endsWith('/reflection_deadline_load_052'))data=deadlines.get(args.p_target)??null;
   if(path.endsWith('/reflection_deadline_save_052')){assert.equal(auth,'coach');deadlines.set(args.p_target,{dueOn:args.p_due,remind:args.p_remind});data=true;}
   if(path.endsWith('/reflection_summary_052'))data=template.metrics.includes('distanceMeters')?{distanceMeters:5200}:{};
-  if(path.endsWith('/reflection_load_052')){const row=records.get(args.p_target);data=visible(row)?row:null;}
+  if(path.endsWith('/reflection_load_052')){
+   if(auth==='parent'&&parentReflectionBodyFailure){
+    parentReflectionBodyFailure=false;
+    return route.fulfill({status:503,json:{message:'private-fixture-error'},headers:{'access-control-allow-origin':'*'}});
+   }
+   const row=records.get(args.p_target);data=visible(row)?row:null;
+  }
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
   if(path.endsWith('/reflection_save_052')){
    const previous=records.get(args.p_target);
@@ -348,7 +359,7 @@ const setup=async(browser,device)=>{
   const timer=setTimeout(()=>reject(new Error('The competition registration POST did not reach the fixture')),8000);
   observeCoachPost=()=>{clearTimeout(timer);resolve();};
  });
- return {context,nextCoachWrite,coachPostCount:()=>coachCompetitionPostCount,releaseCoachWrite:()=>releaseCoachPost(),competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,failParentReflection:()=>{parentReflectionListFailure=true;parentReflectionBodyFailure=true;},nextCoachWrite,coachPostCount:()=>coachCompetitionPostCount,releaseCoachWrite:()=>releaseCoachPost(),competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -397,7 +408,7 @@ async function login(page,role){
 for(const [label,engine,descriptor] of targets){
  const browser=await engine.launch(launchOptions(engine));
  try{
-  const {context,revoke,signupCalls,nextCoachWrite,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,failParentReflection,signupCalls,nextCoachWrite,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -603,16 +614,36 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await page.getByText('架空のテスト記録').count(),0);
   await login(page,'parent');
   const parent=page.locator('[data-reflection052]');
+  failParentReflection();
   await parent.locator('summary').first().click();
+  const listRetry=parent.getByRole('button',{name:'一覧を読み直す',exact:true});
+  await listRetry.waitFor();
+  assert.ok((await listRetry.boundingBox()).height>=44);
+  assert.equal(await parent.getByText('private-fixture-error',{exact:false}).count(),0);
+  await listRetry.click();
+  await parent.getByText(/1件。項目を押すと/).waitFor();
   const parentRecord=parent.locator('article');
-  await parent.locator('details summary').click();
+  const parentEntry=parent.locator('details summary');
+  await parentEntry.click();
+  const bodyRetry=parent.getByRole('button',{name:'内容を読み直す',exact:true});
+  await bodyRetry.waitFor();
+  assert.ok((await bodyRetry.boundingBox()).height>=44);
+  await bodyRetry.click();
   await parentRecord.getByText('架空のテスト記録').waitFor();
+  assert.equal(await parentEntry.evaluate(node=>node===document.activeElement),true);
   assert.equal(await parent.getByText('架空記録会',{exact:false}).count(),0);
   assert.equal(await parent.getByText('架空の合宿メモ',{exact:true}).count(),0);
   await parent.locator('details summary').click();revoke();
   await parent.locator('details summary').click();
   await parent.getByText('この振り返りは現在共有されていません。').waitFor();
   assert.equal(await parent.getByRole('button',{name:'提出する'}).count(),0);
+  assert.equal(await bodyRetry.count(),0);
+  await parent.locator('summary').first().click();
+  await parentEntry.waitFor({state:'detached'});
+  await parent.locator('summary').first().click();
+  await parent.getByText('お子さんから共有された振り返りはまだありません。',{exact:true}).waitFor();
+  assert.equal(await parentRecord.count(),0);
+  console.log('PASS '+label+' parent reflections: retry list/body, focus, revoked sharing and empty list');
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');
   await page.locator('#scheduleTab49').click();

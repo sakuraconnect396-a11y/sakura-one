@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 保護者の振り返りデモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem} h2{font-size:1.2rem}
+section,article{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
+details{border-top:1px solid #e3cad8}
+button,summary{min-height:44px;font:inherit;overflow-wrap:anywhere}
+button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
+summary{padding:.5rem 0}
+:focus-visible{outline:2px solid #781344}
+.reflection-text052{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<main>
+<h1>保護者画面のデモ</h1>
+<p>架空のお子さんの記録です。ログインも送信もありません。</p>
+<section>
+<h2>共有された振り返り</h2>
+<button id="open" type="button">振り返りの一覧を開く</button>
+<button id="fail" type="button">通信切れから読む練習</button>
+<button id="none" type="button">共有がない場合を見る</button>
+<div id="history"></div>
+</section>
+</main>
+<script type="module">
+import {mountReflectionApp} from './reflection-app-052.mjs';
+const team='fixture-team',athlete='fixture-athlete',key='2026-12';
+const row={id:'52000000-0000-0000-0000-000000000001',period:'monthly',target_key:key,status:'submitted',submitted_at:'2026-12-20T00:00:00Z'};
+const root=document.getElementById('history');let seq=0;
+function open(mode){
+ const g=++seq;
+ let failList=mode==='fail',failBody=mode==='fail';
+ mountReflectionApp(root,{team,athlete,role:'parent',isCurrent:()=>g===seq,call:async(path,options)=>{
+  if(path.startsWith('/rest/v1/reflection_records_052?')){
+   if(failList){failList=false;throw Error('Demo offline');}
+   const q=new URLSearchParams(path.split('?')[1]);return mode==='none'||q.has('id')?[]:[row];
+  }
+  if(path==='/rest/v1/rpc/reflection_load_052'&&JSON.parse(options.body).p_target===key){
+   if(failBody){failBody=false;throw Error('Demo offline');}
+   return {...row,snapshot:{fields:[{id:'text',label:'今月の練習',mode:'required'}]},answers:{text:'最後まで同じペースで走れました。'}};
+  }
+  throw Error('Unexpected demo operation');
+ }});
+}
+for(const [id,mode] of [['open','normal'],['fail','fail'],['none','none']])document.getElementById(id).onclick=()=>open(mode);
+</script>
+</html>
