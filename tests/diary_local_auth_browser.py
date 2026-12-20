@@ -61,7 +61,7 @@ REST_PATHS = {
     "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
 EMPTY_READS = {
-    "notifications", "training_menus", "training_categories",
+    "notifications", "training_menus", "training_targets", "training_categories",
     "athlete_locations",
 }
 
@@ -776,7 +776,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
 
-    siblings = page.locator("#member22").get_by_label("表示するお子さん", exact=True)
+    siblings = page.locator("#member22").get_by_label("表示するお子さん")
     expect(siblings.locator("option")).to_have_text(["Synthetic A", "Synthetic B", "Synthetic C"])
     for index, name in enumerate(("Synthetic A", "Synthetic B", "Synthetic C"), 1):
         siblings.select_option(label=name)
