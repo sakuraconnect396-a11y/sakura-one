@@ -306,7 +306,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <button class="primary" type="submit">アカウントを作成</button>
 </form>
 <p id="registerStatus23" role="status"></p>
-</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+</details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
 <div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary>選手育成・成長レポート</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
@@ -1479,22 +1479,55 @@ $('scheduleTab49').onclick=()=>chooseCloudTab49('schedule');
 $('recordsTab49').onclick=()=>chooseCloudTab49('records');
 $('contactTab49').onclick=()=>chooseCloudTab49('contact');
 let noticeGeneration48=0;
-async function loadNotices48(){
+function isParentInboxV1(){
+ return teamNotesMembership052.some(row=>row.role==='parent')&&!teamNotesMembership052.some(row=>row.role==='coach');
+}
+const parentNoticeWritesV1=new Map();
+async function loadNotices48(eventOrFocus){
  const session=token,user=uid,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48');
+ const parent=isParentInboxV1(),refresh=$('noticeRefresh48');
+ $('noticeLabel48').textContent=parent?'あなた宛ての通知':'お知らせ';
+ refresh.textContent=parent?'通知を読み直す':'更新';
+ if(parent)root.removeAttribute('role');else root.setAttribute('role','status');
  root.replaceChildren();count.textContent='';if(!session||!user)return;
  const current=()=>session===token&&user===uid&&generation===noticeGeneration48;
- root.textContent='取得中…';
+ let render;
+ if(parent){const p=scheduleElement037('p','通知を読み込んでいます…');p.setAttribute('role','status');root.append(p);}
+ else root.textContent='取得中…';
  try{
  const rows=await request('/rest/v1/notifications?'+new URLSearchParams({user_id:'eq.'+user,select:'id,title,body,read_at,created_at,teams(name)',order:'created_at.desc,id.desc',limit:'50'}));
  if(!current())return;
- root.replaceChildren();const unread=rows.filter(x=>!x.read_at).length;count.textContent=unread?'（直近の未読 '+unread+'件）':'';
+ const unread=rows.filter(x=>!x.read_at).length;
+ if(parent){
+  ({renderParentInbox:render}=await import('./parent-inbox-v1.mjs'));
+  if(!current()||!isParentInboxV1())return;
+  count.textContent=unread?'（未読 '+unread+'件）':'';
+  const focusId=typeof eventOrFocus==='string'&&$('notices48').open&&['home','contact'].includes($('manage45').dataset.cloudTab)?eventOrFocus:null;
+  render(root,{kind:'ready',rows,focusId},{refresh,mark:async (id,visible)=>{
+   const key=JSON.stringify([user,authRevision,id]),run=Symbol();
+   if(!current()||!isParentInboxV1()||parentNoticeWritesV1.has(key))return false;
+   parentNoticeWritesV1.set(key,run);
+   try{
+    await request('/rest/v1/rpc/mark_notification_read',{method:'POST',body:JSON.stringify({p_notification_id:id})});
+    if(current()&&visible()&&$('notices48').open&&['home','contact'].includes($('manage45').dataset.cloudTab))await loadNotices48(id);
+    return true;
+   }finally{if(parentNoticeWritesV1.get(key)===run)parentNoticeWritesV1.delete(key);}
+  }});
+  return;
+ }
+ root.replaceChildren();count.textContent=unread?'（直近の未読 '+unread+'件）':'';
  if(!rows.length)root.textContent='お知らせはありません。';
  for(const row of rows){
  const card=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('p'),meta=document.createElement('small');card.className='item';title.textContent=(row.read_at?'':'【未読】')+row.title;body.textContent=row.body||'';meta.textContent=[row.teams?.name,new Date(row.created_at).toLocaleString('ja-JP')].filter(Boolean).join(' ／ ');card.append(title,body,meta);root.append(card);
  if(!row.read_at){const button=document.createElement('button'),msg=document.createElement('p');button.type='button';button.textContent='既読にする';card.append(button,msg);button.onclick=async()=>{if(!current()||button.disabled)return;button.disabled=true;try{await request('/rest/v1/rpc/mark_notification_read',{method:'POST',body:JSON.stringify({p_notification_id:row.id})});if(current())await loadNotices48();}catch(e){if(current())msg.textContent='既読の更新を確認できません。';}finally{button.disabled=false;}};}
  }
  if(rows.length===50)root.append('最新50件を表示しています。');
- }catch(e){if(current())root.textContent='通知取得失敗：'+e.message;}
+ }catch(e){if(current()){
+  if(!parent){root.textContent='通知取得失敗：'+e.message;return;}
+  if(render)render(root,{kind:'error'});
+  else {root.replaceChildren();const p=scheduleElement037('p','通知を読み込めませんでした。通信を確認して「通知を読み直す」を押してください。');p.setAttribute('role','status');root.append(p);}
+  if(typeof eventOrFocus==='string'&&$('notices48').open&&['home','contact'].includes($('manage45').dataset.cloudTab))refresh.focus();
+ }}
 }
 $('noticeRefresh48').onclick=loadNotices48;
 $('notices48').ontoggle=()=>{if($('notices48').open)loadNotices48();};
