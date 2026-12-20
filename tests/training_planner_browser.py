@@ -354,7 +354,7 @@ class TrainingApi:
                 ("cancelled", "中止の架空大会", "2026-12-12", None, "competition", True),
             ]
             route.fulfill(json=[
-                dict(event_id=i, status="attending", reason=None, updated_at="2026-12-09T09:00:00Z",
+                dict(event_id=i, athlete_id="a", status="attending", reason=None, updated_at="2026-12-09T09:00:00Z",
                      team_events=dict(title=title, event_date=start, end_date=end, event_type=kind,notes=self.practice["notes"] if kind=="practice" and self.practice else None))
                 for i, title, start, end, kind, cancelled in events
                 if (end or start) >= "2026-12-11" and not cancelled
@@ -486,6 +486,7 @@ class TrainingApi:
                 add("wrong-team","表示してはいけない別チーム",team="fixture-other-team")
             route.fulfill(json=items)
         elif url.path in {
+            "/rest/v1/practice_week_090", "/rest/v1/practice_absence_090",
             "/rest/v1/athlete_schedule_entries", "/rest/v1/athlete_goals",
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -1068,6 +1069,11 @@ def check_diary_roles(page, api):
     expect(page.locator("#scheduleTab49")).to_be_focused()
     cal=page.locator("#seasonSchedule037")
     expect(cal).to_have_attribute("open","")
+    practice=cal.locator(".absence90").filter(has_text="今日の架空練習")
+    practice.get_by_label("欠席理由（必須）").fill("学校行事")
+    practice.get_by_role("button",name="欠席を連絡する").click()
+    expect(practice).to_contain_text("欠席連絡済み：学校行事")
+    expect(cal.locator(".absence90").filter(has_text="架空合宿")).not_to_contain_text("学校行事")
     cal.get_by_role("button",name="2026-12-08 0件").click()
     expect(cal.get_by_label("練習内容")).to_have_value("")
     expect(cal.get_by_label("練習日",exact=True)).to_have_value("2026-12-08")

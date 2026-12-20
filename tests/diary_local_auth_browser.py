@@ -53,7 +53,7 @@ REST_PATHS = {
     "training_team_settings", "wellness_entries", "wellness_age_settings", "wellness_preferences", "wellness_staff",
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
-    "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
+    "practice_week_090", "practice_absence_090", "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
     "rpc/register_event_athletes",
     "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
     "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
@@ -607,6 +607,19 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     expect(page.locator("#teams20")).not_to_contain_text("チーム名取得不可")
     page.locator("#scheduleTab49").click()
     expect(calendar).to_have_attribute("open","")
+    calendar.locator(".week90 summary").click()
+    calendar.get_by_label("通い方（必須）").select_option("weekly")
+    calendar.get_by_role("button",name="曜日を保存").click()
+    expect(calendar).to_contain_text("通う曜日を選択してください")
+    calendar.get_by_label("金曜",exact=True).check()
+    calendar.get_by_role("button",name="曜日を保存").click()
+    expect(calendar).to_contain_text("曜日を保存しました")
+    calendar.get_by_role("button",name="2026-12-25 ").tap()
+    calendar.get_by_role("button",name="欠席を連絡する").click()
+    expect(calendar).to_contain_text("欠席理由を入力してください")
+    calendar.get_by_label("欠席理由（必須）").fill("架空の帰省")
+    calendar.get_by_role("button",name="欠席を連絡する").click()
+    expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
     calendar.get_by_role("button",name="2026-12-12 ").tap()
     diary=calendar.locator("[data-entry]")
     expect(diary.get_by_label("練習日",exact=True)).to_have_value("2026-12-12")
@@ -801,6 +814,25 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             if index == 2:
                 expect(sibling_diary).to_contain_text("旧記録の天気：小雨")
         page.locator("#scheduleTab49").click()
+        if index == 1:
+            expect(calendar).to_have_attribute("open","")
+            calendar.get_by_role("button",name="2026-12-25 ").tap()
+            expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
+            calendar.get_by_role("button",name="欠席を取り消す").click()
+            expect(calendar).to_contain_text("欠席を取り消しました")
+            calendar.locator(".week90 summary").click()
+            calendar.get_by_label("通い方（必須）").select_option("free")
+            calendar.get_by_label("金曜",exact=True).check()
+            calendar.get_by_label("月曜",exact=True).check()
+            calendar.get_by_role("button",name="曜日を保存").click()
+            expect(calendar).to_contain_text("フリー・月・金")
+            calendar.get_by_role("button",name="2026-12-28 ").tap()
+            calendar.get_by_label("欠席理由（必須）").fill("保護者の架空連絡")
+            calendar.get_by_role("button",name="欠席を連絡する").click()
+            expect(calendar).to_contain_text("欠席連絡済み：保護者の架空連絡")
+        else:
+            expect(calendar.locator(".week90 summary")).to_contain_text(name)
+            expect(calendar).not_to_contain_text("保護者の架空連絡")
         attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習メニュー・出欠", exact=True))
         attendance.locator("summary").click()
         attendance.get_by_role("button",name="今後",exact=True).click()
@@ -827,7 +859,10 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             page.clock.set_fixed_time(TEST_TIME)
         page.locator("#recordsTab49").click()
     page.locator("#scheduleTab49").click()
-    calendar.locator(":scope > summary").click()
+    expect(calendar).to_have_attribute("open","")
+    expect(calendar.get_by_label("選手の表示").locator("option:checked")).to_have_text("Synthetic C")
+    calendar.get_by_label("選手の表示").select_option(label="Synthetic A")
+    expect(siblings.locator("option:checked")).to_have_text("Synthetic A")
     calendar.get_by_label("予定の絞り込み").select_option("personal")
     calendar.get_by_role("button", name="2026-12-14 1件").tap()
     expect(card).to_contain_text("更新した備考")
