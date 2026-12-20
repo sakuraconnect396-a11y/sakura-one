@@ -454,11 +454,19 @@ for(const [label,engine,descriptor] of targets){
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE β版｜登録済みの方はそのままログインできます。').waitFor();
   await page.locator('#scheduleTab49').click();
-  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
+  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習メニュー・出欠'});
   await attendance.locator('summary').click();
+  // The calendar now opens on the current month. Use the real date picker
+  // to reach both future fixtures and retain the campus filter regression.
+  const attendanceDate=attendance.getByLabel('表示する日付');
+  await attendanceDate.fill('2035-11-24');
   const practice=attendance.locator('form').filter({hasText:'架空の練習'});
   const scope=attendance.getByLabel('出欠の拠点');
   const otherVenue=attendance.locator('form').filter({hasText:'別拠点の予定'});
+  await otherVenue.waitFor({state:'visible'});
+  await attendance.getByRole('button',{name:'週間一覧',exact:true}).click();
+  await otherVenue.waitFor({state:'visible'});
+  await attendance.getByRole('button',{name:'月間一覧',exact:true}).click();
   await otherVenue.waitFor({state:'visible'});
   await scope.selectOption('fixture-east');
   await otherVenue.waitFor({state:'hidden'});
@@ -491,6 +499,7 @@ for(const [label,engine,descriptor] of targets){
   await practice.waitFor({state:'detached'});
   await attendance.locator('summary').click();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
+  console.log('PASS '+label+' family attendance: month/week, campus filter, offline draft and newer parent response');
   await page.locator('#recordsTab49').click();
   const competition=page.locator('#member22 details').filter({has:page.getByText('架空の選手の競技記録',{exact:true})});
   await competition.locator('summary').click();
