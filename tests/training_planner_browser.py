@@ -508,7 +508,7 @@ class TrainingApi:
             filters = parse_qs(url.query)
             assert request.method == "GET"
             assert filters["team_id"] == ["eq.fixture-team"] and self.role in ("athlete","parent")
-            if filters.get("select")==["id,athlete_id,log_date,detail"]:
+            if filters.get("select")==["id,athlete_id,log_date,detail,session_kind"]:
                 if filters["athlete_id"]==["eq.sibling"]:
                     route.fulfill(json=[dict(id="sibling-diary",athlete_id="sibling",log_date="2026-12-10",detail="きょうだい専用の日誌")])
                 else:
@@ -1131,6 +1131,8 @@ def check_diary_roles(page, api):
     expect(diary.locator("textarea").last).to_have_value("変更中の架空日誌")
     assert api.diary_requests[-1]["p_duration"] == 45
     assert len(api.diary_rows) == 1
+    page.locator("#homeTab45").click()
+    expect(page.locator("#homeMenus45 .homeDiary93")).to_contain_text("架空の選手が保存した日誌")
     page.locator("#logout20").click()
     expect(page.locator("#login20")).to_be_visible()
     expect(page.locator("#member22")).to_be_empty()
@@ -1139,6 +1141,7 @@ def check_diary_roles(page, api):
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
     expect(quick.get_by_role("button", name="お子さんの記録")).to_be_visible()
+    expect(page.locator("#homeMenus45 .homeDiary93")).to_contain_text("架空の選手が保存した日誌")
     quick.get_by_role("button", name="チームからの連絡").click()
     expect(page.locator("#contactTab49")).to_be_focused()
     page.locator("#homeTab45").click()
