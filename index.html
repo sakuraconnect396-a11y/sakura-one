@@ -61,9 +61,14 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .pb92 input,.pb92 select{font-size:16px;max-width:100%;min-width:0}
 #seasonSchedule037 .week90,#seasonSchedule037 .absence90{padding:12px;margin:10px 0;border-radius:14px;border:1px solid #e7bacc;background:#fff7fa;scroll-margin:15px}
 #seasonSchedule037 .week90 summary{font-weight:bold;color:#922256}
-#seasonSchedule037 .week90 fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:4px;border:none;padding:0}
-#seasonSchedule037 .week90 fieldset label{display:flex;align-items:center;gap:5px;min-height:44px;margin:0}
-#seasonSchedule037 .week90 input{width:20px;height:20px;margin:0;accent-color:#af1659}
+#cloud20 #seasonSchedule037 .week90 fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;padding:0;margin:12px 0;min-inline-size:0}
+#cloud20 #seasonSchedule037 .week90 fieldset[hidden]{display:none}
+#cloud20 #seasonSchedule037 .week90 legend{padding:0;margin:0 0 8px;font-weight:700}
+#cloud20 #seasonSchedule037 .week90 fieldset label{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:50px;box-sizing:border-box;margin:0;padding:8px;border:1px solid #dacdd3;border-radius:12px;background:white;font-size:16px;cursor:pointer}
+#cloud20 #seasonSchedule037 .week90 fieldset label:has(:checked){background:#fde1ed;color:#8a1245;border-color:#b31d5c;box-shadow:inset 0 0 0 1px #b31d5c;font-weight:700}
+#cloud20 #seasonSchedule037 .week90 fieldset label:focus-within{outline:2px solid #692849}
+#cloud20 #seasonSchedule037 .week90 fieldset input{order:0;flex:0 0 22px;width:22px;height:22px;margin:0;padding:0;accent-color:#af1659}
+#seasonSchedule037 .week90 small{display:block;margin-top:8px}
 #seasonSchedule037 .day90{display:block;font-size:11px;font-weight:bold}
 #seasonSchedule037 button[data-visit=planned]{box-shadow:inset 0 -4px #188360}
 #seasonSchedule037 button[data-visit=absent]{box-shadow:inset 0 -4px #bd2438}
@@ -1475,7 +1480,11 @@ function showCloudTab49(tab){
  schedule.hidden=tab!=='schedule';
  if(tab!=='schedule')restoreDiary89();
  else {
-  if(schedule.open)schedule.querySelector('[data-practice-schedule]')?.dispatchEvent(new Event('reloadlogs92'));
+  if(schedule.open){
+   const view=schedule.querySelector('[data-practice-schedule]');
+   view?.dispatchEvent(new Event('defaultsite96'));
+   view?.dispatchEvent(new Event('reloadlogs92'));
+  }
   schedule.open=true;
   requestAnimationFrame(()=>{if(!schedule.hidden&&schedule.open)schedule.scrollIntoView({block:'start'});});
  }
@@ -1876,12 +1885,15 @@ function familyWeek90(view,team,person,people,coach,current,draw){
   const labels=['日','月','火','水','木','金','土'];
   summary.textContent=title+(week?' ／ '+(week.course==='weekly'?'週1':'フリー')+'・'+labels.filter((_,i)=>week.days&(1<<i)).join('・'):'（設定必須）');
   const render=()=>{
-   days.replaceChildren(hint);hint.textContent=course.select.value==='weekly'?'曜日を1つ選択':'曜日を1つ以上選択';
+   days.replaceChildren(hint);days.hidden=!course.select.value;
+   save.disabled=days.hidden;
+   if(days.hidden)return;
+   hint.textContent=course.select.value==='weekly'?'通う曜日を1つ選択':'通う曜日を選択（複数可）';
    for(const i of [1,2,3,4,5,6,0]){
     const label=scheduleElement037('label'),b=document.createElement('input');
     b.type=course.select.value==='weekly'?'radio':'checkbox';b.name='weekday';b.value=1<<i;
     b.checked=week?.course===course.select.value&&Boolean(week.days&(1<<i));
-    label.append(b,labels[i]+'曜');days.append(label);
+    label.append(b,scheduleElement037('span',labels[i]+'曜'));days.append(label);
    }
   };
   course.select.onchange=render;render();save.className='primary';feedback.setAttribute('role','status');
@@ -2054,6 +2066,18 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   person.select.value=people.has(selected)?selected:athletes[0].id;
   if(athletes.length===1)person.wrap.remove();
  }
+ function assignedSites(){
+  return new Set(affiliations.filter(a=>people.has(a.athlete_id)&&(!person.select.value||a.athlete_id===person.select.value)).map(a=>a.location_id));
+ }
+ function defaultSite(){
+  if(coach)return;
+  const sites=assignedSites(),linked=locations.filter(l=>sites.has(l.id));
+  const subset=linked.length>1&&linked.length<locations.length;
+  filter.select.options[1].textContent=subset?'所属拠点（'+linked.map(l=>l.name).join('・')+'）':'所属拠点';
+  filter.select.value=linked.length===1?'site:'+linked[0].id:subset?'affiliation':'all';
+ }
+ defaultSite();
+ view.addEventListener('defaultsite96',()=>{if(!coach){defaultSite();draw();}});
  const weekly=familyWeek90(view,team,person.select,people,coach,current,draw);
  weekly.panel.hidden=true;nav.before(weekly.panel,weekly.status);
  view.addEventListener('attendance90',()=>weekly.load());
@@ -2066,12 +2090,12 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   if(!coach&&child&&person.select.value&&child.value!==person.select.value){
    child.value=person.select.value;child.onchange();
   }
-  weekly.load();draw();
+  defaultSite();weekly.load();draw();
  };filter.select.onchange=draw;
  watchLocations58(view,team,items=>{
   locations=items.filter(l=>l.is_active!==false);
   for(const l of items)locationNames.set(l.id,l.name);
-  setSites(locations);draw();
+  setSites(locations);defaultSite();draw();
  });
  function setMode(value){annual=value;draw();}
  function move(delta){
@@ -2109,7 +2133,12 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
  }
  function filtered(){
   const athlete=person.select.value,mode=filter.select.value;
-  const sites=new Set(affiliations.filter(a=>people.has(a.athlete_id)&&(!athlete||a.athlete_id===athlete)).map(a=>a.location_id));
+  const sites=assignedSites();
+  if(!coach&&(mode.startsWith('site:')||mode==='affiliation')){
+   return rows.filter(r=>r.common
+    ? !r.calendar_location_id||(mode==='affiliation'?sites.has(r.calendar_location_id):r.calendar_location_id===mode.slice(5))
+    : !athlete||r.athlete_id===athlete);
+  }
   if(mode.startsWith("site:"))return rows.filter(r=>r.common&&r.calendar_location_id===mode.slice(5));
   return rows.filter(r=>r.common
    ? mode!=='personal'&&(mode!=='affiliation'||!r.calendar_location_id||sites.has(r.calendar_location_id))
