@@ -100,6 +100,8 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/staff_dashboard_040.sql
   psql_fixture < drafts/diary_pre_fatigue_v1.sql
   psql_fixture < drafts/attendance_history_v1.sql
+  psql_fixture < drafts/weekly_attendance_090.sql
+  psql_fixture < tests/weekly_attendance_090.sql
   psql_fixture -c "alter table public.monthly_fees add column paid_at timestamptz;"
   psql_fixture < drafts/organization_finance_041.sql
   psql_fixture < drafts/club_membership_042.sql
