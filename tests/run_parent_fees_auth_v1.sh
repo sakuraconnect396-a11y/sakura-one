@@ -50,5 +50,17 @@ run_checks() {
 run_checks before-revocation
 bridge=$(docker run -d --rm --network "container:$db" python:3.12-alpine sleep 300)
 SAKURA_AUTH_BRIDGE="$bridge" python -B tests/parent_fees_auth_browser_v1.py
+# Keep the preceding legacy/browser checks on the pre-migration schema.
+psql_fixture < drafts/sibling_fee_settings_v1.sql
+psql_fixture < drafts/sibling_fee_issue_v1.sql
+psql_fixture -c "set sakura.fixture_parent_fees_v1='enabled'" -f - < tests/fixtures/sibling_fees_auth_v1.sql
+psql_fixture -c "notify pgrst, 'reload schema'"
+docker cp tests/parent_fees_real_auth_v1.py "$bridge:/tmp/parent_fees_real_auth_v1.py"
+docker cp tests/sibling_fees_real_auth_v1.py "$bridge:/tmp/sibling_fees_real_auth_v1.py"
+run_sibling_checks() {
+  docker exec "$bridge" python -B /tmp/sibling_fees_real_auth_v1.py "$1"
+}
+run_sibling_checks sibling-before-revocation
 psql_fixture -c "set sakura.fixture_parent_fees_v1='enabled'" -f - < tests/fixtures/parent_fees_revoke_v1.sql
 run_checks after-revocation
+run_sibling_checks sibling-after-revocation
