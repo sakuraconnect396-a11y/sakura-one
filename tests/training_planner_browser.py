@@ -409,6 +409,7 @@ class TrainingApi:
             "/rest/v1/athlete_locations",
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
+            "/rest/v1/team_notes_052",
             "/rest/v1/training_log_corrections",
             "/rest/v1/training_ranking_preferences",
             "/rest/v1/training_targets",
