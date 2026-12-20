@@ -401,6 +401,10 @@ class TrainingApi:
                 route.fulfill(json=rows[offset:offset + 200])
             else:
                 route.fulfill(json=[])
+        elif url.path in ("/rest/v1/rpc/team_poll_list_052", "/rest/v1/rpc/team_messages_list_052"):
+            assert request.method == "POST"
+            assert request.post_data_json["p_team"] in self.athletes
+            route.fulfill(json=[])
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
