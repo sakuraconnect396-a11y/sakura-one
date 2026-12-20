@@ -20,6 +20,7 @@ LONG_MENU = "10kmジョグ＋流し200m×2本\n" + "長い練習メニューを�
 class TrainingApi:
     def __init__(self):
         self.role = "coach"
+        self.linked_sibling = False
         self.revoke_denied = True
         self.accept_denied = True
         self.accept_calls = 0
@@ -34,7 +35,13 @@ class TrainingApi:
         self.event_attendance_reads = 0
         self.event_registrations = []
         self.event_registered_fixture_athletes = set()
+        self.calendar_menu_failed = False
+        self.makeup_saved = False
+        self.makeup_failure = False
+        self.makeup_removed_absence = False
+        self.makeup_submissions = []
         self.diary_rows = []
+        self.diary_read_failure = False
         self.diary_requests = []
         self.conflict_id = None
         self.patches = []
@@ -157,11 +164,16 @@ class TrainingApi:
                     return
             if self.role in ("athlete", "parent"):
                 rows = [dict(rows[0], user_id="fixture-user" if self.role == "athlete" else "fixture-athlete")] if team == "fixture-team" else []
+                if rows and self.role == "parent" and self.linked_sibling:
+                    rows += [dict(id="sibling", name="架空のとても長いお子さんの名前" * 6,
+                                  grade="高1", event="跳躍", status="active")]
             route.fulfill(json=rows)
         elif url.path == "/rest/v1/parent_links":
             filters = parse_qs(url.query)
             assert filters["parent_user_id"] == ["eq.fixture-user"]
-            route.fulfill(json=[{"athlete_id": "a"}] if filters["team_id"] == ["eq.fixture-team"] else [])
+            ids = ["a"] + (["sibling"] if self.linked_sibling else [])
+            route.fulfill(json=[{"athlete_id": athlete_id} for athlete_id in ids]
+                          if filters["team_id"] == ["eq.fixture-team"] else [])
         elif url.path == "/rest/v1/rpc/register_event_athletes":
             assert request.method == "POST" and self.role == "coach"
             first = not self.event_registrations
@@ -203,12 +215,57 @@ class TrainingApi:
             assert request.method=="POST" and request.post_data_json=={"p_notification_id":"news"}
             self.notice_read="2026-12-11T00:00:00Z"
             route.fulfill(json=True)
+        elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("select") == ["event_id,status"]:
+            query = parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and request.method == "GET"
+            if query["athlete_id"] == ["eq.sibling"] and self.linked_sibling:
+                route.fulfill(json=[])
+                return
+            assert query["athlete_id"] == ["eq.a"]
+            if self.makeup_failure:
+                self.makeup_failure = False
+                route.fulfill(status=503,json={"message":"fixture makeup read outage"})
+                return
+            route.fulfill(json=[
+                dict(event_id="practice",status="absent" if self.makeup_saved and not self.makeup_removed_absence else "attending"),
+                dict(event_id="already-assigned",status="attending"),
+                dict(event_id="not-source",status="absent"),
+            ])
+        elif url.path == "/rest/v1/team_events" and parse_qs(url.query).get("event_type") == ["in.(practice,makeup)"]:
+            query = parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and query["cancelled"] == ["eq.false"] and query["attendance_required"] == ["eq.true"]
+            route.fulfill(json=[dict(id=i,title=title,event_date=date,event_type=kind,location="架空拠点")
+                               for i,title,date,kind in [
+                                 ("practice","今日の架空練習","2026-12-11","practice"),
+                                 ("target","別の拠点の練習","2026-12-19","makeup"),
+                                 ("already-assigned","出欠割当済みの練習","2026-12-19","practice"),
+                                 ("already-requested","申請済みの振替先","2026-12-19","makeup"),
+                                 ("not-source","通常練習ではない振替枠","2026-12-11","makeup"),
+                                 ("past","昨日の練習","2026-12-10","practice"),
+                               ]])
+        elif url.path == "/rest/v1/makeup_requests" and self.role in ("athlete","parent"):
+            query=parse_qs(url.query)
+            assert query["team_id"] == ["eq.fixture-team"] and request.method == "GET"
+            if query["athlete_id"] == ["eq.sibling"] and self.linked_sibling:
+                route.fulfill(json=[])
+                return
+            assert query["athlete_id"] == ["eq.a"]
+            route.fulfill(json=[
+                dict(id="history",source_event_id="past",target_event_id="already-requested",status="pending"),
+            ] + [dict(id="applied",source_event_id="practice",target_event_id="target",status="pending")
+                 for _ in self.makeup_submissions])
+        elif url.path == "/rest/v1/rpc/submit_makeup_request":
+            assert self.role in ("athlete","parent") and request.method == "POST"
+            assert request.post_data_json==dict(p_team="fixture-team",p_athlete="a",p_source="practice",p_target="target")
+            self.makeup_submissions.append(request.post_data_json)
+            route.fulfill(json="applied")
         elif url.path == "/rest/v1/event_attendance" and request.method=="PATCH":
             assert self.role in ("parent","athlete")
             query=parse_qs(url.query)
             assert query["event_id"]==["eq.practice"] and query["athlete_id"]==["eq.a"]
             assert query["updated_at"]==["eq.2026-12-09T09:00:00Z"]
             assert request.post_data_json==dict(status="absent",reason="学校行事")
+            self.makeup_saved = True
             route.fulfill(json=[dict(event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
         elif url.path == "/rest/v1/team_events" and request.method=="PATCH":
             query=parse_qs(url.query)
@@ -281,6 +338,9 @@ class TrainingApi:
             ])
         elif url.path == "/rest/v1/event_attendance" and parse_qs(url.query).get("team_events.attendance_required") == ["eq.true"] and self.role in ("athlete", "parent"):
             query = parse_qs(url.query)
+            if query["athlete_id"] == ["eq.sibling"] and self.linked_sibling:
+                route.fulfill(json=[])
+                return
             assert query["team_id"] == ["eq.fixture-team"] and query["athlete_id"] == ["eq.a"]
             assert query["team_events.cancelled"] == ["eq.false"] and request.method == "GET"
             if query.get("team_events.or") != ["(end_date.gte.2026-12-11,and(end_date.is.null,event_date.gte.2026-12-11))"]:
@@ -395,6 +455,36 @@ class TrainingApi:
                 route.fulfill(json=rows[offset:offset + 200])
             else:
                 route.fulfill(json=[])
+        elif url.path in ("/rest/v1/rpc/team_poll_list_052", "/rest/v1/rpc/team_messages_list_052"):
+            assert request.method == "POST"
+            assert request.post_data_json["p_team"] in self.athletes
+            route.fulfill(json=[])
+        elif url.path == "/rest/v1/training_targets" and "training_menus.and" in parse_qs(url.query):
+            query = parse_qs(url.query)
+            assert self.role in ("athlete", "parent") and request.method == "GET"
+            assert query["team_id"] == ["eq.fixture-team"] and query["training_menus.draft"] == ["eq.false"]
+            athlete = query["athlete_id"][0].removeprefix("eq.")
+            assert athlete == "a" or (athlete == "sibling" and self.linked_sibling)
+            first, last = [part.split(".")[-1] for part in query["training_menus.and"][0].strip("()").split(",")]
+            if first <= "2026-12-13" < last and not self.calendar_menu_failed:
+                self.calendar_menu_failed = True
+                route.fulfill(status=503, json={"message": "fixture menu outage"})
+                return
+            items = []
+            def add(id,detail,draft=False,linked=athlete,team="fixture-team"):
+                items.append(dict(team_id="fixture-team",athlete_id=linked,training_menus=dict(
+                    id=id,team_id=team,training_date="2026-12-13",detail=detail,notes=None,draft=draft)))
+            if first <= "2026-12-13" < last:
+                if athlete == "a":
+                    add("one","架空の公開メニュー\nジョグ30分")
+                    add("two","同じ日の別メニュー")
+                else:
+                    add("sibling-only","きょうだい専用メニュー")
+                # A malformed response must still not be displayed.
+                add("draft","表示してはいけない下書き",draft=True)
+                add("wrong-child","表示してはいけない他の選手",linked="different")
+                add("wrong-team","表示してはいけない別チーム",team="fixture-other-team")
+            route.fulfill(json=items)
         elif url.path in {
             "/rest/v1/training_categories",
             "/rest/v1/training_team_settings",
@@ -403,6 +493,7 @@ class TrainingApi:
             "/rest/v1/athlete_locations",
             "/rest/v1/event_attendance",
             "/rest/v1/makeup_requests",
+            "/rest/v1/team_notes_052",
             "/rest/v1/training_log_corrections",
             "/rest/v1/training_ranking_preferences",
             "/rest/v1/training_targets",
@@ -412,7 +503,15 @@ class TrainingApi:
         elif url.path == "/rest/v1/training_logs":
             filters = parse_qs(url.query)
             assert request.method == "GET"
-            assert filters["team_id"] == ["eq.fixture-team"] and filters["athlete_id"] == ["eq.a"]
+            assert filters["team_id"] == ["eq.fixture-team"] and self.role in ("athlete","parent")
+            if filters["athlete_id"] == ["eq.sibling"] and self.role == "parent" and self.linked_sibling:
+                route.fulfill(json=[dict(id="sibling-diary",log_date="2026-12-10",detail="きょうだい専用の日誌",distance_km=0)])
+                return
+            assert filters["athlete_id"] == ["eq.a"]
+            if self.diary_read_failure:
+                self.diary_read_failure = False
+                route.fulfill(status=503,json={"message":"diary read fixture failure"})
+                return
             route.fulfill(json=self.diary_rows)
         elif url.path == "/rest/v1/rpc/read_health_040":
             route.fulfill(json=[])
@@ -432,7 +531,8 @@ class TrainingApi:
                 return
             self.diary_rows.append({
                 "id": payload["p_request_id"], "log_date": payload["p_log_date"],
-                "detail": payload["p_detail"], "intensity": None, "condition": None,
+                "detail": payload["p_detail"], "intensity": 6, "condition": None,
+                "distance_km": 4.2, "duration_minutes": 25,
                 "training_metric_values": [],
             })
             route.fulfill(json=payload["p_request_id"])
@@ -819,7 +919,10 @@ def check_copy_and_bulk_edit(page, api):
     assert api.rows[0]["detail"] == "種別：ジョグ\n45分間ジョグ"
 
 
-def check_member_attendance_dates(page):
+def check_member_attendance_dates(page, api, expect_menu_retry=False):
+    api.makeup_saved = False
+    api.makeup_submissions.clear()
+    api.makeup_removed_absence = False
     # Dec 10 in UTC, but already Dec 11 in Japan.
     page.clock.set_fixed_time(datetime(2026, 12, 10, 15, 5, tzinfo=timezone.utc))
     page.locator("#scheduleTab49").click()
@@ -835,11 +938,101 @@ def check_member_attendance_dates(page):
     expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
     expect(panel.get_by_text("終了済みの架空合宿", exact=False)).to_have_count(0)
     expect(panel.get_by_text("中止の架空大会", exact=False)).to_have_count(0)
+    period = panel.get_by_label("表示期間")
+    date = panel.get_by_label("表示する日付")
+    period.select_option("week")
+    if expect_menu_retry:
+        retry = panel.get_by_role("button", name="練習メニューを再取得")
+        expect(retry).to_be_visible()
+        expect(camp).to_be_visible()
+        retry.click()
+    expect(panel.get_by_text("2026-12-07 の週（回答できる予定）")).to_be_visible()
+    expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
+    calendar = panel.get_by_role("group", name="出欠カレンダー")
+    expect(calendar.get_by_role("button")).to_have_count(7)
+    today = calendar.get_by_role("button", name="2026年12月11日 金曜日、出欠対象2件")
+    expect(today).to_have_attribute("aria-current", "date")
+    today.click()
+    expect(today).to_be_focused()
+    expect(today).to_have_attribute("aria-pressed", "true")
+    expect(camp).to_be_visible()
+    expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_hidden()
+    calendar.get_by_role("button", name="2026年12月7日 月曜日、出欠対象0件").click()
+    expect(panel.get_by_text("この日に出欠対象の予定はありません。")).to_be_visible()
+    panel.get_by_role("button", name="期間内をすべて表示").click()
+    expect(panel.get_by_text("明日の架空大会", exact=False)).to_be_visible()
+    panel.get_by_role("button", name="次の週", exact=True).click()
+    expect(panel.get_by_text("2026-12-14 の週（回答できる予定）")).to_be_visible()
+    panel.get_by_role("button", name="前の週", exact=True).click()
+    menu_day = calendar.get_by_role("button", name="2026年12月13日 日曜日、出欠対象0件、練習メニュー2件")
+    retry = panel.get_by_role("button", name="練習メニューを再取得")
+    if retry.is_visible():
+        expect(camp).to_be_visible()
+        retry.click()
+    expect(menu_day).to_be_visible()
+    menu_day.click()
+    expect(panel.get_by_text("架空の公開メニュー", exact=False).first).to_be_visible()
+    expect(panel.get_by_text("2026年12月13日 ／ 同じ日の別メニュー", exact=True)).to_be_visible()
+    expect(panel.get_by_text("表示してはいけない", exact=False)).to_have_count(0)
+    expect(panel.get_by_role("button", name="出欠を保存")).to_have_count(0)
+    date.fill("2026-12-21")
+    expect(panel.get_by_text("選んだ期間・拠点に出欠対象の予定はありません。")).to_be_visible()
+    period.select_option("month")
+    expect(panel.get_by_text("2026年12月（回答できる予定）")).to_be_visible()
+    expect(panel.get_by_text("今日の架空練習", exact=False)).to_be_visible()
+    expect(calendar.get_by_role("button")).to_have_count(31)
+    panel.get_by_role("button", name="次の月", exact=True).click()
+    expect(panel.get_by_text("2027年1月（回答できる予定）")).to_be_visible()
+    panel.get_by_role("button", name="前の月", exact=True).click()
+    panel.get_by_role("button", name="今日", exact=True).click()
+    expect(today).to_have_attribute("aria-pressed", "true")
+    expect(camp).to_be_visible()
+    assert panel.evaluate("el=>el.scrollWidth<=el.clientWidth")
+    panel.get_by_role("button", name="振替の申請・確認へ").click()
+    makeup = page.locator("#member22 summary").filter(has_text="架空 Ａ：振替申請")
+    expect(makeup).to_be_focused()
+    expect(makeup.locator("..")).to_have_attribute("open", "")
+
     practice=panel.locator("form").filter(has_text="今日の架空練習")
     practice.get_by_label("出欠",exact=True).select_option("absent")
     practice.get_by_label("欠席理由",exact=True).select_option("学校行事")
+    direct = practice.get_by_role("button", name="この欠席から振替申請")
+    expect(direct).to_be_hidden()
     practice.get_by_role("button",name="出欠を保存").click()
     expect(practice).to_contain_text("保存しました。")
+    expect(direct).to_be_visible()
+    expect(camp.get_by_role("button", name="この欠席から振替申請")).to_have_count(0)
+    api.makeup_failure = True
+    direct.click()
+    expect(makeup).to_be_focused()
+    form = makeup.locator("..")
+    form.get_by_role("button", name="振替の情報を再取得").click()
+    source = form.get_by_label("欠席した予定")
+    target = form.get_by_label("振替希望日")
+    send = form.get_by_role("button", name="振替を申請", exact=True)
+    expect(source).to_have_value("practice")
+    expect(target).to_have_value("")
+    assert target.locator("option").evaluate_all("options=>options.map(el=>el.value)") == ["", "target"]
+    assert source.locator("option").evaluate_all("options=>options.map(el=>el.value)") == ["", "practice"]
+    expect(send).to_be_disabled()
+    assert not api.makeup_submissions
+    api.makeup_removed_absence = True
+    direct.click()
+    expect(form).to_contain_text("振替元に指定できません")
+    expect(source).to_have_value("")
+    expect(send).to_be_disabled()
+    api.makeup_removed_absence = False
+    direct.click()
+    expect(source).to_have_value("practice")
+    target.select_option("target")
+    send.click()
+    expect(form).to_contain_text("申請しました。")
+    assert len(api.makeup_submissions) == 1
+    direct.click()
+    expect(form).to_contain_text("承認待ち")
+    expect(source).to_have_value("")
+    expect(send).to_be_disabled()
+    assert len(api.makeup_submissions) == 1
     page.clock.set_fixed_time(TEST_TIME)
 
 
@@ -847,10 +1040,27 @@ def check_diary_roles(page, api):
     api.role = "athlete"
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
-    check_member_attendance_dates(page)
+    quick = page.locator("#familyQuickV1")
+    expect(quick).to_be_visible()
+    quick.get_by_role("button", name="練習日誌・競技記録").click()
+    expect(page.locator("#recordsTab49")).to_be_focused()
+    expect(page.locator("#recordsTab49")).to_have_attribute("aria-pressed", "true")
+    expect(quick).to_be_hidden()
+    page.locator("#homeTab45").click()
+    quick.get_by_role("button", name="練習・大会の出欠").click()
+    expect(page.locator("#scheduleTab49")).to_be_focused()
+    page.locator("#homeTab45").click()
+    check_member_attendance_dates(page, api, expect_menu_retry=True)
     page.locator("#recordsTab49").click()
     diary = page.locator("#member22 details").filter(has_text="架空 Ａの練習日誌")
-    diary.locator("summary").click()
+    diary.locator(":scope > summary").click()
+    expect(diary.get_by_role("heading", name="練習日誌を書く")).to_be_visible()
+    past=diary.get_by_role("heading", name="過去の練習日誌")
+    expect(past).to_be_visible()
+    diary.get_by_role("button", name="過去の日誌へ").click()
+    expect(past).to_be_focused()
+    diary.get_by_role("button", name="日誌を書く欄へ戻る").click()
+    expect(diary.get_by_role("heading", name="練習日誌を書く")).to_be_focused()
     diary.get_by_label("練習内容").fill("架空の選手が保存した日誌")
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("保存結果を確認できませんでした")
@@ -858,6 +1068,16 @@ def check_diary_roles(page, api):
     diary.get_by_role("button", name="日誌を保存").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
     assert api.diary_requests[0] == api.diary_requests[1]
+    card=diary.locator(".family-diary-card-v1")
+    expect(card.locator("time")).to_have_attribute("datetime","2026-12-11")
+    expect(card.get_by_text("実走距離 4.2 km")).to_be_visible()
+    expect(card.get_by_text("練習時間 25分")).to_be_visible()
+    expect(card.get_by_text("練習強度：6/10")).to_be_hidden()
+    card.get_by_text("強度・練習環境など").click()
+    expect(card.get_by_text("練習強度：6/10")).to_be_visible()
+    expect(diary.get_by_label("集計期間",exact=True)).to_be_hidden()
+    diary.get_by_text("練習の集計・グラフ").click()
+    expect(diary.get_by_label("集計期間",exact=True)).to_be_visible()
     diary.get_by_role("button", name="編集", exact=True).click()
     diary.locator("textarea").filter(visible=True).last.fill("変更中の架空日誌")
     diary.get_by_role("button", name="変更を保存").click()
@@ -871,12 +1091,54 @@ def check_diary_roles(page, api):
     api.role = "parent"
     login(page)
     expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
-    check_member_attendance_dates(page)
+    expect(quick.get_by_role("button", name="お子さんの記録")).to_be_visible()
+    quick.get_by_role("button", name="チームからの連絡").click()
+    expect(page.locator("#contactTab49")).to_be_focused()
+    page.locator("#homeTab45").click()
+    quick.get_by_role("button", name="お子さんの記録").click()
+    expect(page.get_by_label("表示するお子さん")).to_have_count(0)
+    page.locator("#homeTab45").click()
+    check_member_attendance_dates(page, api)
     page.locator("#recordsTab49").click()
-    diary.locator("summary").click()
+    api.diary_read_failure=True
+    diary.locator(":scope > summary").click()
+    diary.get_by_role("button", name="日誌を再取得").click()
     expect(diary).to_contain_text("架空の選手が保存した日誌")
+    expect(diary.get_by_text("実走距離 4.2 km")).to_be_visible()
+    expect(diary.get_by_text("練習時間 25分")).to_be_visible()
+    expect(diary.get_by_role("heading", name="過去の練習日誌")).to_be_visible()
+    expect(diary.get_by_role("heading", name="練習日誌を書く")).to_have_count(0)
     expect(diary.get_by_role("button", name="日誌を保存")).to_have_count(0)
     expect(diary.get_by_role("button", name="編集")).to_have_count(0)
+    page.locator("#logout20").click()
+    expect(page.locator("#login20")).to_be_visible()
+    api.linked_sibling = True
+    login(page)
+    quick.get_by_role("button", name="お子さんの記録").click()
+    selector = page.get_by_label("表示するお子さん")
+    expect(selector).to_be_visible()
+    selector.select_option("sibling")
+    expect(page.locator(".family-athlete-identity-v1").first).to_contain_text("架空のとても長い")
+    expect(page.get_by_text("架空 Ａの練習日誌", exact=True)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    child_diary=page.locator("#member22 .family-diary-v1")
+    child_diary.locator(":scope > summary").click()
+    expect(child_diary.get_by_text("きょうだい専用の日誌")).to_be_visible()
+    expect(child_diary.get_by_text("実走距離 0 km")).to_be_visible()
+    expect(child_diary.get_by_text("練習時間",exact=False)).to_have_count(0)
+    expect(child_diary.get_by_text("架空の選手が保存した日誌")).to_have_count(0)
+    selector.select_option("a")
+    expect(child_diary.get_by_text("きょうだい専用の日誌")).to_have_count(0)
+    selector.select_option("sibling")
+    page.locator("#scheduleTab49").click()
+    sibling_panel=page.locator("#member22 details.family-attendance-v1")
+    sibling_panel.locator("summary").click()
+    sibling_panel.get_by_label("表示期間").select_option("month")
+    expect(sibling_panel.get_by_text("2026年12月13日 ／ きょうだい専用メニュー",exact=True)).to_be_visible()
+    expect(sibling_panel.get_by_text("架空の公開メニュー",exact=False)).to_have_count(0)
+    selector.select_option("a")
+    expect(page.get_by_text("きょうだい専用メニュー",exact=False)).to_have_count(0)
+
 
 
 def check_coach_home_attendance(page):
@@ -1229,6 +1491,7 @@ def main():
             check_signup_invite(page, api)
             login(page)
             expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("#familyQuickV1")).to_be_hidden()
             check_coach_home_attendance(page)
             check_home_load_isolation(page, api)
             page.locator("#adminTab51").click()

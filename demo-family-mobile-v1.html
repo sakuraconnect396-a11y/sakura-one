@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>SAKURA ONE｜生徒・保護者画面デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff5f9;color:#29232a;font-family:system-ui,sans-serif;line-height:1.55}main{max-width:580px;margin:auto;padding:18px}h1,h2,h3,p{margin:0 0 12px}
+section,article{background:#fff;border:1px solid #ead6e0;border-radius:14px;margin:12px 0;padding:14px;overflow-wrap:anywhere}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.controls>*{flex:1 1 125px;min-width:0}
+button,select,input,textarea{font:inherit;border:1px solid #795466;border-radius:8px;padding:8px;min-height:44px;color:inherit;background:white}
+select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=true],.primary{background:#9f2459;color:white;border-color:#9f2459}button:focus-visible,a:focus-visible{outline:3px solid #752141;outline-offset:2px}a{color:#8a1749}label{display:block}small{font-weight:650}[hidden]{display:none!important}
+.family-calendar-v1{margin:0 0 12px}
+.family-calendar-nav-v1{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
+.family-calendar-grid-v1{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.family-calendar-grid-v1 span{text-align:center;font-size:.8rem}
+.family-calendar-v1 button{min-height:44px;min-width:0;margin:0;padding:4px;font:inherit;line-height:1.2}
+.family-calendar-grid-v1 button{color:#50283b;background:#fff3f7;border:1px solid #ddbccb}
+.family-calendar-grid-v1 button[aria-current=date]{border:2px solid #9b2054}
+.family-calendar-grid-v1 button[aria-pressed=true]{background:#921b4d;color:#fff;border-color:#921b4d}
+.family-calendar-grid-v1 small{display:block;font-size:.65rem;line-height:1}
+.family-calendar-v1 button:focus-visible{outline:2px solid #762347;outline-offset:1px}
+.family-diary-links-v1{display:flex;flex-wrap:wrap;gap:0 .6rem}
+.family-diary-v1 button{min-height:44px}
+.family-diary-card-v1{border:1px solid #ecd6df;border-radius:12px;background:#fff;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.family-diary-card-v1 time{font-weight:700;color:#762347}
+.family-diary-card-v1 p{margin:.55rem 0}
+.family-diary-card-v1 .family-diary-text-v1{white-space:pre-wrap}
+.family-diary-stats-v1{display:flex;flex-wrap:wrap;gap:5px;margin:.55rem 0;padding:0;list-style:none}
+.family-diary-stats-v1 li{background:#fff0f6;color:#58283d;border-radius:6px;padding:3px 7px}
+.family-diary-v1 .family-diary-summary-v1>summary,.family-diary-card-v1 details>summary{min-height:44px;align-content:center}
+.family-diary-v1 form input,.family-diary-v1 form textarea{font-size:16px;max-width:100%}
+.family-diary-v1 h3{scroll-margin-block-start:5rem}
+</style>
+<main>
+<h1>SAKURA ONE</h1><p><small>画面デモ。架空データのみ。入力や回答は送信されません。</small></p>
+<div class="controls" aria-label="デモの表示モード" role="group"><button type="button" id="student" aria-pressed="true">生徒画面</button><button type="button" id="parent" aria-pressed="false">保護者画面</button></div>
+<section><h2>よく使うメニュー</h2><div class="controls"><button id="goSchedule" type="button">練習・大会の出欠</button><button id="goDiary" type="button">練習日誌・競技記録</button></div></section>
+<section id="schedule" hidden><h2 tabindex="-1" id="scheduleHeading">練習・大会の出欠</h2>
+<label id="childPicker" hidden>表示するお子さん<select id="child"><option>架空 はな</option><option>架空 そうた</option></select></label>
+<p id="viewer"></p>
+<div class="controls"><label>表示期間<select id="period"><option value="all">今後の予定</option><option value="week">週間（月曜始まり）</option><option value="month">月間</option></select></label>
+<label>表示する日付<input id="date" type="date" min="1900-01-01" max="9998-12-31" value="2026-12-20" disabled></label></div>
+<div class="family-calendar-v1" id="calendar" hidden><div class="family-calendar-nav-v1">
+<button type="button" id="prev">前へ</button><button type="button" id="today">今日</button><button type="button" id="next">次へ</button>
+</div><p id="range" role="status"></p><div id="days" class="family-calendar-grid-v1" role="group" aria-label="出欠カレンダー"></div>
+<button type="button" id="clear" style="margin-top:8px" hidden>期間内をすべて表示</button></div><section id="publishedMenus" hidden><h3>公開済みの練習メニュー</h3><div id="menuList"></div></section><div id="events"></div>
+<button type="button" id="goMakeup">振替の申請・確認へ</button>
+<details id="makeup"><summary>振替申請</summary>
+<label>欠席した予定<select id="demoMakeupSource"></select></label>
+<label>振替希望日<select id="demoMakeupTarget"></select></label>
+<p>このデモでは申請を送信しません。</p></details></section>
+<section id="diary" class="family-diary-v1" hidden><h2 tabindex="-1" id="diaryHeading">練習日誌</h2>
+<label id="diaryChildPicker" hidden>日誌を見るお子さん<select id="diaryChild"><option>架空 はな</option><option>架空 そうた</option></select></label>
+<div id="write"><button type="button" id="goPast">過去の日誌へ</button><h3 tabindex="-1" id="writeHeading">練習日誌を書く</h3><label>練習内容<textarea rows="3"></textarea></label></div>
+<h3 tabindex="-1" id="pastHeading">過去の練習日誌</h3>
+<article class="family-diary-card-v1"><time id="demoLogDate" datetime="2026-12-18">2026年12月18日 金曜日</time>
+<ul class="family-diary-stats-v1" aria-label="練習の概要"><li id="demoLogDistance">実走距離 4.2 km</li><li id="demoLogDuration">練習時間 25分</li></ul>
+<p id="demoLogText" class="family-diary-text-v1">ジョグと流し2本。</p>
+<details id="demoLogExtras"><summary>強度・練習環境など</summary><p>練習強度：6/10</p></details></article>
+<button type="button" id="goWrite">日誌を書く欄へ戻る</button>
+<details class="family-diary-summary-v1"><summary>練習の集計・グラフ</summary><p>今月の架空サンプル。配信中の記録ではありません。</p></details>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function familyShiftDayV1(day,delta){
+ const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+delta);return date.toISOString().slice(0,10);
+}
+function familyShiftMonthV1(day,delta){
+ const date=new Date(day.slice(0,7)+'-01T12:00:00Z');date.setUTCMonth(date.getUTCMonth()+delta);return date.toISOString().slice(0,10);
+}
+function familyMondayOffsetV1(day){return (new Date(day+'T12:00:00Z').getUTCDay()+6)%7;}
+function familyAttendanceRangeV1(date,period){
+ if(period==='all'||!date)return null;
+ if(period==='month')return [date.slice(0,7)+'-01',familyShiftMonthV1(date,1)];
+ const start=familyShiftDayV1(date,-familyMondayOffsetV1(date));
+ return [start,familyShiftDayV1(start,7)];
+}
+function familyEventOverlapsV1(event,start,end){
+ return event.event_date<end&&(event.end_date||event.event_date)>=start;
+}
+function familyDateLabelV1(day){return day.replace(/^(\d{4})-(\d{2})-(\d{2})$/,(_,y,m,d)=>y+'年'+Number(m)+'月'+Number(d)+'日');}
+function renderFamilyDaysV1(grid,range,period,visibleEvents,today,selectedDay,onSelect,menus=[]){
+ grid.replaceChildren();
+ for(const weekday of ['月','火','水','木','金','土','日']){
+  const label=document.createElement('span');label.textContent=weekday;label.setAttribute('aria-hidden','true');grid.append(label);
+ }
+ if(period==='month')for(let n=familyMondayOffsetV1(range[0]);n>0;n--)grid.append(document.createElement('span'));
+ for(let day=range[0];day<range[1];day=familyShiftDayV1(day,1)){
+  const end=familyShiftDayV1(day,1),dayButton=document.createElement('button'),count=visibleEvents.filter(event=>familyEventOverlapsV1(event,day,end)).length;
+  dayButton.type='button';dayButton.dataset.familyDay=day;dayButton.textContent=String(Number(day.slice(-2)));
+  const menuCount=menus.filter(menu=>menu.training_date===day).length;
+  dayButton.setAttribute('aria-label',familyDateLabelV1(day)+' '+['月','火','水','木','金','土','日'][familyMondayOffsetV1(day)]+'曜日、出欠対象'+count+'件'+(menuCount?'、練習メニュー'+menuCount+'件':''));
+  if(menuCount){const badge=document.createElement('small');badge.textContent='練'+menuCount;badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
+  dayButton.setAttribute('aria-pressed',String(day===selectedDay));
+  if(day===today)dayButton.setAttribute('aria-current','date');
+  if(count){const badge=document.createElement('small');badge.textContent=count+'件';badge.setAttribute('aria-hidden','true');dayButton.append(badge);}
+  const value=day;dayButton.onclick=()=>onSelect(value);grid.append(dayButton);
+ }
+}
+const today='2026-12-20';
+const data=[
+ {event_date:today,title:'日曜練習',child:0,absent:true},
+ {event_date:today,title:'記録会',child:0},
+ {event_date:'2026-12-23',title:'水曜練習',child:1,absent:true},
+ {event_date:'2026-12-26',end_date:'2026-12-28',title:'冬合宿',child:0},
+ {event_date:'2027-01-05',title:'年始練習',child:0}
+];
+const sharedMenus=[
+ {training_date:'2026-12-22',name:'ジョグ30分',detail:'最後に流しを3本。',child:0},
+ {training_date:'2026-12-22',name:'補強メニュー',detail:'片脚スクワットと体幹。',child:0},
+ {training_date:'2026-12-22',name:'フォーム練習',detail:'姿勢を意識して流しを5本。',child:1}
+];
+let selectedDay='';
+function drawEvents(focusDay=''){
+ const d=$('date').value||today,p=$('period').value,range=familyAttendanceRangeV1(d,p);
+ const isParent=$('parent').getAttribute('aria-pressed')==='true';
+ const child=isParent?$('child').selectedIndex:0;
+ const eligible=data.filter(event=>event.child===child),menus=sharedMenus.filter(menu=>menu.child===child);
+ $('date').disabled=!range;$('calendar').hidden=!range;$('clear').hidden=!selectedDay;
+ if(range){
+  $('prev').textContent=p==='week'?'前の週':'前の月';$('next').textContent=p==='week'?'次の週':'次の月';
+  $('range').textContent=(p==='month'?range[0].slice(0,4)+'年'+Number(range[0].slice(5,7))+'月':range[0]+' の週')+(selectedDay?' ／ '+familyDateLabelV1(selectedDay):'');
+  renderFamilyDaysV1($('days'),range,p,eligible,today,selectedDay,day=>{selectedDay=day===selectedDay?'':day;drawEvents(day);},menus);
+  if(focusDay)Array.from($('days').querySelectorAll('button')).find(el=>el.dataset.familyDay===focusDay)?.focus();
+ }
+ $('viewer').textContent=isParent?$('child').value+' の予定':'自分の予定';
+ $('publishedMenus').hidden=!range;
+ $('menuList').replaceChildren();
+ if(range){
+  const selected=menus.filter(row=>selectedDay?row.training_date===selectedDay:row.training_date>=range[0]&&row.training_date<range[1]);
+  if(!selected.length)$('menuList').textContent='公開済みの練習メニューはありません。';
+  for(const row of selected){
+   const card=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('p');
+   summary.textContent=familyDateLabelV1(row.training_date)+' ／ '+row.name;body.textContent=row.detail;card.append(summary,body);$('menuList').append(card);
+  }
+ }
+ $('events').replaceChildren();
+ for(const row of eligible.filter(event=>!range||familyEventOverlapsV1(event,selectedDay||range[0],selectedDay?familyShiftDayV1(selectedDay,1):range[1]))){
+  const event=document.createElement('article'),heading=document.createElement('h3'),label=document.createElement('label'),select=document.createElement('select');
+  heading.textContent=(row.end_date?row.event_date+'〜'+row.end_date:row.event_date)+' ／ '+row.title;label.textContent='出欠';
+  for(const value of ['参加','不参加','未定'])select.add(new Option(value));
+  if(row.absent)select.value='不参加';
+  label.append(select);event.append(heading,label);
+  if(row.absent){
+   const from=document.createElement('button');from.type='button';from.textContent='この欠席から振替申請';from.onclick=()=>openMakeupDemo(row);event.append(from);
+  }
+  $('events').append(event);
+ }
+ if(!$('events').children.length)$('events').textContent=selectedDay?'この日に出欠対象の予定はありません。':'選んだ期間に出欠対象の予定はありません。';
+}
+function move(delta){
+ const value=$('date').value||today,nextDate=$('period').value==='week'?familyShiftDayV1(value,7*delta):familyShiftMonthV1(value,delta);
+ if(nextDate<$('date').min||nextDate>$('date').max)return;$('date').value=nextDate;
+ selectedDay='';drawEvents();
+}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('today').onclick=()=>{$('date').value=today;selectedDay=today;drawEvents(today);};
+$('clear').onclick=()=>{const day=selectedDay;selectedDay='';drawEvents(day);};
+function setRole(parent){
+ $('student').setAttribute('aria-pressed',String(!parent));$('parent').setAttribute('aria-pressed',String(parent));
+ $('childPicker').hidden=!parent;$('write').hidden=parent;
+ $('diaryChildPicker').hidden=!parent;$('goWrite').hidden=parent;drawDiaryDemo();
+ $('goDiary').textContent=parent?'お子さんの記録':'練習日誌・競技記録';
+ $('makeup').open=false;selectedDay='';drawEvents();
+}
+$('student').onclick=()=>setRole(false);$('parent').onclick=()=>setRole(true);
+$('period').onchange=()=>{if(selectedDay)$('date').value=selectedDay;selectedDay='';drawEvents();};
+$('date').onchange=()=>{if(!$('date').validity.valid)$('date').value=today;selectedDay='';drawEvents();};
+$('child').onchange=()=>{$('makeup').open=false;selectedDay='';drawEvents();};
+$('goSchedule').onclick=()=>{$('diary').hidden=true;$('schedule').hidden=false;$('scheduleHeading').focus();};
+function drawDiaryDemo(){
+ const second=$('parent').getAttribute('aria-pressed')==='true'&&$('diaryChild').selectedIndex===1;
+ const date=second?'2026-12-19':'2026-12-18';
+ $('demoLogDate').dateTime=date;$('demoLogDate').textContent=familyDateLabelV1(date);
+ $('demoLogDistance').textContent=second?'実走距離 0 km':'実走距離 4.2 km';
+ $('demoLogDuration').hidden=second;
+ $('demoLogText').textContent=second?'室内でフォームと補強。':'ジョグと流し2本。';
+ $('demoLogExtras').open=false;$('demoLogExtras').hidden=second;
+}
+$('diaryChild').onchange=drawDiaryDemo;$('goPast').onclick=()=>$('pastHeading').focus();$('goWrite').onclick=()=>$('writeHeading').focus();
+$('goDiary').onclick=()=>{$('schedule').hidden=true;$('diary').hidden=false;$('diaryHeading').focus();};
+function openMakeupDemo(row){
+ const child=$('parent').getAttribute('aria-pressed')==='true'?$('child').selectedIndex:0;
+ const source=$('demoMakeupSource'),target=$('demoMakeupTarget');
+ source.replaceChildren(new Option('欠席した予定を選択',''),new Option(child===0?'12月18日 横浜練習':'12月19日 世田谷練習','past'));
+ for(const event of data.filter(e=>e.child===child&&e.absent))source.add(new Option(event.event_date+' ／ '+event.title,event.event_date));
+ if(row?.child===child)source.value=row.event_date;
+ target.replaceChildren(new Option('振替希望日を選択',''),new Option('12月24日 平日練習','weekday'),new Option('12月27日 週末練習','weekend'));
+ $('makeup').open=true;$('makeup').querySelector('summary').focus();
+}
+$('goMakeup').onclick=()=>openMakeupDemo();
+setRole(false);
+</script>
