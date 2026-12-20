@@ -38,6 +38,7 @@ create policy own_fixture_memberships on public.team_members for select to authe
 
 SQL
 psql_fixture < drafts/team_locations.sql
+psql_fixture < drafts/location_weekdays_105.sql
 psql_fixture < drafts/training_diary_venue.sql
 psql_fixture < drafts/training_ranking_preferences.sql
 psql_fixture < drafts/shared_distance_ranking.sql

@@ -407,6 +407,12 @@ class TrainingApi:
         elif url.path == "/rest/v1/athlete_locations":
             route.fulfill(json=[dict(athlete_id="a",location_id="世田谷")]+[dict(athlete_id="sibling",location_id=n) for n in self.sites])
         elif url.path == "/rest/v1/team_locations":
+            if request.method=="PATCH":
+                assert self.role=="coach"
+                site=parse_qs(url.query)["id"][0][3:]
+                self.weekdays[site]=request.post_data_json["practice_days"]
+                route.fulfill(json=[dict(id=site,practice_days=self.weekdays[site])])
+                return
             if request.method == "POST":
                 assert request.post_data_json == {"name":"新拠点","team_id":"fixture-team"}
                 self.sites.append("新拠点")
@@ -414,7 +420,7 @@ class TrainingApi:
                 return
             assert request.method == "GET"
             names = self.sites if parse_qs(url.query)["team_id"]==["eq.fixture-team"] else ["別チーム拠点"]
-            route.fulfill(json=[dict(id=name, name=name, is_active=True) for name in names])
+            route.fulfill(json=[dict(id=name, name=name, is_active=True,practice_days=getattr(self,"weekdays",{}).get(name)) for name in names])
         elif url.path == "/rest/v1/competition_records":
             filters = parse_qs(url.query)
             if self.competition_picker:
@@ -855,6 +861,38 @@ def check_invites(page, api):
           Object.values(storage).some(value => String(value).includes(code)))""",
         INVITE_CODE,
     )
+
+
+def check_site_days(page,api):
+    api.weekdays={}
+    page.locator("#scheduleTab49").click()
+    cal=page.locator("#seasonSchedule037")
+    cal.get_by_role("button",name="拠点ごとの練習曜日を設定").click()
+    for site,days in [("世田谷",["火曜","金曜"]),("横浜",["木曜"])]:
+        line=page.locator("#locationRows58 .item").filter(has_text=site)
+        for day in days:
+            line.get_by_label(day).check()
+        line.get_by_role("button",name="練習曜日を保存").click()
+        expect(line).to_contain_text("保存しました。"+site)
+    assert api.weekdays=={"世田谷":36,"横浜":16}
+    page.locator("#scheduleTab49").click()
+    cal.get_by_label("予定の絞り込み").select_option("site:世田谷")
+    expect(cal.locator('[data-log-date="2026-12-01"] .siteDay105')).to_be_visible()
+    expect(cal.locator('[data-log-date="2026-12-03"] .siteDay105')).to_have_count(0)
+    cal.get_by_label("予定の絞り込み").select_option("site:横浜")
+    expect(cal.locator('[data-log-date="2026-12-03"] .siteDay105')).to_be_visible()
+    page.locator("#logout20").click()
+    api.role="athlete"
+    login(page)
+    page.locator("#scheduleTab49").click()
+    cal.locator(".week90 summary").click()
+    cal.get_by_label("通い方（必須）").select_option("weekly")
+    expect(cal.get_by_label("木曜",exact=True)).to_be_disabled()
+    expect(cal.get_by_label("金曜",exact=True)).to_be_enabled()
+    page.locator("#logout20").click()
+    api.role="coach"
+    api.weekdays={}
+    login(page)
 
 
 def check_holiday(page,api):
@@ -1675,6 +1713,7 @@ def main():
             login(page)
             expect(page.locator("#homeTab45")).to_have_attribute("aria-pressed", "true")
             expect(page.locator("#familyQuickV1 button").first).to_have_text("自己ベストを入力")
+            check_site_days(page,api)
             check_coach_home_attendance(page)
             check_home_load_isolation(page, api)
             page.locator("#adminTab51").click()
