@@ -62,7 +62,7 @@ function createTeamNotes052(root, request) {
     const pollArea = el('section');
     pollArea.id = 'teamPolls052';
     root.append(pollArea);
-    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button, publishing});
+    renderTeamPolls052(pollArea, {request, team, coach, parent, valid, el, button, publishing});
     const chat = el('details');
     chat.id = 'teamChat052';
     const chatArea = el('section');
@@ -289,7 +289,7 @@ function createTeamNotes052(root, request) {
 }
 
 /* Anonymous results are enforced and redacted by the server, not by this renderer. */
-function renderTeamPolls052(root, {request, team, coach, valid, el, button, publishing}) {
+function renderTeamPolls052(root, {request, team, coach, parent = false, valid, el, button, publishing}) {
   const rpc = (action, fields = {}) => request('/rest/v1/rpc/team_poll_' + action + '_052', {
     method:'POST', body:JSON.stringify({p_team:team,...fields})
   });
@@ -302,8 +302,9 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
   };
   const status = el('p'), results = el('div');
   status.setAttribute('role','status');
-  const refresh = button('投票を更新');
-  root.append(el('h2','チーム投票'),refresh,status,results);
+  const refresh = button(parent ? '投票の状況を確認する' : '投票を更新');
+  if(parent) refresh.style.minHeight='44px';
+  root.append(el('h2',parent ? 'チームからの投票' : 'チーム投票'),refresh,status,results);
   let loadVersion = 0;
   refresh.onclick = () => { if (valid()) load(); };
   const write = async (action, payload, buttons, message) => {
@@ -320,12 +321,15 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
       if (error?.isAccessError || error?.code==='42501') {
         ++loadVersion;
         results.replaceChildren();
-        status.textContent='投票の権限を確認できません。「投票を更新」で再確認してください。';
+        status.textContent=parent ? '投票を表示できません。チームへの参加状況をご確認ください。'
+          : '投票の権限を確認できません。「投票を更新」で再確認してください。';
         return;
       }
-      message.textContent = error?.code==='22023' && action==='vote'
-        ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
-        : '操作結果を確認できません。投票一覧を更新してご確認ください。';
+      message.textContent = parent
+        ? '回答が反映されたか確認できません。再送する前に「投票の状況を確認する」を押してください。'
+        : error?.code==='22023' && action==='vote'
+          ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
+          : '操作結果を確認できません。投票一覧を更新してご確認ください。';
     } finally {
       buttons.forEach(b=>b.disabled=false);
     }
@@ -367,10 +371,18 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
     const card=el('article'), form=el('form'), group=el('fieldset'), msg=el('p');
     card.className='item';msg.setAttribute('role','status');
     const deadline=new Date(new Date(row.deadline).getTime()-1)
-      .toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo'});
-    card.append(el('h3',row.title),el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
+      .toLocaleDateString('ja-JP',parent
+        ? {year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tokyo'}
+        : {timeZone:'Asia/Tokyo'});
+    card.append(el('h3',row.title));
+    if(parent) {
+      card.style.overflowWrap='anywhere';
+      const state=el('strong',row.closed?'締め切りました':row.myChoices.length?'回答済み':'まだ回答していません');
+      card.append(state,el('p','回答期限：'+deadline+'（日本時間） ／ 匿名'));
+      if(row.myChoices.length) card.append(el('p','送信済みの回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+    } else card.append(el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
     if(row.closed) {
-      if(row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+      if(!parent&&row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
       if(!Array.isArray(row.totals)) card.append(el('p','回答が3人未満のため、結果は表示されません。'));
       else {
         const list=el('ul');
@@ -379,16 +391,35 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
       }
       return card;
     }
-    group.append(el('legend',row.multiple?'複数回答可':'1つ選択'));
+    group.append(el('legend',parent
+      ? (row.multiple?'当てはまるものを選んでください（複数選べます）':'1つ選んでください')
+      : (row.multiple?'複数回答可':'1つ選択')));
+    if(parent)group.style.minWidth='0';
     const options=row.options.map((name,i)=>{
       const label=el('label'), input=el('input');
       input.type=row.multiple?'checkbox':'radio';input.name='poll-'+row.id;
       input.checked=row.myChoices.includes(i+1);
+      if(parent){
+        Object.assign(label.style,{display:'flex',alignItems:'center',gap:'.5em',minHeight:'44px'});
+        Object.assign(input.style,{width:'auto',margin:'0',flexShrink:'0'});
+      }
       label.append(input,' '+name);group.append(label);return input;
     });
-    const save=button('回答を保存');save.type='submit';
+    const save=button(parent ? (row.myChoices.length?'回答の変更を送信する':'回答を送信する') : '回答を保存');
+    save.type='submit';
     const clear=button('回答を取り消す'),close=button('投票を締め切る');
-    form.append(group,save);
+    form.append(group);
+    if(parent){
+      save.style.minHeight=clear.style.minHeight='44px';
+      const draft=el('p');draft.setAttribute('role','status');
+      form.append(draft);
+      group.onchange=()=>{
+        const chosen=options.flatMap((node,i)=>node.checked?[i+1]:[]);
+        draft.textContent=chosen.length!==row.myChoices.length||chosen.some(n=>!row.myChoices.includes(n))
+          ? 'この選択はまだ送信されていません。' : '';
+      };
+    }
+    form.append(save);
     if(row.myChoices.length)form.append(clear);
     if(coach)form.append(close);
     card.append(form,msg);
@@ -418,7 +449,7 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
       }
       if (!valid() || step!==loadVersion) return;
     }
-    status.textContent='投票を取得中…';
+    status.textContent=parent?'投票を読み込んでいます…':'投票を取得中…';
     try {
       const rows=await rpc('list',after?{p_before:after.createdAt,p_cursor:after.id}:{});
       if (!valid()||step!==loadVersion) return;
@@ -438,12 +469,13 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
         more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
         results.append(more);
       }
-      status.textContent=rows.length||after?'':'チーム投票はまだありません。';
+      status.textContent=rows.length||after?'':parent?'回答できる投票はまだありません。':'チーム投票はまだありません。';
     } catch {
       if(valid()&&step===loadVersion){
         // A failed refresh may reflect revoked membership, even on later pages.
         results.replaceChildren();
-        status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
+        status.textContent=parent?'投票を読み込めませんでした。「投票の状況を確認する」からやり直せます。'
+          : '投票を取得できません。「投票を更新」で再確認してください。';
       }
     }
   }
