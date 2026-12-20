@@ -22,34 +22,43 @@ function createTeamNotes052(root, request) {
       chatWrites = new Map();
     }
   }
-  function open(memberships, isSession, checkChatCutover = false) {
+  function open(memberships, isSession, checkChatCutover = false, focus = '') {
     clear();
     const current = generation, valid = () => current === generation && isSession();
-    const heading = el('h2', 'チームノート');
+    const membership = memberships.find(m => m.teams.id === selected) ?? memberships[0];
+    const parent = membership?.role === 'parent';
+    const heading = el('h2', parent ? 'チームからのお知らせ' : 'チームノート');
     root.append(heading);
     if (!memberships.length) {
       root.append(el('p', '参加中のチームがありません。'));
       return;
     }
-    const label = el('label', 'チーム'), select = el('select'), refresh = button('ノートを更新');
+    const label = el('label', parent ? '表示するチーム' : 'チーム'), select = el('select'), refresh = button('ノートを更新');
     for (const {teams} of memberships) select.add(new Option(teams.name, teams.id));
     select.value = memberships.some(m => m.teams.id === selected) ? selected : memberships[0].teams.id;
     selected = select.value;
-    const rerender = () => {
+    const rerender = (focus = '') => {
       if (!valid()) return;
       selected = select.value;
-      open(memberships, isSession, checkChatCutover);
+      open(memberships, isSession, checkChatCutover, focus);
     };
-    select.onchange = rerender;
-    refresh.onclick = rerender;
+    select.onchange = () => rerender(parent ? 'team' : '');
+    refresh.onclick = () => rerender();
     const status = el('p'), results = el('div');
     status.setAttribute('role', 'status');
     label.append(select);
-    root.append(label, refresh, status, results);
+    root.append(label, refresh, status);
+    if (parent) {
+      select.style.minHeight = refresh.style.minHeight = '44px';
+      status.className = 'muted';
+      root.append(el('p', 'コーチがチーム全体に伝えたいことをまとめています。'));
+    }
+    root.append(results);
+    if (focus === 'team') select.focus({preventScroll:true});
     const team = selected;
     // An old session's completion must never unlock a newer session's form.
     const pendingNotes = noteWrites;
-    const coach = memberships.find(m => m.teams.id === team)?.role === 'coach';
+    const coach = membership?.role === 'coach';
     const pollArea = el('section');
     pollArea.id = 'teamPolls052';
     root.append(pollArea);
@@ -62,7 +71,7 @@ function createTeamNotes052(root, request) {
     chat.addEventListener('toggle',() => {
       if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,valid,el,button,chatWrites,checkChatCutover});
     });
-    let invalidated = false;
+    let invalidated = false, parentLoading = false, refreshed = false;
     const notesValid = () => !invalidated && valid();
     function invalidateNotes(message) {
       // Ignore outstanding page loads until the user refreshes the notes.
@@ -70,6 +79,15 @@ function createTeamNotes052(root, request) {
       results.replaceChildren();
       status.textContent = message;
     }
+    const dateFormat = parent ? new Intl.DateTimeFormat('ja-JP', {
+      year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Tokyo',
+    }) : null;
+    const failureCopy = 'お知らせを読み込めませんでした。通信を確認してから、もう一度お試しください。';
+    const retryNotes = () => {
+      status.textContent = failureCopy;
+      refresh.textContent = 'お知らせをもう一度読み込む';
+    };
+    if (parent) refresh.textContent = 'お知らせを更新する';
     const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
     const text = (tag, caption, max, val) => {
       const label = el('label', caption), field = el(tag);
@@ -156,7 +174,7 @@ function createTeamNotes052(root, request) {
         try { await pending; } catch { /* Reconcile by reading the current list. */ }
         if (!notesValid()) return;
       }
-      status.textContent = '取得中…';
+      status.textContent = parent ? 'お知らせを読み込んでいます…' : '取得中…';
       const rows = await request(endpoint + paramsForPage);
       if (!notesValid()) return;
       if (!Array.isArray(rows)) throw Error('Unexpected notes response');
@@ -166,19 +184,44 @@ function createTeamNotes052(root, request) {
         results.replaceChildren();
         return load();
       }
-      status.textContent = rows.length || after ? '' : 'チームノートはまだありません。';
+      status.textContent = rows.length || after
+        ? (parent && refreshed && !after ? 'お知らせを更新しました。' : '')
+        : (parent ? 'コーチからのお知らせはまだありません。' : 'チームノートはまだありません。');
       if (coach && !after) {
         const create = el('details');
         create.append(el('summary','新しいノートを書く'),
           el('p','チーム全体に公開されます。選手個人に関する情報は書かないでください。'), formFor(null));
         results.append(create);
       }
+      let firstHeading;
       for (const row of rows.slice(0,50)) {
         const card = el('article'), body = el('p', row.body);
         card.className = 'item';
         body.style.whiteSpace = 'pre-wrap';
         body.style.overflowWrap = 'anywhere';
-        card.append(el('h3', (row.pinned ? '【固定】' : '') + row.title),body);
+        const title = el('h3', (!parent && row.pinned ? '【固定】' : '') + row.title);
+        if (parent) {
+          card.style.overflowWrap = 'anywhere';
+          title.tabIndex = -1;
+          firstHeading ??= title;
+          if (row.pinned) {
+            const pin = el('strong', '上に固定されたお知らせ');
+            card.append(pin);
+          }
+        }
+        card.append(title);
+        if (parent && row.updated_at) {
+          const date = new Date(row.updated_at);
+          if (Number.isFinite(date.getTime())) {
+            const updated = el('p', '更新：');
+            const time = el('time', dateFormat.format(date));
+            time.dateTime = date.toISOString();
+            updated.className = 'muted';
+            updated.append(time);
+            card.append(updated);
+          }
+        }
+        card.append(body);
         if (coach) {
           const edit = el('details');
           edit.append(el('summary','ノートを編集'),formFor(row));
@@ -187,26 +230,60 @@ function createTeamNotes052(root, request) {
         results.append(card);
       }
       if (rows.length > 50) {
-        const more = button('続きのノートを表示');
+        const more = button(parent ? 'さらにお知らせを見る' : '続きのノートを表示');
+        if (parent) more.style.minHeight = '44px';
         more.onclick = async () => {
-          if (!notesValid() || more.disabled) return;
+          if (!notesValid() || more.disabled || parentLoading) return;
+          const hadFocus = document.activeElement === more;
+          if (parent) setParentLoading(true);
           more.disabled = true;
-          try { await load(rows[49]); more.remove(); }
+          try {
+            const next = await load(rows[49]);
+            if (!notesValid()) return;
+            const active = document.activeElement;
+            more.remove();
+            if (parent && hadFocus && (active === more || active === document.body)) next?.focus();
+          }
           catch {
             if (!notesValid()) return;
             results.replaceChildren();
-            status.textContent = '続きのノートを取得できません。「ノートを更新」で再確認してください。';
+            if (parent) {
+              retryNotes();
+              if (hadFocus && document.activeElement === document.body) refresh.focus();
+            } else status.textContent = '続きのノートを取得できません。「ノートを更新」で再確認してください。';
           }
-          finally { more.disabled = false; }
+          finally { more.disabled = false; if (parent) setParentLoading(false); }
         };
         results.append(more);
       }
+      return firstHeading;
     };
-    load().catch(() => {
+    function setParentLoading(busy) {
+      parentLoading = busy;
+      refresh.setAttribute('aria-disabled', String(busy));
+    }
+    function failed() {
       if (!notesValid()) return;
       results.replaceChildren();
-      status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
-    });
+      if (parent) retryNotes();
+      else status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
+    }
+    const readParentNotes = () => {
+      if (!notesValid() || parentLoading) return;
+      setParentLoading(true);
+      refresh.textContent = 'お知らせを更新する';
+      results.replaceChildren();
+      load().catch(failed).finally(() => setParentLoading(false));
+    };
+    if (parent) {
+      refresh.onclick = () => {
+        if (!notesValid() || parentLoading) return;
+        refreshed = true;
+        refresh.focus({preventScroll:true});
+        readParentNotes();
+      };
+      readParentNotes();
+    } else load().catch(failed);
   }
   return {clear, open};
 }
