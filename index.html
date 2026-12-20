@@ -47,6 +47,9 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #cloud20 .schedule-grid037 .log-mark92{background:#992052;color:white;border-radius:5px;padding:2px 0;line-height:1.25}
 #cloud20 .delete93 button{color:#991538;background:#fff1f5;border:1px solid #d37a96;min-height:44px;font-weight:bold}
 #cloud20 .homeDiary93 summary{overflow-wrap:anywhere;background:#fff2f7}
+#cloud20 #familyQuickV1 button.primary{background:#ac1e5c;color:white;border-color:#ac1e5c}
+#development038>summary{color:#8e1748;font-weight:700;font-size:1.05rem}
+#development038 .pb92 h4{margin:0 0 10px}
 .pb92{border:1px solid #edbed2;border-radius:16px;padding:14px;margin-bottom:18px;background:white;overflow-wrap:anywhere}
 .pb92>h3{color:#962153;margin:0 0 12px}
 .pb92 input,.pb92 select{font-size:16px;max-width:100%;min-width:0}
@@ -309,8 +312,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
 <p id="registerStatus23" role="status"></p>
 </details><div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><details id="notices48"><summary>お知らせ <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
-<div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary>選手育成・成長レポート</summary>
-<img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
+<div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary>自己ベスト・選手育成・成長レポート</summary>
 <div id="developmentBody038"></div></details><details id="reflectionCoach052" class="diary036" hidden><summary>振り返りの設定・担当選手</summary><div id="reflectionCoachBody052"></div></details><details id="staffDashboard040" class="diary036" hidden><summary>監督・スタッフ用ダッシュボード</summary>
 <img class="diary-brand036" src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024">
 <div id="staffDashboardBody040"></div></details><details id="teamReports046" class="diary036" hidden><summary>年度活動・収支報告書</summary><div id="teamReportsBody046"></div></details><details id="staffOperations045" class="diary036" hidden><summary>スタッフ・顧問の運営記録</summary><div id="staffOpsBody045"></div></details><details id="clubTrial042" class="diary036" hidden><summary>体験申込・入会管理</summary><div id="clubTrialBody042"></div></details><details id="clubFinance041" class="diary036" hidden><summary>陸上クラブの経営・収支管理</summary><div id="clubFinanceBody041"></div></details><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><section id="locationAdmin58"><h2>拠点管理</h2><p>拠点を登録し、選手ごとに所属拠点を設定します。</p><form id="locationCreate58"><label>新しい拠点名<input id="locationName58" maxlength="80" required placeholder="例：世田谷"></label><button class="primary" type="submit">拠点を追加</button></form><p id="locationStatus58" role="status"></p><div id="locationRows58"></div></section><details id="gradeReview71"><summary>年度更新・学年一括変更</summary><p>進級後の学年を確認できます。登録内容は変わりません。高校3年生と休会中の選手は個別に確認してください。</p><button type="button" id="gradeReviewRefresh71">候補を読み込む</button><div id="gradeReviewRows71" role="status"></div></details><section id="dashboard51"><h2>チームダッシュボード</h2><p id="dashboardCounts51" role="status"></p></section><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">クラウド練習メニューへ</a></p><form id="form21" tabindex="-1" aria-label="選手登録"><label>氏名<input id="name21" required maxlength="100"></label><label>競技区分<select id="competitionCategory70"><option value="">未設定</option><option value="male">男子</option><option value="female">女子</option></select></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集をキャンセル</button></form><button class="soft" id="verifyAthlete21" type="button" hidden>選手の登録状況を確認する</button><p id="writeStatus21" role="status"></p><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
@@ -1412,9 +1414,19 @@ function renderFamilyQuickV1(coach,tab){
  const section=$('familyQuickV1'),group=section.lastElementChild;
  const roles=new Set(teamNotesMembership052.map(row=>row.role));
  const athlete=roles.has('athlete'),parent=roles.has('parent');
- section.hidden=coach||(!athlete&&!parent)||tab!=='home';
+ section.hidden=(!coach&&!athlete&&!parent)||tab!=='home';
  group.replaceChildren();
  if(section.hidden)return;
+ const best=scheduleButton037(coach||athlete?'自己ベストを入力':'お子さんの自己ベストを確認',()=>{
+  chooseCloudTab49('records');
+  const panel=$('development038');
+  panel.open=true;
+  panel.querySelector('summary').focus({preventScroll:true});
+  panel.scrollIntoView({block:'start'});
+ });
+ best.className='primary';
+ group.append(best);
+ if(coach)return;
  const items=[['練習・大会の出欠','schedule','scheduleTab49'],
   [athlete?'練習日誌・競技記録':'お子さんの記録','records','recordsTab49'],
   ['チームからの連絡','contact','contactTab49']];
@@ -2492,7 +2504,7 @@ async function openDevelopment038(){
   if(!teams.size){managed.append(scheduleElement037('p','選手の育成記録は所属チームから利用できます。'));return;}
   const team=scheduleSelect037('育成記録のチーム',[...teams].map(([id,t])=>[id,t.name]));
   const selection=document.createElement('div'),personal=document.createElement('div');
-  top.append(scheduleElement037('h3','自己ベスト'),team.wrap,personal);
+  top.append(team.wrap,personal);
   if(teams.size===1)team.wrap.remove();
   managed.replaceChildren(scheduleElement037('p','担当者登録用の自分のアカウントID：'+uid),selection);
   async function chooseTeam(){
@@ -4574,8 +4586,8 @@ function competitionEntry66(root,team,athlete,coach,current,reload,pb=false){con
  save.type='submit';save.className='primary';
  if(pb){
   value.parentElement.firstChild.textContent='自己ベスト（記録）';
-  form.prepend(title,event.parentElement,unit.parentElement,value.parentElement);
-  title.after(scheduleElement037('p',coach?'承認済みの公式記録から種目別の自己ベストを表示します。':'競技記録として申請します。コーチが承認した公式記録から自己ベストを表示します。'));
+  form.prepend(title,event.parentElement,value.parentElement,unit.parentElement);
+  value.parentElement.after(scheduleElement037('p',coach?'承認済みの公式記録から種目別の自己ベストを表示します。':'競技記録として申請します。コーチが承認した公式記録から自己ベストを表示します。'));
  }
  const saveLabel=pb?(coach?'自己ベストを登録して承認':'自己ベストを申請'):coach?'登録して承認':'記録を登録';
  verify.type='button';verify.textContent='登録状況を確認する';status.setAttribute('role','status');
