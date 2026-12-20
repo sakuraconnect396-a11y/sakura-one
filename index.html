@@ -60,6 +60,13 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 .pb92>h3{color:#962153;margin:0 0 12px}
 .pb92 input,.pb92 select{font-size:16px;max-width:100%;min-width:0}
 #seasonSchedule037 .week90,#seasonSchedule037 .absence90{padding:12px;margin:10px 0;border-radius:14px;border:1px solid #e7bacc;background:#fff7fa;scroll-margin:15px}
+#seasonSchedule037 .upcoming97{margin:10px 0 14px;border-radius:12px;background:#fff1f7;padding:10px}
+#seasonSchedule037 .upcoming97 summary{font-size:15px;font-weight:bold;color:#8f1949;min-height:44px;align-content:center}
+#cloud20 .upcoming97 button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;background:white;color:#242028;margin:6px 0;padding:12px 9px;min-height:48px;text-align:left;overflow-wrap:anywhere}
+#cloud20 .upcoming97 strong,#cloud20 .state97{color:#13634b;white-space:nowrap}
+#cloud20 .state97{display:block;margin-bottom:6px;white-space:normal}
+#cloud20 [data-state="欠席"] strong,#cloud20 .state97[data-state="欠席"]{color:#b41a47}
+#cloud20 [data-state="未定"] strong,#cloud20 .state97[data-state="未定"]{color:#865309}
 #seasonSchedule037 .week90 summary{font-weight:bold;color:#922256}
 #cloud20 #seasonSchedule037 .week90 fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;padding:0;margin:12px 0;min-inline-size:0}
 #cloud20 #seasonSchedule037 .week90 fieldset[hidden]{display:none}
@@ -1257,7 +1264,7 @@ function appendMakeup50(panel,team,athlete,session){
  sourceLabel.textContent='欠席した予定';targetLabel.textContent='振替希望日';sourceLabel.append(source);targetLabel.append(target);
  source.add(new Option('欠席した予定を選択',''));target.add(new Option('振替希望日を選択',''));
  guide.setAttribute('role','status');msg.setAttribute('role','status');
- for(const e of events){
+ for(const e of [...events].sort((a,b)=>a.event_date.localeCompare(b.event_date))){
   if(e.event_type==='practice'&&assigned.get(e.id)==='absent'&&!usedSources.has(e.id))source.add(new Option(label(e),e.id));
   if(['practice','makeup'].includes(e.event_type)&&e.event_date>=trainingToday039()&&!assigned.has(e.id)&&!usedTargets.has(e.id))target.add(new Option(label(e),e.id));
  }
@@ -1307,7 +1314,7 @@ function appendMakeup50(panel,team,athlete,session){
   if(session!==token||!section.isConnected||section.hidden)return;
   requestedSource=preferredSource||'';
   if(section.open)load(requestedSource);else section.open=true;
-  head.focus();
+  head.focus();section.scrollIntoView({block:'start'});
  };
 }
 const decidingMakeup50=new Set();
@@ -1667,6 +1674,7 @@ function appendMemberAthlete035(panel,team,athlete,role,session){
  const {section,root}=appendAttendance44(panel,team,athlete,session,id=>openMakeup?.(id),writeDiary);
  if(athlete.status==='active'){
   openMakeup=appendMakeup50(panel,team,athlete,session);
+  section.makeup97={team,id:athlete.id,open:openMakeup};
   const link=document.createElement('button');
   link.type='button';link.className='soft';link.textContent='振替の申請・確認へ';link.style.minHeight='44px';
   link.onclick=()=>openMakeup();
@@ -1937,11 +1945,39 @@ function familyWeek90(view,team,person,people,coach,current,draw){
    if(!view.querySelector('[data-entry]'))draw();
   }catch{if(valid())status.replaceChildren('出欠設定を取得できませんでした。',scheduleButton037('出欠設定を再取得',load));}
  }
+ const state97=row=>row?.status==='absent'?'欠席':row?.status==='undecided'?'未定':'参加予定';
+ function upcoming(root,first,locations,selectDay){
+  if(!ready||!family())return;
+  const start=trainingToday039(),end=familyShiftMonthV1(first,1);
+  if(end<=start)return;
+  const list=scheduleElement037('details');list.className='upcoming97';
+  const title=scheduleElement037('summary');list.append(title);
+  let count=0,absences=0;
+  const add=(date,row,absent)=>{
+   const e=row?.team_events,day=e?.event_date||date;
+   const label=absent?'欠席':state97(row);
+   const button=scheduleButton037('',()=>selectDay(date,row?.event_id||''));
+   button.dataset.state=label;
+   const name=[day.slice(5).replace('-','/')+'（'+'日月火水木金土'[new Date(day+'T12:00:00').getDay()]+'）',e?.start_time?.slice(0,5),e?.title||'通う日',locations.get(e?.calendar_location_id)||e?.location].filter(Boolean).join(' ');
+   button.append(scheduleElement037('span',name),scheduleElement037('strong',label+' ›'));
+   list.append(button);count++;if(absent)absences++;
+  };
+  for(let d=first<start?start:first;d<end;d=shiftDay039(d,1)){
+   const rows=assigned(d);
+   for(const r of rows)if(r.team_events.event_date===d||d===(first<start?start:first))add(d,r,r.status==='absent');
+   const existing=notice(d,person.value);
+   if(existing||matches(d)&&!rows.some(r=>r.team_events.event_type==='practice'))add(d,null,!!existing);
+  }
+  title.textContent='出欠の確認・変更・振替（'+count+'件 ／ 欠席'+absences+'件）';
+  if(!count)list.append(scheduleElement037('p','この月にこれから回答できる予定はありません。'));
+  root.append(list);
+ }
  function mark(button,date){
   if(!ready)return;
   const absent=notices.some(n=>n.practice_date===date&&(!person.value||person.value===n.athlete_id))||assigned(date).some(a=>a.status==='absent');
-  if(!absent&&!matches(date))return;
-  const badge=scheduleElement037('small',absent?'欠席':'通う日');badge.className='day90';button.append(badge);
+  const events=assigned(date);
+  if(!absent&&!matches(date)&&!events.length)return;
+  const badge=scheduleElement037('small',absent?'欠席':events.some(r=>r.status==='undecided')?'未定':events.length?'参加':'通う日');badge.className='day90';button.append(badge);
   button.dataset.visit=absent?'absent':'planned';button.setAttribute('aria-label',button.getAttribute('aria-label')+' '+badge.textContent);
  }
  function actions(root,date,locations){
@@ -1959,38 +1995,55 @@ function familyWeek90(view,team,person,people,coach,current,draw){
    const event=row?.team_events,old=row||existing,absent=row?row.status==='absent':!!existing;
    const box=scheduleElement037('div');box.className='absence90';
    const name=[people.get(id),event?.title||'通う日',event?.start_time?.slice(0,5),locations.get(event?.calendar_location_id),event?.location].filter(Boolean).join(' ／ ');
-   box.append(scheduleElement037('strong',name));
+   box.dataset.event97=row?.event_id||'';
+   const badge=scheduleElement037('strong',familyDateLabelV1(event?.event_date||date)+' ／ '+(absent?'欠席':state97(row)));
+   badge.className='state97';badge.dataset.state=absent?'欠席':state97(row);
+   box.append(badge,scheduleElement037('strong',name));
    if(event?.end_date&&event.end_date!==event.event_date)box.append(scheduleElement037('p',event.event_date+'〜'+event.end_date+'の予定全体への回答です。'));
    if(absent)box.append(scheduleElement037('p','欠席連絡済み：'+old.reason));
    const reason=document.createElement('textarea');reason.placeholder='欠席理由（必須）';reason.setAttribute('aria-label','欠席理由（必須）');reason.maxLength=200;
    if(!absent)box.append(reason);
    const msg=scheduleElement037('p');msg.setAttribute('role','status');
-   const send=scheduleButton037(absent?'欠席を取り消す':'欠席を連絡する',async()=>{
+   const send=scheduleButton037(absent?'欠席を取り消す':'欠席を連絡する',()=>change(false));
+   const join=scheduleButton037('参加に変更',()=>change(true));
+   async function change(joining){
     if(!current()||version!==turn||send.disabled)return;
     const text=reason.value.trim();
-    if(!absent&&!text){msg.textContent='欠席理由を入力してください。';reason.focus();return;}
+    if(!joining&&!absent&&!text){msg.textContent='欠席理由を入力してください。';reason.focus();return;}
     const scope={team_id:'eq.'+team,athlete_id:'eq.'+id};
-    send.disabled=true;reason.disabled=true;
+    send.disabled=join.disabled=true;reason.disabled=true;
     try{
      let result;
      if(row){
       if(!row.updated_at)throw Error();
       result=await rowWrite039('event_attendance',{...scope,event_id:'eq.'+row.event_id,updated_at:'eq.'+row.updated_at},
-       {status:absent?'attending':'absent',reason:absent?null:text},'PATCH');
+       {status:absent||joining?'attending':'absent',reason:absent||joining?null:text},'PATCH');
      }else result=absent?await rowWrite039('practice_absence_090',{...scope,practice_date:'eq.'+date,revision:'eq.'+old.revision},null,'DELETE'):
       await rowWrite039('practice_absence_090',{}, {team_id:team,athlete_id:id,practice_date:date,reason:text},'POST');
      if(!current()||version!==turn)return;
      if(result?.length!==1||result[0].athlete_id!==id)throw Error();
      if(row)Object.assign(row,result[0]);else if(absent)notices=notices.filter(n=>n!==old);else notices.push(result[0]);
-     status.textContent=date+(absent?' の欠席を取り消しました。':' の欠席を連絡しました。');draw();status.scrollIntoView({block:'center'});
+     status.textContent=date+(joining?' の参加を連絡しました。':absent?' の欠席を取り消しました。':' の欠席を連絡しました。');draw();
+     const updated=[...view.querySelectorAll('.absence90')].find(b=>b.dataset.event97===box.dataset.event97);
+     (updated||status).scrollIntoView({block:'center'});
     }catch{msg.replaceChildren('変更を確認できません。最新の回答を確認してください。',scheduleButton037('最新の回答を確認',load));reason.disabled=false;}
-   });
-   box.append(send,msg);root.append(box);
+   }
+   if(row?.status==='undecided')box.append(join);
+   box.append(send,msg);
+   if(absent&&event?.event_type==='practice'){
+    const makeup=scheduleButton037('振替希望日を選ぶ',()=>{
+     const target=[...$('member22').querySelectorAll('.family-attendance-v1')].find(el=>el.makeup97?.team===team&&el.makeup97.id===id);
+     if(current()&&turn===version&&target)target.makeup97.open(row.event_id);
+     else msg.textContent='対象の選手を選び直してください。';
+    });
+    makeup.className='primary';box.append(makeup);
+   }else if(absent&&!row)box.append(scheduleElement037('small','曜日設定のみの日は振替申請ができません。コーチに練習予定の登録を依頼してください。'));
+   root.append(box);
   }
   for(const row of rows)add(row);
   if(existing||(!rows.some(r=>r.team_events.event_type==='practice')&&matches(date)))add(null);
  }
- return {panel,status,load,mark,actions};
+ return {panel,status,load,mark,actions,upcoming};
 }
 function sessionTitle93(row,index,total){
  return (total>1?(index+1)+'部 ／ ':'')+(sessionKinds039[row.session_kind]||'時間帯未指定');
@@ -2204,6 +2257,11 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    }
    return;
   }
+  weekly.upcoming(display,plannerIso26(month),locationNames,(date,id)=>{
+   day=date;draw();
+   const target=[...details.querySelectorAll('.absence90')].find(b=>b.dataset.event97===id);
+   (target||details).scrollIntoView({block:'center'});
+  });
   const grid=scheduleElement037('div');grid.className='schedule-grid037';
   for(const weekday of ['日','月','火','水','木','金','土'])grid.append(scheduleElement037('span',weekday));
   for(let pad=0;pad<month.getDay();pad++)grid.append(scheduleElement037('span'));
