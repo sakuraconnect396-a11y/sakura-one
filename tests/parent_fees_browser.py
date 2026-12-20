@@ -58,6 +58,8 @@ class ParentFeeApi(TrainingApi):
                     fee("2026-12", 12000, "bank", "2026-12-20", "paid" if self.paid else "unpaid"),
                     fee("2026-11", 13000, "bank", "2026-11-20", "unpaid"),
                     fee("2026-10", 14000, "bank", "2026-10-20", "paid"),
+                    fee("2027-01", 15000, "bank", "2027-01-20", "unpaid"),
+                    fee("2027-02", 16000, "cash", "2026-12-20", "unpaid"),
                 ])
         else:
             super().respond(route)
@@ -112,6 +114,10 @@ def test_parent(browser, base):
     for card in (current, previous):
         expect(card.get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
         expect(card.get_by_text("まだ支払っていない方：金額と期限を確認し、表示の方法でお支払いください。", exact=True)).to_be_visible()
+    early_due = detail.locator("[data-fee-month='2027-02-01']")
+    expect(early_due.locator("time")).to_have_text("2026年12月20日")
+    expect(early_due.get_by_text("金額と期限を確認し、表示の方法でお支払いください。", exact=False)).to_be_visible()
+    assert_future_guidance(detail)
     expect(detail.get_by_text("14,000円")).not_to_be_visible()
     detail.get_by_text("過去の月謝（1件）").click()
     expect(detail.get_by_text("14,000円")).to_be_visible()
@@ -165,6 +171,18 @@ def test_hidden(browser, base, role, hide_fees):
     page.close()
 
 
+def assert_future_guidance(root):
+    future = root.locator("[data-fee-month='2027-01-01']")
+    expect(future).not_to_be_visible()
+    summary = root.get_by_text("来月以降の請求（1件）", exact=True)
+    expect(summary).to_be_visible()
+    summary.click()
+    expect(future.locator("time")).to_have_text("2027年1月20日")
+    expect(future.get_by_text("今月分とは別の請求です。いつ支払うかは、期限とチームの案内をご確認ください。", exact=False)).to_be_visible()
+    expect(future.get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
+    expect(future.get_by_text("表示の方法でお支払いください。", exact=False)).to_have_count(0)
+
+
 def test_demo(browser, base):
     page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True,
                             is_mobile=True, service_workers="block")
@@ -175,6 +193,7 @@ def test_demo(browser, base):
     page.add_style_tag(content="html { font-size: 125%; } body, main { font-size: 1rem; }")
     expect(page.get_by_text("12,000円").first).to_be_visible()
     expect(page.locator("[data-fee-month='2026-11-01']").get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
+    assert_future_guidance(page)
     page.get_by_role("button", name="コーチが支払いを確認した場合を見る").click()
     expect(page.locator("[data-fee-month='2026-12-01']").get_by_text("支払い確認済み")).to_be_visible()
     page.get_by_role("button", name="確認を取り消した場合を見る").click()

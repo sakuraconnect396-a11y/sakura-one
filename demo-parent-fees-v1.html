@@ -48,7 +48,7 @@ import {renderParentFeeStatus} from './parent-fees-v1.mjs';
 const $=id=>document.getElementById(id);
 const today='2026-12-22';
 const make=(billing_month,amount,payment_method,due_date,payment_status)=>({billing_month,amount,payment_method,due_date,payment_status});
-const a=[make('2026-12-01',12000,'bank','2026-12-20','unpaid'),make('2026-11-01',12000,'bank','2026-11-20','unpaid'),make('2026-10-01',12000,'bank','2026-10-20','paid')];
+const a=[make('2026-12-01',12000,'bank','2026-12-20','unpaid'),make('2026-11-01',12000,'bank','2026-11-20','unpaid'),make('2026-10-01',12000,'bank','2026-10-20','paid'),make('2027-01-01',12000,'bank','2027-01-20','unpaid')];
 const b=[make('2026-12-01',10000,'cash',null,'paid'),make('2026-11-01',0,'cash',null,'waived')];
 let confirmed=false;
 function draw(){
