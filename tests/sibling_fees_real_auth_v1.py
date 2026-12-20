@@ -91,7 +91,8 @@ def sibling_checks(phase):
     active = dict(revision=1, enabled=True, rules=RULES, pairs=PAIRS)
     assert save(coach, 0, True) == (200, active)
     assert get_settings(former) == (200, active)
-    assert save(former, 0, False)[1]["code"] == "40001"
+    conflict_status, conflict = save(former, 0, False)
+    assert conflict_status == 409 and conflict["code"] == "PT409", (conflict_status, conflict)
     assert get_settings(coach) == (200, active)
 
     # Independent requests from two synthetic authenticated coaches for the same month.

@@ -94,7 +94,7 @@ class CoachApi(TrainingApi):
             assert payload == {"p_team_id":"fixture-team","p_revision":0,"p_enabled":True,"p_rules":[],"p_pairs":[]}
             if self.conflict:
                 self.saved = {"enabled": False, "revision": 1, "rules": [], "pairs": []}
-                route.fulfill(status=500, json={"code": "40001"})
+                route.fulfill(status=409, json={"code": "PT409"})
             else:
                 self.saved = {"enabled": True, "revision": 1, "rules": [], "pairs": []}
                 route.fulfill(json=self.saved)

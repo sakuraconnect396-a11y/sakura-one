@@ -92,7 +92,8 @@ begin
 
   -- Defense in depth if a separate privileged maintenance writer bypasses the lock.
   if v_pair_rows <> v_inserted_pair_rows then
-    raise exception 'Monthly fees changed during issuance' using errcode = '40001';
+    -- These conflicts require a fresh read, not an automatic PostgREST transaction retry.
+    raise exception 'Monthly fees changed during issuance' using errcode = 'PT409';
   end if;
   return v_count;
 end;

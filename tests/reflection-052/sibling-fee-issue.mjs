@@ -105,7 +105,7 @@ try{
   await db.exec(`create function public.test_skip_one_sibling() returns trigger language plpgsql as $$
     begin if new.athlete_id = '${b}' then return null; end if; return new; end; $$;
     create trigger test_force_incomplete before insert on public.monthly_fees for each row execute function public.test_skip_one_sibling();`);
-  await reject(issue(failure),'40001');
+  await reject(issue(failure),'PT409');
   assert.deepEqual(await bills(failure),[]);
   await db.exec('drop trigger test_force_incomplete on public.monthly_fees');
   await expect(failure,[[20000,2001,2001,17999],[20000,2000,2000,18000]]);

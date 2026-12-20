@@ -78,7 +78,7 @@ try {
   }
   await reject(set(coach,{revision:1,newRules:{}}),'22023');
   await reject(set(coach,{revision:1,newPairs:null}),'22023');
-  await reject(set(coach,{revision:0,enabled:false}),'40001');
+  await reject(set(coach,{revision:0,enabled:false}),'PT409');
   assert.deepEqual(await get(coach),settings);
   console.log('PASS: invalid updates and stale revision do not overwrite current settings');
 

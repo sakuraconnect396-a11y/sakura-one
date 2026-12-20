@@ -142,7 +142,7 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel}){
     state=saved;fields.disabled=false;message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
    }catch(error){
     if(!current(n))return;
-    if(error?.code==='40001'){
+    if(error?.code==='PT409'||error?.code==='40001'){
      message.textContent='ほかのコーチが設定を更新しました。保存せず、最新の設定を読み直してください。';
      button(recover,'最新の設定を読み直す',()=>load(true));return;
     }

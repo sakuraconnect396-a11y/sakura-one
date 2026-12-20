@@ -61,7 +61,8 @@ begin
   select s.revision into v_revision from sakura_sibling_fee_v1.settings s
   where s.team_id = p_team_id for update;
   if p_revision <> v_revision then
-    raise exception 'Sibling fee settings changed' using errcode = '40001';
+    -- These conflicts require a fresh read, not an automatic PostgREST transaction retry.
+    raise exception 'Sibling fee settings changed' using errcode = 'PT409';
   end if;
 
   -- Every UUID must belong to the caller's team. Rebuild the JSON to discard extra fields.
