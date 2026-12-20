@@ -68,15 +68,16 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #cloud20 .coach-modes98{display:grid;grid-template-columns:1fr 1fr auto}
 #cloud20 .coach-modes98 button{padding:6px 4px;font-size:14px}
 #cloud20 .holiday100{display:block;width:100%;margin:8px 0;min-height:46px;border:1px solid #a60050;font-weight:700;font-size:15px}
-#cloud20 .break100{border-left:4px solid #69419b;background:#f5f0fa;color:#482464;padding:8px 10px;margin:6px 0;font-weight:700;overflow-wrap:anywhere}
+#cloud20 .break100{border-left:4px solid #cb6100;background:#fff3dd;color:#883900;padding:8px 10px;margin:6px 0;font-weight:700;overflow-wrap:anywhere}
 #seasonSchedule037 [data-break] small.break-label100{display:block;font-size:11px;font-weight:700;line-height:1.4}
-#seasonSchedule037 button[data-break]:not([aria-pressed=true]):not([aria-current=date]){background:#eee6fa;color:#542579}
+#seasonSchedule037 button[data-break]:not([aria-pressed=true]):not([aria-current=date]){background:#ffebc5;color:#823700}
 #cloud20 .actions99{display:flex;gap:6px;flex-wrap:wrap}
 #cloud20 .actions99 button{flex:1 1 130px;font-size:14px;font-weight:700;min-height:48px;margin:4px 0;padding:6px}
 #cloud20 .actions99 button:first-child{background:#a60050;color:white}
 #seasonSchedule037 .schedule-marks037 i{width:9px;height:9px}
 #cloud20 [data-kind=camp]{--kind:#7144b8}
 #cloud20 .menu-key98{font-size:14px;display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+#cloud20 .menu-key98 span.off102:before{content:'■';color:#c15800}
 #cloud20 .menu-key98 span:before{content:'●';color:var(--kind);margin-right:3px}
 #seasonSchedule037[data-player] .schedule-grid037 button{padding:2px;margin:0;min-height:44px}
 .logs92 p{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -177,7 +178,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 :is(#seasonSchedule037,#planner26,#homeMenus45,.family-attendance-v1) [data-kind=meet]{--kind:#ca4a53}
 :is(#seasonSchedule037,#planner26,#homeMenus45,.family-attendance-v1) [data-kind=quality]{--kind:#bb3979}
 :is(#seasonSchedule037,#planner26,#homeMenus45,.family-attendance-v1) [data-kind=jog]{--kind:#328362}
-:is(#seasonSchedule037,#planner26,#homeMenus45,.family-attendance-v1) [data-kind=rest]{--kind:#777478}
+:is(#seasonSchedule037,#planner26,#homeMenus45,.family-attendance-v1) [data-kind=rest]{--kind:#265bb3}
 .planner-legend span::before{content:"";display:inline-block;background:var(--kind);width:.58em;height:.58em;border-radius:50%;margin-right:.28em}
 .planner-day{display:grid;grid-template-columns:3rem minmax(0,1fr);gap:.5rem;padding:.55rem 0;border-bottom:1px solid #e9e4ea}
 .planner-date{text-align:center;font-size:.8rem}
@@ -1557,8 +1558,9 @@ function showCloudTab49(tab){
  if($('staffDashboard040').hidden)$('staffDashboard040').open=false;
  $('member22').hidden=other;
  const coachPanel=$('athletes21');coachPanel.hidden=!coach||other;
- for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='records';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
+ for(const el of Array.from(coachPanel.children)){if(el.id==='dashboard51'||el.id==='locationAdmin58')el.hidden=!admin;else if(el.id==='events46')el.hidden=tab!=='schedule'&&!admin;else if(el.id==='planner26')el.hidden=tab!=='records'&&tab!=='schedule';else if(el.contains($('team21')))el.hidden=false;else if(!['athleteFilters30','cancel21'].includes(el.id))el.hidden=!admin;}
  $('planner26').dataset.cloudTab=tab;
+ if(coach&&tab==='schedule'&&$('events46').previousElementSibling!==$('planner26'))$('events46').before($('planner26'));
  updateMemberTab035($('member22'),tab);
  const notices=$('notices48');if(tab==='contact'){extra.prepend(notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatRehearsalEnabledV1());}else{$('familyQuickV1').after(notices);teamNotes052?.clear();}
  if(tab==='contact'){openScopedChatRehearsalV1();openBetaChatV1();}
@@ -1794,7 +1796,7 @@ function appendParentFees035(panel,team,athlete,session){
 const scheduleKinds037={
  competition:['大会・記録会','#a3254e'],practice:['クラブ練習','#16644a'],school_club:['学校の部活動','#61509a'],
  school:['学校行事','#21579a'],exam:['定期テスト','#775412'],personal:['個人練習','#16644a'],
- camp:['遠征・合宿','#695026'],closure:['休業日','#52545b'],other:['その他','#52545b'],
+ camp:['遠征・合宿','#695026'],closure:['休業日','#c15800'],other:['その他','#52545b'],
  meeting:['ミーティング','#21579a'],makeup:['振替','#16644a'],goal:['目標期限','#a3254e']
 };
 const schedulePersonalKinds037=['competition','school_club','school','exam','personal','camp','other'];
@@ -2109,7 +2111,7 @@ function familyWeek90(view,team,person,people,coach,current,draw,closed){
  }
  return {panel,status,load,mark,actions,upcoming};
 }
-const diaryColors98=new Map([['ポイント練習','#bb3979'],['ジョグ','#328362'],['休養','#777478'],['大会','#ca4a53'],['合宿','#7144b8']]);
+const diaryColors98=new Map([['ポイント練習','#bb3979'],['ジョグ','#328362'],['休養','#265bb3'],['大会','#ca4a53'],['合宿','#7144b8']]);
 function readDiary98(text=''){
  const match=/^【練習種別：(ポイント練習|ジョグ|休養|大会|合宿)】\n/.exec(text);
  return {kind:match?.[1]||'',body:text.slice(match?.[0].length||0)};
@@ -2393,6 +2395,21 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   restoreDiary89();display.replaceChildren();details.replaceChildren();
   syncPlanner98();
   const visible=filtered();
+  if(linked98()){
+   const list=$('menuList23');
+   for(const old of list.querySelectorAll('.daily-break'))old.remove();
+   for(const r of visible.filter(holiday)){
+    const site=r.calendar_location_id?locationNames.get(r.calendar_location_id)||r.location||'指定拠点':'全拠点';
+    for(const date of list.querySelectorAll('time.planner-date')){
+     if(date.dateTime<r.start_date||date.dateTime>r.end_date)continue;
+     const content=date.nextElementSibling;
+     if(content.textContent==='—')content.textContent='';
+     const label=scheduleElement037('div','休み ／ '+site+' ／ '+r.title);
+     label.className='break100 daily-break';content.prepend(label);
+    }
+   }
+   for(const content of list.querySelectorAll('.planner-date + .muted:empty'))content.textContent='—';
+  }
   if(annual){
    logKey='';logRevision++;logRows=[];logPanel.replaceChildren();
    const year=fiscal();
@@ -2457,6 +2474,7 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
    for(const kind of events.map(category)){
     const mark=document.createElement('i');
     if(categories.has(kind)){mark.dataset.kind=kind;mark.style.backgroundColor='var(--kind)';}
+    else if(kind==='closure'){mark.style.backgroundColor='#c15800';mark.style.borderRadius='2px';}
     else mark.style.backgroundColor=(scheduleKinds037[kind]||scheduleKinds037.other)[1];
     marks.append(mark);
    }
@@ -2478,12 +2496,16 @@ function renderSchedule037(view,{team,coach,athletes,locations,affiliations,curr
   display.append(grid);
   const legend=scheduleElement037('p');legend.className='schedule-legend037';
   for(const kind of new Set(visible.filter(r=>r.start_date<=iso(y,m+1,0)&&r.end_date>=iso(y,m,1)).map(category))){
-   if(categories.has(kind))continue;
+   if(categories.has(kind)||kind==='closure'&&!visible.some(r=>r.cancelled))continue;
    const [name,color]=scheduleKinds037[kind]||scheduleKinds037.other;
    const label=scheduleElement037('span',kind==='closure'?'休業・中止':name);label.style.color=color;legend.append(label);
   }
   display.append(legend);
-  grid.before(calendarLegend99());
+  const key102=calendarLegend99();
+  if(grid.querySelector('[data-break]')){
+   const off=scheduleElement037('span','休み');off.className='off102';key102.append(off);
+  }
+  grid.before(key102);
   if(linked98()){
    const jump=scheduleButton037('この日の練習メニューへ',()=>{
     syncPlanner98();
@@ -5768,7 +5790,6 @@ $('calendarBack98').onclick=()=>{
  $('seasonSchedule037').scrollIntoView({block:'start'});
 };
 function openMenuList99(){
- $('seasonSchedule037').hidden=true;
  $('planner26').hidden=false;
  $('planner26').scrollIntoView({block:'start'});
 }
