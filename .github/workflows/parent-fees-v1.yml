@@ -21,6 +21,7 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - run: python tests/parent_fees_browser.py
+      - run: python tests/coach_sibling_fees_browser.py
       - run: python tests/parent_notices_browser.py
       - run: python tests/parent_diary_filter_browser.py
       - run: python tests/parent_polls_browser.py

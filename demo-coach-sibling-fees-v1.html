@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE｜コーチの兄弟割設定デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:14px;max-width:36rem;font:1rem/1.55 system-ui;color:#2d2030;background:#fff6fa}
+h1{font-size:1.45rem;margin:.25em 0}p{margin:.65em 0}label{display:block;margin:.5em 0;overflow-wrap:anywhere}
+fieldset{margin:8px 0;padding:8px;min-inline-size:0;border:1px solid #e5cfd9;border-radius:9px;background:white}
+legend{font-weight:700}select,input:not([type=checkbox]),button{font:inherit;min-height:44px;max-width:100%;padding:6px;border-radius:7px;border:1px solid #96677f}
+label select,label input:not([type=checkbox]){display:block;width:100%}button{background:white;color:#6b1744;margin:4px 0;white-space:normal}
+button.primary{background:#822150;color:white;font-weight:700}button:disabled{opacity:.55}:focus-visible{outline:3px solid #7a2564;outline-offset:2px}
+</style>
+<header><strong>SAKURA ONE</strong><h1>コーチの月謝設定</h1><p>架空データのデモです。保存はこの画面だけで、実際の請求には反映されません。</p></header>
+<main>
+<label>チーム<select id="club"><option value="a">見本チーム A</option><option value="b">見本チーム B</option></select></label>
+<section id="editor"></section>
+<aside><label><input id="lose" type="checkbox">次の保存で通信エラーを試す</label></aside>
+</main>
+<script type="module">
+import {mountCoachSiblingFees} from './coach-sibling-fees-v1.mjs';
+const team=document.querySelector('#club'), editor=document.querySelector('#editor'), lose=document.querySelector('#lose');
+const rules=[{course_a:'af',course_b:'af',discount:4000},{course_a:'af',course_b:'aw',discount:3000},{course_a:'aw',course_b:'aw',discount:2000}];
+const data={a:{revision:0,enabled:false,rules,pairs:[]},b:{revision:0,enabled:false,rules:[],pairs:[]}};
+function open(){
+ const id=team.value;
+ const root=document.createElement('div');editor.replaceChildren(root);lose.checked=false;
+ const courses=[{id:id+'f',name:'フリー',monthly_fee:20000,active:true},{id:id+'w',name:'週1',monthly_fee:12000,active:true}];
+ const athletes=['見本 はな','見本 そうた','見本 りく'].map((name,i)=>({id:id+(i+1),name,grade:'',status:'active'}));
+ const read=async()=>structuredClone(data[id]);
+ mountCoachSiblingFees(root,{active:()=>root.isConnected&&team.value===id,teamLabel:team.selectedOptions[0].textContent,api:{
+  read,load:async()=>({state:await read(),courses,athletes}),save:async changes=>{
+   if(changes.revision!==data[id].revision)throw Object.assign(Error(),{code:'40001'});
+   data[id]={...structuredClone(changes),revision:changes.revision+1};
+   if(lose.checked){lose.checked=false;throw Error();}
+   return read();
+  }
+ }});
+}
+team.onchange=open;open();
+</script>
+</html>
