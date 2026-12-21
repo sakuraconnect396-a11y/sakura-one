@@ -50,12 +50,13 @@ test('only a known positive amount, supported method and usable deadline get dir
  }
 });
 
-test('shows only a reconciled per-child sibling snapshot and does not rename old discounts',()=>{
+test('shows reconciled discounts without labeling an ordinary discount as sibling',()=>{
  const base={...fee('2026-12','paid',null,18500),'base_amount':'20000','discount_amount':1500};
  const get=changes=>classifyParentFees([{...base,...changes}],'2026-12-20').current[0].breakdown;
  assert.deepEqual(get({sibling_discount_amount:1500}),{base:'20,000円',sibling:'−1,500円',other:null});
  assert.deepEqual(get({sibling_discount_amount:1000}),{base:'20,000円',sibling:'−1,000円',other:'−500円'});
- for(const changes of [{},{sibling_discount_amount:0},{sibling_discount_amount:1501},{sibling_discount_amount:-1},
+ assert.deepEqual(get({sibling_discount_amount:0}),{base:'20,000円',sibling:null,other:'−1,500円'});
+ for(const changes of [{},{sibling_discount_amount:1501},{sibling_discount_amount:-1},
   {sibling_discount_amount:1500,amount:0},{sibling_discount_amount:1500,base_amount:null}]){
   assert.equal(get(changes),null);
  }

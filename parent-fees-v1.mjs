@@ -33,8 +33,8 @@ export function classifyParentFees(rows,today) {
   const sibling = amountOf(row.sibling_discount_amount);
   // A discount is labeled as sibling-only when the snapshot explicitly says so and reconciles.
   const breakdown = [amount,base,totalDiscount,sibling].every(validYen)&&
-   sibling>0&&sibling<=totalDiscount&&base-totalDiscount===amount
-   ? {base:formatYen(base),sibling:'−'+formatYen(sibling),
+   totalDiscount>0&&sibling<=totalDiscount&&base-totalDiscount===amount
+   ? {base:formatYen(base),sibling:sibling>0?'−'+formatYen(sibling):null,
       other:totalDiscount>sibling?'−'+formatYen(totalDiscount-sibling):null} : null;
   const due = typeof row.due_date==='string'&&DAY.test(row.due_date) ? row.due_date : '';
   const unpaid = row.payment_status==='unpaid';
@@ -100,8 +100,8 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   if(fee.breakdown){
    const {base,sibling,other}=fee.breakdown;
    el(dl,'dt','割引前の月謝');el(dl,'dd',base);
-   el(dl,'dt','兄弟割');el(dl,'dd',sibling);
-   if(other){el(dl,'dt','その他の割引');el(dl,'dd',other);}
+   if(sibling){el(dl,'dt','兄弟割');el(dl,'dd',sibling);}
+   if(other){el(dl,'dt',sibling?'その他の割引':'割引');el(dl,'dd',other);}
   }
   el(dl,'dt','支払い方法');el(dl,'dd',fee.method);
   el(dl,'dt','支払い期限');

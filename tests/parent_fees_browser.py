@@ -239,7 +239,7 @@ def assert_future_guidance(root):
 
 
 def test_demo(browser, base):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True,
+    page = browser.new_page(viewport={"width": 320, "height": 844}, has_touch=True,
                             is_mobile=True, service_workers="block")
     seen = []
     page.on("request", lambda req: seen.append(req))
@@ -252,6 +252,11 @@ def test_demo(browser, base):
     expect(current.get_by_text("20,000円", exact=True)).to_be_visible()
     expect(current.get_by_text("−1,500円", exact=True)).to_be_visible()
     expect(page.locator("[data-fee-month='2026-11-01']").get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
+    page.get_by_text("過去の月謝（1件）", exact=True).click()
+    past = page.locator("[data-fee-month='2026-10-01']")
+    for label in ("割引前の月謝", "12,000円", "割引", "−1,000円", "11,000円", "支払い確認済み"):
+        expect(past.get_by_text(label, exact=True)).to_be_visible()
+    expect(past.get_by_text("兄弟割", exact=True)).to_have_count(0)
     assert_future_guidance(page)
     future = page.locator("[data-fee-month='2027-01-01']")
     page.get_by_role("button", name="月謝の状況を更新").click()
