@@ -35,9 +35,52 @@ try {
   for(const [aid,user,status] of [[a,athlete,'active'],[b,null,'active'],[paused,null,'paused']])
     await db.query("insert into public.athletes(team_id,id,user_id,name,status) values($1,$2,$3,'架空の選手',$4)",[team,aid,user,status]);
   await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3),($1,$4,$3)',[team,a,parent,b]);
-  for(const migration of ['settings','issue','enrollment']) await db.exec(sql(`drafts/sibling_fee_${migration}_v1.sql`));
-  const [{first,next}] = await read(db,`select (jst+interval '1 month')::date::text first,
-    (jst+interval '2 months')::date::text next from (select date_trunc('month',now() at time zone 'Asia/Tokyo') jst) t`);
+  // Rehearse the beta upgrade: settings and issuance already exist. Apply only enrollment.
+  for(const migration of ['settings','issue']) await db.exec(sql(`drafts/sibling_fee_${migration}_v1.sql`));
+  const [{last,first,next}] = await read(db,`select (jst-interval '1 month')::date::text last,
+    (jst+interval '1 month')::date::text first, (jst+interval '2 months')::date::text next
+    from (select date_trunc('month',now() at time zone 'Asia/Tokyo') jst) t`);
+  const legacyCourse = uid(3,6);
+  await db.query("insert into public.fee_courses(id,team_id,name,monthly_fee) values($1,$2,'休会前のコース',12000)",
+    [legacyCourse,team]);
+  await db.query("insert into public.athlete_fee_settings(team_id,athlete_id,course_id,payment_method,discount_amount) values($1,$2,$3,'bank',600)",
+    [team,paused,legacyCourse]);
+  await rpc(otherCoach,'set_sibling_fee_settings_v1',[other,0,true,'[]','[]']);
+  const [{id:paidBill}] = await read(db,`insert into public.monthly_fees
+    (team_id,athlete_id,billing_month,course_name,base_amount,discount_amount,sibling_discount_amount,payment_method)
+    values($1,$2,$3,'前月の月謝',12000,2100,1500,'bank') returning id`,[team,a,last]);
+  assert.equal(await rpc(coach,'confirm_monthly_fees',[team,[paidBill]]),1);
+  const oldPaid = await bills(parent,last);
+  assert.deepEqual(oldPaid,[{athlete_id:a,amount:9900,sibling_discount_amount:1500,
+    payment_method:'bank',payment_status:'paid',course_name:'前月の月謝'}]);
+  const snapshotRows = () => Promise.all([
+    read(db,'select * from public.fee_courses order by id'),
+    read(db,'select * from public.athlete_fee_settings order by team_id,athlete_id'),
+    read(db,'select * from public.monthly_fees order by id'),
+    read(db,'select * from sakura_sibling_fee_v1.settings order by team_id'),
+    read(db,'select * from sakura_sibling_fee_v1.issuance_receipts order by team_id,request_id'),
+  ]);
+  const feeApi = () => read(db,`select n.nspname schema, p.oid::regprocedure::text signature,
+    pg_get_functiondef(p.oid) definition, p.proacl::text acl
+    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='sakura_sibling_fee_v1' or (n.nspname='public' and p.proname like '%fee%')
+    order by 1,2`);
+  const [oldRows,oldApi] = await Promise.all([snapshotRows(),feeApi()]);
+  const added = [
+    ['public','create_fee_course_v1(uuid,uuid,text,integer)'],
+    ['public','get_fee_enrollment_v1(uuid,uuid)'],
+    ['public','save_fee_enrollment_v1(uuid,uuid,uuid,text,jsonb)'],
+    ['sakura_sibling_fee_v1','sakura_sibling_fee_v1.lock_enrollment(uuid)'],
+  ];
+  const isAdded = row => added.some(([schema,signature])=>row.schema===schema && row.signature===signature);
+  assert.deepEqual(oldApi.filter(isAdded),[],'enrollment APIs must be absent before applying the delta');
+  await db.exec(sql('drafts/sibling_fee_enrollment_v1.sql'));
+  const upgradedApi = await feeApi();
+  assert.deepEqual(upgradedApi.filter(isAdded).map(row=>[row.schema,row.signature]),added);
+  assert.deepEqual(upgradedApi.filter(row=>!isAdded(row)),oldApi,'prior fee API definitions and ACLs stay unchanged');
+  assert.deepEqual(await snapshotRows(),oldRows,'enrollment delta does not change stored fees or settings');
+  assert.deepEqual(await bills(parent,last),oldPaid,'parent can still see the previously paid invoice');
+  console.log('PASS: enrollment-only upgrade preserves prior fee APIs, settings, and paid history');
   for(const who of [null,parent,athlete,otherCoach]){
     await reject(course(full,'フリー',20000,who),'42501');
     await reject(current(a,who),'42501');
@@ -90,6 +133,7 @@ try {
   await reject(rpc(coach,'confirm_monthly_fee_issuance_v1',[team,next,stalePreview.snapshot,uid(4,2)]),'PT409');
   assert.deepEqual(await bills(parent,first),before,'settings do not rewrite old invoices');
   assert.deepEqual(await bills(parent,next),[]);
+  assert.deepEqual(await bills(parent,last),oldPaid,'future course changes do not affect the previously paid invoice');
   console.log('PASS: coach creates and assigns courses; retries, lost/stale settings, subscription status, isolation, issuance and parent billing');
 } finally {
   await db.close();
