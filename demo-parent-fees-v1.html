@@ -48,7 +48,7 @@ import {renderParentFeeStatus} from './parent-fees-v1.mjs';
 const $=id=>document.getElementById(id);
 const today='2026-12-22';
 const make=(billing_month,amount,payment_method,due_date,payment_status)=>({billing_month,amount,payment_method,due_date,payment_status});
-const a=[{...make('2026-12-01',18500,'bank','2026-12-20','unpaid'),base_amount:20000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',12000,'bank','2026-11-20','unpaid'),{...make('2026-10-01',11000,'bank','2026-10-20','paid'),base_amount:12000,discount_amount:1000,sibling_discount_amount:0},make('2027-01-01',12000,'bank','2027-01-20','unpaid')];
+const a=[{...make('2026-12-01',18500,'bank','2026-12-20','unpaid'),base_amount:20000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',12000,'bank','2026-11-20','unpaid'),{...make('2026-10-01',11000,'bank','2026-10-20','paid'),base_amount:12000,discount_amount:1000,sibling_discount_amount:0},make('2027-01-01',12000,'bank','2027-01-20','unpaid'),make('2027-02-01',16000,'cash','2026-12-28','unpaid')];
 const b=[{...make('2026-12-01',10500,'cash',null,'paid'),base_amount:12000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',0,'cash',null,'waived')];
 const c=[{billing_month:'2026-12-01',amount:12000,payment_method:'bank',payment_status:'unpaid'}];
 let confirmed=false;

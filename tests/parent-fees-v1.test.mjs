@@ -23,6 +23,19 @@ test('an early deadline can put next month in the confirmation queue',()=>{
  assert.equal(groups.waiting[0].guidance,'pay');
 });
 
+test('surfaces a future bill before its valid deadline this month, without promoting paid bills or next-month deadlines',()=>{
+ const groups=classifyParentFees([
+  fee('2026-12','unpaid','2026-12-28'),
+  fee('2027-01','unpaid','2026-12-31'),
+  fee('2027-02','unpaid','2027-01-01'),
+  fee('2027-03','paid','2026-12-31'),
+ ],'2026-12-20');
+ assert.deepEqual(groups.current.map(x=>x.month),['2026-12-01']);
+ assert.deepEqual(groups.waiting.map(x=>x.month),['2027-01-01']);
+ assert.equal(groups.waiting[0].deadline,'2026年12月31日');
+ assert.deepEqual(groups.upcoming.map(x=>x.month),['2027-03-01','2027-02-01']);
+});
+
 test('no deadline is distinct from a missing date; zero stays visible without a payment instruction',()=>{
  const groups=classifyParentFees([fee('2026-12','unpaid',null,0,'cash')],'2026-12-20');
  assert.equal(groups.current[0].deadline,'期限なし');

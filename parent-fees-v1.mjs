@@ -54,7 +54,9 @@ export function classifyParentFees(rows,today) {
    guidance:unpaid&&methods.has(row.payment_method)&&Number.isSafeInteger(amount)&&amount>0&&
     (due||row.due_date===null) ? 'pay' : 'check',
   };
-  const group = fee.month===thisMonth ? 'current' : unpaid&&(fee.month<thisMonth||due&&due<=today)
+  // A future billing month can have a due date this month. Show it before that date passes.
+  const dueByThisMonth = due!==''&&due.slice(0,7)<=today.slice(0,7);
+  const group = fee.month===thisMonth ? 'current' : unpaid&&(fee.month<thisMonth||dueByThisMonth)
    ? 'waiting' : fee.month>thisMonth ? 'upcoming' : 'history';
   groups[group].push(fee);
  }

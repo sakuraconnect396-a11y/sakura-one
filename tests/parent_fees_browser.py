@@ -71,7 +71,7 @@ class ParentFeeApi(TrainingApi):
                          **({"base_amount": 13500, "discount_amount": 500, "sibling_discount_amount": 0} if extended else {})),
                     fee("2026-10", 14000, "bank", "2026-10-20", "paid"),
                     fee("2027-01", 15000, "bank", "2027-01-20", "unpaid"),
-                    fee("2027-02", 16000, "cash", "2026-12-20", "unpaid"),
+                    fee("2027-02", 16000, "cash", "2026-12-28", "unpaid"),
                     {key:val for key,val in fee("2026-09", 9000, "cash", None, "unpaid").items() if key != "due_date"},
                 ])
         else:
@@ -132,7 +132,7 @@ def test_parent(browser, base):
         expect(card.get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
         expect(card.get_by_text("まだ支払っていない方：金額と期限を確認し、表示の方法でお支払いください。", exact=True)).to_be_visible()
     early_due = detail.locator("[data-fee-month='2027-02-01']")
-    expect(early_due.locator("time")).to_have_text("2026年12月20日")
+    expect(early_due.locator("time")).to_have_text("2026年12月28日")
     expect(early_due.get_by_text("金額と期限を確認し、表示の方法でお支払いください。", exact=False)).to_be_visible()
     assert_unknown_deadline(detail.locator("[data-fee-month='2026-09-01']"))
     assert_future_guidance(detail)
@@ -266,6 +266,10 @@ def test_demo(browser, base):
     for label in ("割引前の月謝", "12,000円", "割引", "−1,000円", "11,000円", "支払い確認済み"):
         expect(past.get_by_text(label, exact=True)).to_be_visible()
     expect(past.get_by_text("兄弟割", exact=True)).to_have_count(0)
+    early_due = page.locator("[data-fee-month='2027-02-01']")
+    expect(early_due).to_be_visible()
+    expect(early_due.locator("time")).to_have_text("2026年12月28日")
+    expect(early_due.get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
     assert_future_guidance(page)
     future = page.locator("[data-fee-month='2027-01-01']")
     page.get_by_role("button", name="月謝の状況を更新").click()
