@@ -1,4 +1,11 @@
 /* Team-wide coach notes; never import local demo notes or legacy chat rooms. */
+function focusTeamNotesHeading052(root) {
+  const heading = root.querySelector('h2');
+  if (!heading || !heading.getClientRects().length) return;
+  heading.tabIndex = -1;
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:'start'});
+}
 function createTeamNotes052(root, request) {
   let generation = 0;
   let selected = '';

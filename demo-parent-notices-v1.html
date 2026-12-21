@@ -25,7 +25,14 @@ aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
 <main>
 <header><strong>SAKURA ONE</strong><h1>保護者画面のデモ</h1><p>内容はすべて架空です。ログインやデータ送信はありません。</p></header>
 <button type="button" id="start">チームからの連絡を開く</button>
-<section id="notes" hidden></section>
+<div id="contactDemo" hidden>
+<button type="button" id="jump" aria-controls="notes">チームのお知らせへ</button>
+<details open>
+<summary>あなた宛ての通知（架空の7件）</summary>
+<div id="personalDemo"></div>
+</details>
+<section id="notes"></section>
+</div>
 <aside hidden><button type="button" id="fail">読み込みエラーを試す</button></aside>
 </main>
 <script src="./team-notes-052.js"></script>
@@ -48,10 +55,19 @@ const view = createTeamNotes052(root, async endpoint => {
 });
 const start = document.querySelector('#start');
 start.onclick = () => {
-  root.hidden = document.querySelector('aside').hidden = false;
+  document.querySelector('#contactDemo').hidden = document.querySelector('aside').hidden = false;
+  const personal = document.querySelector('#personalDemo');
+  personal.replaceChildren();
+  for (let i=1;i<=7;i++){
+    const row = document.createElement('p');
+    row.className = 'item';
+    row.textContent = i + '．練習予定が更新されました（見本）';
+    personal.append(row);
+  }
   view.open(memberships, () => true);
-  root.querySelector('select').focus();
+  document.querySelector('#jump').focus();
 };
+document.querySelector('#jump').onclick = () => focusTeamNotesHeading052(root);
 document.querySelector('#fail').onclick = () => {
   failOnce = true;
   root.querySelector('button').click();

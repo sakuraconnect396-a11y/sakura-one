@@ -21,7 +21,14 @@ class NoticesApi(TrainingApi):
 
     def respond(self, route):
         url = urlsplit(route.request.url)
-        if url.path == "/rest/v1/team_notes_052":
+        if url.path == "/rest/v1/notifications" and self.role == "parent":
+            assert route.request.method == "GET"
+            route.fulfill(json=[
+                dict(id=f"notice-{i}", title=f"架空の個別通知 {i}", body="集合時間のお知らせです。",
+                     read_at="2026-12-19T15:20:00Z", created_at="2026-12-19T15:20:00Z")
+                for i in range(50)
+            ])
+        elif url.path == "/rest/v1/team_notes_052":
             q = parse_qs(url.query)
             assert route.request.method == "GET"
             assert q["team_id"] == ["eq.fixture-team"] and q["archived"] == ["eq.false"]
@@ -59,7 +66,15 @@ def verify_guardian(page, base):
     open_home(page, base)
     page.locator("#familyQuickV1 button").filter(has_text="チームからの連絡").click()
     notes = page.locator("#teamNotes052")
-    expect(notes.get_by_role("heading", name="チームからのお知らせ")).to_be_visible()
+    title = notes.get_by_role("heading", name="チームからのお知らせ")
+    expect(title).to_be_visible()
+    jump = page.get_by_role("button", name="チームのお知らせへ", exact=True)
+    assert jump.bounding_box()["height"] >= 44
+    expect(page.locator("#noticeList48 article")).to_have_count(50)
+    expect(title).not_to_be_in_viewport()
+    jump.click()
+    expect(title).to_be_focused()
+    expect(title).to_be_in_viewport()
     expect(notes.get_by_role("status").first).to_contain_text("お知らせを読み込めませんでした。")
     retry = notes.get_by_role("button", name="お知らせをもう一度読み込む")
     assert retry.bounding_box()["height"] >= 44
@@ -100,6 +115,7 @@ def verify_guardian(page, base):
     expect(notes.get_by_text("集合場所が変わります")).to_have_count(0)
     assert len(api.held) == 1
     page.locator("#homeTab45").click()
+    expect(jump).to_be_hidden()
     api.held[0].fulfill(json=[dict(id="old", title="古いお知らせ", body="見えてはいけない")])
     expect(notes.get_by_text("古いお知らせ")).to_have_count(0)
 
@@ -111,6 +127,7 @@ def verify_athlete(page, base):
     page.locator("#familyQuickV1 button").filter(has_text="チームからの連絡").click()
     notes = page.locator("#teamNotes052")
     expect(notes.get_by_role("heading", name="チームノート")).to_be_visible()
+    expect(page.get_by_role("button", name="チームのお知らせへ", exact=True)).to_have_count(0)
     expect(notes.get_by_text("チームノートを取得できません。", exact=False)).to_be_visible()
     notes.get_by_role("button", name="ノートを更新").click()
     expect(notes.get_by_role("heading", name="【固定】集合場所が変わります")).to_be_visible()
@@ -124,6 +141,10 @@ def verify_demo(page, base):
     page.goto(base + "/demo-parent-notices-v1.html")
     page.add_style_tag(content="html{font-size:125%}")
     page.get_by_role("button", name="チームからの連絡を開く").click()
+    topic = page.get_by_role("heading", name="チームからのお知らせ")
+    page.get_by_role("button", name="チームのお知らせへ", exact=True).click()
+    expect(topic).to_be_focused()
+    expect(topic).to_be_in_viewport()
     expect(page.get_by_role("heading", name="集合場所が変わります")).to_be_visible()
     verify_no_overflow(page)
     more = page.get_by_label("本文を読む：集合場所が変わります", exact=True)
