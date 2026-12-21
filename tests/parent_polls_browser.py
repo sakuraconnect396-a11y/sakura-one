@@ -17,6 +17,7 @@ class PollApi(TrainingApi):
         self.posts = 0
         self.fail_once = True
         self.access_denied = False
+        self.fail_next_read = False
 
     def respond(self, route):
         request = route.request
@@ -27,6 +28,10 @@ class PollApi(TrainingApi):
             assert request.post_data_json == {"p_team": "fixture-team"}
             if self.access_denied:
                 route.fulfill(status=403, json={"code": "42501"})
+                return
+            if self.fail_next_read:
+                self.fail_next_read = False
+                route.fulfill(status=503, json={})
                 return
             route.fulfill(json=[
                 dict(id="next", title="希望の曜日", deadline="2026-12-23T15:00:00Z",
@@ -73,8 +78,18 @@ def check_parent(page, base):
     current.get_by_role("button", name="回答を送信する").click()
     expect(current.get_by_text("回答が反映されたか確認できません。", exact=False)).to_be_visible()
     assert api.posts == 1
+    send = current.get_by_role("button", name="回答を送信する")
+    expect(send).to_be_disabled()
+    send.evaluate("(button) => button.form.requestSubmit()")
+    assert api.posts == 1
+    api.fail_next_read = True
+    polls.get_by_role("button", name="投票の状況を確認する").click()
+    expect(polls.get_by_text("投票を読み込めませんでした。", exact=False)).to_be_visible()
+    expect(polls.locator("article")).to_have_count(0)
+    assert api.posts == 1
     polls.get_by_role("button", name="投票の状況を確認する").click()
     expect(current.get_by_text("送信済みの回答：日曜日")).to_be_visible()
+    expect(current.get_by_role("button", name="回答の変更を送信する")).to_be_enabled()
     assert api.posts == 1
     current.get_by_text("土曜日", exact=True).click()
     expect(current.get_by_text("送信済みの回答：日曜日")).to_be_visible()
@@ -110,7 +125,11 @@ def check_demo(page, base):
     page.goto(base + "/demo-parent-polls-v1.html")
     page.add_style_tag(content="html{font-size:125%}")
     page.get_by_text("土曜日", exact=True).click()
+    page.get_by_role("checkbox", name="送信直後の通信切れを試す").check()
     page.get_by_role("button", name="回答を送信する").click()
+    expect(page.get_by_text("回答が反映されたか確認できません。", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="回答を送信する")).to_be_disabled()
+    page.get_by_role("button", name="投票の状況を確認する").click()
     expect(page.get_by_text("送信済みの回答：土曜日")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 

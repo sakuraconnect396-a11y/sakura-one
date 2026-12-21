@@ -11,6 +11,7 @@ body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-seri
 main{max-width:40rem;margin:auto;padding:18px}
 h1{font-size:1.5rem} h2{font-size:1.25rem} h3{font-size:1.08rem;margin:4px 0}
 label,select{display:block;width:100%}
+.toggle{margin:1em 0;min-height:44px;display:flex;gap:.55em;align-items:center}
 button,select,summary{font:inherit;min-height:44px;max-width:100%;margin:.3rem 0 .6rem}
 button,select{border:1px solid #bd7398;background:white;color:#741e48;border-radius:9px;padding:5px 12px}
 button{cursor:pointer;white-space:normal}
@@ -24,6 +25,7 @@ aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
 </style>
 <main>
 <header><strong>SAKURA ONE</strong><h1>保護者の投票デモ</h1><p>すべて架空です。ログインや実際の回答の送信はありません。</p></header>
+<label class="toggle"><input id="simulate-loss" type="checkbox">送信直後の通信切れを試す</label>
 <section id="polls"></section>
 </main>
 <script src="./team-notes-052.js"></script>
@@ -45,6 +47,8 @@ renderTeamPolls052(root,{team:'fiction',parent:true,coach:false,valid:()=>true,e
       const {p_poll,p_choices}=JSON.parse(body);
       if(p_poll!=='next')throw Error('サンプル以外の投票は変更できません。');
       answer=p_choices.slice();
+      const simulation=document.querySelector('#simulate-loss');
+      if(simulation.checked){simulation.checked=false;throw Error('Fictional connection interruption');}
       return true;
     }
     throw Error('Unexpected mock endpoint');

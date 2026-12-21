@@ -333,10 +333,23 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid, 
   if(parent) refresh.style.minHeight='44px';
   root.append(el('h2',parent ? 'チームからの投票' : 'チーム投票'),refresh,status,results);
   let loadVersion = 0;
-  refresh.onclick = () => { if (valid()) load(); };
+  let parentWritePending = false, parentNeedsRead = false;
+  const syncParentActions = () => {
+    if (!parent) return;
+    refresh.disabled=parentWritePending;
+    results.querySelectorAll('[data-parent-poll-action]').forEach(node=>{
+      node.disabled=parentWritePending||parentNeedsRead;
+    });
+  };
+  refresh.onclick = () => { if (valid()&&!parentWritePending) load(); };
   const write = async (action, payload, buttons, message) => {
-    if (!valid() || buttons[0].disabled) return;
-    buttons.forEach(b=>b.disabled=true);
+    if (!valid() || buttons[0].disabled || parent&&(parentWritePending||parentNeedsRead)) return;
+    if (parent) {
+      ++loadVersion;
+      parentWritePending=true;
+      status.textContent='';
+      syncParentActions();
+    } else buttons.forEach(b=>b.disabled=true);
     message.textContent = '送信中…';
     try {
       const result = await rpc(action,payload);
@@ -352,13 +365,17 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid, 
           : '投票の権限を確認できません。「投票を更新」で再確認してください。';
         return;
       }
+      if (parent) parentNeedsRead=true;
       message.textContent = parent
-        ? '回答が反映されたか確認できません。再送する前に「投票の状況を確認する」を押してください。'
+        ? '回答が反映されたか確認できません。「投票の状況を確認する」を押すと、送信済みの回答を確認できます。'
         : error?.code==='22023' && action==='vote'
           ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
           : '操作結果を確認できません。投票一覧を更新してご確認ください。';
     } finally {
-      buttons.forEach(b=>b.disabled=false);
+      if (parent) {
+        parentWritePending=false;
+        if (valid()) syncParentActions();
+      } else buttons.forEach(b=>b.disabled=false);
     }
   };
   function createForm() {
@@ -438,6 +455,7 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid, 
     form.append(group);
     if(parent){
       save.style.minHeight=clear.style.minHeight='44px';
+      save.dataset.parentPollAction=clear.dataset.parentPollAction='';
       const draft=el('p');draft.setAttribute('role','status');
       form.append(draft);
       group.onchange=()=>{
@@ -486,6 +504,7 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid, 
         return load();
       }
       if (!after) {
+        if (parent) parentNeedsRead=false;
         results.replaceChildren();
         if (coach) results.append(createForm());
       }
@@ -493,9 +512,11 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid, 
       rows.slice(0,30).forEach(row=>results.append(cardFor(row)));
       if(rows.length>30){
         const more=button('続きの投票を表示');
-        more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+        more.onclick=()=>{if(!valid()||more.disabled||parentWritePending||parentNeedsRead)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+        if(parent) more.dataset.parentPollAction='';
         results.append(more);
       }
+      syncParentActions();
       status.textContent=rows.length||after?'':parent?'回答できる投票はまだありません。':'チーム投票はまだありません。';
     } catch {
       if(valid()&&step===loadVersion){
