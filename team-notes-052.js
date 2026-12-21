@@ -223,7 +223,25 @@ function createTeamNotes052(root, request) {
             card.append(updated);
           }
         }
-        card.append(body);
+        if (parent && typeof row.body === 'string') {
+          const lines = row.body.trim().split(/\r\n?|\n/);
+          const intro = Array.from(lines.slice(0, 3).join('\n').trimEnd());
+          if (lines.length > 3 || intro.length > 100) {
+            const preview = el('p', intro.slice(0, 100).join('').trimEnd() + '…');
+            preview.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere';
+            const disclosure = el('details'), summary = el('summary', '本文を読む');
+            summary.style.cssText = 'min-height:44px;padding-block:.55rem;box-sizing:border-box;cursor:pointer';
+            summary.setAttribute('aria-label', '本文を読む：' + row.title);
+            disclosure.append(summary, body);
+            disclosure.addEventListener('toggle', () => {
+              const label = disclosure.open ? '本文を閉じる' : '本文を読む';
+              summary.textContent = label;
+              summary.setAttribute('aria-label', label + '：' + row.title);
+              preview.hidden = disclosure.open;
+            });
+            card.append(preview, disclosure);
+          } else card.append(body);
+        } else card.append(body);
         if (coach) {
           const edit = el('details');
           edit.append(el('summary','ノートを編集'),formFor(row));
