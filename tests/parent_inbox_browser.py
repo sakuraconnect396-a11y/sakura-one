@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from parent_fees_browser import attach, open_home
-from training_planner_browser import ROOT, TrainingApi
+from training_planner_browser import ROOT, TrainingApi, login
 
 
 class InboxApi(TrainingApi):
@@ -81,16 +81,33 @@ def check_app(browser, base, role):
     expect(row.get_by_text("既読", exact=True)).to_be_visible()
     expect(detail.locator("summary")).to_contain_text("未読 1件")
     assert api.posts == ["first"]
+    unread_only = detail.get_by_role("checkbox", name="未読だけ表示")
+    expect(unread_only).not_to_be_checked()
+    assert unread_only.locator("..").evaluate("el=>el.getBoundingClientRect().height") >= 44
+    unread_only.check()
+    expect(row).to_be_hidden()
+    refresh.click()
+    expect(unread_only).to_be_checked()
+    expect(row).to_be_hidden()
+    assert api.posts == ["first"]
     page.get_by_role("button", name="既読にする：予定が更新されました").click()
+    expect(unread_only).to_be_focused()
+    expect(detail.get_by_text("表示中の通知に未読はありません。", exact=False)).to_be_visible()
+    assert detail.locator("article:visible").count() == 0 and api.posts == ["first", "second"]
+    unread_only.uncheck()
     second = detail.locator("article").filter(has_text="予定が更新されました")
     expect(second.get_by_text("既読", exact=True)).to_be_visible()
-    expect(second.get_by_role("heading")).to_be_focused()
+    expect(unread_only).to_be_focused()
     assert api.posts == ["first", "second"]
+    unread_only.check()
     api.fail_reads = True
     refresh.click()
     expect(detail.get_by_text("通知を読み込めませんでした。", exact=False)).to_be_visible()
     expect(detail.get_by_text("fixture-only-server-error", exact=False)).to_have_count(0)
     api.fail_reads = False
+    refresh.click()
+    expect(unread_only).to_be_checked()
+    assert detail.locator("article:visible").count() == 0
     api.empty = True
     refresh.click()
     expect(detail.get_by_text("あなた宛ての通知はまだありません。", exact=False)).to_be_visible()
@@ -98,6 +115,13 @@ def check_app(browser, base, role):
     page.locator("#manageTab45").click()
     page.get_by_role("button", name="ログアウト", exact=True).click()
     expect(detail.locator("article")).to_have_count(0)
+    api.empty = False
+    login(page)
+    expect(page.get_by_role("heading", name="よく使うメニュー")).to_be_visible()
+    page.locator("#contactTab49").click()
+    expect(unread_only).not_to_be_checked()
+    expect(detail.locator("article:visible")).to_have_count(2)
+    assert api.posts == ["first", "second"]
     page.close()
 
 
@@ -113,7 +137,12 @@ def check_demo(browser, base, suffix=".html"):
     page.get_by_role("button", name="既読にする：振替申請が承認されました").click()
     expect(page.get_by_text("既読にできたか確認できません。", exact=False)).to_be_visible()
     page.get_by_role("button", name="通知を読み直す").click()
-    expect(page.get_by_text("既読", exact=True)).to_be_visible()
+    unread_only = page.get_by_role("checkbox", name="未読だけ表示")
+    unread_only.check()
+    expect(page.get_by_text("表示中の通知に未読はありません。", exact=False)).to_be_visible()
+    assert page.locator("article:visible").count() == 0
+    unread_only.uncheck()
+    expect(page.locator("article:visible")).to_have_count(2)
     expect(page.get_by_role("heading", name="チームからのお知らせ")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
     assert all(method == "GET" and url.startswith(base + "/") for method, url in sent)

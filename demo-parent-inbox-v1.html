@@ -33,11 +33,11 @@ button{min-height:44px;font:inherit;background:#fff0f7;color:#781344;border:1px 
 <script type="module">
 import {renderParentInbox} from './parent-inbox-v1.mjs';
 const $=id=>document.getElementById(id);
-const rows=[{id:'1',title:'振替申請が承認されました',body:'1月の振替先は予定画面から確認できます。',created_at:'2026-12-20T15:05:00Z',teams:{name:'見本クラブ'}}];
-let lose=false;
+const rows=[{id:'1',title:'振替申請が承認されました',body:'1月の振替先は予定画面から確認できます。',created_at:'2026-12-20T15:05:00Z',teams:{name:'見本クラブ'}},{id:'2',title:'予定が更新されました',body:'集合時刻は予定画面から確認できます。',created_at:'2026-12-18T15:15:00Z',read_at:'demo',teams:{name:'見本クラブ'}}];
+let lose=false,unreadOnly=false;
 function draw(focusId){
  $('count').textContent=rows[0].read_at?'':'（未読 1件）';
- renderParentInbox($('inbox'),{kind:'ready',rows,focusId},{refresh:$('refresh'),mark:async id=>{
+ renderParentInbox($('inbox'),{kind:'ready',rows,focusId,unreadOnly},{refresh:$('refresh'),setUnreadOnly:value=>{unreadOnly=value;},mark:async id=>{
   rows.find(row=>row.id===id).read_at='demo';
   if(lose){lose=false;throw Error('fictional');}
   draw(id);

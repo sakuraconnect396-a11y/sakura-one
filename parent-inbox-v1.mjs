@@ -7,7 +7,7 @@ function append(parent,tag,text){
   parent.append(node);
   return node;
 }
-export function renderParentInbox(root,state,{refresh,mark}={}){
+export function renderParentInbox(root,state,{refresh,mark,setUnreadOnly}={}){
   root.replaceChildren();
   const status=append(root,'p',{
     loading:'通知を読み込んでいます…',
@@ -16,8 +16,30 @@ export function renderParentInbox(root,state,{refresh,mark}={}){
   }[state.kind]);
   status.setAttribute('role','status');
   if(state.kind!=='ready')return;
+  const cards=[];
+  let filter, applyFilter;
+  if(state.rows.length){
+    const label=append(root,'label');
+    label.style.cssText='display:flex;align-items:center;gap:.55rem;min-height:44px;width:fit-content;cursor:pointer';
+    filter=append(label,'input');
+    filter.type='checkbox';filter.checked=!!state.unreadOnly;
+    filter.style.cssText='width:1.2em;height:1.2em;margin:0;flex:none';
+    append(label,'span','未読だけ表示');
+    const filterStatus=append(root,'p');filterStatus.setAttribute('role','status');
+    status.hidden=true;
+    applyFilter=()=>{
+      const unread=cards.filter(({row})=>!row.read_at).length;
+      for(const {row,card} of cards)card.hidden=filter.checked&&!!row.read_at;
+      filterStatus.textContent=filter.checked
+        ? (unread ? '表示中の通知に未読が'+unread+'件あります。' : '表示中の通知に未読はありません。前の通知を見るには「未読だけ表示」を外してください。')
+        : (state.rows.length+'件を新しい順に表示しています。'+(unread?'（未読 '+unread+'件）':''));
+    };
+    filter.onchange=()=>{setUnreadOnly?.(filter.checked);applyFilter();};
+  }
+  let focusHeading;
   for(const row of state.rows){
     const card=append(root,'article');
+    cards.push({row,card});
     card.className='item';
     card.style.overflowWrap='anywhere';
     const heading=append(card,'h3',row.title);
@@ -30,7 +52,7 @@ export function renderParentInbox(root,state,{refresh,mark}={}){
     const date=new Date(row.created_at??NaN);
     if(Number.isFinite(date.valueOf()))append(meta,'time',japaneseTime.format(date)).dateTime=date.toISOString();
     else meta.append('日時は未表示');
-    if(state.focusId===row.id)heading.focus();
+    if(state.focusId===row.id&&(!filter?.checked||!row.read_at))focusHeading=heading;
     if(row.read_at)continue;
     const button=append(card,'button','既読にする');
     button.type='button';button.className='soft';button.style.minHeight='44px';
@@ -52,6 +74,7 @@ export function renderParentInbox(root,state,{refresh,mark}={}){
       }
     };
   }
-  if(state.rows.length===50)append(root,'p','最新50件を表示しています。');
-  if(state.focusId&&!root.contains(root.ownerDocument.activeElement))refresh?.focus();
+  applyFilter?.();
+  if(state.rows.length===50)append(root,'p','最新50件が対象です。');
+  if(state.focusId)(focusHeading||filter||refresh)?.focus();
 }

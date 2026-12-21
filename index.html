@@ -1502,14 +1502,16 @@ function isParentInboxV1(){
  return teamNotesMembership052.some(row=>row.role==='parent')&&!teamNotesMembership052.some(row=>row.role==='coach');
 }
 const parentNoticeWritesV1=new Map();
+let parentInboxFilterV1={revision:-1,unreadOnly:false};
 async function loadNotices48(eventOrFocus){
  const session=token,user=uid,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48');
+ const revision=authRevision;
  const parent=isParentInboxV1(),refresh=$('noticeRefresh48');
  $('noticeLabel48').textContent=parent?'あなた宛ての通知':'お知らせ';
  refresh.textContent=parent?'通知を読み直す':'更新';
  if(parent)root.removeAttribute('role');else root.setAttribute('role','status');
  root.replaceChildren();count.textContent='';if(!session||!user)return;
- const current=()=>session===token&&user===uid&&generation===noticeGeneration48;
+ const current=()=>revision===authRevision&&session===token&&user===uid&&generation===noticeGeneration48;
  let render;
  if(parent){const p=scheduleElement037('p','通知を読み込んでいます…');p.setAttribute('role','status');root.append(p);}
  else root.textContent='取得中…';
@@ -1520,9 +1522,12 @@ async function loadNotices48(eventOrFocus){
  if(parent){
   ({renderParentInbox:render}=await import('./parent-inbox-v1.mjs'));
   if(!current()||!isParentInboxV1())return;
-  count.textContent=unread?'（未読 '+unread+'件）':'';
+  count.textContent=unread?'（最新の通知に未読 '+unread+'件）':'';
   const focusId=typeof eventOrFocus==='string'&&$('notices48').open&&['home','contact'].includes($('manage45').dataset.cloudTab)?eventOrFocus:null;
-  render(root,{kind:'ready',rows,focusId},{refresh,mark:async (id,visible)=>{
+  if(parentInboxFilterV1.revision!==revision)parentInboxFilterV1={revision,unreadOnly:false};
+  render(root,{kind:'ready',rows,focusId,unreadOnly:parentInboxFilterV1.unreadOnly},{refresh,setUnreadOnly:value=>{
+   if(current()&&isParentInboxV1())parentInboxFilterV1.unreadOnly=value;
+  },mark:async (id,visible)=>{
    const key=JSON.stringify([user,authRevision,id]),run=Symbol();
    if(!current()||!isParentInboxV1()||parentNoticeWritesV1.has(key))return false;
    parentNoticeWritesV1.set(key,run);

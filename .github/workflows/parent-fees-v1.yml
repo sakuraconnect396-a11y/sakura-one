@@ -19,10 +19,11 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install playwright==1.56.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
       - run: python tests/parent_fees_browser.py
       - run: python tests/parent_notices_browser.py
       - run: python tests/parent_diary_filter_browser.py
       - run: python tests/parent_polls_browser.py
       - run: python tests/parent_inbox_browser.py
+      - run: SAKURA_TEST_WEBKIT=1 python tests/parent_inbox_browser.py
       - run: bash tests/run_parent_fees_auth_v1.sh
