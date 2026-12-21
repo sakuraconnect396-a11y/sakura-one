@@ -185,11 +185,11 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{}}
 
 const jstMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit'}).format(new Date());
 const safeCount=value=>Number.isSafeInteger(value)&&value>=0;
-export function mountCoachFeePreview(root,{preview,active,initialMonth=jstMonth()}){
+export function mountCoachFeePreview(root,{preview,issue,readReceipt,active,initialMonth=jstMonth()}){
  const doc=root.ownerDocument;
  const el=(parent,tag,text)=>{const node=doc.createElement(tag);if(text)node.textContent=text;parent.append(node);return node;};
  el(root,'h3','月謝を発行する前に確認');
- el(root,'p','保存済みの設定で、新しく発行する月謝を試算します。ここでは発行や通知は行いません。');
+ el(root,'p','保存済みの設定で、新しく発行する月謝を試算します。確認だけでは発行されません。');
  const form=el(root,'form');
  const label=el(form,'label','何月分の月謝か');
  const month=el(label,'input');month.type='month';month.required=true;
@@ -197,12 +197,71 @@ export function mountCoachFeePreview(root,{preview,active,initialMonth=jstMonth(
  const submit=el(form,'button','発行予定を確認する');submit.type='submit';submit.className='soft';
  const status=el(root,'p');status.setAttribute('role','status');
  const output=el(root,'div');output.tabIndex=-1;
- let generation=0;
- function clear(){++generation;output.replaceChildren();status.textContent='';submit.disabled=false;}
+ const actions=el(root,'div');
+ let generation=0,pending=null;
+ const live=n=>active()&&n===generation;
+ const show=message=>{status.textContent=message;status.tabIndex=-1;status.focus();};
+ const button=(parent,label,run,style='soft')=>{
+  const b=el(parent,'button',label);b.type='button';b.className=style;b.onclick=run;return b;
+ };
+ function clear(){
+  if(pending)return;
+  ++generation;output.replaceChildren();actions.replaceChildren();status.textContent='';submit.disabled=false;
+ }
+ function unlock(){pending=null;month.disabled=false;submit.disabled=false;actions.replaceChildren();}
+ function resultMatches(receipt,plan){
+  return receipt?.billing_month===plan.billing_month&&receipt.issued_count===plan.new_count&&receipt.amount===plan.amount;
+ }
+ function finish(plan){
+  unlock();output.replaceChildren();
+  show(yen.format(plan.new_count)+'人分の月謝を発行しました。合計 '+yen.format(plan.amount)+'円。既に発行済みの月謝は変更していません。');
+ }
+ function offerStatus(plan,n){
+  actions.replaceChildren();
+  button(actions,'発行結果を確認する',async event=>{
+   const control=event.currentTarget;control.disabled=true;
+   try{
+    const found=await readReceipt(pending);
+    if(!live(n))return;
+    if(resultMatches(found,plan)){finish(plan);return;}
+    if(found!==null)throw Error();
+    show('この操作の発行結果はまだ見つかりません。内容を確認して、必要なら同じ操作を再試行してください。');
+    actions.replaceChildren();
+    button(actions,'同じ発行を再試行する',()=>send(plan,n));
+    button(actions,'もう一度結果を確認する',()=>{offerStatus(plan,n);actions.querySelector('button')?.click();});
+   }catch(error){
+    if(!live(n))return;
+    if(error?.isAccessError){unlock();output.replaceChildren();show('現在は発行結果を確認できません。チームでの権限をご確認ください。');return;}
+    show('発行結果を読み込めませんでした。通信が戻ってから確認してください。');control.disabled=false;
+   }
+  });
+ }
+ async function send(plan,n){
+  if(!live(n)||!pending)return;
+  actions.replaceChildren();
+  show('月謝を発行しています…');
+  try{
+   const result=await issue(plan,pending);
+   if(!live(n))return;
+   if(!resultMatches(result,plan))throw Error();
+   finish(plan);
+  }catch(error){
+   if(!live(n))return;
+   if(error?.code==='PT409'||error?.code==='22023'||error?.code==='PGRST202'||error?.isAccessError){
+    unlock();output.replaceChildren();
+    show(error?.code==='PT409'?'発行予定が変わったため、今回の操作では発行していません。「発行予定を確認する」を押し直してください。':
+     'この操作では発行できませんでした。チームでの権限や利用環境をご確認ください。');
+    return;
+   }
+   show('発行できたか確認できませんでした。再送する前に発行結果を確認してください。');
+   offerStatus(plan,n);
+  }
+ }
+
  month.oninput=clear;
  form.onsubmit=async event=>{
   event.preventDefault();
-  if(!active()||submit.disabled)return;
+  if(!active()||submit.disabled||pending)return;
   clear();
   const value=month.value;
   if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(value)){status.textContent='2000年1月から2099年12月までの年月を選んでください。';return;}
@@ -224,6 +283,19 @@ export function mountCoachFeePreview(root,{preview,active,initialMonth=jstMonth(
    el(totals,'li','新たに発行する月謝の合計：'+yen.format(result.amount)+'円');
    if(!result.new_count)el(output,'p','この月に新しく発行する対象はありません。');
    el(output,'p','片方が発行済み、個別割引ありなどの場合は、兄弟割は適用されません。');
+   if(result.new_count&&issue&&readReceipt&&/^[0-9a-f]{64}$/.test(result.snapshot||'')){
+    const consent=el(actions,'label'), check=el(consent,'input');check.type='checkbox';
+    consent.append(' この月の人数と金額を確認しました');
+    const confirm=button(actions,'この内容で月謝を発行する',()=>{
+     if(!live(n)||pending||!check.checked)return;
+     try{pending=globalThis.crypto.randomUUID();}
+     catch{show('このブラウザでは発行できません。安全な接続で開き直してください。');return;}
+     month.disabled=true;submit.disabled=true;
+     send(result,n);
+    },'primary');
+    confirm.disabled=true;
+    check.onchange=()=>{confirm.disabled=!check.checked;};
+   }
    output.focus();
   }catch(error){
    if(!active()||n!==generation)return;

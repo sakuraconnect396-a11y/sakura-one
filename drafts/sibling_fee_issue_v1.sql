@@ -65,38 +65,74 @@ language sql stable set search_path = '' as $$
 $$;
 revoke all on function sakura_sibling_fee_v1.issuance_rows(uuid,date) from public,anon,authenticated;
 
+-- The preview token identifies exact issuance rows, not just their aggregate.
+create function sakura_sibling_fee_v1.issuance_plan(p_team_id uuid,p_month date)
+returns jsonb language sql stable set search_path = '' as $$
+  with plan as (
+    select jsonb_build_object('billing_month',p_month,'new_count',count(*),
+      'existing_count',(select count(*) from public.monthly_fees f
+        where f.team_id=p_team_id and f.billing_month=p_month),
+      'pair_count',count(*) filter(where r.paired)/2,
+      'sibling_discount',coalesce(sum(r.sibling_discount),0),
+      'amount',coalesce(sum(r.base_amount::bigint-r.discount_amount),0),
+      'rows',coalesce(jsonb_agg(to_jsonb(r) order by r.athlete_id),'[]'::jsonb)) as payload
+    from sakura_sibling_fee_v1.issuance_rows(p_team_id,p_month) r
+  )
+  select payload || jsonb_build_object('snapshot',
+    encode(sha256(convert_to(jsonb_build_array(p_team_id,payload)::text,'UTF8')),'hex'))
+  from plan;
+$$;
+revoke all on function sakura_sibling_fee_v1.issuance_plan(uuid,date) from public,anon,authenticated;
+
+create function sakura_sibling_fee_v1.validate_preview_month(p_month date)
+returns void language plpgsql immutable set search_path = '' as $$
+begin
+  if p_month is null or not isfinite(p_month) or p_month < date '2000-01-01'
+    or p_month >= date '2100-01-01' or extract(day from p_month) <> 1 then
+    raise exception 'Invalid billing month' using errcode = '22023';
+  end if;
+end;
+$$;
+revoke all on function sakura_sibling_fee_v1.validate_preview_month(date) from public,anon,authenticated;
+
 create function public.preview_monthly_fees_v1(p_team_id uuid,p_billing_month date)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   if auth.uid() is null or not public.is_team_coach(p_team_id) then
     raise exception 'Access denied' using errcode = '42501';
   end if;
-  if p_billing_month is null or not isfinite(p_billing_month)
-    or p_billing_month < date '2000-01-01' or p_billing_month >= date '2100-01-01'
-    or extract(day from p_billing_month) <> 1 then
-    raise exception 'Invalid billing month' using errcode = '22023';
-  end if;
-  return (
-    select jsonb_build_object('billing_month',p_billing_month,'new_count',count(*),
-      'existing_count',(select count(*) from public.monthly_fees f
-        where f.team_id=p_team_id and f.billing_month=p_billing_month),
-      'pair_count',count(*) filter(where r.paired)/2,
-      'sibling_discount',coalesce(sum(r.sibling_discount),0),
-      'amount',coalesce(sum(r.base_amount::bigint-r.discount_amount),0))
-    from sakura_sibling_fee_v1.issuance_rows(p_team_id,p_billing_month) r
-  );
+  perform sakura_sibling_fee_v1.validate_preview_month(p_billing_month);
+  return sakura_sibling_fee_v1.issuance_plan(p_team_id,p_billing_month) - 'rows';
 end;
 $$;
 revoke all on function public.preview_monthly_fees_v1(uuid,date) from public,anon,authenticated;
 grant execute on function public.preview_monthly_fees_v1(uuid,date) to authenticated;
 
-create or replace function public.generate_monthly_fees(p_team_id uuid, p_billing_month date)
-returns integer language plpgsql security definer set search_path = '' as $$
+-- A receipt is written atomically with the bills. Only that request's current coach
+-- can read it. It has totals only; no roster, identifiers of children, or names.
+create table sakura_sibling_fee_v1.issuance_receipts (
+  team_id uuid not null references public.teams(id) on delete cascade,
+  request_id uuid not null,
+  coach_id uuid not null,
+  billing_month date not null,
+  snapshot text not null,
+  issued_count integer not null check(issued_count > 0),
+  amount bigint not null check(amount >= 0),
+  primary key(team_id,request_id)
+);
+alter table sakura_sibling_fee_v1.issuance_receipts enable row level security;
+revoke all on table sakura_sibling_fee_v1.issuance_receipts from public,anon,authenticated;
+
+create function sakura_sibling_fee_v1.issue(p_team_id uuid,p_month date,p_snapshot text,p_request_id uuid)
+returns jsonb language plpgsql set search_path = '' as $$
 declare
   v_month date;
+  v_plan jsonb;
+  v_receipt sakura_sibling_fee_v1.issuance_receipts%rowtype;
   v_count integer;
   v_pair_rows integer;
   v_inserted_pair_rows integer;
+  v_guarded boolean := p_request_id is not null;
 begin
   if auth.uid() is null or not public.is_team_coach(p_team_id) then
     raise exception 'Access denied' using errcode = '42501';
@@ -106,18 +142,44 @@ begin
   if not found then
     raise exception 'Access denied' using errcode = '42501';
   end if;
-  if p_billing_month is null or not isfinite(p_billing_month) then
+  if p_month is null or not isfinite(p_month) then
     raise exception 'Invalid billing month' using errcode = '22023';
   end if;
-  v_month := date_trunc('month',p_billing_month::timestamp)::date;
+  v_month := date_trunc('month',p_month::timestamp)::date;
 
-  -- The settings writer takes the same row lock, including on the first write.
+  -- Existing settings writes and both issuance routes serialize per team.
   insert into sakura_sibling_fee_v1.settings(team_id) values(p_team_id) on conflict do nothing;
-  perform 1
-  from sakura_sibling_fee_v1.settings s where s.team_id = p_team_id for update;
+  perform 1 from sakura_sibling_fee_v1.settings s where s.team_id = p_team_id for update;
+
+  if v_guarded then
+    select r.* into v_receipt from sakura_sibling_fee_v1.issuance_receipts r
+    where r.team_id=p_team_id and r.request_id=p_request_id;
+    if found then
+      if v_receipt.coach_id <> auth.uid() then
+        raise exception 'Access denied' using errcode = '42501';
+      end if;
+      if v_receipt.billing_month <> v_month or v_receipt.snapshot <> p_snapshot then
+        raise exception 'Different issuance request' using errcode = 'PT409';
+      end if;
+      return jsonb_build_object('billing_month',v_month,'issued_count',v_receipt.issued_count,'amount',v_receipt.amount);
+    end if;
+    v_plan := sakura_sibling_fee_v1.issuance_plan(p_team_id,v_month);
+    if v_plan->>'snapshot' is distinct from p_snapshot then
+      raise exception 'Monthly fees changed since preview' using errcode = 'PT409';
+    end if;
+    if (v_plan->>'new_count')::integer = 0 then
+      raise exception 'No new monthly fees to issue' using errcode = '22023';
+    end if;
+  end if;
 
   with candidates as materialized (
-    select * from sakura_sibling_fee_v1.issuance_rows(p_team_id,v_month)
+    -- Do not recalculate after checking the token; insert those exact checked rows.
+    select r.* from jsonb_to_recordset(v_plan->'rows') r(
+      athlete_id uuid,course_name text,base_amount integer,discount_amount integer,
+      sibling_discount integer,paired boolean,payment_method text,due_date date)
+    where v_guarded
+    union all
+    select * from sakura_sibling_fee_v1.issuance_rows(p_team_id,v_month) where not v_guarded
   ), issued as (
     insert into public.monthly_fees(
       team_id,athlete_id,billing_month,course_name,base_amount,discount_amount,
@@ -134,13 +196,57 @@ begin
   into v_count,v_pair_rows,v_inserted_pair_rows
   from candidates c left join issued i on i.athlete_id=c.athlete_id;
 
-  -- Defense in depth if a separate privileged maintenance writer bypasses the lock.
-  if v_pair_rows <> v_inserted_pair_rows then
-    -- These conflicts require a fresh read, not an automatic PostgREST transaction retry.
+  -- A maintenance writer or a skipped insert cannot leave a partial confirmation.
+  if v_pair_rows <> v_inserted_pair_rows or
+    (v_guarded and v_count <> (v_plan->>'new_count')::integer) then
     raise exception 'Monthly fees changed during issuance' using errcode = 'PT409';
   end if;
-  return v_count;
+  if v_guarded then
+    insert into sakura_sibling_fee_v1.issuance_receipts
+      (team_id,request_id,coach_id,billing_month,snapshot,issued_count,amount) values
+      (p_team_id,p_request_id,auth.uid(),v_month,p_snapshot,v_count,(v_plan->>'amount')::bigint);
+  end if;
+  return jsonb_build_object('billing_month',v_month,'issued_count',v_count,'amount',v_plan->'amount');
 end;
 $$;
+revoke all on function sakura_sibling_fee_v1.issue(uuid,date,text,uuid) from public,anon,authenticated;
+
+create or replace function public.generate_monthly_fees(p_team_id uuid, p_billing_month date)
+returns integer language sql security definer set search_path = '' as $$
+  select (sakura_sibling_fee_v1.issue(p_team_id,p_billing_month,null,null)->>'issued_count')::integer;
+$$;
+
+create function public.confirm_monthly_fee_issuance_v1(
+  p_team_id uuid,p_billing_month date,p_snapshot text,p_request_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not public.is_team_coach(p_team_id) then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
+  perform sakura_sibling_fee_v1.validate_preview_month(p_billing_month);
+  if p_snapshot is null or p_snapshot !~ '^[0-9a-f]{64}$' or p_request_id is null then
+    raise exception 'Invalid issuance request' using errcode = '22023';
+  end if;
+  return sakura_sibling_fee_v1.issue(p_team_id,p_billing_month,p_snapshot,p_request_id);
+end;
+$$;
+revoke all on function public.confirm_monthly_fee_issuance_v1(uuid,date,text,uuid) from public,anon,authenticated;
+grant execute on function public.confirm_monthly_fee_issuance_v1(uuid,date,text,uuid) to authenticated;
+
+create function public.get_monthly_fee_issuance_v1(p_team_id uuid,p_request_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or not public.is_team_coach(p_team_id) then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
+  return (
+    select jsonb_build_object('billing_month',r.billing_month,'issued_count',r.issued_count,'amount',r.amount)
+    from sakura_sibling_fee_v1.issuance_receipts r
+    where r.team_id=p_team_id and r.request_id=p_request_id and r.coach_id=auth.uid()
+  );
+end;
+$$;
+revoke all on function public.get_monthly_fee_issuance_v1(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.get_monthly_fee_issuance_v1(uuid,uuid) to authenticated;
 
 commit;

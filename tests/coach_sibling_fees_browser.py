@@ -1,6 +1,7 @@
 """Run the shared coach editor in a browser with synthetic, no-write data."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 from threading import Thread
@@ -77,6 +78,20 @@ def check(browser, base):
     expect(page.get_by_text("新たに発行する月謝の合計：28,900円")).to_be_visible()
     month.fill("2027-03")
     expect(page.get_by_text("兄弟割：1組、合計 3,100円引き")).to_have_count(0)
+    query.click()
+    publish=page.get_by_role("button",name="この内容で月謝を発行する")
+    expect(publish).to_be_disabled()
+    expect(page.get_by_text("人分の月謝を発行しました。",exact=False)).to_have_count(0)
+    page.get_by_label("次の発行で通信エラーを試す").check()
+    page.get_by_role("checkbox",name="この月の人数と金額を確認しました").check()
+    publish.click()
+    expect(page.get_by_text("発行できたか確認できませんでした。",exact=False)).to_be_visible()
+    expect(query).to_be_disabled()
+    page.get_by_role("button",name="発行結果を確認する",exact=True).click()
+    expect(page.get_by_text("2人分の月謝を発行しました。合計 28,900円。",exact=False)).to_be_visible()
+    query.click()
+    expect(page.get_by_text("発行済み（変更なし）：3人分")).to_be_visible()
+    expect(publish).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
     assert page.evaluate("!localStorage.length && !sessionStorage.length")
     assert seen and all(method == "GET" and url.startswith(base+"/") for method,url in seen)
@@ -91,6 +106,9 @@ class CoachApi(TrainingApi):
         self.requests = []
         self.conflict = False
         self.missing_settings = False
+        self.issue_mode = "conflict"
+        self.issue_id = None
+        self.result = None
 
     def respond(self, route):
         req = route.request
@@ -113,6 +131,28 @@ class CoachApi(TrainingApi):
             else:
                 self.saved = {"enabled": True, "revision": 1, "rules": [], "pairs": []}
                 route.fulfill(json=self.saved)
+        elif url.path.endswith("/rpc/confirm_monthly_fee_issuance_v1"):
+            assert req.method == "POST" and req.headers["authorization"] == "Bearer fixture-token"
+            payload = dict(req.post_data_json)
+            key = payload.pop("p_request_id")
+            assert len(key) == 36
+            assert payload == {"p_team_id":"fixture-team","p_billing_month":"2027-02-01","p_snapshot":"a"*64}
+            self.requests.append("issue")
+            if self.issue_mode == "conflict":
+                route.fulfill(status=409,json={"code":"PT409"})
+            elif not self.issue_id:
+                self.issue_id = key
+                route.abort("failed")
+            else:
+                assert self.issue_id == key, "explicit retry must reuse exactly the original request"
+                self.result = {"billing_month":"2027-02-01","issued_count":2,"amount":29000}
+                route.abort("failed")  # success response lost; only read it back
+        elif url.path.endswith("/rpc/get_monthly_fee_issuance_v1"):
+            assert req.method == "POST" and req.headers["authorization"] == "Bearer fixture-token"
+            assert req.post_data_json == {"p_team_id":"fixture-team","p_request_id":self.issue_id}
+            self.requests.append("receipt")
+            route.fulfill(body="null" if self.result is None else json.dumps(self.result),
+                          headers={"Content-Type":"application/json"})
         elif url.path.endswith("/rpc/preview_monthly_fees_v1"):
             assert req.method == "POST" and req.headers["authorization"] == "Bearer fixture-token"
             assert req.post_data_json == {"p_team_id":"fixture-team","p_billing_month":"2027-02-01"}
@@ -121,7 +161,7 @@ class CoachApi(TrainingApi):
                 route.fulfill(status=404,json={"code":"PGRST202"})
             else:
                 route.fulfill(json={"billing_month":"2027-02-01","new_count":2,"existing_count":1,
-                                    "pair_count":1,"sibling_discount":3000,"amount":29000})
+                                    "pair_count":1,"sibling_discount":3000,"amount":29000,"snapshot":"a"*64})
         elif url.path.endswith("/fee_courses"):
             assert req.method == "GET" and parse_qs(url.query)["team_id"] == ["eq.fixture-team"]
             route.fulfill(json=[{"id":"free","name":"見本フリー","monthly_fee":20000,"active":True}])
@@ -154,6 +194,26 @@ def check_app(browser, base):
     details.get_by_role("button",name="発行予定を確認する").click()
     expect(details.get_by_text("新たに発行する月謝の合計：29,000円")).to_be_visible()
     assert api.requests == ["read","save","read","preview"]
+    confirm=details.get_by_role("button",name="この内容で月謝を発行する")
+    checked=details.get_by_role("checkbox",name="この月の人数と金額を確認しました")
+    expect(confirm).to_be_disabled()
+    checked.check()
+    confirm.click()
+    expect(details.get_by_text("発行予定が変わったため、今回の操作では発行していません。",exact=False)).to_be_visible()
+    expect(confirm).to_have_count(0)
+    api.issue_mode="lost"
+    details.get_by_role("button",name="発行予定を確認する").click()
+    checked.check()
+    confirm.click()
+    expect(details.get_by_text("発行できたか確認できませんでした。",exact=False)).to_be_visible()
+    assert api.requests[-2:]==["preview","issue"]
+    details.get_by_role("button",name="発行結果を確認する",exact=True).click()
+    expect(details.get_by_text("この操作の発行結果はまだ見つかりません。",exact=False)).to_be_visible()
+    assert api.requests[-2:]==["issue","receipt"]
+    details.get_by_role("button",name="同じ発行を再試行する").click()
+    details.get_by_role("button",name="発行結果を確認する",exact=True).click()
+    expect(details.get_by_text("2人分の月謝を発行しました。合計 29,000円。",exact=False)).to_be_visible()
+    assert api.requests[-4:]==["issue","receipt","issue","receipt"]
     details.locator("summary").click()
     expect(toggle).to_have_count(0)
     api.missing_settings=True

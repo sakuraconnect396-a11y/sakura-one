@@ -3306,9 +3306,12 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
   const {mountCoachSiblingFees,coachSiblingFeesApi,mountCoachFeePreview}=await import('./coach-sibling-fees-v1.mjs');
   if(active()){
    const forecast=document.createElement('section');body.append(forecast);
-   const {clear}=mountCoachFeePreview(forecast,{active,preview:month=>request('/rest/v1/rpc/preview_monthly_fees_v1',{
-    method:'POST',body:JSON.stringify({p_team_id:team,p_billing_month:month})
-   })});
+   const rpc=(name,data)=>request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify({p_team_id:team,...data})});
+   const {clear}=mountCoachFeePreview(forecast,{active,
+    preview:month=>rpc('preview_monthly_fees_v1',{p_billing_month:month}),
+    issue:(plan,id)=>rpc('confirm_monthly_fee_issuance_v1',{p_billing_month:plan.billing_month,p_snapshot:plan.snapshot,p_request_id:id}),
+    readReceipt:id=>rpc('get_monthly_fee_issuance_v1',{p_request_id:id})
+   });
    mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
     api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear});
   }
