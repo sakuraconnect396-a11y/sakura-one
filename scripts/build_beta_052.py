@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = re.compile(r"https://([a-z0-9]{20})\.supabase\.co")
 TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 ASSETS = ("icon-180.png", "icon-192.png", "icon-512.png", "sakura-one-logo.png", "sakura-one-logo-transparent.png")
-BETA_APP_MODULES = ("reflection-app-052.mjs", "team-notes-052.js", "competition-decision-v1.mjs")
+BETA_APP_MODULES = ("reflection-app-052.mjs", "team-notes-052.js", "parent-inbox-v1.mjs", "competition-decision-v1.mjs")
 # These optional entry points already have gates in the app. A normal package
 # must not include them just because index.html mentions them.
 OPTIONAL_PAGE_MODULES = frozenset({
