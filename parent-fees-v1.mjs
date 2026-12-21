@@ -1,6 +1,22 @@
 const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])-01$/;
 const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const yen = new Intl.NumberFormat('ja-JP');
+const formatYen = value => yen.format(value)+'円';
+const amountOf = raw => typeof raw==='number'||typeof raw==='string'&&/^\d+$/.test(raw) ? Number(raw) : NaN;
+const validYen = value => Number.isSafeInteger(value)&&value>=0;
+const commonColumns = 'billing_month,amount,payment_method,due_date,payment_status';
+
+export async function readParentFees(request,{team,athleteId,active}){
+ const read = select => request('/rest/v1/monthly_fees?'+new URLSearchParams({
+  team_id:'eq.'+team,athlete_id:'eq.'+athleteId,select,order:'billing_month.desc',limit:'24'
+ }));
+ // Unmigrated databases continue to serve the original list. Never retry access or network failures.
+ try{return await read(commonColumns+',base_amount,discount_amount,sibling_discount_amount');}
+ catch(error){
+  if(!error?.missingSiblingDiscountColumn||error.isAccessError||!active())throw error;
+  return read(commonColumns);
+ }
+}
 const labelMonth = date => date.slice(0,4) + '年' + Number(date.slice(5,7)) + '月';
 const labelDate = date => labelMonth(date) + Number(date.slice(8,10)) + '日';
 const methods = new Map([['bank','銀行振込'],['cash','現金手渡し']]);
@@ -12,13 +28,19 @@ export function classifyParentFees(rows,today) {
  const groups = {current:[],waiting:[],history:[],upcoming:[]};
  for(const row of [...rows].sort((a,b)=>String(b?.billing_month).localeCompare(String(a?.billing_month)))){
   if(!row||typeof row.billing_month!=='string'||!MONTH.test(row.billing_month))throw Error('Invalid billing month');
-  const raw = row.amount;
-  const amount = typeof raw==='number'||typeof raw==='string'&&/^\d+$/.test(raw) ? Number(raw) : NaN;
+  const amount = amountOf(row.amount);
+  const base = amountOf(row.base_amount), totalDiscount = amountOf(row.discount_amount);
+  const sibling = amountOf(row.sibling_discount_amount);
+  // A discount is labeled as sibling-only when the snapshot explicitly says so and reconciles.
+  const breakdown = [amount,base,totalDiscount,sibling].every(validYen)&&
+   sibling>0&&sibling<=totalDiscount&&base-totalDiscount===amount
+   ? {base:formatYen(base),sibling:'−'+formatYen(sibling),
+      other:totalDiscount>sibling?'−'+formatYen(totalDiscount-sibling):null} : null;
   const due = typeof row.due_date==='string'&&DAY.test(row.due_date) ? row.due_date : '';
   const unpaid = row.payment_status==='unpaid';
   const fee = {
    month:row.billing_month, monthLabel:labelMonth(row.billing_month),
-   amount:Number.isSafeInteger(amount)&&amount>=0 ? yen.format(amount)+'円' : '金額を確認できません',
+   amount:validYen(amount) ? formatYen(amount) : '金額を確認できません',breakdown,
    method:methods.get(row.payment_method)||'方法を確認できません',
    deadline:due?labelDate(due):row.due_date==null?'期限なし':'期限を確認できません',
    deadlineDate:due, status:statuses.get(row.payment_status)||'確認状況不明',
@@ -75,6 +97,12 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   el(head,'span',fee.status,'fee-state-v1').dataset.tone=fee.tone;
   el(article,'strong',fee.amount,'fee-amount-v1');
   const dl=el(article,'dl');
+  if(fee.breakdown){
+   const {base,sibling,other}=fee.breakdown;
+   el(dl,'dt','割引前の月謝');el(dl,'dd',base);
+   el(dl,'dt','兄弟割');el(dl,'dd',sibling);
+   if(other){el(dl,'dt','その他の割引');el(dl,'dd',other);}
+  }
   el(dl,'dt','支払い方法');el(dl,'dd',fee.method);
   el(dl,'dt','支払い期限');
   const due=el(dl,'dd');

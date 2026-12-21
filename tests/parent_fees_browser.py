@@ -26,6 +26,9 @@ class ParentFeeApi(TrainingApi):
         self.held = []
         self.reads = []
         self.paid = False
+        self.legacy = False
+        self.access_error = False
+        self.field_reads = []
 
     def respond(self, route):
         url = urlsplit(route.request.url)
@@ -41,12 +44,19 @@ class ParentFeeApi(TrainingApi):
             assert route.request.method == "GET"
             assert route.request.headers["authorization"] == "Bearer fixture-token"
             assert q["team_id"] == ["eq.fixture-team"]
-            assert q["select"] == ["billing_month,amount,payment_method,due_date,payment_status"]
+            common = "billing_month,amount,payment_method,due_date,payment_status"
+            extended = q["select"] == [common + ",base_amount,discount_amount,sibling_discount_amount"]
+            assert extended or self.legacy and q["select"] == [common]
+            self.field_reads.append(extended)
             assert q["order"] == ["billing_month.desc"] and q["limit"] == ["24"]
             athlete = q["athlete_id"][0].removeprefix("eq.")
             assert athlete in {"a", "sibling"}
             self.reads.append(athlete)
-            if self.hold and athlete == "a":
+            if self.access_error:
+                route.fulfill(status=403, json={"code": "42501", "message": "permission denied"})
+            elif self.legacy and extended:
+                route.fulfill(status=400, json={"code": "42703", "message": "column monthly_fees.sibling_discount_amount does not exist"})
+            elif self.hold and athlete == "a":
                 self.held.append(route)
             elif self.first_error:
                 self.first_error = False
@@ -55,8 +65,10 @@ class ParentFeeApi(TrainingApi):
                 route.fulfill(json=[fee("2026-12", 10000, "cash", None, "waived")] if self.sibling_link_active else [])
             else:
                 route.fulfill(json=[
-                    fee("2026-12", 12000, "bank", "2026-12-20", "paid" if self.paid else "unpaid"),
-                    fee("2026-11", 13000, "bank", "2026-11-20", "unpaid"),
+                    dict(fee("2026-12", 12000, "bank", "2026-12-20", "paid" if self.paid else "unpaid"),
+                         **({"base_amount": 13500, "discount_amount": 1500, "sibling_discount_amount": 1500} if extended else {})),
+                    dict(fee("2026-11", 13000, "bank", "2026-11-20", "unpaid"),
+                         **({"base_amount": 13500, "discount_amount": 500, "sibling_discount_amount": 0} if extended else {})),
                     fee("2026-10", 14000, "bank", "2026-10-20", "paid"),
                     fee("2027-01", 15000, "bank", "2027-01-20", "unpaid"),
                     fee("2027-02", 16000, "cash", "2026-12-20", "unpaid"),
@@ -105,11 +117,15 @@ def test_parent(browser, base):
     detail.get_by_role("button", name="もう一度読み込む", exact=True).click()
     current = detail.locator("[data-fee-month='2026-12-01']")
     expect(current.get_by_text("12,000円")).to_be_visible()
+    expect(current.get_by_text("兄弟割", exact=True)).to_be_visible()
+    expect(current.get_by_text("−1,500円", exact=True)).to_be_visible()
+    expect(current.get_by_text("13,500円", exact=True)).to_be_visible()
     expect(current.get_by_text("コーチの支払い確認はまだです")).to_be_visible()
     expect(current.get_by_text("2026年12月20日")).to_be_visible()
     expect(current.get_by_text("支払い期限を過ぎています。", exact=False)).to_have_count(0)
     previous = detail.locator("[data-fee-month='2026-11-01']")
     expect(previous.locator("time")).to_have_text("2026年11月20日")
+    expect(previous.get_by_text("兄弟割", exact=True)).to_have_count(0)
     expect(previous.get_by_text("支払い期限を過ぎています。")).to_have_count(0)
     for card in (current, previous):
         expect(card.get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
@@ -161,6 +177,7 @@ def test_parent(browser, base):
     expect(detail.locator("details[data-fee-group][open]")).to_have_count(0)
     picker.select_option("sibling")
     expect(detail.get_by_text("10,000円")).to_be_visible()
+    expect(detail.get_by_text("兄弟割", exact=True)).to_have_count(0)
     api.sibling_link_active = False
     detail.get_by_role("button", name="月謝の状況を更新").click()
     expect(detail.get_by_text("表示できる月謝はありません。", exact=False)).to_be_visible()
@@ -172,6 +189,26 @@ def test_parent(browser, base):
     expect(page.locator("[data-fee-month]")).to_have_count(0)
     assert set(api.reads) == {"a", "sibling"}
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
+    page.close()
+
+
+def test_legacy(browser, base):
+    page = browser.new_page(service_workers="block")
+    api = ParentFeeApi()
+    api.legacy = True
+    api.first_error = False
+    attach(page, base, api)
+    open_home(page, base)
+    page.get_by_role("button", name="月謝の確認", exact=True).click()
+    detail = page.locator("#member22 details[data-team-fee039]:visible")
+    expect(detail.get_by_text("12,000円")).to_be_visible()
+    expect(detail.get_by_text("兄弟割", exact=True)).to_have_count(0)
+    assert api.field_reads == [True, False]
+    api.access_error = True
+    detail.get_by_role("button", name="月謝の状況を更新").click()
+    expect(detail.get_by_text("月謝を読み込めませんでした。", exact=False)).to_be_visible()
+    expect(detail.get_by_text("12,000円")).to_have_count(0)
+    assert api.field_reads == [True, False, True]
     page.close()
 
 
@@ -209,7 +246,11 @@ def test_demo(browser, base):
     page.goto(base + "/demo-parent-fees-v1.html")
     page.get_by_role("button", name="月謝の確認").click()
     page.add_style_tag(content="html { font-size: 125%; } body, main { font-size: 1rem; }")
-    expect(page.get_by_text("12,000円").first).to_be_visible()
+    current = page.locator("[data-fee-month='2026-12-01']")
+    expect(current.get_by_text("18,500円")).to_be_visible()
+    expect(current.get_by_text("割引前の月謝", exact=True)).to_be_visible()
+    expect(current.get_by_text("20,000円", exact=True)).to_be_visible()
+    expect(current.get_by_text("−1,500円", exact=True)).to_be_visible()
     expect(page.locator("[data-fee-month='2026-11-01']").get_by_text("すでに支払った方：払い直さず、コーチの確認をお待ちください。", exact=True)).to_be_visible()
     assert_future_guidance(page)
     future = page.locator("[data-fee-month='2027-01-01']")
@@ -223,8 +264,10 @@ def test_demo(browser, base):
     page.get_by_role("button", name="もう一度読み込む").click()
     expect(future).to_be_visible()
     page.get_by_label("表示するお子さん").select_option("b")
-    expect(page.get_by_text("10,000円")).to_be_visible()
-    expect(page.get_by_text("12,000円")).to_have_count(0)
+    expect(current.get_by_text("10,500円", exact=True)).to_be_visible()
+    expect(current.get_by_text("12,000円", exact=True)).to_be_visible()
+    expect(page.get_by_text("18,500円")).to_have_count(0)
+    expect(page.get_by_text("20,000円")).to_have_count(0)
     page.get_by_label("表示するお子さん").select_option("a")
     expect(future).not_to_be_visible()
     assert all(r.method == "GET" and r.url.startswith(base + "/") for r in seen)
@@ -238,7 +281,7 @@ def main():
         webkit = os.environ.get("SAKURA_TEST_WEBKIT") == "1"
         base = f"http://127.0.0.1:{server.server_port}"
         try:
-            for test, args in ((test_parent, ()), (test_hidden, ("parent", True)),
+            for test, args in ((test_parent, ()), (test_legacy, ()), (test_hidden, ("parent", True)),
                                (test_hidden, ("athlete", False)), (test_demo, ())):
                 browser = pw.webkit.launch() if webkit else pw.chromium.launch(
                     executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))

@@ -41,11 +41,12 @@ def login(number):
     return auth["access_token"]
 
 
-def fees(token, student=1, team=TEAM):
-    query = urlencode(dict(team_id="eq." + team,
-                           athlete_id=f"eq.20000000-0000-0000-0000-{student:012}",
-                           select=FIELDS, order="billing_month.desc", limit=24))
-    return call(API + "/monthly_fees?" + query, token)
+def fees(token, student=1, team=TEAM, *, legacy_bill_only=False):
+    query = dict(team_id="eq." + team, athlete_id=f"eq.20000000-0000-0000-0000-{student:012}",
+                 select=FIELDS, order="billing_month.desc", limit=24)
+    if legacy_bill_only:
+        query["billing_month"] = "eq.2026-12-01"
+    return call(API + "/monthly_fees?" + urlencode(query), token)
 
 
 def confirm(token):
@@ -74,12 +75,12 @@ def main():
     wait_for_api(parent)
     if phase == "after-revocation":
         old_coach = login(6)
-        assert fees(parent) == (200, [])
-        assert fees(parent, 2) == (200, [CASH])
+        assert fees(parent, legacy_bill_only=True) == (200, [])
+        assert fees(parent, 2, legacy_bill_only=True) == (200, [CASH])
         assert fees(old_coach) == (200, [])
         assert confirm(old_coach)[0] == 403
         assert cancel(old_coach)[0] == 403
-        assert fees(login(1)) == (200, [BANK])
+        assert fees(login(1), legacy_bill_only=True) == (200, [BANK])
         print("Link removal hides only the unlinked invoice; revoked coach cannot read or confirm")
         return
 
