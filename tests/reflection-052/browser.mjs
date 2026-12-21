@@ -495,8 +495,9 @@ for(const [label,engine,descriptor] of targets){
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE β版｜登録済みの方はそのままログインできます。').waitFor();
   await page.locator('#scheduleTab49').click();
-  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
+  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習メニュー・出欠'});
   await attendance.locator('summary').click();
+  await attendance.getByRole('button',{name:'今後',exact:true}).click();
   const practice=attendance.locator('form').filter({hasText:'架空の練習'});
   const scope=attendance.getByLabel('出欠の拠点');
   const otherVenue=attendance.locator('form').filter({hasText:'別拠点の予定'});
@@ -879,17 +880,18 @@ for(const [label,engine,descriptor] of targets){
    pinned:false,revision:1,updated_at:'2026-12-13T00:00:00Z'
   }));
   await page.route(notesApi,route=>route.fulfill({json:notePage}),{times:1});
-  const refreshNotes=notes.getByRole('button',{name:'ノートを更新'});
+  const refreshNotes=notes.getByRole('button',{name:'お知らせを更新する',exact:true});
   await refreshNotes.click();
-  const moreNotes=notes.getByRole('button',{name:'続きのノートを表示'});
+  const moreNotes=notes.getByRole('button',{name:'さらにお知らせを見る',exact:true});
   await moreNotes.waitFor();
   assert.equal(await notes.locator('article').count(),50);
   await page.route(notesApi,route=>route.fulfill({status:403,json:{code:'42501'}}),{times:1});
   await moreNotes.click();
-  await notes.getByText('続きのノートを取得できません',{exact:false}).waitFor();
+  const retryNotes=notes.getByRole('button',{name:'お知らせをもう一度読み込む',exact:true});
+  await retryNotes.waitFor();
   assert.equal(await notes.locator('article').count(),0);
   assert.equal(await moreNotes.count(),0);
-  await refreshNotes.click();
+  await retryNotes.click();
   await notes.getByText('帽子と水筒を持ってきてください。').waitFor();
   assert.equal(await notes.locator('article').count(),1);
   await page.route(notesApi,route=>route.fulfill({json:notePage}),{times:1});
@@ -897,7 +899,7 @@ for(const [label,engine,descriptor] of targets){
   await moreNotes.waitFor();
   await page.route(notesApi,route=>route.fulfill({json:[]}),{times:2});
   await moreNotes.click();
-  await notes.getByText('チームノートはまだありません。',{exact:true}).waitFor();
+  await notes.getByText('コーチからのお知らせはまだありません。',{exact:true}).waitFor();
   assert.equal(await notes.locator('article').count(),0);
   console.log('PASS',label,'notes pagination denial clears prior pages and retry reloads authorized notes');
   await switchRole('coach');
@@ -906,7 +908,7 @@ for(const [label,engine,descriptor] of targets){
   await notes.getByRole('button',{name:'ノートを取り下げ'}).click();
   await notes.getByText('チームノートはまだありません。').waitFor();
   await switchRole('parent');
-  await notes.getByText('チームノートはまだありません。').waitFor();
+  await notes.getByText('コーチからのお知らせはまだありません。',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   await switchRole('coach');
   const polls=page.locator('#teamPolls052');
@@ -918,11 +920,12 @@ for(const [label,engine,descriptor] of targets){
   page.once('dialog',dialog=>dialog.accept());
   await polls.getByRole('button',{name:'匿名投票を掲載'}).click();
   await polls.getByRole('heading',{name:'架空の練習日アンケート'}).waitFor();
-  async function voteOn(...names){
+  async function voteWith(submitLabel,...names){
    for(const name of names)await polls.getByLabel(name,{exact:true}).check();
-   await polls.getByRole('button',{name:'回答を保存'}).click();
+   await polls.getByRole('button',{name:submitLabel,exact:true}).click();
    await polls.getByRole('button',{name:'回答を取り消す'}).waitFor();
   }
+  const voteOn=(...names)=>voteWith('回答を保存',...names);
   await voteOn('土曜');
   await switchRole('athlete');
   assert.equal(await polls.getByText('新しい投票を作る').count(),0);
@@ -932,7 +935,7 @@ for(const [label,engine,descriptor] of targets){
   await polls.getByRole('button',{name:'回答を取り消す'}).waitFor({state:'detached'});
   await voteOn('日曜');
   await switchRole('parent');
-  await voteOn('土曜','日曜');
+  await voteWith('回答を送信する','土曜','日曜');
   assert.equal(await polls.getByText('土曜：2票').count(),0);
   await switchRole('coach');
   page.once('dialog',dialog=>dialog.accept());
@@ -940,8 +943,8 @@ for(const [label,engine,descriptor] of targets){
   await polls.getByText('土曜：2票',{exact:true}).waitFor();
   await switchRole('parent');
   await polls.getByText('日曜：2票',{exact:true}).waitFor();
-  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
-  assert.equal(await polls.getByRole('button',{name:'回答を保存'}).count(),0);
+  await polls.getByText('送信済みの回答：土曜、日曜',{exact:true}).waitFor();
+  assert.equal(await polls.getByRole('button',{name:/回答(?:の変更)?を送信する/}).count(),0);
   async function checkEmptyContinuation(area,api,refresh,more,empty,record){
    const rows=Array.from({length:31},(_,i)=>({...record,id:'fixture-'+i}));
    await page.route(api,route=>route.fulfill({json:rows}),{times:1});
@@ -960,14 +963,14 @@ for(const [label,engine,descriptor] of targets){
   await page.route('**/rpc/team_poll_list_052',route=>route.fulfill({
    status:403,contentType:'application/json',body:JSON.stringify({code:'42501'})
   }),{times:1});
-  await polls.getByRole('button',{name:'投票を更新'}).click();
-  await polls.getByText('投票を取得できません。',{exact:false}).waitFor();
-  for(const privateText of ['架空の練習日アンケート','日曜：2票','自分の回答：土曜、日曜'])
+  await polls.getByRole('button',{name:'投票の状況を確認する',exact:true}).click();
+  await polls.getByText('投票を読み込めませんでした。',{exact:false}).waitFor();
+  for(const privateText of ['架空の練習日アンケート','日曜：2票','送信済みの回答：土曜、日曜'])
    assert.equal(await polls.getByText(privateText,{exact:true}).count(),0);
-  await polls.getByRole('button',{name:'投票を更新'}).click();
-  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
-  await checkEmptyContinuation(polls,'**/rpc/team_poll_list_052','投票を更新','続きの投票を表示',
-   'チーム投票はまだありません。',{title:'架空の投票',closed:true,myChoices:[1],options:['朝','昼'],
+  await polls.getByRole('button',{name:'投票の状況を確認する',exact:true}).click();
+  await polls.getByText('送信済みの回答：土曜、日曜',{exact:true}).waitFor();
+  await checkEmptyContinuation(polls,'**/rpc/team_poll_list_052','投票の状況を確認する','続きの投票を表示',
+   '回答できる投票はまだありません。',{title:'架空の投票',closed:true,myChoices:[1],options:['朝','昼'],
    deadline:'2026-12-13T00:00:00Z',createdAt:'2026-12-11T00:00:00Z'});
   console.log('PASS',label,'poll refresh denial clears results and retry restores authorized ballot');
   await switchRole('athlete');
@@ -985,15 +988,15 @@ for(const [label,engine,descriptor] of targets){
   await switchRole('parent');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   assert.equal(await chat.getByText('メッセージを編集',{exact:true}).count(),0);
-  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを更新','前のメッセージを表示',
-   'メッセージはまだありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
+  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを読み直す','以前のメッセージを読む',
+   'このチームのチャットには、まだメッセージがありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
   await switchRole('coach');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await chat.getByRole('button',{name:'メッセージを取り下げ'}).click();
   await chat.getByText('メッセージはまだありません。').waitFor();
   await switchRole('parent');await expandChat();
-  await chat.getByText('メッセージはまだありません。').waitFor();
+  await chat.getByText('このチームのチャットには、まだメッセージがありません。',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
   console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes, anonymous polls, shared chat and logout');
