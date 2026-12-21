@@ -181,8 +181,46 @@ def sibling_checks(phase):
     print("Sibling discount: real local Auth/REST, separate issuers, linked sibling amounts and preserved bills")
 
 
+def enrollment_checks():
+    coach, athlete, parent, unlinked, other, former = map(login, range(1, 7))
+    fixture_course = str(UUID(int=8910))
+    course = dict(p_team_id=TEAM, p_course_id=fixture_course, p_name="架空の追加コース", p_monthly_fee=15000)
+    read = dict(p_team_id=TEAM, p_athlete_id=B)
+    change = dict(**read, p_course_id=fixture_course, p_payment_method="cash")
+    for denied in (None, athlete, parent, unlinked, other, former):
+        assert rpc("create_fee_course_v1", denied, **course)[0] in (401, 403)
+        assert rpc("get_fee_enrollment_v1", denied, **read)[0] in (401, 403)
+        assert rpc("save_fee_enrollment_v1", denied, **change, p_expected=None)[0] in (401, 403)
+    new = dict(id=fixture_course, name=course["p_name"], monthly_fee=15000)
+    assert rpc("create_fee_course_v1", coach, **course) == (200, new)
+    assert rpc("create_fee_course_v1", coach, **course) == (200, new)
+    old_code, old = rpc("get_fee_enrollment_v1", coach, **read)
+    assert old_code == 200 and old["course_id"] == WEEKLY, old
+    historic = billing_months()[0]
+    old_bills = bills(parent, B, historic)
+    updated = dict(course_id=fixture_course, payment_method="cash", discount_amount=old["discount_amount"])
+    assert rpc("save_fee_enrollment_v1", coach, **change, p_expected=old) == (200, updated)
+    stale_code, stale = rpc("save_fee_enrollment_v1", coach, **change, p_expected=old)
+    assert stale_code == 409 and stale["code"] == "PT409"
+    assert rpc("get_fee_enrollment_v1", coach, **read) == (200, updated)
+    future = month_ahead(9)
+    assert bills(parent, B, future) == (200, [])
+    code, plan = preview(coach, future)
+    assert code == 200 and plan["new_count"] == 2
+    code, receipt_result = confirm_issue(coach, future, plan["snapshot"], str(UUID(int=8911)))
+    assert code == 200 and receipt_result["issued_count"] == 2
+    assert bills(parent, B, future) == (200, [dict(
+        expected(future, 15000, 0, "cash"), discount_amount=old["discount_amount"],
+        amount=15000-old["discount_amount"])])
+    assert bills(parent, B, historic) == old_bills
+    assert bills(parent, A, future) == (200, [])
+    print("Course onboarding: current coach only; exact read/write; linked parent sees new bill and unchanged history")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "billing-months":
         print(*(month.isoformat() for month in billing_months()))
+    elif sys.argv[1] == "enrollment":
+        enrollment_checks()
     else:
         sibling_checks(sys.argv[1])

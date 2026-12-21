@@ -3314,6 +3314,20 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
    });
    mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
     api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear});
+   const setup=document.createElement('details'),heading=document.createElement('summary');
+   heading.textContent='月謝コースと選手の設定';setup.append(heading);body.prepend(setup);
+   setup.ontoggle=async()=>{
+    if(!setup.open){if(setup.lastElementChild!==heading)setup.lastElementChild.remove();return;}
+    if(setup.lastElementChild!==heading)return;
+    const area=document.createElement('section');setup.append(area);
+    const setupActive=()=>active()&&setup.open&&area.isConnected;
+    try{
+     const {coachFeeEnrollmentApi,mountCoachFeeEnrollment}=await import('./coach-fee-enrollment-v1.mjs');
+     if(setupActive())mountCoachFeeEnrollment(area,{active:setupActive,
+      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:clear});
+    }catch{if(setupActive())area.textContent='月謝設定を開けませんでした。閉じてから開き直してください。';}
+   };
+
   }
  }catch{if(active())root.textContent='設定画面を開けませんでした。通信を確認して、閉じてから開き直してください。';}
 };

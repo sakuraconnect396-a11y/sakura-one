@@ -73,3 +73,13 @@ psql_fixture -c "set sakura.fixture_parent_fees_v1='enabled'" -f - < tests/fixtu
 run_checks after-revocation
 run_sibling_checks sibling-after-revocation
 run_migrated_browser sibling-after-revocation
+# Verify only after the legacy and sibling fixture expectations are complete.
+psql_fixture < drafts/sibling_fee_enrollment_v1.sql
+psql_fixture -c "notify pgrst, 'reload schema'"
+for i in {1..25}; do
+  if docker exec "$bridge" python -B -c 'import sys; sys.path.insert(0,"/tmp"); from sibling_fees_real_auth_v1 import rpc, TEAM, B, login; sys.exit(rpc("get_fee_enrollment_v1",login(1),p_team_id=TEAM,p_athlete_id=B)[0] != 200)'; then
+    break
+  fi
+  sleep 1
+done
+run_sibling_checks enrollment

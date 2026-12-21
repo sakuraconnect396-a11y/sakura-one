@@ -109,6 +109,8 @@ class CoachApi(TrainingApi):
         self.issue_mode = "conflict"
         self.issue_id = None
         self.result = None
+        self.enrollment = None
+        self.enrollment_saves = 0
 
     def respond(self, route):
         req = route.request
@@ -162,11 +164,49 @@ class CoachApi(TrainingApi):
             else:
                 route.fulfill(json={"billing_month":"2027-02-01","new_count":2,"existing_count":1,
                                     "pair_count":1,"sibling_discount":3000,"amount":29000,"snapshot":"a"*64})
+        elif url.path.endswith("/rpc/get_fee_enrollment_v1"):
+            assert req.post_data_json == {"p_team_id": "fixture-team", "p_athlete_id": "a"}
+            route.fulfill(body=json.dumps(self.enrollment), content_type="application/json")
+        elif url.path.endswith("/rpc/save_fee_enrollment_v1"):
+            assert req.headers["authorization"] == "Bearer fixture-token"
+            assert req.post_data_json == {"p_team_id":"fixture-team","p_athlete_id":"a",
+                "p_course_id":"free","p_payment_method":"cash","p_expected":None}
+            self.enrollment_saves += 1
+            self.enrollment = {"course_id":"free","payment_method":"cash","discount_amount":0}
+            route.abort("failed")
         elif url.path.endswith("/fee_courses"):
             assert req.method == "GET" and parse_qs(url.query)["team_id"] == ["eq.fixture-team"]
             route.fulfill(json=[{"id":"free","name":"見本フリー","monthly_fee":20000,"active":True}])
         else:
             super().respond(route)
+
+
+def check_enrollment_demo(browser, base):
+    page = browser.new_page(viewport={"width":320,"height":740},is_mobile=True,has_touch=True)
+    page.set_default_timeout(6000)
+    calls = []
+    page.on("request", lambda req: calls.append(req) if req.method != "GET" else None)
+    page.goto(base+"/demo-coach-fee-enrollment-v1.html")
+    page.add_style_tag(content="html { font-size: 125% }")
+    page.get_by_label("コース名",exact=True).fill("週1")
+    page.get_by_label("月額（円）",exact=True).fill("１２０００")
+    page.get_by_label("次の登録・保存で通信エラーを試す").check()
+    page.get_by_role("button",name="コースを追加する").click()
+    expect(page.get_by_role("button",name="コースを追加する")).to_be_disabled()
+    page.get_by_role("button",name="コースの登録結果を確認する").click()
+    expect(page.get_by_text("「週1」を追加しました。",exact=False)).to_be_visible()
+    page.get_by_label("対象の選手",exact=True).select_option("a")
+    page.get_by_label("月謝コース",exact=True).select_option(label="週1（12,000円）")
+    page.get_by_label("支払い方法",exact=True).select_option("bank")
+    page.get_by_role("button",name="選手の月謝設定を保存").click()
+    expect(page.get_by_text("月謝コースと支払い方法を保存しました。")).to_be_visible()
+    page.get_by_label("対象の選手",exact=True).select_option("b")
+    expect(page.get_by_text("この選手の設定はまだありません。")).to_be_visible()
+    expect(page.get_by_label("支払い方法",exact=True)).to_have_value("")
+    page.get_by_label("対象の選手",exact=True).select_option("a")
+    expect(page.get_by_label("支払い方法",exact=True)).to_have_value("bank")
+    assert not calls and page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.close()
 
 
 def check_app(browser, base):
@@ -179,7 +219,7 @@ def check_app(browser, base):
     details=page.locator("#coachSiblingFeeV1")
     expect(details).to_be_visible()
     assert not api.requests
-    details.locator("summary").click()
+    details.locator(":scope > summary").click()
     toggle=details.get_by_role("checkbox",name="このチームで兄弟割を使う")
     expect(toggle).not_to_be_checked()
     expect(details.get_by_text("対象チーム：",exact=False)).to_be_visible()
@@ -214,10 +254,19 @@ def check_app(browser, base):
     details.get_by_role("button",name="発行結果を確認する",exact=True).click()
     expect(details.get_by_text("2人分の月謝を発行しました。合計 29,000円。",exact=False)).to_be_visible()
     assert api.requests[-4:]==["issue","receipt","issue","receipt"]
-    details.locator("summary").click()
+    details.get_by_text("月謝コースと選手の設定", exact=True).click()
+    details.get_by_label("対象の選手", exact=True).select_option("a")
+    details.get_by_label("月謝コース", exact=True).select_option("free")
+    details.get_by_label("支払い方法", exact=True).select_option("cash")
+    details.get_by_role("button", name="選手の月謝設定を保存").click()
+    expect(details.get_by_text("保存結果を確認できませんでした。", exact=False)).to_be_visible()
+    details.get_by_role("button", name="保存状況を確認・読み直す").click()
+    expect(details.get_by_text("指定したコースと支払い方法が保存されていることを確認しました。")).to_be_visible()
+    assert api.enrollment_saves == 1
+    details.locator(":scope > summary").click()
     expect(toggle).to_have_count(0)
     api.missing_settings=True
-    details.locator("summary").click()
+    details.locator(":scope > summary").click()
     expect(details.get_by_text("この環境では兄弟割の設定はまだ利用できません。",exact=False)).to_be_visible()
     expect(toggle).to_have_count(0)
     details.get_by_label("何月分の月謝か").fill("2027-02")
@@ -245,10 +294,11 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,directory=root)) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
         webkit = os.environ.get("SAKURA_TEST_WEBKIT") == "1"
-        browser = pw.webkit.launch() if webkit else pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
+        browser = pw.webkit.launch(executable_path=os.environ.get("SAKURA_TEST_WEBKIT_PATH")) if webkit else pw.chromium.launch(executable_path=os.environ.get("SAKURA_TEST_CHROMIUM"))
         try:
             base=f"http://127.0.0.1:{server.server_port}"
             check(browser,base)
+            check_enrollment_demo(browser,base)
             check_app(browser,base)
         finally:
             browser.close()

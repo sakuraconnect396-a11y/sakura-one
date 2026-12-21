@@ -25,3 +25,4 @@ jobs:
       - run: node --test tests/sibling-fee-v1.test.mjs
       - run: node tests/reflection-052/sibling-fee-settings.mjs
       - run: node tests/reflection-052/sibling-fee-issue.mjs
+      - run: node tests/reflection-052/sibling-fee-enrollment.mjs
