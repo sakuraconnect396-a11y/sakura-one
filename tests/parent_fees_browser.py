@@ -168,6 +168,8 @@ def test_parent(browser, base):
     expect(detail.get_by_text("現金手渡し")).to_be_visible()
     expect(detail.get_by_text("期限なし")).to_be_visible()
     expect(detail.get_by_text("支払い不要（免除）", exact=True)).to_be_visible()
+    expect(detail.locator(".fee-amount-v1")).to_have_text("免除になった月謝：10,000円")
+    expect(detail.get_by_text("まだ支払っていない方：", exact=False)).to_have_count(0)
     assert len(api.held) == 1
     with page.expect_response(lambda res: "/monthly_fees?" in res.url):
         api.finish_held()
@@ -287,6 +289,12 @@ def test_demo(browser, base):
     expect(current.get_by_text("12,000円", exact=True)).to_be_visible()
     expect(page.get_by_text("18,500円")).to_have_count(0)
     expect(page.get_by_text("20,000円")).to_have_count(0)
+    page.get_by_text("過去の月謝（1件）", exact=True).click()
+    waived = page.locator("[data-fee-month='2026-11-01']")
+    expect(waived.get_by_text("支払い不要（免除）", exact=True)).to_be_visible()
+    expect(waived.locator(".fee-amount-v1")).to_have_text("免除になった月謝：10,000円")
+    expect(waived.get_by_text("まだ支払っていない方：", exact=False)).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
     page.get_by_label("表示するお子さん").select_option("a")
     expect(future).not_to_be_visible()
     page.get_by_label("表示するお子さん").select_option("c")

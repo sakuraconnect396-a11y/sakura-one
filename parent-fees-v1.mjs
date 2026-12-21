@@ -47,6 +47,7 @@ export function classifyParentFees(rows,today) {
   const fee = {
    month:row.billing_month, monthLabel:labelMonth(row.billing_month),
    isFutureMonth:row.billing_month>thisMonth,
+   showWaivedAmountLabel:row.payment_status==='waived'&&validYen(amount)&&amount>0,
    amount:validYen(amount) ? formatYen(amount) : '金額を確認できません',breakdown,
    method:methods.get(row.payment_method)||'方法を確認できません',
    deadline:due?labelDate(due):row.due_date===null?'期限なし':'期限を確認できません',
@@ -104,7 +105,9 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   const head=el(article,'div',null,'fee-card-head-v1');
   el(head,'h4',fee.monthLabel);
   el(head,'span',fee.status,'fee-state-v1').dataset.tone=fee.tone;
-  el(article,'strong',fee.amount,'fee-amount-v1');
+  const amountLine=el(article,'strong',null,'fee-amount-v1');
+  if(fee.showWaivedAmountLabel)amountLine.append('免除になった月謝：');
+  el(amountLine,'span',fee.amount);
   const dl=el(article,'dl');
   if(fee.breakdown){
    const {base,sibling,other}=fee.breakdown;
