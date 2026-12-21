@@ -48,6 +48,12 @@ class BetaBuild(unittest.TestCase):
             self.assertIn("competition-decision-v1.mjs", page)
             self.assertTrue((out / "competition-decision-v1.mjs").is_file())
             self.assertIn("確認版", json.loads((out / "manifest.webmanifest").read_text())["name"])
+            for module in ("parent-fees-v1.mjs", "coach-sibling-fees-v1.mjs",
+                           "coach-fee-enrollment-v1.mjs", "coach-fee-receipts-v1.mjs",
+                           "parent-access-v1.mjs", "parent-inbox-v1.mjs"):
+                self.assertIn("import('./" + module + "')", page)
+                self.assertTrue((out / module).is_file(), module)
+            self.assertFalse(list(out.glob("demo-parent-*.html")))
             worker = (out / "sw.js").read_text()
             self.assertIn("sakura-beta-" + FIXTURE_REF, worker)
             offline=(out / "offline.html").read_text()
