@@ -37,6 +37,15 @@ try {
   await db.query('insert into public.parent_links(team_id,athlete_id,parent_user_id) values($1,$2,$3),($1,$4,$3)',[team,a,parent,b]);
   // Rehearse the beta upgrade: settings and issuance already exist. Apply only enrollment.
   for(const migration of ['settings','issue']) await db.exec(sql(`drafts/sibling_fee_${migration}_v1.sql`));
+  const readiness = async (conn = db) => {
+    const checks = await read(conn,sql('scripts/check_beta_fee_enrollment_v1.sql'));
+    assert.equal(checks.length,9);
+    assert.equal(new Set(checks.map(row=>row.status)).size,1);
+    return checks;
+  };
+  const beforeCheck = await readiness();
+  assert.equal(beforeCheck[0].status,'enrollment_absent');
+  assert.equal(beforeCheck.filter(row=>row.result==='missing').length,4);
   const [{last,first,next}] = await read(db,`select (jst-interval '1 month')::date::text last,
     (jst+interval '1 month')::date::text first, (jst+interval '2 months')::date::text next
     from (select date_trunc('month',now() at time zone 'Asia/Tokyo') jst) t`);
@@ -75,6 +84,27 @@ try {
   const isAdded = row => added.some(([schema,signature])=>row.schema===schema && row.signature===signature);
   assert.deepEqual(oldApi.filter(isAdded),[],'enrollment APIs must be absent before applying the delta');
   await db.exec(sql('drafts/sibling_fee_enrollment_v1.sql'));
+  const upgradedCheck = await readiness();
+  assert.ok(upgradedCheck.every(row=>row.status==='enrollment_catalog_ready' && row.result==='ok'));
+  // Negative cases exist only within a disposable transaction; leave the fixture unchanged.
+  const rollback = new Error('discard preflight negative fixtures');
+  await assert.rejects(db.transaction(async tx=>{
+    await tx.exec('revoke execute on function public.preview_monthly_fees_v1(uuid,date) from authenticated');
+    assert.equal((await readiness(tx))[0].status,'base_not_ready');
+    await tx.exec('grant execute on function public.preview_monthly_fees_v1(uuid,date) to authenticated');
+    await tx.exec('grant execute on function public.get_fee_enrollment_v1(uuid,uuid) to anon');
+    let unsafe = await readiness(tx);
+    assert.equal(unsafe[0].status,'enrollment_incomplete_or_unsafe');
+    assert.equal(unsafe.find(row=>row.signature.startsWith('public.get_fee_enrollment_v1')).result,'anonymous_execute');
+    await tx.exec('revoke execute on function public.get_fee_enrollment_v1(uuid,uuid) from anon');
+    await tx.exec('drop function public.get_fee_enrollment_v1(uuid,uuid)');
+    unsafe = await readiness(tx);
+    assert.equal(unsafe[0].status,'enrollment_incomplete_or_unsafe');
+    assert.equal(unsafe.filter(row=>row.result==='missing').length,1);
+    throw rollback;
+  }),err=>err===rollback);
+  assert.deepEqual(await readiness(),upgradedCheck);
+  console.log('PASS: beta fee enrollment preflight distinguishes absent, ready, incomplete, and misgranted APIs');
   const upgradedApi = await feeApi();
   assert.deepEqual(upgradedApi.filter(isAdded).map(row=>[row.schema,row.signature]),added);
   assert.deepEqual(upgradedApi.filter(row=>!isAdded(row)),oldApi,'prior fee API definitions and ACLs stay unchanged');

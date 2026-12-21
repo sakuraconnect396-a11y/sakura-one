@@ -8,6 +8,7 @@ on:
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
       - 'drafts/sibling_fee_*_v1.sql'
+      - 'scripts/check_beta_fee_enrollment_v1.sql'
       - 'tests/fixtures/legacy_catalog_platform.sql'
       - 'tests/fixtures/legacy_catalog_schema.sql'
       - 'drafts/push-worker-v1.mjs'
