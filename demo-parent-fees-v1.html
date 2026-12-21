@@ -37,7 +37,7 @@ aside{margin-top:1rem;border-top:1px solid #ecd6df;padding-top:.6rem}
 <header><strong>SAKURA ONE</strong><h1>保護者画面のデモ</h1><p>架空の月謝です。ログイン・支払い・データ送信はありません。</p></header>
 <button type="button" id="start">月謝の確認</button>
 <section id="example" hidden>
-<label>表示するお子さん<select id="child"><option value="a">見本 はな</option><option value="b">見本 そうた</option></select></label>
+<label>表示するお子さん<select id="child"><option value="a">見本 はな</option><option value="b">見本 そうた</option><option value="c">見本 期限不明</option></select></label>
 <h2 id="childHeading" tabindex="-1">見本 はなの月謝</h2>
 <div id="fees"></div>
 <aside><p>デモ操作（架空の月謝。支払い済みかどうかは画面から判定しません）</p><button type="button" id="confirm">コーチが支払いを確認した場合を見る</button> <button type="button" id="fail">読み込みエラーを試す</button></aside>
@@ -50,6 +50,7 @@ const today='2026-12-22';
 const make=(billing_month,amount,payment_method,due_date,payment_status)=>({billing_month,amount,payment_method,due_date,payment_status});
 const a=[{...make('2026-12-01',18500,'bank','2026-12-20','unpaid'),base_amount:20000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',12000,'bank','2026-11-20','unpaid'),{...make('2026-10-01',11000,'bank','2026-10-20','paid'),base_amount:12000,discount_amount:1000,sibling_discount_amount:0},make('2027-01-01',12000,'bank','2027-01-20','unpaid')];
 const b=[{...make('2026-12-01',10500,'cash',null,'paid'),base_amount:12000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',0,'cash',null,'waived')];
+const c=[{billing_month:'2026-12-01',amount:12000,payment_method:'bank',payment_status:'unpaid'}];
 let confirmed=false;
 let expandedGroups=[];
 function rememberGroups(){
@@ -64,7 +65,7 @@ function draw(restoreFocus=false){
  $('childHeading').textContent=child.selectedOptions[0].textContent+'の月謝';
  $('confirm').hidden=!first;
  $('confirm').textContent=confirmed?'確認を取り消した場合を見る':'コーチが支払いを確認した場合を見る';
- const rows=first?a.map((fee,i)=>i===0&&confirmed?{...fee,payment_status:'paid'}:fee):b;
+ const rows=first?a.map((fee,i)=>i===0&&confirmed?{...fee,payment_status:'paid'}:fee):child.value==='b'?b:c;
  renderParentFeeStatus($('fees'),{kind:'ready',rows,today},{refresh,restoreFocus,expandedGroups});
 }
 $('start').onclick=()=>{$('example').hidden=false;draw();$('childHeading').focus();};

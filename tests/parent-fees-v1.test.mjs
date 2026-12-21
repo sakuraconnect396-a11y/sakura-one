@@ -31,6 +31,19 @@ test('no deadline is distinct from a missing date; zero stays visible without a 
  assert.equal(groups.current[0].method,'現金手渡し');
 });
 
+test('missing and impossible deadlines never look like an explicit no-deadline rule',()=>{
+ const get=due=>classifyParentFees([fee('2028-02','unpaid',due)],'2028-02-20').current[0];
+ for(const due of [undefined,'2028-04-31','2027-02-29','1900-02-29']){
+  assert.equal(get(due).deadline,'期限を確認できません');
+  assert.equal(get(due).guidance,'check');
+ }
+ assert.equal(get('2028-02-29').deadline,'2028年2月29日');
+ assert.equal(get(null).guidance,'pay');
+ const future=classifyParentFees([fee('2027-04','unpaid','2027-02-29')],'2027-03-01');
+ assert.equal(future.upcoming[0].deadlineDate,'');
+ assert.equal(future.waiting.length,0);
+});
+
 test('unknown fields do not look paid, due or free; invalid lists fail instead of partial display',()=>{
  const groups=classifyParentFees([fee('2026-12','unknown','?',null,'constructor')],'2026-12-20');
  assert.equal(groups.current[0].amount,'金額を確認できません');

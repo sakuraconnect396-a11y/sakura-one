@@ -72,6 +72,7 @@ class ParentFeeApi(TrainingApi):
                     fee("2026-10", 14000, "bank", "2026-10-20", "paid"),
                     fee("2027-01", 15000, "bank", "2027-01-20", "unpaid"),
                     fee("2027-02", 16000, "cash", "2026-12-20", "unpaid"),
+                    {key:val for key,val in fee("2026-09", 9000, "cash", None, "unpaid").items() if key != "due_date"},
                 ])
         else:
             super().respond(route)
@@ -133,6 +134,7 @@ def test_parent(browser, base):
     early_due = detail.locator("[data-fee-month='2027-02-01']")
     expect(early_due.locator("time")).to_have_text("2026年12月20日")
     expect(early_due.get_by_text("金額と期限を確認し、表示の方法でお支払いください。", exact=False)).to_be_visible()
+    assert_unknown_deadline(detail.locator("[data-fee-month='2026-09-01']"))
     assert_future_guidance(detail)
     expect(detail.get_by_text("14,000円")).not_to_be_visible()
     detail.get_by_text("過去の月謝（1件）").click()
@@ -226,6 +228,13 @@ def test_hidden(browser, base, role, hide_fees):
     page.close()
 
 
+def assert_unknown_deadline(card):
+    expect(card.get_by_text("期限を確認できません", exact=True)).to_be_visible()
+    expect(card.get_by_text("期限なし", exact=True)).to_have_count(0)
+    expect(card.get_by_text("まだ支払っていない方：支払う前に、コーチにご確認ください。", exact=True)).to_be_visible()
+    expect(card.get_by_text("表示の方法でお支払いください。", exact=False)).to_have_count(0)
+
+
 def assert_future_guidance(root):
     future = root.locator("[data-fee-month='2027-01-01']")
     expect(future).not_to_be_visible()
@@ -275,6 +284,8 @@ def test_demo(browser, base):
     expect(page.get_by_text("20,000円")).to_have_count(0)
     page.get_by_label("表示するお子さん").select_option("a")
     expect(future).not_to_be_visible()
+    page.get_by_label("表示するお子さん").select_option("c")
+    assert_unknown_deadline(current)
     assert all(r.method == "GET" and r.url.startswith(base + "/") for r in seen)
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
     page.close()

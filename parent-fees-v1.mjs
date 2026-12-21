@@ -4,6 +4,12 @@ const yen = new Intl.NumberFormat('ja-JP');
 const formatYen = value => yen.format(value)+'円';
 const amountOf = raw => typeof raw==='number'||typeof raw==='string'&&/^\d+$/.test(raw) ? Number(raw) : NaN;
 const validYen = value => Number.isSafeInteger(value)&&value>=0;
+const calendarDay = value => {
+ if(typeof value!=='string'||!DAY.test(value))return false;
+ const [year,month,day]=value.split('-').map(Number);
+ const leap=year%4===0&&(year%100!==0||year%400===0);
+ return year>0&&day<=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+};
 const commonColumns = 'billing_month,amount,payment_method,due_date,payment_status';
 
 export async function readParentFees(request,{team,athleteId,active}){
@@ -23,7 +29,7 @@ const methods = new Map([['bank','銀行振込'],['cash','現金手渡し']]);
 const statuses = new Map([['paid','支払い確認済み'],['waived','支払い不要（免除）'],['unpaid','コーチの支払い確認はまだです']]);
 
 export function classifyParentFees(rows,today) {
- if(!Array.isArray(rows)||!DAY.test(today))throw Error('Invalid fee list');
+ if(!Array.isArray(rows)||!calendarDay(today))throw Error('Invalid fee list');
  const thisMonth = today.slice(0,7)+'-01';
  const groups = {current:[],waiting:[],history:[],upcoming:[]};
  for(const row of [...rows].sort((a,b)=>String(b?.billing_month).localeCompare(String(a?.billing_month)))){
@@ -36,17 +42,17 @@ export function classifyParentFees(rows,today) {
    totalDiscount>0&&sibling<=totalDiscount&&base-totalDiscount===amount
    ? {base:formatYen(base),sibling:sibling>0?'−'+formatYen(sibling):null,
       other:totalDiscount>sibling?'−'+formatYen(totalDiscount-sibling):null} : null;
-  const due = typeof row.due_date==='string'&&DAY.test(row.due_date) ? row.due_date : '';
+  const due = calendarDay(row.due_date) ? row.due_date : '';
   const unpaid = row.payment_status==='unpaid';
   const fee = {
    month:row.billing_month, monthLabel:labelMonth(row.billing_month),
    amount:validYen(amount) ? formatYen(amount) : '金額を確認できません',breakdown,
    method:methods.get(row.payment_method)||'方法を確認できません',
-   deadline:due?labelDate(due):row.due_date==null?'期限なし':'期限を確認できません',
+   deadline:due?labelDate(due):row.due_date===null?'期限なし':'期限を確認できません',
    deadlineDate:due, status:statuses.get(row.payment_status)||'確認状況不明',
    tone:unpaid?'waiting':row.payment_status==='paid'?'paid':'other',
    guidance:unpaid&&methods.has(row.payment_method)&&Number.isSafeInteger(amount)&&amount>0&&
-    (due||row.due_date==null) ? 'pay' : 'check',
+    (due||row.due_date===null) ? 'pay' : 'check',
   };
   const group = fee.month===thisMonth ? 'current' : unpaid&&(fee.month<thisMonth||due&&due<=today)
    ? 'waiting' : fee.month>thisMonth ? 'upcoming' : 'history';
