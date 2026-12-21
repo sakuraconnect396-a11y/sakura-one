@@ -23,6 +23,8 @@ jobs:
       - run: python tests/parent_fees_browser.py
       - run: python tests/coach_sibling_fees_browser.py
       - run: SAKURA_TEST_WEBKIT=1 python tests/coach_sibling_fees_browser.py
+      - run: python tests/coach_fee_receipts_browser.py
+      - run: SAKURA_TEST_WEBKIT=1 python tests/coach_fee_receipts_browser.py
       - run: python tests/parent_notices_browser.py
       - run: python tests/parent_diary_filter_browser.py
       - run: python tests/parent_polls_browser.py

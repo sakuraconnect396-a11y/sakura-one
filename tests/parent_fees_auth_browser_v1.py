@@ -55,20 +55,7 @@ def exchange(url, method, headers, body):
         return response.status, response.read().decode()
 
 
-def coach_action(command):
-    headers = {"Content-Type": "application/json"}
-    status, auth = exchange(AUTH + "/token?grant_type=password", "POST", headers, json.dumps({
-        "email": "fees-test-1@example.invalid", "password": "synthetic-fees-password",
-    }))
-    assert status == 200, ("fixture coach login", status)
-    headers["Authorization"] = "Bearer " + json.loads(auth)["access_token"]
-    name, field = ("confirm_monthly_fees", {"p_fee_ids": [FEE]}) if command == "confirm" else (
-        "cancel_fee_confirmation", {"p_fee_id": FEE})
-    status, body = exchange(API + "/rpc/" + name, "POST", headers, json.dumps(dict(field, p_team_id=TEAM)))
-    return status, json.loads(body)
-
-
-def open_panel(page, base, today, athlete=None):
+def open_panel(page, base, today, athlete=None, *, coach=False):
     seen = []
     blocked = []
 
@@ -90,6 +77,15 @@ def open_panel(page, base, today, athlete=None):
         path = url.path
         if req.method == "POST" and path in ("/auth/v1/token", "/auth/v1/logout"):
             target = AUTH + path.removeprefix("/auth/v1")
+        elif coach and req.method == "POST" and path in (
+                "/rest/v1/rpc/confirm_monthly_fees", "/rest/v1/rpc/cancel_fee_confirmation"):
+            name = path.rsplit("/", 1)[-1]
+            assert req.post_data_json == ({"p_team_id": TEAM, "p_fee_ids": [FEE]} if name == "confirm_monthly_fees"
+                                          else {"p_team_id": TEAM, "p_fee_id": FEE})
+            target = API + "/rpc/" + name
+        elif req.method == "POST" and path == "/rest/v1/rpc/get_sibling_fee_settings_v1" and coach:
+            route.fulfill(json={"enabled": False, "revision": 0, "rules": [], "pairs": []})
+            return
         elif req.method == "GET" and path.startswith("/rest/v1/"):
             resource = path.removeprefix("/rest/v1/")
             if resource not in PARENT_API:
@@ -110,9 +106,15 @@ def open_panel(page, base, today, athlete=None):
     page.route("**/*", route_request)
     page.clock.set_fixed_time(datetime.combine(today, datetime.min.time(), timezone.utc))
     page.goto(base + "/index.html")
-    page.locator("#email20").fill("fees-test-3@example.invalid")
+    page.locator("#email20").fill(f"fees-test-{1 if coach else 3}@example.invalid")
     page.locator("#password20").fill("synthetic-fees-password")
     page.locator("#login20 button[type=submit]").click()
+    if coach:
+        page.locator("#adminTab51").click()
+        panel = page.locator("#coachSiblingFeeV1")
+        panel.locator(":scope > summary").click()
+        panel.get_by_text("月謝の支払い確認", exact=True).click()
+        return panel
     page.get_by_role("button", name="月謝の確認", exact=True).click()
     picker = page.get_by_label("表示するお子さん")
     if athlete is not None and picker.input_value() != athlete:
@@ -127,11 +129,23 @@ def test_parent(page, base):
     expect(fee.get_by_text("12,000円")).to_be_visible()
     assert seen[-1][1:] == (200, [BANK])
     refresh = fee.get_by_role("button", name="月謝の状況を更新")
-    assert coach_action("confirm") == (200, 1)
+    with page.context.browser.new_context(viewport={"width": 375, "height": 812}, is_mobile=True,
+                                          has_touch=True, service_workers="block") as coach_context:
+        coach_page = coach_context.new_page()
+        coach = open_panel(coach_page, base, date(2026, 12, 20), coach=True)
+        coach.get_by_role("button", name="入金を確認する：架空 あおい").click()
+        coach.get_by_role("button", name="受け取ったことを記録する").click()
+        expect(coach.get_by_text("支払いを確認済みにしました。", exact=False)).to_be_visible()
     refresh.click()
     expect(fee.get_by_text("支払い確認済み", exact=True)).to_be_visible()
     assert seen[-1][1:] == (200, [dict(BANK, payment_status="paid")])
-    assert coach_action("cancel") == (200, True)
+    with page.context.browser.new_context(viewport={"width": 375, "height": 812}, is_mobile=True,
+                                          has_touch=True, service_workers="block") as coach_context:
+        coach_page = coach_context.new_page()
+        coach = open_panel(coach_page, base, date(2026, 12, 20), coach=True)
+        coach.get_by_role("button", name="支払い確認を取り消す：架空 あおい").click()
+        coach.get_by_role("button", name="未確認に戻す").click()
+        expect(coach.get_by_text("支払い確認を取り消しました。", exact=False)).to_be_visible()
     refresh.click()
     expect(fee.get_by_text("コーチの支払い確認はまだです", exact=True)).to_be_visible()
     assert seen[-1][1:] == (200, [BANK])
@@ -217,7 +231,7 @@ def main():
             browser.close()
             server.shutdown()
     if len(sys.argv) == 1:
-        print("Mobile parent panel reflects confirmed, cancelled and waived fees from local Auth + REST")
+        print("Mobile coach and parent panels reflect confirmed, cancelled and waived fees from local Auth + REST")
     else:
         engine = "WebKit" if os.environ.get("SAKURA_TEST_WEBKIT") == "1" else "Chromium"
         print(f"{engine} mobile parent panel uses authenticated sibling fee breakdown: {sys.argv[1]}")

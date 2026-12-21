@@ -9,7 +9,8 @@ import hashlib
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("coach-sibling-fees-v1.mjs", "parent-fees-v1.mjs")
+MODULES = ("coach-sibling-fees-v1.mjs", "parent-fees-v1.mjs",
+           "coach-fee-enrollment-v1.mjs", "coach-fee-receipts-v1.mjs")
 
 
 def once(page, old, new):
