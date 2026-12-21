@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 保護者の招待案内デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.5rem}h2,h4{font-size:1.1rem}
+section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:1rem;margin:1rem 0}
+button,input{font:inherit;min-height:44px;max-width:100%;padding:.45rem .7rem;border-radius:8px;border:1px solid #b96991}
+button{background:#fff0f7;color:#781344}input{display:block;width:100%;margin-top:.35rem}
+:focus-visible{outline:2px solid #781344}
+</style>
+<main>
+<h1>保護者画面のデモ</h1>
+<p>架空のチームです。本物の招待コードは入力しないでください。送信・保存はされません。</p>
+<section id="empty" aria-label="架空チームのお子さんの記録"></section>
+<section id="invite" aria-labelledby="title" hidden>
+  <h2 id="title">招待コードで参加</h2>
+  <label>招待コード<input id="code" type="text" autocomplete="off" autocapitalize="none"></label>
+  <p>デモでは入力欄を開くところまで確認できます。</p>
+</section>
+</main>
+<script type="module">
+import { renderParentAccessHelp } from './parent-access-v1.mjs';
+const empty=document.getElementById('empty');
+renderParentAccessHelp(empty,()=>{
+  empty.hidden=true;
+  document.getElementById('invite').hidden=false;
+  document.getElementById('code').focus();
+});
+</script>
+</html>

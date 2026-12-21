@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'index.html'
+      - 'parent-fees-v1.mjs'
+      - 'tests/parent-fees-v1.test.mjs'
       - 'tests/check_training_static.py'
       - 'tests/development_calculations.cjs'
       - 'tests/training_load.cjs'
@@ -24,3 +26,4 @@ jobs:
       - run: python tests/check_training_static.py
       - run: node tests/development_calculations.cjs
       - run: node tests/training_load.cjs
+      - run: node --test tests/parent-fees-v1.test.mjs

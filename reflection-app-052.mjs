@@ -122,39 +122,61 @@ async function mountCoachDeadline(root,ctx,period,key,active){
 async function feedbackRows(call,team,record){
  return table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'body,created_at',order:'created_at.asc,id.asc'});
 }
-async function renderHistory(root,ctx,valid,{coach=false}={}){
- const doc=root.ownerDocument, msg=note(doc,'取得中…');root.replaceChildren(msg);
+function parentHistoryControl(node){
+ node.style.minHeight='44px';
+ node.style.boxSizing='border-box';
+ node.style.overflowWrap='anywhere';
+ return node;
+}
+async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+ const parent=ctx.role==='parent';
+ const doc=root.ownerDocument, msg=note(doc,parent?'お子さんの振り返りを読み込んでいます…':'取得中…');
+ root.replaceChildren(msg);
+ if(parent){
+  root.prepend(el(doc,'p','お子さんが保護者に共有した振り返りを読めます。下書きは表示されません。'));
+  if(focusStatus){msg.tabIndex=-1;msg.focus();}
+ }
  const viewingHistory=()=>valid()&&msg.parentNode===root;
  try{
-  const rows=await readPages(query=>table(ctx.call,'reflection_records_052',{
-   team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,status:'in.(submitted,memo)',
+  const history=await readPages(query=>table(ctx.call,'reflection_records_052',{
+   team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,status:parent?'eq.submitted':'in.(submitted,memo)',
    select:'id,period,target_key,status,submitted_at,updated_at',...query
   }),viewingHistory,'id');
   if(!viewingHistory())return;
+  const rows=parent?history.filter(row=>row.status==='submitted'):history;
   const stamp=row=>Date.parse(row.submitted_at??row.updated_at)||0;
   rows.sort((a,b)=>stamp(b)-stamp(a)||a.id.localeCompare(b.id));
   const eventLabels=new Map();
-  msg.textContent=rows.length?'':ctx.role==='parent'?'表示できる共有済みの振り返りはありません。':'保存済みのメモや提出済みの振り返りはありません。';
+  msg.textContent=parent?(rows.length?rows.length+'件。項目を押すと内容を読めます。':'お子さんから共有された振り返りはまだありません。'):(rows.length?'':'保存済みのメモや提出済みの振り返りはありません。');
   for(const row of rows){
    const entry=el(doc,'details'),title=el(doc,'summary',periodTitle(row)),body=el(doc,'div');
+   if(parent)parentHistoryControl(title);
    entry.append(title,body);root.append(entry);
    if(eventPeriod(row.period)&&uuid.test(row.target_key)){
     if(!eventLabels.has(row.target_key))eventLabels.set(row.target_key,[]);
     eventLabels.get(row.target_key).push({row,title});
    }
    let opened=0;
-   entry.ontoggle=async()=>{
+   async function readEntry(fromRetry=false){
     const g=++opened, entryCurrent=()=>viewingHistory()&&entry.open&&g===opened;
     body.replaceChildren();if(!entryCurrent())return;
     // The list is only an index. Re-fetch the body so an assignment or
     // sharing change on another device takes effect when reopening an entry.
-    const unavailable=ctx.role==='parent'?'この振り返りは現在共有されていません。':'この振り返りは現在閲覧できません。';
-    body.append(note(doc,'閲覧できる内容を確認中…'));
+    const unavailable=parent?'この振り返りは現在共有されていません。':'この振り返りは現在閲覧できません。';
+    body.append(note(doc,parent?'振り返りの内容を読み込んでいます…':'閲覧できる内容を確認中…'));
+    if(fromRetry)title.focus();
     let visible;
     try{visible=await rpc(ctx.call,'load',{...scope(ctx),p_period:row.period,p_target:row.target_key});}
-    catch(e){if(entryCurrent())body.replaceChildren(note(doc,e?.code==='42501'?unavailable:statusError(e)));return;}
+    catch(e){
+     if(entryCurrent()){
+      const denied=e?.code==='42501'||(parent&&e?.isAccessError===true);
+      body.replaceChildren(note(doc,denied?unavailable:parent?'内容を読み込めませんでした。通信を確認して、もう一度お試しください。':statusError(e)));
+      if(parent&&!denied)body.append(parentHistoryControl(button(doc,'内容を読み直す',()=>{if(entryCurrent())void readEntry(true);})));
+     }
+     return;
+    }
     if(!entryCurrent())return;
-    if(visible?.id!==row.id||!['memo','submitted'].includes(visible.status)){
+    if(visible?.id!==row.id||(parent?visible.status!=='submitted':!['memo','submitted'].includes(visible.status))){
      body.replaceChildren(note(doc,unavailable));return;
     }
     const section=card(doc,visible,'振り返りの内容');body.replaceChildren(section);
@@ -176,14 +198,16 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
      });section.append(send);
     }
     await refresh();
-   };
+   }
+   entry.ontoggle=()=>void readEntry();
   }
   if(eventLabels.size)void historyEvents(ctx,[...eventLabels.keys()],viewingHistory,event=>{
    for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=periodTitle(row,event);
   });
  }catch(e){if(viewingHistory()){
-  msg.textContent=statusError(e);
-  root.append(button(doc,'履歴を再取得',()=>renderHistory(root,ctx,valid,{coach})));
+  msg.textContent=parent?'一覧を読み込めませんでした。通信を確認して、もう一度お試しください。':statusError(e);
+  const retry=button(doc,parent?'一覧を読み直す':'履歴を再取得',()=>{if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:parent});});
+  root.append(parent?parentHistoryControl(retry):retry);
  }}
 }
 async function targets(ctx,period,current){

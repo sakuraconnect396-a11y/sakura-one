@@ -61,6 +61,7 @@ const setup=async(browser,device)=>{
   id:'50000000-0000-0000-0000-00000000000'+(i+1),competition_name:'架空の'+name+'記録会',
   competition_date:'2026-11-30',event:'800m',result_unit:'seconds',result_value:120+i,official:true,approval_status:'pending',reads:0,writes:0
  }));
+ let parentReflectionListFailure=false,parentReflectionBodyFailure=false;
  let signupCalls=0,noteRow,pollRow,chatRow,chatOwner,marathonRecord,secondCompetitionRecord,emptyAttempt,duplicateAttempt,duplicateReads=0;const competitionWrites=[];const ballots=new Map();let assigned=true, failStatusPage=false, failEventPage=false, record, privacy={monthly:false,annual:false,competition:false,camp:false};
  let coachCompetitionRecord,coachCompetitionPostCount=0,releaseCoachPost,observeCoachPost;
  await context.route('**/*',async route=>{
@@ -316,7 +317,11 @@ const setup=async(browser,device)=>{
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
    assert.equal(url.searchParams.get('select'),'id,period,target_key,status,submitted_at,updated_at');
-   assert.equal(url.searchParams.get('status'),'in.(submitted,memo)');
+   assert.equal(url.searchParams.get('status'),auth==='parent'?'eq.submitted':'in.(submitted,memo)');
+   if(auth==='parent'&&parentReflectionListFailure){
+    parentReflectionListFailure=false;
+    return route.fulfill({status:503,json:{message:'private-fixture-error'},headers:{'access-control-allow-origin':'*'}});
+   }
    assert.equal(url.searchParams.get('order'),'id.asc');
    const after=url.searchParams.get('id')?.slice(3)??'';
    data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft'&&row.id>after)
@@ -331,7 +336,13 @@ const setup=async(browser,device)=>{
   if(path.endsWith('/reflection_deadline_load_052'))data=deadlines.get(args.p_target)??null;
   if(path.endsWith('/reflection_deadline_save_052')){assert.equal(auth,'coach');deadlines.set(args.p_target,{dueOn:args.p_due,remind:args.p_remind});data=true;}
   if(path.endsWith('/reflection_summary_052'))data=template.metrics.includes('distanceMeters')?{distanceMeters:5200}:{};
-  if(path.endsWith('/reflection_load_052')){const row=records.get(args.p_target);data=visible(row)?row:null;}
+  if(path.endsWith('/reflection_load_052')){
+   if(auth==='parent'&&parentReflectionBodyFailure){
+    parentReflectionBodyFailure=false;
+    return route.fulfill({status:503,json:{message:'private-fixture-error'},headers:{'access-control-allow-origin':'*'}});
+   }
+   const row=records.get(args.p_target);data=visible(row)?row:null;
+  }
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
   if(path.endsWith('/reflection_save_052')){
    const previous=records.get(args.p_target);
@@ -348,7 +359,7 @@ const setup=async(browser,device)=>{
   const timer=setTimeout(()=>reject(new Error('The competition registration POST did not reach the fixture')),8000);
   observeCoachPost=()=>{clearTimeout(timer);resolve();};
  });
- return {context,nextCoachWrite,coachPostCount:()=>coachCompetitionPostCount,releaseCoachWrite:()=>releaseCoachPost(),competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
+ return {context,failParentReflection:()=>{parentReflectionListFailure=true;parentReflectionBodyFailure=true;},nextCoachWrite,coachPostCount:()=>coachCompetitionPostCount,releaseCoachWrite:()=>releaseCoachPost(),competitionWrites:()=>[...competitionWrites],setAttendanceResult:value=>{attendanceResult=value;},seedEventReflections,setEventFailure:value=>{failEventPage=value;},setStatusFailure:value=>{failStatusPage=value;},setAssignment:value=>{assigned=value;},signupCalls:()=>signupCalls,revoke:()=>{privacy.monthly=false;}};
 };
 async function verifyOfflineShell(browser,device,failure){
  const context=await browser.newContext({...device,serviceWorkers:'allow'});
@@ -397,7 +408,7 @@ async function login(page,role){
 for(const [label,engine,descriptor] of targets){
  const browser=await engine.launch(launchOptions(engine));
  try{
-  const {context,revoke,signupCalls,nextCoachWrite,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
+  const {context,revoke,failParentReflection,signupCalls,nextCoachWrite,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
   if(!legacy){
    for(const suffix of [
@@ -454,11 +465,19 @@ for(const [label,engine,descriptor] of targets){
   await login(page,'athlete');
   if(!legacy)await page.getByText('SAKURA ONE β版｜登録済みの方はそのままログインできます。').waitFor();
   await page.locator('#scheduleTab49').click();
-  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習・大会の出欠'});
+  const attendance=page.locator('#member22 details').filter({hasText:'架空の選手：練習メニュー・出欠'});
   await attendance.locator('summary').click();
+  // The calendar now opens on the current month. Use the real date picker
+  // to reach both future fixtures and retain the campus filter regression.
+  const attendanceDate=attendance.getByLabel('表示する日付');
+  await attendanceDate.fill('2035-11-24');
   const practice=attendance.locator('form').filter({hasText:'架空の練習'});
   const scope=attendance.getByLabel('出欠の拠点');
   const otherVenue=attendance.locator('form').filter({hasText:'別拠点の予定'});
+  await otherVenue.waitFor({state:'visible'});
+  await attendance.getByRole('button',{name:'週間一覧',exact:true}).click();
+  await otherVenue.waitFor({state:'visible'});
+  await attendance.getByRole('button',{name:'月間一覧',exact:true}).click();
   await otherVenue.waitFor({state:'visible'});
   await scope.selectOption('fixture-east');
   await otherVenue.waitFor({state:'hidden'});
@@ -491,6 +510,7 @@ for(const [label,engine,descriptor] of targets){
   await practice.waitFor({state:'detached'});
   await attendance.locator('summary').click();
   assert.equal(await practice.getByLabel('欠席理由の補足').inputValue(),'架空の補足');
+  console.log('PASS '+label+' family attendance: month/week, campus filter, offline draft and newer parent response');
   await page.locator('#recordsTab49').click();
   const competition=page.locator('#member22 details').filter({has:page.getByText('架空の選手の競技記録',{exact:true})});
   await competition.locator('summary').click();
@@ -594,16 +614,36 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await page.getByText('架空のテスト記録').count(),0);
   await login(page,'parent');
   const parent=page.locator('[data-reflection052]');
+  failParentReflection();
   await parent.locator('summary').first().click();
+  const listRetry=parent.getByRole('button',{name:'一覧を読み直す',exact:true});
+  await listRetry.waitFor();
+  assert.ok((await listRetry.boundingBox()).height>=44);
+  assert.equal(await parent.getByText('private-fixture-error',{exact:false}).count(),0);
+  await listRetry.click();
+  await parent.getByText(/1件。項目を押すと/).waitFor();
   const parentRecord=parent.locator('article');
-  await parent.locator('details summary').click();
+  const parentEntry=parent.locator('details summary');
+  await parentEntry.click();
+  const bodyRetry=parent.getByRole('button',{name:'内容を読み直す',exact:true});
+  await bodyRetry.waitFor();
+  assert.ok((await bodyRetry.boundingBox()).height>=44);
+  await bodyRetry.click();
   await parentRecord.getByText('架空のテスト記録').waitFor();
+  assert.equal(await parentEntry.evaluate(node=>node===document.activeElement),true);
   assert.equal(await parent.getByText('架空記録会',{exact:false}).count(),0);
   assert.equal(await parent.getByText('架空の合宿メモ',{exact:true}).count(),0);
   await parent.locator('details summary').click();revoke();
   await parent.locator('details summary').click();
   await parent.getByText('この振り返りは現在共有されていません。').waitFor();
   assert.equal(await parent.getByRole('button',{name:'提出する'}).count(),0);
+  assert.equal(await bodyRetry.count(),0);
+  await parent.locator('summary').first().click();
+  await parentEntry.waitFor({state:'detached'});
+  await parent.locator('summary').first().click();
+  await parent.getByText('お子さんから共有された振り返りはまだありません。',{exact:true}).waitFor();
+  assert.equal(await parentRecord.count(),0);
+  console.log('PASS '+label+' parent reflections: retry list/body, focus, revoked sharing and empty list');
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');
   await page.locator('#scheduleTab49').click();
@@ -849,14 +889,14 @@ for(const [label,engine,descriptor] of targets){
    pinned:false,revision:1,updated_at:'2026-12-13T00:00:00Z'
   }));
   await page.route(notesApi,route=>route.fulfill({json:notePage}),{times:1});
-  const refreshNotes=notes.getByRole('button',{name:'ノートを更新'});
+  const refreshNotes=notes.getByRole('button',{name:/^お知らせを(更新する|もう一度読み込む)$/});
   await refreshNotes.click();
-  const moreNotes=notes.getByRole('button',{name:'続きのノートを表示'});
+  const moreNotes=notes.getByRole('button',{name:'さらにお知らせを見る'});
   await moreNotes.waitFor();
   assert.equal(await notes.locator('article').count(),50);
   await page.route(notesApi,route=>route.fulfill({status:403,json:{code:'42501'}}),{times:1});
   await moreNotes.click();
-  await notes.getByText('続きのノートを取得できません',{exact:false}).waitFor();
+  await notes.getByText('お知らせを読み込めませんでした。',{exact:false}).waitFor();
   assert.equal(await notes.locator('article').count(),0);
   assert.equal(await moreNotes.count(),0);
   await refreshNotes.click();
@@ -867,7 +907,7 @@ for(const [label,engine,descriptor] of targets){
   await moreNotes.waitFor();
   await page.route(notesApi,route=>route.fulfill({json:[]}),{times:2});
   await moreNotes.click();
-  await notes.getByText('チームノートはまだありません。',{exact:true}).waitFor();
+  await notes.getByText('コーチからのお知らせはまだありません。',{exact:true}).waitFor();
   assert.equal(await notes.locator('article').count(),0);
   console.log('PASS',label,'notes pagination denial clears prior pages and retry reloads authorized notes');
   await switchRole('coach');
@@ -876,7 +916,7 @@ for(const [label,engine,descriptor] of targets){
   await notes.getByRole('button',{name:'ノートを取り下げ'}).click();
   await notes.getByText('チームノートはまだありません。').waitFor();
   await switchRole('parent');
-  await notes.getByText('チームノートはまだありません。').waitFor();
+  await notes.getByText('コーチからのお知らせはまだありません。').waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   await switchRole('coach');
   const polls=page.locator('#teamPolls052');
@@ -888,21 +928,21 @@ for(const [label,engine,descriptor] of targets){
   page.once('dialog',dialog=>dialog.accept());
   await polls.getByRole('button',{name:'匿名投票を掲載'}).click();
   await polls.getByRole('heading',{name:'架空の練習日アンケート'}).waitFor();
-  async function voteOn(...names){
+  async function voteOn(role,...names){
    for(const name of names)await polls.getByLabel(name,{exact:true}).check();
-   await polls.getByRole('button',{name:'回答を保存'}).click();
+   await polls.getByRole('button',{name:role==='parent'?'回答を送信する':'回答を保存'}).click();
    await polls.getByRole('button',{name:'回答を取り消す'}).waitFor();
   }
-  await voteOn('土曜');
+  await voteOn('coach','土曜');
   await switchRole('athlete');
   assert.equal(await polls.getByText('新しい投票を作る').count(),0);
-  await voteOn('土曜','日曜');
+  await voteOn('athlete','土曜','日曜');
   page.once('dialog',dialog=>dialog.accept());
   await polls.getByRole('button',{name:'回答を取り消す'}).click();
   await polls.getByRole('button',{name:'回答を取り消す'}).waitFor({state:'detached'});
-  await voteOn('日曜');
+  await voteOn('athlete','日曜');
   await switchRole('parent');
-  await voteOn('土曜','日曜');
+  await voteOn('parent','土曜','日曜');
   assert.equal(await polls.getByText('土曜：2票').count(),0);
   await switchRole('coach');
   page.once('dialog',dialog=>dialog.accept());
@@ -910,8 +950,8 @@ for(const [label,engine,descriptor] of targets){
   await polls.getByText('土曜：2票',{exact:true}).waitFor();
   await switchRole('parent');
   await polls.getByText('日曜：2票',{exact:true}).waitFor();
-  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
-  assert.equal(await polls.getByRole('button',{name:'回答を保存'}).count(),0);
+  await polls.getByText('送信済みの回答：土曜、日曜',{exact:true}).waitFor();
+  assert.equal(await polls.getByRole('button',{name:/回答.*送信する/}).count(),0);
   async function checkEmptyContinuation(area,api,refresh,more,empty,record){
    const rows=Array.from({length:31},(_,i)=>({...record,id:'fixture-'+i}));
    await page.route(api,route=>route.fulfill({json:rows}),{times:1});
@@ -930,14 +970,14 @@ for(const [label,engine,descriptor] of targets){
   await page.route('**/rpc/team_poll_list_052',route=>route.fulfill({
    status:403,contentType:'application/json',body:JSON.stringify({code:'42501'})
   }),{times:1});
-  await polls.getByRole('button',{name:'投票を更新'}).click();
-  await polls.getByText('投票を取得できません。',{exact:false}).waitFor();
-  for(const privateText of ['架空の練習日アンケート','日曜：2票','自分の回答：土曜、日曜'])
+  await polls.getByRole('button',{name:'投票の状況を確認する'}).click();
+  await polls.getByText('投票を読み込めませんでした。',{exact:false}).waitFor();
+  for(const privateText of ['架空の練習日アンケート','日曜：2票','送信済みの回答：土曜、日曜'])
    assert.equal(await polls.getByText(privateText,{exact:true}).count(),0);
-  await polls.getByRole('button',{name:'投票を更新'}).click();
-  await polls.getByText('自分の回答：土曜、日曜',{exact:true}).waitFor();
-  await checkEmptyContinuation(polls,'**/rpc/team_poll_list_052','投票を更新','続きの投票を表示',
-   'チーム投票はまだありません。',{title:'架空の投票',closed:true,myChoices:[1],options:['朝','昼'],
+  await polls.getByRole('button',{name:'投票の状況を確認する'}).click();
+  await polls.getByText('送信済みの回答：土曜、日曜',{exact:true}).waitFor();
+  await checkEmptyContinuation(polls,'**/rpc/team_poll_list_052','投票の状況を確認する','続きの投票を表示',
+   '回答できる投票はまだありません。',{title:'架空の投票',closed:true,myChoices:[1],options:['朝','昼'],
    deadline:'2026-12-13T00:00:00Z',createdAt:'2026-12-11T00:00:00Z'});
   console.log('PASS',label,'poll refresh denial clears results and retry restores authorized ballot');
   await switchRole('athlete');
@@ -955,15 +995,41 @@ for(const [label,engine,descriptor] of targets){
   await switchRole('parent');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   assert.equal(await chat.getByText('メッセージを編集',{exact:true}).count(),0);
-  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを更新','前のメッセージを表示',
-   'メッセージはまだありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
+  await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを読み直す','以前のメッセージを読む',
+   'このチームのチャットには、まだメッセージがありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
+  const parentRefresh=chat.getByRole('button',{name:'チャットを読み直す',exact:true});
+  const parentMore=chat.getByRole('button',{name:'以前のメッセージを読む',exact:true});
+  const fakePage=Array.from({length:31},(_,i)=>({id:'parent-fixture-'+i,role:'coach',body:'架空の親向け連絡 '+i,sentAt:'2026-12-19T16:30:00Z',revision:1}));
+  await page.route('**/rpc/team_messages_list_052',route=>route.fulfill({json:fakePage}),{times:1});
+  assert.ok((await parentRefresh.boundingBox()).height>=44);
+  await parentRefresh.click();
+  await parentMore.waitFor();
+  const stamp=chat.locator('time').first();
+  await stamp.waitFor();
+  assert.equal(await stamp.getAttribute('datetime'),'2026-12-19T16:30:00.000Z');
+  assert.match(await stamp.textContent(),/12月20日.*01:30/);
+  assert.ok((await parentMore.boundingBox()).height>=44);
+  await page.route('**/rpc/team_messages_list_052',route=>route.fulfill({json:[fakePage.at(-1)]}),{times:1});
+  await parentMore.focus();
+  await parentMore.press('Enter');
+  const added=chat.locator('article').filter({hasText:'架空の親向け連絡 30'});
+  await added.waitFor();
+  assert.equal(await added.evaluate(el=>el===document.activeElement),true);
+  await page.route('**/rpc/team_messages_list_052',route=>route.fulfill({
+   status:403,json:{code:'42501',message:'private-fixture-error'}
+  }),{times:1});
+  await parentRefresh.click();
+  await chat.getByText('チャットを表示できません。チームの登録状況を確認してください。').waitFor();
+  assert.equal(await chat.locator('article').count(),0);
+  assert.equal(await chat.getByText('private-fixture-error',{exact:false}).count(),0);
+  console.log('PASS '+label+' parent team chat: JST, accessible pagination focus and stale content removal on denied read');
   await switchRole('coach');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await chat.getByRole('button',{name:'メッセージを取り下げ'}).click();
   await chat.getByText('メッセージはまだありません。').waitFor();
   await switchRole('parent');await expandChat();
-  await chat.getByText('メッセージはまだありません。').waitFor();
+  await chat.getByText('このチームのチャットには、まだメッセージがありません。',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);
   await context.close();
   console.log('PASS '+label+': main records tab, athlete draft and submit, parent share/revoke, coach settings/history and assignment add/revoke, venue and overall ranking, team notes, anonymous polls, shared chat and logout');

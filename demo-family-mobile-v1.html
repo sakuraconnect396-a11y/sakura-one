@@ -52,10 +52,13 @@ select,input,textarea{display:block;width:100%;min-width:0}button[aria-pressed=t
 <label id="diaryChildPicker" hidden>日誌を見るお子さん<select id="diaryChild"><option>架空 はな</option><option>架空 そうた</option></select></label>
 <div id="write"><button type="button" id="goPast">過去の日誌へ</button><h3 tabindex="-1" id="writeHeading">練習日誌を書く</h3><label>練習内容<textarea rows="3"></textarea></label></div>
 <h3 tabindex="-1" id="pastHeading">過去の練習日誌</h3>
-<article class="family-diary-card-v1"><time id="demoLogDate" datetime="2026-12-18">2026年12月18日 金曜日</time>
+<label id="diaryMonthLabel" hidden>表示する月<select id="diaryMonth" style="min-height:44px;font-size:1rem"><option value="">すべての月</option><option value="12">2026年12月</option><option value="11">2026年11月</option></select></label>
+<p id="diaryMonthStatus" role="status" hidden></p>
+<article id="demoRecentLog" class="family-diary-card-v1"><time id="demoLogDate" datetime="2026-12-18">2026年12月18日 金曜日</time>
 <ul class="family-diary-stats-v1" aria-label="練習の概要"><li id="demoLogDistance">実走距離 4.2 km</li><li id="demoLogDuration">練習時間 25分</li></ul>
 <p id="demoLogText" class="family-diary-text-v1">ジョグと流し2本。</p>
 <details id="demoLogExtras"><summary>強度・練習環境など</summary><p>練習強度：6/10</p></details></article>
+<article id="demoOldLog" class="family-diary-card-v1" hidden><time datetime="2026-11-27">2026年11月27日</time><p>坂道でフォーム練習。</p></article>
 <button type="button" id="goWrite">日誌を書く欄へ戻る</button>
 <details class="family-diary-summary-v1"><summary>練習の集計・グラフ</summary><p>今月の架空サンプル。配信中の記録ではありません。</p></details>
 </section>
@@ -168,14 +171,28 @@ $('period').onchange=()=>{if(selectedDay)$('date').value=selectedDay;selectedDay
 $('date').onchange=()=>{if(!$('date').validity.valid)$('date').value=today;selectedDay='';drawEvents();};
 $('child').onchange=()=>{$('makeup').open=false;selectedDay='';drawEvents();};
 $('goSchedule').onclick=()=>{$('diary').hidden=true;$('schedule').hidden=false;$('scheduleHeading').focus();};
+function filterDiaryDemo(){
+ const parent=$('parent').getAttribute('aria-pressed')==='true', multiple=parent&&$('diaryChild').selectedIndex===0;
+ const month=multiple?$('diaryMonth').value:'';
+ $('diaryMonthLabel').hidden=!multiple;
+ $('diaryMonthStatus').hidden=!parent;
+ $('demoRecentLog').hidden=month==='11';
+ $('demoOldLog').hidden=!multiple||month==='12';
+ $('diaryMonthStatus').textContent=month?'1件を表示（直近30件の中から）':'新しい順に'+(multiple?'2':'1')+'件を表示（最大30件）';
+}
+$('diaryMonth').onchange=filterDiaryDemo;
 function drawDiaryDemo(){
- const second=$('parent').getAttribute('aria-pressed')==='true'&&$('diaryChild').selectedIndex===1;
+ const parent=$('parent').getAttribute('aria-pressed')==='true';
+ const second=parent&&$('diaryChild').selectedIndex===1;
+ $('diaryMonth').value='';
  const date=second?'2026-12-19':'2026-12-18';
  $('demoLogDate').dateTime=date;$('demoLogDate').textContent=familyDateLabelV1(date);
  $('demoLogDistance').textContent=second?'実走距離 0 km':'実走距離 4.2 km';
  $('demoLogDuration').hidden=second;
  $('demoLogText').textContent=second?'室内でフォームと補強。':'ジョグと流し2本。';
  $('demoLogExtras').open=false;$('demoLogExtras').hidden=second;
+ $('demoLogExtras').firstElementChild.textContent=parent?'練習の強さ・天気など':'強度・練習環境など';
+ filterDiaryDemo();
 }
 $('diaryChild').onchange=drawDiaryDemo;$('goPast').onclick=()=>$('pastHeading').focus();$('goWrite').onclick=()=>$('writeHeading').focus();
 $('goDiary').onclick=()=>{$('schedule').hidden=true;$('diary').hidden=false;$('diaryHeading').focus();};
