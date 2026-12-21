@@ -91,10 +91,14 @@ def test_app(browser, base):
     api.fail_read = True
     check.click()
     expect(panel.get_by_text("結果を読み込めませんでした。", exact=False)).to_be_visible()
+    expect(check).to_be_focused()
+    expect(panel.get_by_text("確認した月謝：", exact=False)).to_have_count(0)
     assert api.writes == ["confirm"]
     api.fail_read = False
     check.click()
     expect(panel.get_by_text("現在の表示は「支払い確認済み」です。", exact=False)).to_be_visible()
+    expect(panel.get_by_text("確認した月謝：さくら 選手A（2026年12月分）", exact=True)).to_be_visible()
+    expect(reload).to_be_focused()
     assert api.writes == ["confirm"]
     reload.click()
     paid.click()
@@ -137,9 +141,12 @@ def test_demo(browser, base):
     page.get_by_role("button", name="受け取ったことを記録する").click()
     page.get_by_role("button", name="支払いの結果を確認する").click()
     expect(page.get_by_text("現在の表示は「支払い確認済み」です。", exact=False)).to_be_visible()
+    expect(page.get_by_text("確認した月謝：さくら 選手A（2026年12月分）", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="月謝を読み込む")).to_be_focused()
     page.get_by_label("確認する月謝の月").fill("2027-01")
     page.get_by_role("button", name="月謝を読み込む").click()
     expect(page.get_by_text("この月には発行済みの月謝がありません。")).to_be_visible()
+    expect(page.get_by_text("確認した月謝：", exact=False)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     assert page.evaluate("!localStorage.length && !sessionStorage.length")
     assert all(method == "GET" and url.startswith(base + "/") for method, url in urls)

@@ -144,12 +144,17 @@ export function mountCoachFeeReceipts(root,{active,api,initialMonth=nowMonth()})
    }else status.textContent='支払い状況を確認できなかったため変更していません。月謝を読み直してください。';
   }finally{busy=false;if(active())draw();}
  }
- function resolved(state,observed){
+ function resolved(state,observed,bill){
   // The exact confirmation timestamp is not in an RPC response. Reload before any subsequent write.
   clear();
   status.textContent=observed
    ? '現在の表示は「'+labels[state]+'」です。続ける場合は月謝を読み直してください。'
    : (state==='paid'?'支払いを確認済みにしました。':'支払い確認を取り消しました。')+' 続ける場合は月謝を読み直してください。';
+  if(bill){
+   const [year,month]=bill.billing_month.split('-');
+   status.append(el('span','確認した月謝：'+bill.name+'（'+year+'年'+Number(month)+'月分）'));
+   status.lastElementChild.style.display='block';
+  }
  }
  function offerCheck(){
   const check=action('支払いの結果を確認する',async()=>{
@@ -160,11 +165,20 @@ export function mountCoachFeeReceipts(root,{active,api,initialMonth=nowMonth()})
     const current=await api.read(bill.id,month);
     if(!active())return;
     pending=null;
-    if(current&&own(labels,current.payment_status))resolved(current.payment_status,true);
+    if(current?.id===bill.id&&current.athlete_id===bill.athlete_id&&
+       current.billing_month===bill.billing_month&&own(labels,current.payment_status)){
+     resolved(current.payment_status,true,bill);
+    }
     else{clear();status.textContent='月謝の情報を確認できませんでした。月謝を読み直してください。';}
    }catch{
     if(active())status.textContent='結果を読み込めませんでした。確認ボタンで再度読み込めます。';
-   }finally{busy=false;if(active()){check.disabled=false;draw();}}
+   }finally{
+    busy=false;
+    if(active()){
+     check.disabled=false;draw();
+     (pending?check:loadButton).focus();
+    }
+   }
   });
   decision.replaceChildren(check);
  }
