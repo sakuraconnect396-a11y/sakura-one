@@ -46,6 +46,7 @@ export function classifyParentFees(rows,today) {
   const unpaid = row.payment_status==='unpaid';
   const fee = {
    month:row.billing_month, monthLabel:labelMonth(row.billing_month),
+   isFutureMonth:row.billing_month>thisMonth,
    amount:validYen(amount) ? formatYen(amount) : '金額を確認できません',breakdown,
    method:methods.get(row.payment_method)||'方法を確認できません',
    deadline:due?labelDate(due):row.due_date===null?'期限なし':'期限を確認できません',
@@ -97,7 +98,7 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   if(state.rows.length)el(root,'p','月謝の表示を更新しました。','fee-guide-v1').setAttribute('role','status');
  }
  if(!state.rows.length)return;
- function card(panel,fee,{future=false}={}){
+ function card(panel,fee){
   const article=el(panel,'article',null,'fee-card-v1');
   article.dataset.feeMonth=fee.month;
   const head=el(article,'div',null,'fee-card-head-v1');
@@ -124,7 +125,7 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
    el(notPaid,'strong','まだ支払っていない方：');
    notPaid.append(fee.guidance!=='pay'
      ? '支払う前に、コーチにご確認ください。'
-     : future
+     : fee.isFutureMonth
        ? '今月分とは別の請求です。いつ支払うかは、期限とチームの案内をご確認ください。'
        : '金額と期限を確認し、表示の方法でお支払いください。');
   }
@@ -136,11 +137,11 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   el(root,'h3','ほかの月で支払い確認が済んでいない分');
   for(const fee of waiting)card(root,fee);
  }
- for(const [key,name,entries,future] of [['upcoming','来月以降の請求',upcoming,true],['history','過去の月謝',history,false]]){
+ for(const [key,name,entries] of [['upcoming','来月以降の請求',upcoming],['history','過去の月謝',history]]){
   if(!entries.length)continue;
   const detail=el(root,'details',null,'fee-history-v1');detail.dataset.feeGroup=key;detail.open=expandedGroups.includes(key);
   el(detail,'summary',name+'（'+entries.length+'件）');
-  for(const fee of entries)card(detail,fee,{future});
+  for(const fee of entries)card(detail,fee);
  }
  if(state.rows.length===24)el(root,'p','新しい月謝を24件まで表示しています。','fee-guide-v1');
 }
