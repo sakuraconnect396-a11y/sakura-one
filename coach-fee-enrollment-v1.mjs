@@ -33,6 +33,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  const amount=field(createForm,'月額（円）','input');amount.inputMode='numeric';amount.maxLength=10;amount.required=true;
  const create=button(createForm,'コースを追加する');create.type='submit';
  const createStatus=note(createForm), courseCheck=button(createForm,'コースの登録結果を確認する');courseCheck.hidden=true;
+ const restoreCourse=button(createForm,'前回の入力に戻す');restoreCourse.hidden=true;
  const form=el(panels,'form');el(form,'h4','選手にコースを割り当てる');
  const athlete=field(form,'対象の選手','select');athlete.required=true;
  const search=field(form,'選手名・学年で絞り込む','input');search.type='search';search.placeholder='例：中学1年';
@@ -64,7 +65,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  }
  search.oninput=syncAthletes;
  function lock(locked){
-  busy=locked;for(const control of [athlete,search,name,amount,create,courseCheck,readAgain])control.disabled=locked;
+  busy=locked;for(const control of [athlete,search,name,amount,create,courseCheck,restoreCourse,readAgain])control.disabled=locked;
   inputs.disabled=locked;create.disabled=locked||!courseCheck.hidden;
  }
  async function load(){
@@ -87,18 +88,28 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   if(!match(item,courseDraft))throw Error();
   if(!courses.some(c=>c.id===item.id))courses.push(item);
   syncCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割にも使う場合は、設定を開き直してください。';readStatus.textContent='';
-  name.value=amount.value='';courseDraft=null;courseCheck.hidden=true;onChanged();
+  name.value=amount.value='';courseDraft=null;courseCheck.hidden=true;restoreCourse.hidden=true;onChanged();
  }
+ restoreCourse.onclick=()=>{
+  if(!active()||busy||!courseDraft||!courseCheck.hidden)return;
+  name.value=courseDraft.name;amount.value=String(courseDraft.monthly_fee);
+  restoreCourse.hidden=true;
+  createStatus.textContent='前回の入力に戻しました。登録はまだ行っていません。';
+  create.focus();
+ };
  createForm.onsubmit=async event=>{
   event.preventDefault();if(!active()||busy||!courseCheck.hidden)return;
   const title=name.value.trim(),price=amount.value.normalize('NFKC').trim();
+  if(courseDraft&&(courseDraft.name!==title||courseDraft.monthly_fee!==Number(price))){
+   createStatus.textContent='前回の登録と内容が違います。「前回の入力に戻す」を押すと、同じ内容で再試行できます。';
+   restoreCourse.hidden=false;return;
+  }
   if(!title||!/^\d{1,10}$/.test(price)||Number(price)>2147483647){
    createStatus.textContent='コース名と、0円以上の整数の月額を入力してください。';return;
   }
-  if(courseDraft&&(courseDraft.name!==title||courseDraft.monthly_fee!==Number(price))){
-   createStatus.textContent='前の登録結果を先に確認してください。';return;
-  }
+
   if(!courseDraft)courseDraft={id:globalThis.crypto.randomUUID(),name:title,monthly_fee:Number(price)};
+  restoreCourse.hidden=true;
   const n=generation;lock(true);createStatus.textContent='コースを登録しています…';
   try{
    const item=await api.create(courseDraft);

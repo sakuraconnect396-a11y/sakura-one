@@ -15,6 +15,7 @@ button:disabled{opacity:.6;cursor:default}fieldset{border:1px solid #b28d9d;min-
 <body><main><h1>月謝コースと選手の設定</h1>
 <p>コーチ画面のデモです。すべて架空のデータで、請求・保存先サーバーへの送信はありません。</p>
 <label class="test"><input type="checkbox" id="offline">次の登録・保存で通信エラーを試す</label>
+<label class="test"><input type="checkbox" id="not-reached">次のコース登録が届かなかった場合を試す</label>
 <section id="setup"></section>
 </main><script type="module">
 import {mountCoachFeeEnrollment} from './coach-fee-enrollment-v1.mjs';
@@ -23,7 +24,12 @@ const enrollment=new Map(),offline=document.querySelector('#offline');
 const maybeLoseResponse=()=>{if(offline.checked){offline.checked=false;throw Error('fixture connection lost');}};
 mountCoachFeeEnrollment(document.querySelector('#setup'),{active:()=>true,api:{
  catalog:async()=>structuredClone({courses,athletes}),
- create:async course=>{if(!courses.some(c=>c.id===course.id))courses.push({...course});maybeLoseResponse();return course;},
+ create:async course=>{
+  const notReached=document.querySelector('#not-reached');
+  if(notReached.checked){notReached.checked=false;throw Error('fixture request not received');}
+  if(!courses.some(c=>c.id===course.id))courses.push({...course});
+  maybeLoseResponse();return course;
+ },
  read:async id=>enrollment.get(id)||null,
  save:async(id,course,method,before)=>{
   if(JSON.stringify(enrollment.get(id)||null)!==JSON.stringify(before))throw Object.assign(Error(),{code:'PT409'});
