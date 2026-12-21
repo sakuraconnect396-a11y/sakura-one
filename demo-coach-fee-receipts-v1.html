@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAKURA ONE｜月謝の支払い確認デモ</title>
+<style>
+*{box-sizing:border-box}body{font:1rem/1.6 system-ui,sans-serif;margin:0;background:#fdf3f6;color:#281c22}
+main{max-width:36rem;margin:auto;padding:1rem}h1{line-height:1.25;font-size:1.6rem}section{padding:.75rem;background:white;border-radius:1rem;overflow-wrap:anywhere}
+label{display:block;margin:.65rem 0}label input:not([type=checkbox]),label select{display:block;width:100%;max-width:100%;margin-top:.25rem;background:#fff;color:#281c22}
+input,select,button{font:inherit;border-radius:.55rem;border:1px solid #895771}
+button{padding:.35rem .65rem;background:#8a1449;color:#fff;cursor:pointer;margin:.25rem}
+button:disabled{opacity:.6;cursor:default}:focus-visible{outline:3px solid #1555ac;outline-offset:2px}
+ul{padding-left:1.2rem}li{padding:.5rem 0;border-bottom:1px solid #ecdbe3}
+</style></head>
+<body><main><h1>月謝の支払い確認</h1>
+<p>すべて架空のデータです。実際の支払いや請求には影響しません。</p>
+<label><input type="checkbox" id="disconnect">次の更新で通信が切れた場面を試す</label>
+<section id="receipts"></section>
+</main><script type="module">
+import {mountCoachFeeReceipts} from './coach-fee-receipts-v1.mjs';
+const sample={
+ a:{id:'a',athlete_id:'athlete-a',name:'さくら 選手A',billing_month:'2026-12-01',course_name:'フリー',amount:18000,payment_method:'bank',payment_status:'unpaid',paid_at:null},
+ b:{id:'b',athlete_id:'athlete-b',name:'さくら 選手B',billing_month:'2026-12-01',course_name:'週1',amount:10500,payment_method:'cash',payment_status:'paid',paid_at:'2026-12-06T00:00:00Z'},
+ c:{id:'c',athlete_id:'athlete-c',name:'たちばな 選手C',billing_month:'2026-12-01',course_name:'週1',amount:0,payment_method:'cash',payment_status:'waived',paid_at:null}
+};
+mountCoachFeeReceipts(document.getElementById('receipts'),{active:()=>true,initialMonth:'2026-12',api:{
+ list:async month=>Object.values(sample).filter(b=>b.billing_month===month+'-01').map(b=>({...b})),
+ read:async(id,month)=>sample[id]?.billing_month===month+'-01'?{...sample[id]}:null,
+ save:async bill=>{
+  const item=sample[bill.id];
+  item.payment_status=bill.payment_status==='unpaid'?'paid':'unpaid';
+  item.paid_at=item.payment_status==='paid'?new Date().toISOString():null;
+  const test=document.getElementById('disconnect');
+  if(test.checked){test.checked=false;throw Error('fixture response lost');}
+  return true;
+ }
+}});
+</script></body></html>
