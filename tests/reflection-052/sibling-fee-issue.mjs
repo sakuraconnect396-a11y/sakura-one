@@ -17,6 +17,7 @@ const as = (who,fn,role='authenticated') => db.transaction(async tx=>{
 });
 const rpc = (who,q,v) => as(who,async tx=>(await rows(q,v,tx))[0].value);
 const issue = (month,who=coach,tid=team) => rpc(who,'select public.generate_monthly_fees($1,$2) value',[tid,month]);
+const forecast=(month,who=coach,tid=team)=>rpc(who,'select public.preview_monthly_fees_v1($1,$2) value',[tid,month]);
 const bills = month => rows('select * from public.monthly_fees where team_id=$1 and billing_month=$2 order by athlete_id',[team,month]);
 const read = (who,month,role) => as(who,tx=>rows('select athlete_id,amount,sibling_discount_amount,payment_status from public.monthly_fees where team_id=$1 and billing_month=$2 order by athlete_id',[team,month],tx),role);
 const reject = (promise,code) => assert.rejects(promise,error=>error.code===code);
@@ -33,6 +34,14 @@ async function enrollment(aid,course,discount=0){
 }
 const line = (row)=>[row.base_amount,row.discount_amount,row.sibling_discount_amount,row.amount];
 async function expect(month,expected,number=expected.length){
+  const before=await bills(month);
+  const forecasted=await forecast(month);
+  assert.deepEqual(await bills(month),before,'previews must never issue a bill');
+  const fresh=expected.slice(before.length);
+  assert.deepEqual(forecasted,{billing_month:month,existing_count:before.length,new_count:number,
+    amount:fresh.reduce((sum,r)=>sum+r[3],0),
+    sibling_discount:fresh.reduce((sum,r)=>sum+r[2],0),
+    pair_count:fresh.some(r=>r[2]>0)?1:0});
   assert.equal(await issue(month),number);
   assert.deepEqual((await bills(month)).map(line),expected);
 }
@@ -114,10 +123,21 @@ try{
   assert.deepEqual((await bills(together)).map(line),[[20000,2001,2001,17999],[20000,2000,2000,18000]]);
   console.log('PASS: a skipped sibling rolls the whole generation back; retry splits odd yen once');
 
-  for(const who of [athlete,parent,otherCoach,null]) await reject(issue(ff,who),'42501');
+  for(const who of [athlete,parent,otherCoach,null]){
+    await reject(issue(ff,who),'42501');
+    await reject(forecast(ff,who),'42501');
+  }
+  await reject(forecast(ff,coach,other),'42501');
+  await reject(forecast('2099-01-02'),'22023');
+  await reject(forecast('2100-01-01'),'22023');
+  await reject(forecast(null),'22023');
+  await reject(as(coach,tx=>tx.query('select * from sakura_sibling_fee_v1.issuance_rows($1,$2)',[team,ff])),'42501');
+  assert.deepEqual(await forecast(ff),{billing_month:ff,existing_count:2,new_count:0,amount:0,sibling_discount:0,pair_count:0});
+  console.log('PASS: coach-only previews match eventual issuance, never create bills, and preserve existing counts');
   await reject(as(null,tx=>tx.query('select public.generate_monthly_fees($1,$2)',[team,ff]),'anon'),'42501');
   await db.query('delete from public.team_members where team_id=$1 and user_id=$2',[team,second]);
   await reject(issue(ff,second),'42501');
+  await reject(forecast(ff,second),'42501');
   await reject(issue(ff,coach,other),'42501');
   assert.equal((await read(parent,ff)).length,2);
   assert.deepEqual((await read(athlete,ff)).map(r=>r.athlete_id),[a]);

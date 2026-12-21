@@ -62,6 +62,21 @@ def check(browser, base):
     page.get_by_role("combobox", name="チーム", exact=True).select_option("a")
     expect(toggle).not_to_be_checked()
     expect(amounts.nth(1)).to_have_value("3100")
+    query = page.get_by_role("button", name="発行予定を確認する")
+    month = page.get_by_label("何月分の月謝か")
+    month.fill("2027-02")
+    query.click()
+    expect(page.get_by_text("2027年2月分の発行予定")).to_be_visible()
+    expect(page.get_by_text("兄弟割：0組、合計 0円引き")).to_be_visible()
+    expect(page.get_by_text("新たに発行する月謝の合計：32,000円")).to_be_visible()
+    toggle.check()
+    save.click()
+    expect(page.get_by_text("新たに発行する月謝の合計：32,000円")).to_have_count(0)
+    query.click()
+    expect(page.get_by_text("兄弟割：1組、合計 3,100円引き")).to_be_visible()
+    expect(page.get_by_text("新たに発行する月謝の合計：28,900円")).to_be_visible()
+    month.fill("2027-03")
+    expect(page.get_by_text("兄弟割：1組、合計 3,100円引き")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
     assert page.evaluate("!localStorage.length && !sessionStorage.length")
     assert seen and all(method == "GET" and url.startswith(base+"/") for method,url in seen)
@@ -98,6 +113,15 @@ class CoachApi(TrainingApi):
             else:
                 self.saved = {"enabled": True, "revision": 1, "rules": [], "pairs": []}
                 route.fulfill(json=self.saved)
+        elif url.path.endswith("/rpc/preview_monthly_fees_v1"):
+            assert req.method == "POST" and req.headers["authorization"] == "Bearer fixture-token"
+            assert req.post_data_json == {"p_team_id":"fixture-team","p_billing_month":"2027-02-01"}
+            self.requests.append("preview")
+            if self.missing_settings:
+                route.fulfill(status=404,json={"code":"PGRST202"})
+            else:
+                route.fulfill(json={"billing_month":"2027-02-01","new_count":2,"existing_count":1,
+                                    "pair_count":1,"sibling_discount":3000,"amount":29000})
         elif url.path.endswith("/fee_courses"):
             assert req.method == "GET" and parse_qs(url.query)["team_id"] == ["eq.fixture-team"]
             route.fulfill(json=[{"id":"free","name":"見本フリー","monthly_fee":20000,"active":True}])
@@ -126,12 +150,19 @@ def check_app(browser, base):
     details.get_by_role("button",name="最新の設定を読み直す").click()
     expect(toggle).not_to_be_checked()
     assert api.requests == ["read","save","read"]
+    details.get_by_label("何月分の月謝か").fill("2027-02")
+    details.get_by_role("button",name="発行予定を確認する").click()
+    expect(details.get_by_text("新たに発行する月謝の合計：29,000円")).to_be_visible()
+    assert api.requests == ["read","save","read","preview"]
     details.locator("summary").click()
     expect(toggle).to_have_count(0)
     api.missing_settings=True
     details.locator("summary").click()
     expect(details.get_by_text("この環境では兄弟割の設定はまだ利用できません。",exact=False)).to_be_visible()
     expect(toggle).to_have_count(0)
+    details.get_by_label("何月分の月謝か").fill("2027-02")
+    details.get_by_role("button",name="発行予定を確認する").click()
+    expect(details.get_by_text("この環境では発行前の確認はまだ使えません。",exact=False)).to_be_visible()
     page.locator("#logout20").click()
     expect(details).not_to_be_visible()
     expect(page.locator("#coachSiblingFeeBodyV1")).to_be_empty()

@@ -3303,9 +3303,15 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
  const active=()=>root.isConnected&&details.open&&!details.hidden&&team===$('team21').value&&session===token&&$('manage45').dataset.cloudTab==='admin';
  root.textContent='兄弟割の設定を開いています…';
  try{
-  const {mountCoachSiblingFees,coachSiblingFeesApi}=await import('./coach-sibling-fees-v1.mjs');
-  if(active())mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
-   api:coachSiblingFeesApi({request,list:scheduleRows037,team,active})});
+  const {mountCoachSiblingFees,coachSiblingFeesApi,mountCoachFeePreview}=await import('./coach-sibling-fees-v1.mjs');
+  if(active()){
+   const forecast=document.createElement('section');body.append(forecast);
+   const {clear}=mountCoachFeePreview(forecast,{active,preview:month=>request('/rest/v1/rpc/preview_monthly_fees_v1',{
+    method:'POST',body:JSON.stringify({p_team_id:team,p_billing_month:month})
+   })});
+   mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
+    api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear});
+  }
  }catch{if(active())root.textContent='設定画面を開けませんでした。通信を確認して、閉じてから開き直してください。';}
 };
 $('clubFinance041').ontoggle=()=>{if($('clubFinance041').open&&token)openFinance041();else $('clubFinanceBody041').replaceChildren();};

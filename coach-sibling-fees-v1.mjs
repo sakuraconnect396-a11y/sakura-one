@@ -27,7 +27,7 @@ export function coachSiblingFeesApi({request,list,team,active}){
   save:state=>rpc('set_sibling_fee_settings_v1',{p_revision:state.revision,p_enabled:state.enabled,p_rules:state.rules,p_pairs:state.pairs})
  };
 }
-export function mountCoachSiblingFees(root,{api,active,teamLabel}){
+export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{}}){
  const doc=root.ownerDocument;
  const el=(parent,tag,text)=>{const node=doc.createElement(tag);if(text)node.textContent=text;parent.append(node);return node;};
  const button=(parent,label,run)=>{const b=el(parent,'button',label);b.type='button';b.className='soft';b.onclick=run;return b;};
@@ -134,12 +134,12 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel}){
    recover.replaceChildren();
    let changes;
    try{changes=build();}catch(error){message.textContent=error.message;message.focus();return;}
-   fields.disabled=true;message.textContent='保存しています…';message.focus();
+   onSaved();fields.disabled=true;message.textContent='保存しています…';message.focus();
    try{
     const saved=await api.save(changes);
     if(!current(n))return;
     if(!validState(saved)||saved.revision<=changes.revision||normalized(saved)!==normalized(changes))throw Error();
-    state=saved;fields.disabled=false;message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
+    state=saved;onSaved();fields.disabled=false;message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
    }catch(error){
     if(!current(n))return;
     if(error?.code==='PT409'||error?.code==='40001'){
@@ -161,7 +161,7 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel}){
       if(!current(n))return;
       if(!validState(latest))throw Error();
       if(latest.revision>changes.revision&&normalized(latest)===normalized(changes)){
-       state=latest;fields.disabled=false;recover.replaceChildren();
+       state=latest;onSaved();fields.disabled=false;recover.replaceChildren();
        message.textContent='保存済みの設定と一致しました。もう一度保存する必要はありません。';message.focus();return;
       }
       if(latest.revision===changes.revision){
@@ -181,4 +181,56 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel}){
   };
  }
  return load();
+}
+
+const jstMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit'}).format(new Date());
+const safeCount=value=>Number.isSafeInteger(value)&&value>=0;
+export function mountCoachFeePreview(root,{preview,active,initialMonth=jstMonth()}){
+ const doc=root.ownerDocument;
+ const el=(parent,tag,text)=>{const node=doc.createElement(tag);if(text)node.textContent=text;parent.append(node);return node;};
+ el(root,'h3','月謝を発行する前に確認');
+ el(root,'p','保存済みの設定で、新しく発行する月謝を試算します。ここでは発行や通知は行いません。');
+ const form=el(root,'form');
+ const label=el(form,'label','何月分の月謝か');
+ const month=el(label,'input');month.type='month';month.required=true;
+ month.min='2000-01';month.max='2099-12';month.value=initialMonth;
+ const submit=el(form,'button','発行予定を確認する');submit.type='submit';submit.className='soft';
+ const status=el(root,'p');status.setAttribute('role','status');
+ const output=el(root,'div');output.tabIndex=-1;
+ let generation=0;
+ function clear(){++generation;output.replaceChildren();status.textContent='';submit.disabled=false;}
+ month.oninput=clear;
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(!active()||submit.disabled)return;
+  clear();
+  const value=month.value;
+  if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(value)){status.textContent='2000年1月から2099年12月までの年月を選んでください。';return;}
+  const n=generation;
+  submit.disabled=true;
+  status.textContent='発行予定を確認しています…';
+  try{
+   const result=await preview(value+'-01');
+   if(!active()||n!==generation)return;
+   if(result?.billing_month!==value+'-01'||!['new_count','existing_count','pair_count','sibling_discount','amount'].every(k=>safeCount(result[k]))
+      ||result.pair_count>Math.floor(result.new_count/2))throw Error();
+   status.textContent='';
+   const [year,m]=value.split('-');
+   el(output,'h4',year+'年'+Number(m)+'月分の発行予定');
+   const totals=el(output,'ul');
+   el(totals,'li','新たに発行：'+yen.format(result.new_count)+'人分');
+   el(totals,'li','発行済み（変更なし）：'+yen.format(result.existing_count)+'人分');
+   el(totals,'li','兄弟割：'+yen.format(result.pair_count)+'組、合計 '+yen.format(result.sibling_discount)+'円引き');
+   el(totals,'li','新たに発行する月謝の合計：'+yen.format(result.amount)+'円');
+   if(!result.new_count)el(output,'p','この月に新しく発行する対象はありません。');
+   el(output,'p','片方が発行済み、個別割引ありなどの場合は、兄弟割は適用されません。');
+   output.focus();
+  }catch(error){
+   if(!active()||n!==generation)return;
+   status.textContent=error?.code==='PGRST202'?'この環境では発行前の確認はまだ使えません。月謝は変更されていません。':
+    error?.isAccessError?'現在はこのチームの発行予定を確認できません。':
+    '発行予定を読み込めませんでした。通信を確認して、もう一度お試しください。';
+  }finally{if(active()&&n===generation)submit.disabled=false;}
+ };
+ return {clear};
 }

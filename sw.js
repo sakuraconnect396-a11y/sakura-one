@@ -1,6 +1,6 @@
 const ROOT=new URL('./',self.location.href);
 const PREFIX='sakura-one-'+encodeURIComponent(ROOT.pathname)+':';
-const CACHE=PREFIX+'052-dev-offline-coach-sibling-fee-conflict-v1';
+const CACHE=PREFIX+'052-dev-offline-coach-sibling-fee-preview-v1';
 const SHELL=new URL('index.html',ROOT).href;
 const STATIC=['manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png',
   'sakura-one-logo.png','sakura-one-logo-transparent.png','team-notes-052.js']
