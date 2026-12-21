@@ -16,6 +16,7 @@ button:disabled{opacity:.6;cursor:default}fieldset{border:1px solid #b28d9d;min-
 <p>コーチ画面のデモです。すべて架空のデータで、請求・保存先サーバーへの送信はありません。</p>
 <label class="test"><input type="checkbox" id="offline">次の登録・保存で通信エラーを試す</label>
 <label class="test"><input type="checkbox" id="not-reached">次のコース登録が届かなかった場合を試す</label>
+<label class="test"><input type="checkbox" id="assignment-not-reached">次の選手の設定が届かなかった場合を試す</label>
 <section id="setup"></section>
 </main><script type="module">
 import {mountCoachFeeEnrollment} from './coach-fee-enrollment-v1.mjs';
@@ -32,6 +33,8 @@ mountCoachFeeEnrollment(document.querySelector('#setup'),{active:()=>true,api:{
  },
  read:async id=>enrollment.get(id)||null,
  save:async(id,course,method,before)=>{
+  const notReached=document.querySelector('#assignment-not-reached');
+  if(notReached.checked){notReached.checked=false;throw Error('fixture assignment not received');}
   if(JSON.stringify(enrollment.get(id)||null)!==JSON.stringify(before))throw Object.assign(Error(),{code:'PT409'});
   const value={course_id:course,payment_method:method,discount_amount:before?.discount_amount||0};
   enrollment.set(id,value);maybeLoseResponse();return value;

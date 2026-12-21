@@ -111,6 +111,7 @@ class CoachApi(TrainingApi):
         self.result = None
         self.enrollment = None
         self.enrollment_saves = 0
+        self.enrollment_reached = True
 
     def respond(self, route):
         req = route.request
@@ -172,7 +173,8 @@ class CoachApi(TrainingApi):
             assert req.post_data_json == {"p_team_id":"fixture-team","p_athlete_id":"a",
                 "p_course_id":"free","p_payment_method":"cash","p_expected":None}
             self.enrollment_saves += 1
-            self.enrollment = {"course_id":"free","payment_method":"cash","discount_amount":0}
+            if self.enrollment_reached:
+                self.enrollment = {"course_id":"free","payment_method":"cash","discount_amount":0}
             route.abort("failed")
         elif url.path.endswith("/fee_courses"):
             assert req.method == "GET" and parse_qs(url.query)["team_id"] == ["eq.fixture-team"]
@@ -215,7 +217,18 @@ def check_enrollment_demo(browser, base):
     expect(page.get_by_label("月謝コース",exact=True).locator("option").filter(has_text="フリー（20,000円）")).to_have_count(1)
     page.get_by_label("月謝コース",exact=True).select_option(label="週1（12,000円）")
     page.get_by_label("支払い方法",exact=True).select_option("bank")
-    page.get_by_role("button",name="選手の月謝設定を保存").click()
+    save_assignment = page.get_by_role("button",name="選手の月謝設定を保存")
+    recover_assignment = page.get_by_role("button",name="保存状況を確認・読み直す")
+    page.get_by_label("次の選手の設定が届かなかった場合を試す").check()
+    save_assignment.click()
+    expect(recover_assignment).to_be_focused()
+    recover_assignment.click()
+    expect(page.get_by_text("この選手の月謝設定はまだ保存されていません。",exact=False)).to_be_visible()
+    expect(page.get_by_label("月謝コース",exact=True)).to_be_focused()
+    expect(page.get_by_label("支払い方法",exact=True)).to_have_value("")
+    page.get_by_label("月謝コース",exact=True).select_option(label="週1（12,000円）")
+    page.get_by_label("支払い方法",exact=True).select_option("bank")
+    save_assignment.click()
     expect(page.get_by_text("月謝コースと支払い方法を保存しました。")).to_be_visible()
     page.get_by_label("対象の選手",exact=True).select_option("b")
     expect(page.get_by_text("この選手の設定はまだありません。")).to_be_visible()
@@ -275,11 +288,26 @@ def check_app(browser, base):
     details.get_by_label("対象の選手", exact=True).select_option("a")
     details.get_by_label("月謝コース", exact=True).select_option("free")
     details.get_by_label("支払い方法", exact=True).select_option("cash")
-    details.get_by_role("button", name="選手の月謝設定を保存").click()
+    save_enrollment = details.get_by_role("button", name="選手の月謝設定を保存")
+    recover_enrollment = details.get_by_role("button", name="保存状況を確認・読み直す")
+    course_select = details.get_by_label("月謝コース", exact=True)
+    api.enrollment_reached = False
+    save_enrollment.click()
     expect(details.get_by_text("保存結果を確認できませんでした。", exact=False)).to_be_visible()
-    details.get_by_role("button", name="保存状況を確認・読み直す").click()
-    expect(details.get_by_text("指定したコースと支払い方法が保存されていることを確認しました。")).to_be_visible()
+    recover_enrollment.click()
+    expect(details.get_by_text("この選手の月謝設定はまだ保存されていません。コースと支払い方法を選び直してください。")).to_be_visible()
+    expect(course_select).to_have_value("")
+    expect(course_select).to_be_focused()
     assert api.enrollment_saves == 1
+    api.enrollment_reached = True
+    course_select.select_option("free")
+    details.get_by_label("支払い方法", exact=True).select_option("cash")
+    save_enrollment.click()
+    expect(recover_enrollment).to_be_focused()
+    recover_enrollment.click()
+    expect(details.get_by_text("指定したコースと支払い方法が保存されていることを確認しました。")).to_be_visible()
+    expect(course_select).to_be_focused()
+    assert api.enrollment_saves == 2
     details.locator(":scope > summary").click()
     expect(toggle).to_have_count(0)
     api.missing_settings=True

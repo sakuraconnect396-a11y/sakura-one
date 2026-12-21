@@ -147,8 +147,9 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   if(data&&!course.value)statusInfo.textContent+=' 現在のコースは一覧にないため、新しいコースを選び直してください。';
   inputs.hidden=false;
  }
- async function enrollment(){
+ async function enrollment(recovering=false){
   if(!active()||busy)return;
+  let nextFocus;
   inputs.hidden=true;readAgain.hidden=true;
   const id=athlete.value,n=++generation;
   if(!id){status.textContent='';requested=null;return;}
@@ -158,16 +159,18 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
    showEnrollment(data);
    status.textContent=requested?.id===id&&data?.course_id===requested.course&&data?.payment_method===requested.payment?
     '指定したコースと支払い方法が保存されていることを確認しました。':
-    requested?.id===id?'指定した内容とは違う設定が登録されています。表示された設定を確認してください。':'';
+    requested?.id===id?(data?'指定した内容とは違う設定が登録されています。表示された設定を確認してください。':
+      'この選手の月謝設定はまだ保存されていません。コースと支払い方法を選び直してください。'):'';
+   if(recovering)nextFocus=course;
    requested=null;
   }catch(e){
    if(!live(n))return;
    status.textContent=e?.code==='PGRST202'?'この環境では選手への月謝コースの割り当てはまだ使えません。':'設定を読み込めませんでした。通信や権限を確認してください。';
-   readAgain.hidden=false;
-  }finally{if(live(n))lock(false);}
+   readAgain.hidden=false;if(recovering)nextFocus=readAgain;
+  }finally{if(live(n)){lock(false);if(nextFocus&&doc.activeElement===doc.body)nextFocus.focus();}}
  }
  athlete.onchange=()=>{requested=null;enrollment();};
- readAgain.onclick=enrollment;
+ readAgain.onclick=()=>enrollment(true);
  form.onsubmit=async event=>{
   event.preventDefault();if(!active()||busy||inputs.hidden||!athlete.value||!course.value||!payment.value)return;
   const id=athlete.value,c=course.value,p=payment.value,n=generation;
@@ -189,7 +192,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
     requested={id,course:c,payment:p};inputs.hidden=true;readAgain.hidden=false;
     status.textContent='保存結果を確認できませんでした。再保存する前に結果を確認してください。';onChanged();
    }
-  }finally{if(live(n))lock(false);}
+  }finally{if(live(n)){lock(false);if(!readAgain.hidden&&doc.activeElement===doc.body)readAgain.focus();}}
  };
  load();
 }
