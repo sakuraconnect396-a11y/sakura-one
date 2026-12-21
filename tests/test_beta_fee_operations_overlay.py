@@ -25,15 +25,17 @@ class FeeOverlayTest(unittest.TestCase):
         self.sw_text = 'const CACHE = "sakura-052-offline-123456789abc";\n// keep exact\n'
         self.html.write_text(self.original, encoding="utf-8")
         self.worker.write_text(self.sw_text, encoding="utf-8")
-        for name in tool.REQUIRED:
-            (self.root / name).write_bytes(b"existing fee and parent logic")
+        (self.root / tool.REQUIRED[0]).write_bytes(b"existing coach fee logic")
+        (self.root / tool.REQUIRED[1]).write_bytes((tool.ROOT / tool.REQUIRED[1]).read_bytes())
         (self.root / "calendar.mjs").write_bytes(b"unrelated asset")
+        self.reviewed_modules = [tool.digest((self.root / name).read_bytes()) for name in tool.REQUIRED]
 
     def snapshot(self):
         return {p.name:p.read_bytes() for p in self.root.iterdir()}
 
     def upgrade(self, **overrides):
-        args = dict(index_sha256=tool.digest(self.html.read_bytes()), worker_sha256=tool.digest(self.worker.read_bytes()))
+        args = dict(index_sha256=tool.digest(self.html.read_bytes()), worker_sha256=tool.digest(self.worker.read_bytes()),
+                    sibling_sha256=self.reviewed_modules[0], parent_sha256=self.reviewed_modules[1])
         tool.upgrade(self.root, **(args | overrides))
 
     def test_only_new_fee_modules_index_hook_title_and_cache_change(self):
@@ -57,6 +59,31 @@ class FeeOverlayTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed since review"):
                 self.upgrade(**args)
             self.assertEqual(before, self.snapshot())
+
+    def test_mixed_fee_module_version_is_refused_even_when_html_and_worker_match(self):
+        for module in tool.REQUIRED:
+            with self.subTest(module=module):
+                path = self.root / module
+                original = path.read_bytes()
+                path.write_bytes(b"same filename, different component version")
+                before = self.snapshot()
+                with self.assertRaisesRegex(ValueError, "changed since review: " + module):
+                    self.upgrade()
+                self.assertEqual(before, self.snapshot())
+                path.write_bytes(original)
+
+    def test_only_recognized_parent_wording_can_be_replaced(self):
+        parent = self.root / tool.REQUIRED[1]
+        candidate = (tool.ROOT / tool.REQUIRED[1]).read_bytes()
+        previous = tool.parent_previous_copy(candidate.decode()).encode()
+        parent.write_bytes(previous + b"// unrelated revision")
+        before = self.snapshot()
+        with self.assertRaisesRegex(ValueError, "unrelated changes"):
+            self.upgrade(parent_sha256=tool.digest(parent.read_bytes()))
+        self.assertEqual(before, self.snapshot())
+        parent.write_bytes(previous)
+        self.upgrade(parent_sha256=tool.digest(previous))
+        self.assertEqual(candidate, parent.read_bytes())
 
     def test_wrong_host_changed_hook_or_partial_integration_refused(self):
         for old, new in ((tool.BETA, "https://production.example.invalid"),
