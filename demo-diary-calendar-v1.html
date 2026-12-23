@@ -2,7 +2,7 @@
 *{box-sizing:border-box}body{margin:0;background:#fff5f9;color:#251e27;font-family:system-ui,sans-serif;line-height:1.5}main{max-width:640px;margin:auto;padding:16px}h1{font-size:1.4rem}h2{font-size:1.1rem}button,select{font:inherit;min-height:44px;color:inherit}select{display:block;width:100%;margin:5px 0 14px;padding:6px;border:1px solid #b98aa2;border-radius:8px}section{background:white;border-radius:14px;padding:12px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.grid button{background:#fff0f6;border:1px solid #ecc9db;border-radius:7px;min-width:0;padding:2px;display:grid;align-content:center;gap:2px;font-size:.85rem}.grid button[aria-pressed=true]{outline:2px solid #a91f59;outline-offset:-2px}.grid small{font-size:.67rem}.planned-dot{display:block;width:7px;height:7px;margin:auto;background:#b93b7b;border-radius:50%}.bars98{display:flex;gap:2px;padding:0 3px}.bars98 i{height:8px;flex:1;min-width:0;border-radius:3px;background:var(--bar)}.day{display:grid;grid-template-columns:35px minmax(0,1fr);gap:6px;padding:8px 0;border-top:1px solid #e6dce0}.day time{font-weight:700;color:#6c2647}.note{font-size:.9rem}.diary-calendar-entry-v1{width:100%}
 .diary-calendar-entry-v1{border:1px solid #ead4de;border-inline-start:5px solid var(--diary-color,#777);border-radius:9px;padding:6px 10px;margin:6px 0;background:#fff;min-width:0;overflow-wrap:anywhere}
 .diary-calendar-entry-v1>summary{min-height:44px;align-content:center;font-weight:600;cursor:pointer;white-space:normal;color:#382330}
-.diary-calendar-entry-v1 summary small{display:block;font-weight:600;color:#5d3c50}
+.diary-calendar-entry-v1 summary strong,.diary-calendar-entry-v1 summary small{display:block;font-weight:600;color:#5d3c50}
 .diary-calendar-entry-v1 p{margin:5px 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
 .diary-calendar-entry-v1 .diary-calendar-feeling-v1{border-left:3px solid #b90054;padding:6px 10px;background:#fff3f8;border-radius:5px}
 .diary-calendar-month-v1{margin:14px 0;min-width:0}
@@ -17,6 +17,7 @@ const sessionKinds039={morning:'朝',afternoon:'午後',evening:'夕方・夜',e
 function scheduleElement037(type,text){const node=document.createElement(type);if(text!==undefined)node.textContent=text;return node;}
 function readDiary98(text=''){const match=/^【練習種別：(ポイント練習|ジョグ|休養|大会|合宿)】\n/.exec(text);return {kind:match?.[1]||'',body:text.slice(match?.[0].length||0)}}
 function sessionTitle93(row,index,total){return (total>1?(index+1)+'部 ／ ':'')+(sessionKinds039[row.session_kind]||'時間帯未指定')}
+function diaryTag98(kind){const tag=scheduleElement037('span',kind);tag.className='tag98';tag.style.cssText='display:inline-block;border-left:6px solid '+diaryColors98.get(kind)+';padding:2px 7px;background:#faf5f8;color:#28202a;border-radius:4px;font-size:14px;font-weight:700;margin:3px';return tag;}
 function calendarDiaryContentV1(detail){
  const {kind,body}=readDiary98(detail);
  const divider='\n\n【選手の感想】\n',at=body.indexOf(divider);
@@ -29,9 +30,11 @@ function calendarDiaryEntryV1(row,index,total,name){
  const item=scheduleElement037('details');item.className='diary-calendar-entry-v1';
  item.dataset.diaryCalendarEntry=row.id;item.style.setProperty('--diary-color',diaryColors98.get(kind)||'#777');
  const summary=scheduleElement037('summary');
- summary.append(scheduleElement037('small','実績 ／ '+name+' ／ '+sessionTitle93(row,index,total)+' ／ '+(kind||'種別未指定')),scheduleElement037('span',menu));
- item.append(summary,scheduleElement037('strong','練習内容'),scheduleElement037('p',content));
- if(feeling){const note=scheduleElement037('div');note.className='diary-calendar-feeling-v1';note.append(scheduleElement037('strong','選手の感想'),scheduleElement037('p',feeling));item.append(note);}
+ summary.append(scheduleElement037('strong','実績 ／ '+name+' ／ '+sessionTitle93(row,index,total)));
+ if(kind)summary.append(diaryTag98(kind));else summary.append(scheduleElement037('small','種別未指定'));
+ summary.append(scheduleElement037('span',menu));
+ item.append(summary,scheduleElement037('b','練習内容'),scheduleElement037('p',content));
+ if(feeling){const note=scheduleElement037('div');note.className='diary-calendar-feeling-v1';note.append(scheduleElement037('b','選手の感想'),scheduleElement037('p',feeling));item.append(note);}
  else item.append(scheduleElement037('p','感想の記入なし'));
  return item;
 }

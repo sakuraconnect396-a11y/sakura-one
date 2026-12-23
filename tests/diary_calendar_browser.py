@@ -62,6 +62,8 @@ def check_coach(b,root,beta):
     cell.click()
     daily=cal.locator('.logs92')
     expect(daily.locator('[data-diary-calendar-entry]')).to_have_count(2)
+    expect(daily.locator('.tag98')).to_have_text(['ジョグ','ポイント練習'])
+    expect(daily.locator('article strong')).to_have_text([re.compile('1部'),re.compile('2部')])
     morning=daily.locator('[data-diary-calendar-entry="jog"]');night=daily.locator('[data-diary-calendar-entry="quality"]')
     expect(morning.locator('summary')).to_contain_text('朝のジョグ30分');expect(night.locator('summary')).to_contain_text('夕方1000m×3')
     expect(morning.get_by_text('朝の感想A')).to_be_hidden()

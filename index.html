@@ -54,7 +54,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
 #cloud20 .log-key98 .tag98{font-size:12px;padding:2px 4px}
 #cloud20 .diary-calendar-entry-v1{border:1px solid #ead4de;border-inline-start:5px solid var(--diary-color,#777);border-radius:9px;padding:6px 10px;margin:6px 0;background:#fff;min-width:0;overflow-wrap:anywhere}
 #cloud20 .diary-calendar-entry-v1>summary{min-height:44px;align-content:center;font-weight:600;cursor:pointer;white-space:normal;color:#382330}
-#cloud20 .diary-calendar-entry-v1 summary small{display:block;font-weight:600;color:#5d3c50}
+#cloud20 .diary-calendar-entry-v1 summary strong,.diary-calendar-entry-v1 summary small{display:block;font-weight:600;color:#5d3c50}
 #cloud20 .diary-calendar-entry-v1 p{margin:5px 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
 #cloud20 .diary-calendar-entry-v1 .diary-calendar-feeling-v1{border-left:3px solid #b90054;padding:6px 10px;background:#fff3f8;border-radius:5px}
 #cloud20 .diary-calendar-month-v1{margin:14px 0;min-width:0}
@@ -2373,9 +2373,11 @@ function calendarDiaryEntryV1(row,index,total,name){
  const item=scheduleElement037('details');item.className='diary-calendar-entry-v1';
  item.dataset.diaryCalendarEntry=row.id;item.style.setProperty('--diary-color',diaryColors98.get(kind)||'#777');
  const summary=scheduleElement037('summary');
- summary.append(scheduleElement037('small','実績 ／ '+name+' ／ '+sessionTitle93(row,index,total)+' ／ '+(kind||'種別未指定')),scheduleElement037('span',menu));
- item.append(summary,scheduleElement037('strong','練習内容'),scheduleElement037('p',content));
- if(feeling){const note=scheduleElement037('div');note.className='diary-calendar-feeling-v1';note.append(scheduleElement037('strong','選手の感想'),scheduleElement037('p',feeling));item.append(note);}
+ summary.append(scheduleElement037('strong','実績 ／ '+name+' ／ '+sessionTitle93(row,index,total)));
+ if(kind)summary.append(diaryTag98(kind));else summary.append(scheduleElement037('small','種別未指定'));
+ summary.append(scheduleElement037('span',menu));
+ item.append(summary,scheduleElement037('b','練習内容'),scheduleElement037('p',content));
+ if(feeling){const note=scheduleElement037('div');note.className='diary-calendar-feeling-v1';note.append(scheduleElement037('b','選手の感想'),scheduleElement037('p',feeling));item.append(note);}
  else item.append(scheduleElement037('p','感想の記入なし'));
  return item;
 }
