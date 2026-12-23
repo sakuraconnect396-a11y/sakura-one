@@ -227,6 +227,8 @@ def check_enrollment_demo(browser, base):
     page.get_by_label("月謝コース",exact=True).select_option(label="週1（12,000円）")
     page.get_by_label("支払い方法",exact=True).select_option("bank")
     save_assignment = page.get_by_role("button",name="選手の月謝設定を保存")
+    expect(page.get_by_text("個別割引後の月額の目安：12,000円",exact=False)).to_be_visible()
+    expect(save_assignment).to_be_enabled()
     recover_assignment = page.get_by_role("button",name="保存状況を確認・読み直す")
     page.get_by_label("次の選手の設定が届かなかった場合を試す").check()
     save_assignment.click()
@@ -239,6 +241,13 @@ def check_enrollment_demo(browser, base):
     page.get_by_label("支払い方法",exact=True).select_option("bank")
     save_assignment.click()
     expect(page.get_by_text("月謝コースと支払い方法を保存しました。")).to_be_visible()
+    expect(save_assignment).to_be_disabled()
+    expect(page.get_by_text("登録済みの内容です。変更したときだけ保存できます。",exact=False)).to_be_visible()
+    page.get_by_label("月謝コース",exact=True).select_option(label="フリー（20,000円）")
+    expect(page.get_by_text("個別割引後の月額の目安：20,000円",exact=False)).to_be_visible()
+    expect(save_assignment).to_be_enabled()
+    page.get_by_label("月謝コース",exact=True).select_option(label="週1（12,000円）")
+    expect(save_assignment).to_be_disabled()
     # Filtering after selecting must never silently change the athlete being edited.
     filter_field = page.get_by_label("選手名・学年で絞り込む")
     filter_field.fill("中学２年")
@@ -334,6 +343,18 @@ def check_app(browser, base):
     recover_enrollment.click()
     expect(details.get_by_text("指定したコースと支払い方法が保存されていることを確認しました。")).to_be_visible()
     expect(course_select).to_be_focused()
+    assert api.enrollment_saves == 2
+    expect(save_enrollment).to_be_disabled()
+    api.enrollment["discount_amount"]=1500
+    details.get_by_label("対象の選手",exact=True).select_option("")
+    details.get_by_label("対象の選手",exact=True).select_option("a")
+    expect(details.get_by_text("個別割引後の月額の目安：18,500円",exact=False)).to_be_visible()
+    expect(save_enrollment).to_be_disabled()
+    api.enrollment["discount_amount"]=25000
+    details.get_by_label("対象の選手",exact=True).select_option("")
+    details.get_by_label("対象の選手",exact=True).select_option("a")
+    expect(details.get_by_text("個別割引がこのコースの月額を超えるため登録できません。",exact=True)).to_be_visible()
+    expect(save_enrollment).to_be_disabled()
     assert api.enrollment_saves == 2
     details.locator(":scope > summary").click()
     expect(toggle).to_have_count(0)

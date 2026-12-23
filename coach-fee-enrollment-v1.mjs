@@ -44,6 +44,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  const payment=field(inputs,'支払い方法','select');payment.required=true;
  option(payment,'','選んでください');option(payment,'bank','銀行振込');option(payment,'cash','現金手渡し');
  const statusInfo=el(inputs,'p');
+ const estimate=note(inputs);
  const save=button(inputs,'選手の月謝設定を保存');save.type='submit';
  const status=note(form);
  const readAgain=button(form,'保存状況を確認・読み直す');readAgain.hidden=true;
@@ -72,9 +73,26 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   legend.textContent=current?athleteLabel(current)+'の月謝設定':'選手の月謝設定';
  }
  search.oninput=syncAthletes;
+ function updateEstimate(){
+  const selected=courses.find(c=>c.id===course.value);
+  const discount=before==null?0:before.discount_amount;
+  const validDiscount=Number.isSafeInteger(discount)&&discount>=0;
+  const validAmount=Number.isSafeInteger(selected?.monthly_fee)&&selected.monthly_fee>=0;
+  const validMethod=payment.value==='cash'||payment.value==='bank';
+  const changed=before==null||before.course_id!==course.value||before.payment_method!==payment.value;
+  if(!selected)estimate.textContent='コースを選ぶと月額の目安を確認できます。';
+  else if(!validDiscount||!validAmount)estimate.textContent='月額または個別割引を確認できません。設定を読み直してください。';
+  else if(discount>selected.monthly_fee)estimate.textContent='個別割引がこのコースの月額を超えるため登録できません。';
+  else {
+   estimate.textContent='個別割引後の月額の目安：'+yen.format(selected.monthly_fee-discount)+'円（兄弟割は月謝を発行するときに計算します。）';
+   if(validMethod&&!changed)estimate.textContent+=' 登録済みの内容です。変更したときだけ保存できます。';
+  }
+  save.disabled=busy||inputs.hidden||!selected||!validMethod||!validAmount||!validDiscount||discount>selected.monthly_fee||!changed;
+ }
+ course.onchange=payment.onchange=updateEstimate;
  function lock(locked){
   busy=locked;for(const control of [athlete,search,name,amount,create,courseCheck,restoreCourse,readAgain])control.disabled=locked;
-  inputs.disabled=locked;create.disabled=locked||!courseCheck.hidden;
+  inputs.disabled=locked;create.disabled=locked||!courseCheck.hidden;updateEstimate();
  }
  async function load(){
   if(!active()||busy)return;
@@ -153,7 +171,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   statusInfo.textContent=!data?'この選手の設定はまだありません。':
     data.discount_amount?'現在の個別割引 '+yen.format(data.discount_amount)+'円は変更しません。':'登録済みの設定です。';
   if(data&&!course.value)statusInfo.textContent+=' 現在のコースは一覧にないため、新しいコースを選び直してください。';
-  inputs.hidden=false;
+  inputs.hidden=false;updateEstimate();
  }
  async function enrollment(recovering=false){
   if(!active()||busy)return;
@@ -180,7 +198,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  athlete.onchange=()=>{requested=null;syncAthletes();enrollment();};
  readAgain.onclick=()=>enrollment(true);
  form.onsubmit=async event=>{
-  event.preventDefault();if(!active()||busy||inputs.hidden||!athlete.value||!course.value||!payment.value)return;
+  event.preventDefault();if(!active()||busy||inputs.hidden||save.disabled||!athlete.value||!course.value||!payment.value)return;
   const id=athlete.value,c=course.value,p=payment.value,n=generation;
   const selected=courses.find(entry=>entry.id===c);
   if(!selected)return;
