@@ -35,10 +35,11 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  const createStatus=note(createForm), courseCheck=button(createForm,'コースの登録結果を確認する');courseCheck.hidden=true;
  const restoreCourse=button(createForm,'前回の入力に戻す');restoreCourse.hidden=true;
  const form=el(panels,'form');el(form,'h4','選手にコースを割り当てる');
- const athlete=field(form,'対象の選手','select');athlete.required=true;
  const search=field(form,'選手名・学年で絞り込む','input');search.type='search';search.placeholder='例：中学1年';
+ const findStatus=note(form);
+ const athlete=field(form,'対象の選手','select');athlete.required=true;
  const inputs=el(form,'fieldset');inputs.hidden=true;
- el(inputs,'legend','選手の月謝設定');
+ const legend=el(inputs,'legend','選手の月謝設定');
  const course=field(inputs,'月謝コース','select');course.required=true;
  const payment=field(inputs,'支払い方法','select');payment.required=true;
  option(payment,'','選んでください');option(payment,'bank','銀行振込');option(payment,'cash','現金手渡し');
@@ -54,14 +55,21 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   for(const c of courses)option(course,c.id,c.name+'（'+yen.format(c.monthly_fee)+'円）');
   course.value=courses.some(c=>c.id===preferred)?preferred:'';
  }
+ const athleteLabel=a=>a.grade?a.name+'（'+a.grade+'）':a.name;
  function syncAthletes(){
   const selected=athlete.value,q=search.value.trim().normalize('NFKC').toLowerCase();
+  const matches=a=>!q||athleteLabel(a).normalize('NFKC').toLowerCase().includes(q);
+  const filtered=athletes.filter(matches), current=athletes.find(a=>a.id===selected);
   athlete.replaceChildren();option(athlete,'',athletes.length?'選んでください':'在籍中の選手はいません');
   for(const a of athletes){
-   const label=a.grade?a.name+'（'+a.grade+'）':a.name;
-   if(a.id===selected||!q||label.normalize('NFKC').toLowerCase().includes(q))option(athlete,a.id,label);
+   if(a.id===selected||matches(a))option(athlete,a.id,athleteLabel(a));
   }
-  if(selected&&athletes.some(a=>a.id===selected))athlete.value=selected;
+  if(current)athlete.value=current.id;
+  const count=q?(filtered.length?filtered.length+'人が見つかりました。':'該当する選手はいません。'):
+   '在籍中の選手：'+athletes.length+'人。';
+  // Keep an edited selection across filter changes; explicitly distinguish it from the search result.
+  findStatus.textContent=count+(current?'現在選択中：'+athleteLabel(current):'');
+  legend.textContent=current?athleteLabel(current)+'の月謝設定':'選手の月謝設定';
  }
  search.oninput=syncAthletes;
  function lock(locked){
@@ -169,7 +177,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
    readAgain.hidden=false;if(recovering)nextFocus=readAgain;
   }finally{if(live(n)){lock(false);if(nextFocus&&doc.activeElement===doc.body)nextFocus.focus();}}
  }
- athlete.onchange=()=>{requested=null;enrollment();};
+ athlete.onchange=()=>{requested=null;syncAthletes();enrollment();};
  readAgain.onclick=()=>enrollment(true);
  form.onsubmit=async event=>{
   event.preventDefault();if(!active()||busy||inputs.hidden||!athlete.value||!course.value||!payment.value)return;

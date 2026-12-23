@@ -176,6 +176,15 @@ class CoachApi(TrainingApi):
             if self.enrollment_reached:
                 self.enrollment = {"course_id":"free","payment_method":"cash","discount_amount":0}
             route.abort("failed")
+        elif url.path.endswith("/athletes") and parse_qs(url.query).get("select") == ["id,name,grade"]:
+            query = parse_qs(url.query)
+            assert req.method == "GET" and query["team_id"] == ["eq.fixture-team"]
+            assert query["status"] == ["eq.active"]
+            rows = [{"id": a["id"], "name": a["name"], "grade": a["grade"]}
+                    for a in self.athletes["fixture-team"] if a["status"] == "active"]
+            offset = int(query.get("offset", ["0"])[0])
+            limit = int(query.get("limit", ["200"])[0])
+            route.fulfill(json=rows[offset:offset + limit])
         elif url.path.endswith("/fee_courses"):
             assert req.method == "GET" and parse_qs(url.query)["team_id"] == ["eq.fixture-team"]
             route.fulfill(json=[{"id":"free","name":"見本フリー","monthly_fee":20000,"active":True}])
@@ -230,8 +239,20 @@ def check_enrollment_demo(browser, base):
     page.get_by_label("支払い方法",exact=True).select_option("bank")
     save_assignment.click()
     expect(page.get_by_text("月謝コースと支払い方法を保存しました。")).to_be_visible()
+    # Filtering after selecting must never silently change the athlete being edited.
+    filter_field = page.get_by_label("選手名・学年で絞り込む")
+    filter_field.fill("中学２年")
+    expect(page.get_by_text("1人が見つかりました。現在選択中：さくら 選手A（中学1年）",exact=True)).to_be_visible()
+    expect(page.get_by_role("group",name="さくら 選手A（中学1年）の月謝設定")).to_be_visible()
+    expect(page.get_by_label("対象の選手",exact=True)).to_have_value("a")
+    filter_field.fill("該当なし")
+    expect(page.get_by_text("該当する選手はいません。現在選択中：さくら 選手A（中学1年）",exact=True)).to_be_visible()
+    expect(page.get_by_label("対象の選手",exact=True)).to_have_value("a")
+    filter_field.fill("中学２年")
     page.get_by_label("対象の選手",exact=True).select_option("b")
     expect(page.get_by_text("この選手の設定はまだありません。")).to_be_visible()
+    expect(page.get_by_role("group",name="さくら 選手B（中学2年）の月謝設定")).to_be_visible()
+    filter_field.fill("")
     expect(page.get_by_label("支払い方法",exact=True)).to_have_value("")
     page.get_by_label("対象の選手",exact=True).select_option("a")
     expect(page.get_by_label("支払い方法",exact=True)).to_have_value("bank")
@@ -286,6 +307,12 @@ def check_app(browser, base):
     assert api.requests[-4:]==["issue","receipt","issue","receipt"]
     details.get_by_text("月謝コースと選手の設定", exact=True).click()
     details.get_by_label("対象の選手", exact=True).select_option("a")
+    expect(details.get_by_role("group",name="架空 Ａ（中1）の月謝設定")).to_be_visible()
+    details.get_by_label("選手名・学年で絞り込む").fill("中2")
+    expect(details.get_by_text("1人が見つかりました。現在選択中：架空 Ａ（中1）",exact=True)).to_be_visible()
+    expect(details.get_by_label("対象の選手",exact=True)).to_have_value("a")
+    assert api.enrollment_saves == 0
+    details.get_by_label("選手名・学年で絞り込む").fill("")
     details.get_by_label("月謝コース", exact=True).select_option("free")
     details.get_by_label("支払い方法", exact=True).select_option("cash")
     save_enrollment = details.get_by_role("button", name="選手の月謝設定を保存")
