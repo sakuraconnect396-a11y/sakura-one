@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 保護者の月謝デモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#322833;background:#fff5fa;font:16px/1.5 system-ui,sans-serif}
+main{max-width:42rem;margin:auto;padding:18px}
+h1{font-size:1.48rem;margin:.2rem 0}
+label,select{display:block}
+select,button{font:inherit;padding:7px 12px;min-height:44px;max-width:100%;border-radius:9px;border:1px solid #c47a9c;background:white;color:#741e48;margin:.3rem 0 .5rem}
+select{width:100%}
+button:focus-visible,summary:focus-visible{outline:2px solid #842b58}
+button#start{background:#842b58;color:white;width:100%;font-weight:700}
+summary,button{cursor:pointer}
+aside{margin-top:1rem;border-top:1px solid #ecd6df;padding-top:.6rem}
+[data-team-fee039]>summary{min-height:44px;align-content:center;overflow-wrap:anywhere}
+.parent-fees-v1 button,.fee-history-v1>summary{min-height:44px;align-content:center}
+.parent-fees-v1 h3{font-size:1rem;margin:14px 0 6px}
+.parent-fees-v1 p{line-height:1.55}
+.fee-guide-v1{font-size:.92rem}
+.fee-card-v1{overflow-wrap:anywhere;background:#fff;border:1px solid #e5cfd9;border-radius:12px;padding:12px;margin:8px 0}
+.fee-card-head-v1{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.fee-card-v1 h4{font-size:.98rem;margin:0}
+.fee-state-v1{color:#44414b;background:#efedf0;padding:3px 8px;border-radius:6px;font-weight:700}
+.fee-state-v1[data-tone=waiting]{color:#732e08;background:#fff1dc}
+.fee-state-v1[data-tone=paid]{color:#16583f;background:#e7f6ed}
+.fee-amount-v1{display:block;font-size:1.45rem;margin-top:5px}
+.fee-card-v1 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:6px 0 0}
+.fee-card-v1 dd{margin:0}
+.fee-history-v1{margin-top:10px}
+</style>
+<main>
+<header><strong>SAKURA ONE</strong><h1>保護者画面のデモ</h1><p>架空の月謝です。ログイン・支払い・データ送信はありません。</p></header>
+<button type="button" id="start">月謝の確認</button>
+<section id="example" hidden>
+<label>表示するお子さん<select id="child"><option value="a">見本 はな</option><option value="b">見本 そうた</option><option value="c">見本 期限不明</option></select></label>
+<h2 id="childHeading" tabindex="-1">見本 はなの月謝</h2>
+<div id="fees"></div>
+<aside><p>デモ操作（架空の月謝。支払い済みかどうかは画面から判定しません）</p><button type="button" id="confirm">コーチが支払いを確認した場合を見る</button> <button type="button" id="fail">読み込みエラーを試す</button></aside>
+</section>
+</main>
+<script type="module">
+import {renderParentFeeStatus} from './parent-fees-v1.mjs';
+const $=id=>document.getElementById(id);
+const today='2026-12-22';
+const make=(billing_month,amount,payment_method,due_date,payment_status)=>({billing_month,amount,payment_method,due_date,payment_status});
+const a=[{...make('2026-12-01',18500,'bank','2026-12-20','unpaid'),base_amount:20000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',12000,'bank','2026-11-20','unpaid'),{...make('2026-10-01',11000,'bank','2026-10-20','paid'),base_amount:12000,discount_amount:1000,sibling_discount_amount:0},make('2027-01-01',12000,'bank','2027-01-20','unpaid'),make('2027-02-01',16000,'cash','2026-12-28','unpaid')];
+const b=[{...make('2026-12-01',10500,'cash',null,'paid'),base_amount:12000,discount_amount:1500,sibling_discount_amount:1500},make('2026-11-01',10000,'cash',null,'waived')];
+const c=[{billing_month:'2026-12-01',amount:12000,payment_method:'bank',payment_status:'unpaid'}];
+let confirmed=false;
+let expandedGroups=[];
+function rememberGroups(){
+ const fees=$('fees');
+ if(fees.querySelector('[data-fee-ready-v1]'))
+  expandedGroups=[...fees.querySelectorAll('details[data-fee-group][open]')].map(node=>node.dataset.feeGroup);
+}
+function refresh(){rememberGroups();draw(true);}
+function draw(restoreFocus=false){
+ const child=$('child');
+ const first=child.value==='a';
+ $('childHeading').textContent=child.selectedOptions[0].textContent+'の月謝';
+ $('confirm').hidden=!first;
+ $('confirm').textContent=confirmed?'確認を取り消した場合を見る':'コーチが支払いを確認した場合を見る';
+ const rows=first?a.map((fee,i)=>i===0&&confirmed?{...fee,payment_status:'paid'}:fee):child.value==='b'?b:c;
+ renderParentFeeStatus($('fees'),{kind:'ready',rows,today},{refresh,restoreFocus,expandedGroups});
+}
+$('start').onclick=()=>{$('example').hidden=false;draw();$('childHeading').focus();};
+$('child').onchange=()=>{expandedGroups=[];draw();};
+$('confirm').onclick=()=>{confirmed=!confirmed;refresh();};
+$('fail').onclick=()=>{rememberGroups();renderParentFeeStatus($('fees'),{kind:'error'},{refresh,restoreFocus:true});};
+</script>
+</html>

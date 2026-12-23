@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 保護者のお知らせデモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:18px}
+h1{font-size:1.5rem} h2{font-size:1.25rem} h3{font-size:1.08rem;margin:4px 0}
+label,select{display:block;width:100%}
+button,select,summary{font:inherit;min-height:44px;max-width:100%;margin:.3rem 0 .6rem}
+button,select{border:1px solid #bd7398;background:white;color:#741e48;border-radius:9px;padding:5px 12px}
+button{cursor:pointer;white-space:normal}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #842b58}
+#start{width:100%;color:white;background:#842b58;font-weight:bold}
+.item{border:1px solid #e5cfd9;border-radius:12px;background:white;padding:12px;margin:8px 0}
+.item p{margin:6px 0}
+.item strong{color:#741e48}
+.muted{color:#5a4654}
+aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
+</style>
+<main>
+<header><strong>SAKURA ONE</strong><h1>保護者画面のデモ</h1><p>内容はすべて架空です。ログインやデータ送信はありません。</p></header>
+<button type="button" id="start">チームからの連絡を開く</button>
+<div id="contactDemo" hidden>
+<button type="button" id="jump" aria-controls="notes">チームのお知らせへ</button>
+<details open>
+<summary>あなた宛ての通知（架空の7件）</summary>
+<div id="personalDemo"></div>
+</details>
+<section id="notes"></section>
+</div>
+<aside hidden><button type="button" id="fail">読み込みエラーを試す</button></aside>
+</main>
+<script src="./team-notes-052.js"></script>
+<script>
+const root = document.querySelector('#notes');
+const memberships = [
+  {role:'parent',teams:{id:'a',name:'見本 桜陸上クラブ'}},
+  {role:'parent',teams:{id:'b',name:'見本 つばき陸上クラブ'}},
+];
+let failOnce = false;
+const view = createTeamNotes052(root, async endpoint => {
+  if (endpoint.startsWith('/rest/v1/rpc/')) return [];
+  if (!endpoint.startsWith('/rest/v1/team_notes_052?')) throw Error('Unexpected mock endpoint');
+  if (failOnce) { failOnce = false; throw Error('デモの通信エラー'); }
+  if (new URLSearchParams(endpoint.split('?')[1]).get('team_id') !== 'eq.a') return [];
+  return [
+    {id:'1',pinned:true,title:'集合場所が変わります',body:'次の土曜日は、正門前に集合してください。\n集合時刻：8時30分。\n雨の日は入口横の屋根の下でお待ちください。\n自転車は正門右側の駐輪場をご利用ください。',updated_at:'2026-12-19T15:20:00Z'},
+    {id:'2',pinned:false,title:'練習の持ち物',body:'飲み物とタオルをお持ちください。',updated_at:'2026-12-18T10:00:00Z'},
+  ];
+});
+const start = document.querySelector('#start');
+start.onclick = () => {
+  document.querySelector('#contactDemo').hidden = document.querySelector('aside').hidden = false;
+  const personal = document.querySelector('#personalDemo');
+  personal.replaceChildren();
+  for (let i=1;i<=7;i++){
+    const row = document.createElement('p');
+    row.className = 'item';
+    row.textContent = i + '．練習予定が更新されました（見本）';
+    personal.append(row);
+  }
+  view.open(memberships, () => true);
+  document.querySelector('#jump').focus();
+};
+document.querySelector('#jump').onclick = () => focusTeamNotesHeading052(root);
+document.querySelector('#fail').onclick = () => {
+  failOnce = true;
+  root.querySelector('button').click();
+  root.querySelector('button').scrollIntoView({block:'nearest'});
+};
+</script>
+</html>
