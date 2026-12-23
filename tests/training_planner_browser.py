@@ -525,6 +525,10 @@ class TrainingApi:
         elif url.path == "/rest/v1/training_logs":
             filters = parse_qs(url.query)
             assert request.method == "GET"
+            if self.role == "coach":
+                assert filters.get("select")==["id,athlete_id,log_date,detail,session_kind"]
+                assert filters["athlete_id"][0].startswith("eq.") and filters["team_id"][0].startswith("eq.")
+                route.fulfill(json=[]);return
             assert filters["team_id"] == ["eq.fixture-team"] and self.role in ("athlete","parent")
             if filters.get("select")==["id,athlete_id,log_date,detail,session_kind"]:
                 if filters["athlete_id"]==["eq.sibling"]:
