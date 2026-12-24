@@ -33,6 +33,8 @@ class API(DiaryCalendarAPI):
  def __init__(self,role):super().__init__(role);self.calls=[];self.enabled=os.environ.get('SAKURA_HISTORY_DEFAULT_OPEN')=='1';self.allowed=False
  def respond(self,route):
   path=urlsplit(route.request.url).path
+  if path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.post_data_json.get('p_kind')=='profiles';return route.fulfill(json=[])
   if path.startswith('/rest/v1/rpc/historical_'):
    name=path.split('/')[-1];p=route.request.post_data_json or {};self.calls.append((name,p))
    if name=='historical_record_departures_v1':
