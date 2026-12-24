@@ -16,6 +16,7 @@ on:
       - 'tests/fixtures/legacy_catalog_schema.sql'
       - 'drafts/push-worker-v1.mjs'
       - 'drafts/legacy_push_guard_v1.sql'
+      - 'drafts/historical_team_records_v1.sql'
       - 'drafts/former_athlete_archive_v1.sql'
       - 'drafts/former_athlete_exit_preview_v1.sql'
       - 'tests/push-worker-v1.test.mjs'
@@ -57,6 +58,7 @@ jobs:
       - run: npm test --prefix tests/reflection-052
       - run: npm run test:note-images --prefix tests/reflection-052
       - run: node tests/reflection-052/scoped-chat-legacy-room.mjs
+      - run: node tests/reflection-052/historical-team-records.mjs
       - run: node tests/push-worker-v1.test.mjs
       - run: node tests/reflection-052/push-worker-db.mjs
   reflection-browser:

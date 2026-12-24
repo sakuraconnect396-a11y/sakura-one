@@ -105,6 +105,9 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/attendance_history_v1.sql
   psql_fixture < drafts/weekly_attendance_090.sql
   psql_fixture < tests/weekly_attendance_090.sql
+  # Match only the family-week column contract here; the reduced billing fixture
+  # does not contain the live fee policies used by family_course_age_v1.sql.
+  psql_fixture -c "alter table public.practice_week_090 add column age_band text check(age_band in ('elementary','secondary_plus')); grant update(age_band) on public.practice_week_090 to authenticated;"
   # location_weekdays_105 was already applied before venue seed/auth checks.
   psql_fixture < drafts/coach_regular_practice_counts_v1.sql
   psql_fixture -c "alter table public.monthly_fees add column paid_at timestamptz;"
@@ -119,6 +122,7 @@ if [[ "${SAKURA_TEST_AUTH_BROWSER:-0}" == 1 ]]; then
   psql_fixture < drafts/trip_plans_049.sql
   psql_fixture -c "alter table public.teams add column if not exists direct_chat_enabled boolean default false not null; update public.teams set direct_chat_enabled=true where id='00000000-0000-0000-0000-000000000001';"
   psql_fixture < drafts/team_notes_052.sql
+  psql_fixture < drafts/team_note_audience_v1.sql
   psql_fixture < drafts/team_polls_052.sql
   psql_fixture < drafts/team_messages_052.sql
   psql_fixture < drafts/chat_scoped_dispatch_v1.sql
