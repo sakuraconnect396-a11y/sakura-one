@@ -682,7 +682,15 @@ try{
         'select * from public.list_chat_targets_v1($1,$2,$3)',[team,scope,after]));
       const [broadcast,ad,ac,aa,pd,pc,pa,response,rejected]=Array.from({length:9},(_,i)=>toId('8',855+i));
       await assert.rejects(preview(coach,'athlete_direct',self),e=>e.code==='42501');
-      await scoped.query("update public.teams set direct_chat_enabled=true where id=$1",[team]);
+      const patch=(actor,tid,expected,wanted)=>runAs(scoped,actor,tx=>query(tx,
+        'update public.teams set direct_chat_enabled=$3 where id=$1 and direct_chat_enabled=$2 returning id,direct_chat_enabled',[tid,expected,wanted]));
+      for(const actor of [self,parent,other,newJoin]){
+        assert.deepEqual(await patch(actor,team,false,true),[]);
+      }
+      await assert.rejects(patch(null,team,false,true));
+      assert.deepEqual(await patch(coach,teamB,false,true),[]);
+      assert.deepEqual(await patch(coach,team,false,true),[{id:team,direct_chat_enabled:true}]);
+      assert.deepEqual(await patch(coach,team,false,true),[]);
       assert.deepEqual((await targets(coach,'athlete_direct')).map(x=>x.id),[self,teammate]);
       const contacts=await targets(coach,'parent_direct');
       assert.deepEqual(contacts.map(x=>x.id),[parent,otherParent]);
@@ -797,9 +805,10 @@ try{
       await assert.rejects(inspectGroup(parent,parentGroup),e=>e.code==='42501');
       await scoped.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='coach'",[team,coach]);
       await assert.rejects(inspectGroup(self,athleteGroup),e=>e.code==='42501');
+      assert.deepEqual(await patch(coach,team,true,false),[]);
       await scoped.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,coach]);
       assert.equal((await list(coach)).find(m=>m.id===response)?.author_label,coachReply.author_label,'Coach retains the sender label after unlinking');
-      await scoped.query("update public.teams set direct_chat_enabled=false where id=$1",[team]);
+      assert.deepEqual(await patch(coach,team,true,false),[{id:team,direct_chat_enabled:false}]);
       await assert.rejects(reply(self,rejected,broadcast),e=>e.code==='42501');
     }finally{await scoped.close();}
   });

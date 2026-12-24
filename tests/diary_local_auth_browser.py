@@ -886,15 +886,14 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             expect(calendar).to_have_attribute("open","")
             expect(calendar.locator(".break100")).to_contain_text("年末年始休み")
             calendar.get_by_role("button",name="2026-12-12 ").tap()
-            expect(calendar.locator(".logs92 article")).to_have_count(3)
-            expect(calendar.locator(".logs92 .tag98")).to_have_text(["ジョグ","合宿"])
-            bars=calendar.locator('[data-log-date="2026-12-12"] .bars98 i')
-            expect(bars).to_have_count(3)
-            assert bars.evaluate_all("bs=>bs.every(b=>b.offsetWidth>0 && b.offsetTop===bs[0].offsetTop)&&new Set(bs.map(b=>getComputedStyle(b).backgroundColor)).size===3")
-            expect(calendar.locator(".logs92 article strong")).to_have_text([re.compile(x) for x in ("1部 ／ 朝練","2部 ／ 午後練習","3部 ／ 夜練習")])
-            expect(calendar.locator(".logs92")).to_contain_text("ブラウザから保存した架空日誌")
-            expect(calendar.locator(".logs92")).not_to_contain_text("誤入力の架空日誌")
+            # General-release/loopback calendar deliberately fails closed for a
+            # parent until its deployment DB consent is verified; exact beta
+            # consent and revocation are covered by diary_calendar_browser.py.
+            expect(calendar.locator(".logs92 article")).to_have_count(0)
+            expect(calendar.locator('[data-log-date="2026-12-12"] .bars98 i')).to_have_count(0)
+            expect(calendar.locator(".diary-calendar-month-v1 [data-diary-calendar-entry]")).to_have_count(0)
             expect(calendar.get_by_role("button",name="日誌を削除")).to_have_count(0)
+            expect(calendar.locator(".logs92")).not_to_contain_text("ブラウザから保存した架空日誌")
             calendar.get_by_role("button",name="2026-12-25 ").tap()
             expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
             calendar.get_by_role("button",name="欠席を取り消す").click()
