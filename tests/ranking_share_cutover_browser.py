@@ -13,6 +13,9 @@ class API(DiaryCalendarAPI):
   self.linked_sibling=role=='parent'
  def respond(self,route):
   path=urlsplit(route.request.url).path
+  if path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.method=='POST' and route.request.post_data_json.get('p_kind')=='profiles'
+   return route.fulfill(json=[])
   if path.startswith('/rest/v1/rpc/ranking_'):
    args=route.request.post_data_json;self.calls.append((path,args))
    if args['t']!='fixture-team' or self.settings_mode=='denied':return route.fulfill(status=403,json={'code':'42501'})

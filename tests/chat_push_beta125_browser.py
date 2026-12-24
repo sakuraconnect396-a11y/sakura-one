@@ -11,6 +11,12 @@ class API(DiaryCalendarAPI):
   super().__init__(role);self.calls=[];self.ready=False;self.enabled=False;self.lost=False
  def respond(self,route):
   u=urlsplit(route.request.url)
+  if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.method=='POST' and route.request.post_data_json.get('p_kind')=='profiles'
+   return route.fulfill(json=[])
+  if u.path=='/rest/v1/rpc/chat_push_sender_state_v1':
+   assert route.request.method=='POST' and self.role=='coach'
+   return route.fulfill(json='ready')
   if u.path=='/rest/v1/rpc/chat_push_device_v1':
    data=route.request.post_data_json;act=data['action'];self.calls.append(data)
    assert route.request.headers['authorization']=='Bearer fixture-token'
@@ -74,6 +80,7 @@ def test(b,role):
  p.wait_for_function('fx.unsub===2')
  assert len([x for x in a.calls if x['action']=='disable'])==2
  p.close();print('PASS',role,'beta exact opt-in, OFF, lost ACK, click routing, 320px125%, logout cleanup')
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
-  for role in ('coach','athlete','parent'):test(b,role)
+if __name__=="__main__":
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
+   for role in ('coach','athlete','parent'):test(b,role)

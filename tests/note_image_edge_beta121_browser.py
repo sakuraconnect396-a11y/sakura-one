@@ -1,5 +1,5 @@
 """Exact beta117 signed-in page, cross-origin Edge transport bridged to local synthetic HTTP service.
-Start tests/reflection-052/note-image-loopback-server.mjs first.
+Start tests/reflection-052/note-image-loopback-15-server.mjs first.
 """
 import os,sys,json,base64,urllib.request,urllib.error
 from pathlib import Path
@@ -91,6 +91,11 @@ def mount(b,role,hold=False):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,service_workers='block');a=API(role);a.hold_ready=hold;p.on('dialog',lambda d:d.accept())
  p.set_default_timeout(10000)
  p.add_init_script("""document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%');window.revokedImages=0;const prev=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=u=>{window.revokedImages++;prev(u)};""")
+ if b.browser_type.name=='webkit':
+  # Playwright's WebKit interception returns zero post_data_buffer for Blob.
+  # Preserve exact JPEG bytes while bridging intercepted test traffic only.
+  # The separate WebKit direct loopback smoke checks real Blob transmission.
+  p.add_init_script("""const rawFetch=window.fetch.bind(window);window.fetch=async (url,opts)=>{if(typeof url==='string'&&url==='https://ueyiqauadzsghsvwchhj.supabase.co/functions/v1/note-images-v1/upload'&&opts?.body instanceof Blob){opts={...opts,body:await opts.body.arrayBuffer()};}return rawFetch(url,opts);};""")
  def route(r):
   u=urlsplit(r.request.url)
   if f'{u.scheme}://{u.netloc}'==project:
@@ -98,7 +103,9 @@ def mount(b,role,hold=False):
     if r.request.method=='OPTIONS':return r.fulfill(status=204,headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-sakura-team,x-sakura-note,x-sakura-revision'})
     return a.image(r)
    return a.direct(r)
-  if f'{u.scheme}://{u.netloc}'!=origin:r.abort();raise AssertionError('Unexpected external request')
+  # WebKit exposes local blob requests to interception. No external network.
+  if u.scheme=='blob' and r.request.url.startswith('blob:'+origin+'/'):return r.continue_()
+  if f'{u.scheme}://{u.netloc}'!=origin:r.abort();raise AssertionError('Unexpected external request scheme/host '+u.scheme+' '+str(u.hostname))
   f=root/(u.path.lstrip('/') or 'index.html')
   if f.is_file() and (f.parent==root or f.parent==root/'drafts'):return r.fulfill(path=f,content_type='text/javascript' if f.suffix in ('.js','.mjs') else None)
   r.abort()

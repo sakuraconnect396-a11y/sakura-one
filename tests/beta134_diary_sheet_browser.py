@@ -60,7 +60,8 @@ def member(b,role):
  row.locator('.diary-sheet-toggle134').click();expect(row.get_by_text('架空感想65')).to_be_hidden()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  p.close();print('PASS compact recorded history expand/collapse, permissions',role,flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for role in ('coach','athlete','parent'):calendar(b,role)
-  for role in ('athlete','parent'):member(b,role)
+if __name__=="__main__":
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for role in ('coach','athlete','parent'):calendar(b,role)
+   for role in ('athlete','parent'):member(b,role)

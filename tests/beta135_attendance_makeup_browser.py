@@ -85,6 +85,7 @@ def coach(b):
  search.fill('架空');expect(p.locator('[data-coach-makeup=pending1]')).to_be_visible()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth') and not a.writes
  p.close();print('PASS coach scoped counts, former excluded, status filter and makeup search',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  member(b,'athlete');member(b,'parent');coach(b)
+if __name__=="__main__":
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   member(b,'athlete');member(b,'parent');coach(b)

@@ -9,9 +9,10 @@ class API(DiaryCalendarAPI):
  def __init__(self,role):super().__init__(role);self.calls=[]
  def respond(self,route):
   path=urlsplit(route.request.url).path
-  if path=='/rest/v1/rpc/former_athlete_exit_preview_v1':
+  if path in ('/rest/v1/rpc/former_athlete_exit_preview_v1','/rest/v1/rpc/prepare_former_athlete_exit_ticket_v1'):
    p=route.request.post_data_json;self.calls.append(('preview',p));assert self.role=='coach' and p['p_team']=='fixture-team'
-   return route.fulfill(json=dict(current_status='active',requested_status=p['p_status'],athlete_has_account=True,guardian_links=1,guardians_with_other_enrolled_athletes=1,parent_team_memberships_without_other_enrolled_athletes=0,pending_invites=1))
+   impact=dict(current_status='active',requested_status=p['p_status'],athlete_has_account=True,guardian_links=1,guardians_with_other_enrolled_athletes=1,parent_team_memberships_without_other_enrolled_athletes=0,pending_invites=1)
+   return route.fulfill(json=dict(ticket=L,expires_at='2026-12-11T04:00:00Z',impact=impact) if 'prepare_' in path else impact)
   if path=='/rest/v1/rpc/former_athlete_archive_v1':
    p=route.request.post_data_json;self.calls.append(('archive',p))
    if p['p_kind']=='profiles':return route.fulfill(json=[dict(athlete_id=A,team_id=T,team_name='架空の以前のチーム',status='graduated')] if self.role=='athlete' else [])
@@ -28,8 +29,12 @@ def run(b,role,root):
   p.locator('#adminTab51').click();card=p.locator('#list21 [data-exit-impact]').first;expect(card).to_be_visible()
   card.locator('summary').click();card.get_by_role('button',name='卒業の場合を確認').click()
   expect(card.get_by_text('解除対象の保護者リンク：1件',exact=True)).to_be_visible()
-  expect(card.get_by_text('確定処理の接続準備中です。',exact=False)).to_be_visible()
-  expect(card.get_by_role('button',name='卒業を確定',exact=False)).to_have_count(0)
+  if 'confirm_former_athlete_exit_ticket_v1' in (root/'index.html').read_text():
+   expect(card.get_by_role('button',name='卒業を確定する',exact=True)).to_be_disabled()
+   expect(card.get_by_role('checkbox')).not_to_be_checked()
+  else:
+   expect(card.get_by_text('確定処理の接続準備中です。',exact=False)).to_be_visible()
+   expect(card.get_by_role('button',name='卒業を確定',exact=False)).to_have_count(0)
   assert len([c for c in api.calls if c[0]=='preview'])==1
   p.locator('#recordsTab49').click();expect(card.locator('li')).to_have_count(0)
  else:expect(p.locator('#list21 [data-exit-impact]')).to_have_count(0)

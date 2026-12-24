@@ -86,6 +86,7 @@ def member(b,role):
   expect(first.get_by_role('button',name='編集',exact=True)).to_be_visible()
  else:expect(cards.first.get_by_text('コーチのコメント・返信',exact=True)).to_have_count(0)
  p.close();print('PASS member',role,flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  coach(b);member(b,'athlete');member(b,'parent')
+if __name__=="__main__":
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   coach(b);member(b,'athlete');member(b,'parent')

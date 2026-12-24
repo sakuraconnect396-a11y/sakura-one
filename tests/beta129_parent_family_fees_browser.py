@@ -70,6 +70,7 @@ def run(browser,role):
  page.locator('#scheduleTab49').click();expect(overview).to_have_count(0)
  page.locator('#logout20').click();expect(page.locator('#login20')).to_be_visible();expect(page.locator('[data-family-fee-v1]')).to_have_count(0)
  page.close();print('PASS family current fees, all/missing/waived/malformed/network/race, child switch, mobile, logout',flush=True)
-with sync_playwright() as p:
- with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as browser:
-  for role in ('parent','athlete','coach'):run(browser,role)
+if __name__=="__main__":
+ with sync_playwright() as p:
+  with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as browser:
+   for role in ('parent','athlete','coach'):run(browser,role)

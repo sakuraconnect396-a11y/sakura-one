@@ -65,6 +65,7 @@ def run(b,role):
  expect(quick.locator('button')).to_have_count(0);expect(quick).to_be_hidden()
  if role!='parent':assert not api.fee_reads
  page.close();print('PASS beta127 home actions, truthful state, role privacy, navigation, logout',role,flush=True)
-with sync_playwright() as p:
- with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for r in ('athlete','parent','coach'):run(b,r)
+if __name__=="__main__":
+ with sync_playwright() as p:
+  with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for r in ('athlete','parent','coach'):run(b,r)
