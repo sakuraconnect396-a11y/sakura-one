@@ -36,7 +36,21 @@ assert.deepEqual(await subjects(coach),[]);assert.deepEqual(await subjects(outsi
 
 assert.deepEqual(await as(users[0],'select * from historical_record_subjects_v1($1)',[team],sessions.get(parents[0])),[]);await assert.rejects(as(coach,'select historical_record_setting_v1($1,null)',[team],'not-a-uuid'),forbidden);
 await db.query('delete from auth.sessions where id=$1',[sessions.get(users[0])]);assert.deepEqual(await subjects(users[0]),[]);await assert.rejects(consent(users[0],athletes[0]),forbidden);await db.query('insert into auth.sessions values($1,$2,null)',[sessions.get(users[0]),users[0]]);
-assert.equal((await set(coach,null))[0].v,false);await assert.rejects(rows(coach),forbidden);
+if(process.env.SAKURA_HISTORY_DEFAULT_OPEN==='1'){
+ await set(outside,false,other);
+ const before=(await db.query('select * from private.historical_team_visibility_v1 order by team_id')).rows;
+ await db.exec(await file('../../drafts/historical_default_open_v1.sql'));
+ assert.deepEqual((await db.query('select * from private.historical_team_visibility_v1 order by team_id')).rows,before);
+ assert.equal((await set(coach,null))[0].v,true,'absent team defaults ON');
+ assert.equal((await set(outside,null,other))[0].v,false,'explicit OFF remains');
+ assert.deepEqual(await rows(coach),[],'unconsented official results stay private');
+ assert.deepEqual(await as(users[0],'select * from historical_record_options_v1($1)',[team]),[]);
+ assert.equal((await consent(users[0],athletes[0])).team_enabled,true);
+ assert.equal((await consent(users[0],athletes[0])).allowed,false);
+ assert.equal((await db.query('select count(*) n from private.historical_record_consents_v1')).rows[0].n,0);
+ await set(coach,false);await assert.rejects(rows(coach),forbidden);
+ console.log('PASS default ON, explicit OFF and existing consent unchanged, unconsented results private');
+}else{assert.equal((await set(coach,null))[0].v,false);await assert.rejects(rows(coach),forbidden);}
 for(const who of [users[0],parents[0],outside,null])await assert.rejects(set(who,true),forbidden);
 await set(coach,true);assert.deepEqual(await rows(coach),[]);
 for(const who of [coach,users[1],parents[1],outside,null])await assert.rejects(consent(who,athletes[0]),forbidden);

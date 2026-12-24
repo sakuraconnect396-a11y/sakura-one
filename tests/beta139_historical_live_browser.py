@@ -30,7 +30,7 @@ class Route:
  def __getattr__(self,k):return getattr(self.r,k)
 
 class API(DiaryCalendarAPI):
- def __init__(self,role):super().__init__(role);self.calls=[];self.enabled=False;self.allowed=False
+ def __init__(self,role):super().__init__(role);self.calls=[];self.enabled=os.environ.get('SAKURA_HISTORY_DEFAULT_OPEN')=='1';self.allowed=False
  def respond(self,route):
   path=urlsplit(route.request.url).path
   if path.startswith('/rest/v1/rpc/historical_'):
@@ -67,8 +67,13 @@ def run(b,role,root):
  assert not api.calls
  if role=='coach':
   panel=page.locator('#historicalRanking68');expect(panel).to_be_visible();expect(page.locator('#historicalMember139')).to_be_hidden()
-  panel.locator('summary').click();expect(panel.get_by_text('現在：公開OFF',exact=True)).to_be_visible()
-  panel.get_by_role('button',name='公開設定をONにする').click();expect(panel.locator('.historical-rank-row-v1')).to_have_count(1)
+  panel.locator('summary').click()
+  if os.getenv('SAKURA_HISTORY_DEFAULT_OPEN')=='1':
+   expect(panel.get_by_text('現在：公開ON（同意済みの記録だけ表示）',exact=True)).to_be_visible();expect(panel.locator('.historical-rank-row-v1')).to_have_count(1)
+   expect(panel.get_by_text('チームの公開設定は初期ONです。',exact=False)).to_be_visible()
+  else:
+   expect(panel.get_by_text('現在：公開OFF',exact=True)).to_be_visible()
+   panel.get_by_role('button',name='公開設定をONにする').click();expect(panel.locator('.historical-rank-row-v1')).to_have_count(1)
   panel.get_by_role('button',name='公開設定をOFFにする').click();expect(panel.locator('.historical-rank-row-v1')).to_have_count(0)
   assert not any(n in ('historical_record_subjects_v1','historical_record_departures_v1') for n,_ in api.calls)
  else:
@@ -79,6 +84,8 @@ def run(b,role,root):
   else:expect(panel.locator('.historical-rank-row-v1')).to_have_count(1)
   allow=panel.get_by_role('button',name='公開を許可する',exact=True);expect(allow).to_be_disabled()
   panel.get_by_role('checkbox').check();allow.click();expect(panel.get_by_text('あなたの現在の許可：許可済み',exact=True)).to_be_visible()
+  if os.getenv('SAKURA_HISTORY_DEFAULT_OPEN')=='1':
+   panel.get_by_role('button',name='非公開にする（公開許可を取り消す）',exact=True).click();expect(panel.get_by_text('あなたの現在の許可：許可していません',exact=True)).to_be_visible()
   assert not any(n=='historical_record_departures_v1' for n,_ in api.calls)
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  page.locator('#scheduleTab49').click();expect(panel.locator('.historical-card-v1')).to_have_count(0);expect(panel).not_to_be_visible()
