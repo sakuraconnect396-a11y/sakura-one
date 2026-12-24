@@ -65,7 +65,7 @@ def check(b,root,beta):
                 development=page.locator('#development038')
                 expect(development).to_be_visible()
                 development.locator(':scope > summary').click()
-                development.get_by_role('button',name='育成・大会',exact=True).click()
+                development.get_by_role('button',name='目標・大会',exact=True).click()
                 expect(development.get_by_label('育成記録のチーム')).to_be_visible()
                 expect(development.get_by_text('担当者用のコンディション閲覧',exact=True)).to_have_count(0)
                 expect(development.get_by_text('担当者登録用の自分のアカウントID：',exact=False)).to_have_count(0)
