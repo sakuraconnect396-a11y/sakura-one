@@ -15,7 +15,7 @@ const origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site';
 try{
  await cp(source,out,{recursive:true});
  const p=join(out,'index.html');let html=await readFile(p,'utf8');
- const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
+ const contactCandidate=html.includes('id="contactQuickV1"');const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
  assert.ok(html.includes("location.origin==='https://sakura-one-beta.sproutingchicory65.chatgpt.site'&&base==='https://ueyiqauadzsghsvwchhj.supabase.co'"));
  // All external HTTP is intercepted;
  // no session, user account, receipt or real message is sent to any backend.
@@ -29,8 +29,10 @@ try{
    let rosterFail=false,holdRoster=null;let senderState='setup',bootstrapCalls=0,wakeCalls=[];
    const readIds=new Map(),markRequests=[];
    let loseReadAck=false,failReadback=false,overrideUnread=null,failUnread=false,totalCalls=0;
+   let otherUnread=false;const otherMessage='81000000-0000-0000-0000-000000000001',countOnly=[];
    const readFor=role=>{if(!readIds.has(role))readIds.set(role,new Set());return readIds.get(role);};
    const incoming=(role,id)=>{
+    if(otherUnread&&role==='coach')return id===other?[otherMessage]:[];
     if(id===other)return [];
     const topic=[...stored.keys()][0],result=[];
     if(role==='parent'||role==='athlete')result.push(notice);
@@ -118,7 +120,7 @@ try{
     }else if(u.pathname.endsWith('/get_chat_unread_v1')){
      assert.ok([team,other].includes(body.p_team));assert.ok(Array.isArray(body.p_ids)&&body.p_ids.length<=30);
      if(failReadback)return route.fulfill({status:503,json:{}});
-     const visible=incoming(role,body.p_team);
+     const visible=incoming(role,body.p_team);if(body.p_ids.length===0)countOnly.push(body.p_team);
      const unread=visible.filter(id=>!readFor(role).has(id));
      data={count:unread.length,visible_ids:body.p_ids.filter(id=>visible.includes(id)),unread_ids:body.p_ids.filter(id=>unread.includes(id))};
     }else if(u.pathname.endsWith('/mark_chat_read_v1')){
@@ -127,7 +129,14 @@ try{
      if(loseReadAck){loseReadAck=false;return route.fulfill({status:503,json:{}});}
      data=true;
     }else if(u.pathname.endsWith('/list_chat_dispatch_v1')){
-     if(body.p_team===other){assert.equal(role,'coach');return route.fulfill({json:[]});}
+     if(body.p_team===other){assert.equal(role,'coach');
+      if(!otherUnread)return route.fulfill({json:[]});
+      let rows=Array.from({length:31},(_,i)=>({id:'82000000-0000-0000-0000-'+String(i+1).padStart(12,'0'),team_id:other,scope:'broadcast',author_role:'coach',mine:true,body:'架空の別チーム過去連絡 '+(i+1),created_at:'2026-12-15T08:15:00.'+String(i+1).padStart(6,'0')+'Z'}));
+      rows.push({id:otherMessage,team_id:other,scope:'coach_reply',author_role:'parent',mine:false,body:'別チームの未読連絡',created_at:'2026-12-10T08:15:00Z'});
+      rows.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+      if(body.p_cursor){const offset=rows.findIndex(r=>r.id===body.p_cursor);assert.ok(offset>=0);rows=rows.slice(offset+1);}
+      return route.fulfill({json:rows.slice(0,31)});
+     }
      assert.equal(body.p_team,team);
      const all={id:notice,scope:'broadcast',author_role:'coach',mine:false,body:'架空の一斉連絡',created_at:'2026-12-16T08:15:00Z',can_reply:true};
      const topic=[...stored.values()][0];
@@ -226,6 +235,7 @@ try{
     if(rosterCandidate&&scope==='athlete_all'){
      await panel.getByText('在籍選手の登録 4人',{exact:true}).waitFor();
      await panel.getByText('アカウント未連携 2人',{exact:true}).waitFor();
+     if(contactCandidate)await panel.getByText('今回の受信対象 2人',{exact:true}).waitFor();
      assert.equal(rosterCalls.length,2);
     }else if(rosterCandidate)assert.ok(await panel.locator('.chat-recipient-roster-v1').isHidden());
 
@@ -379,12 +389,28 @@ try{
    await page.locator('#chatIncomingAlertV1').waitFor({state:'visible'});
    await page.locator('#chatIncomingOpenV1').click();
    await panel.waitFor();assert.ok(await page.locator('#chatIncomingAlertV1').isHidden());
+   if(contactCandidate){await panel.getByText(/^このチームの未読：/).waitFor();await page.locator('#chatUnreadBadgeV1').waitFor({state:'visible'});await page.waitForTimeout(100);}
    failUnread=true;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
    await page.locator('#chatUnreadBadgeV1').waitFor({state:'hidden'});
    assert.ok(await page.locator('#chatIncomingAlertV1').isHidden());
    failUnread=false;overrideUnread=3;await page.clock.fastForward(60100);
    await page.locator('#chatUnreadBadgeV1').waitFor({state:'visible'});
    assert.ok(await page.locator('#chatIncomingAlertV1').isHidden(),'reconnect sets a fresh baseline');
+   if(contactCandidate){
+    otherUnread=true;const marksBefore=markRequests.length;
+    await page.locator('#homeTab45').click();await page.locator('#familyQuickV1 [data-home-action=contact]').click();
+    const unread=panel.locator('article').filter({hasText:'別チームの未読連絡'});await unread.waitFor();
+    assert.equal(await panel.getByLabel('チャットのチーム').inputValue(),other);
+    assert.ok(countOnly.includes(team)&&countOnly.includes(other));
+    assert.ok(await unread.getByText('未読',{exact:true}).isVisible());
+    await page.waitForFunction(()=>document.activeElement?.tagName==='ARTICLE'&&document.activeElement.textContent.includes('別チームの未読連絡'));
+    assert.equal(markRequests.length,marksBefore,'navigation must not mark a message read');
+    await panel.getByLabel('連絡文').fill('未送信の架空下書き');
+    await page.locator('#contactQuickChatV1').click();
+    assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
+    await page.locator('#contactQuickNoticeV1').click();assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
+    console.log('PASS explicit unread jump scans real team counts, finds older message, preserves unsent draft and never marks read');
+   }
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
    const signedOutCalls=totalCalls;await page.clock.fastForward(121000);
    assert.equal(totalCalls,signedOutCalls);assert.ok(await page.locator('#chatIncomingAlertV1').isHidden());

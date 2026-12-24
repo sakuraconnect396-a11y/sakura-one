@@ -11,7 +11,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodyValid=body=>body.length>0&&[...body].length<=2000;
 const timestamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
 
-export function mountScopedChatLive(root,{request,getSession,getMemberships,pending=new Map(),onUnreadChange=()=>{}}){
+export function mountScopedChatLive(root,{request,getSession,getMemberships,pending=new Map(),onUnreadChange=()=>{},initialUnread=false}){
  const doc=root.ownerDocument,session=getSession();
  const el=(tag,content)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
  const button=text=>{const b=el('button',text);b.type='button';return b;};
@@ -25,7 +25,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
   teams.add(option(m.teams.id,m.teams.name));
  const teamLabel=el('label','チーム');teamLabel.append(teams);
  root.classList.add('scoped-chat-live-v1');root.replaceChildren(el('h3','チームチャット'),el('p','コーチからの連絡と返信です。選手向けと保護者向けの連絡は分けて表示します。以前の全体チャットは下の履歴で確認できます。'),teamLabel,frame);
- let generation=0;
+ let generation=0,focusInboxCurrent=null;
  const timedRequest=async(path,opts={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30_000);
   try{return await request(path,{...opts,signal:controller.signal});}
@@ -39,10 +39,10 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
   const result=await rpc('get_chat_dispatch_receipt_v1',{p_team:team,p_id:crypto.randomUUID()});
   if(typeof result!=='boolean')throw Error('Chat API unavailable');
  };
- async function open(notice=""){
+ async function open(notice="",focusUnread=false){
   const g=++generation,team=teams.value,role=roleFor(team);teams.disabled=false;
   const current=()=>g===generation&&root.isConnected&&getSession()===session&&teams.value===team&&role===roleFor(team);
-  frame.replaceChildren();if(!session||!role){frame.append('利用できる所属がありません。');return;}
+  focusInboxCurrent=null;frame.replaceChildren();if(!session||!role){frame.append('利用できる所属がありません。');return;}
   frame.append(el('p','チャットの利用状況を確認しています…'));
   try{await ready(team);}
   catch{if(current()){
@@ -52,6 +52,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
   if(!current())return;
   frame.replaceChildren();
   const refresh=button('チャットを更新'),older=button('以前の連絡を表示'),inbox=el('div'),status=live(),pendingPanel=el('section'),noticeLine=live();
+  const historyHeading=el('h4','受信・送信履歴');historyHeading.tabIndex=-1;let jumpPending=focusUnread,jumpBudget=2,loadOlderForUnread=false,lastUnread=null;
   noticeLine.textContent=typeof notice==='string'?notice:'';
   frame.append(noticeLine,pendingPanel);
   const settingPanel=el('section'),settingStatus=live(),settingHelp=el('p'),settingFeedback=live();
@@ -187,14 +188,36 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
      result.visible_ids.some(id=>!ids.includes(id))||result.unread_ids.some(id=>!result.visible_ids.includes(id)))throw Error('Invalid unread response');
    return result;
   }
+  function revealUnread(){
+   if(!current())return false;
+   const item=[...readControls.values()].find(entry=>entry.unread&&entry.visible&&entry.card.isConnected);
+   if(!item)return false;
+   item.card.tabIndex=-1;item.card.focus({preventScroll:true});item.card.scrollIntoView({block:'start'});return true;
+  }
+  function revealHistory(){if(current()){historyHeading.focus({preventScroll:true});historyHeading.scrollIntoView({block:'start'});}}
+  focusInboxCurrent=()=>{
+   if(!current())return;
+   if(revealUnread())return;
+   if(inboxLoading){jumpPending=true;return;}
+   revealHistory();
+   if(lastUnread>0&&!older.hidden&&!readBusy){jumpPending=true;jumpBudget=2;loadInbox(true);}
+  };
+  function finishUnreadJump(result){
+   if(!jumpPending)return;
+   if(revealUnread()){jumpPending=false;return;}
+   if(result.count>0&&!older.hidden&&jumpBudget>0){jumpBudget--;loadOlderForUnread=true;return;}
+   jumpPending=false;revealHistory();
+   if(result.count>0)noticeLine.textContent='未読はさらに以前の連絡にある場合があります。「以前の連絡を表示」で確認できます。';
+  }
   function paintUnread(ids,result){
+   lastUnread=result.count;
    unreadStatus.textContent='このチームの未読：'+(result.count===1000?'1,000件以上':result.count+'件');
    for(const id of ids){
     const item=readControls.get(id);if(!item)continue;
     item.unread=result.unread_ids.includes(id);item.visible=result.visible_ids.includes(id);
     item.badge.hidden=!item.unread;item.button.hidden=!item.unread;
    }
-   updateReadButtons();onUnreadChange();
+   updateReadButtons();onUnreadChange();finishUnreadJump(result);
   }
   async function checkMarked(ids){
    try{
@@ -254,7 +277,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
       const badge=el('strong','未読'),mark=button('既読にする');
       badge.className='scoped-unread-label-v1';badge.hidden=mark.hidden=true;
       mark.onclick=()=>markRead([row.id]);card.prepend(badge);card.append(mark);
-      readControls.set(row.id,{badge,button:mark,unread:false,visible:false});
+      readControls.set(row.id,{card,badge,button:mark,unread:false,visible:false});
      }
 
 
@@ -344,11 +367,11 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
     try{
      const unread=await readUnread(pageIds);
      if(visible())paintUnread(pageIds,unread);
-    }catch{if(visible()){unreadStatus.textContent='未読状態を確認できません。チャットを更新してください。';markPage.hidden=true;}}
+    }catch{if(visible()){unreadStatus.textContent='未読状態を確認できません。チャットを更新してください。';markPage.hidden=true;if(jumpPending){jumpPending=false;revealHistory();}}}
 
     status.textContent=displayed.size?'':'新しい連絡はありません。';
-   }catch{if(visible()){inbox.replaceChildren();inboxControls.clear();displayed.clear();readControls.clear();pageIds=[];unreadStatus.textContent='';markPage.hidden=true;cursor=null;lookahead=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';}}
-   finally{if(visible()){inboxLoading=false;updateReadButtons();refresh.disabled=older.disabled=false;}}
+   }catch{if(visible()){inbox.replaceChildren();inboxControls.clear();displayed.clear();readControls.clear();pageIds=[];unreadStatus.textContent='';markPage.hidden=true;cursor=null;lookahead=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';if(jumpPending){jumpPending=false;revealHistory();}}}
+   finally{if(visible()){inboxLoading=false;updateReadButtons();refresh.disabled=older.disabled=false;if(loadOlderForUnread){loadOlderForUnread=false;queueMicrotask(()=>{if(visible()&&jumpPending&&!older.hidden&&!readBusy)loadInbox(true);});}}}
   }
   refresh.onclick=async()=>{if(readBusy)return;showPending();await reloadSetting();if(current()){if(unconfirmedRead){readBusy=true;updateReadButtons();await checkMarked(unconfirmedRead);}if(current())loadInbox(false);}};older.onclick=()=>loadInbox(true);
 
@@ -372,7 +395,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
      if(!data||data.registered-data.unlinked<recipientCount){rosterInfo.textContent='在籍選手の登録数はこの画面では確認できません。上の受信可能人数をご確認ください。';return;}
      const a=el('span','在籍選手の登録 '+data.registered+'人'),b=el('span','アカウント未連携 '+data.unlinked+'人');
      const explanation=el('small','未連携の選手は招待コードで参加すると連絡を受信できます。受信人数は上の宛先確認結果が優先です。');
-     rosterInfo.replaceChildren(a,b,explanation);
+     rosterInfo.replaceChildren(a,b,el('span','今回の受信対象 '+recipientCount+'人'),explanation);
     }catch{if(visible())rosterInfo.textContent='在籍選手の登録状況を確認できません。上の受信可能人数をご確認ください。';}
     finally{clearTimeout(timer);if(rosterController===controller)rosterController=null;}
    }
@@ -458,8 +481,31 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
    };
    form.className='scoped-chat-compose-v1';form.append(el('h4','連絡を書く'),scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,rosterInfo,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
   }
-  frame.append(el('h4','受信・送信履歴'),refresh,unreadStatus,markPage,checkRead,readStatus,status,inbox,older);paintSetting();await reloadSetting();if(current())loadInbox();
+  frame.append(historyHeading,refresh,unreadStatus,markPage,checkRead,readStatus,status,inbox,older);paintSetting();await reloadSetting();if(current())loadInbox();
  }
- teams.onchange=()=>open();open();
- return ()=>{generation++;teams.onchange=null;root.replaceChildren();};
+ teams.onchange=()=>open();
+ async function start(){
+  if(!initialUnread||teams.options.length<=1){open('',initialUnread);return;}
+  // Only an explicit unread jump checks up to eight current membership teams,
+  // using the existing count-only RPC. No bodies, automatic read, or persisted IDs.
+  const turn=generation,items=[...teams.options].slice(0,8);
+  frame.textContent='未読のあるチームを確認中…';
+  const counts=await Promise.all(items.map(async opt=>{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
+   try{
+    const result=await request('/rest/v1/rpc/get_chat_unread_v1',{method:'POST',body:JSON.stringify({p_team:opt.value,p_ids:[]}),signal:controller.signal});
+    if(!Number.isInteger(result?.count)||result.count<0||result.count>1000||!Array.isArray(result.unread_ids)||result.unread_ids.length||!Array.isArray(result.visible_ids)||result.visible_ids.length)throw Error('Invalid count');
+    return {opt,count:result.count};
+   }catch{return {opt,count:null};}finally{clearTimeout(timer);}
+  }));
+  if(turn!==generation||getSession()!==session||!root.isConnected)return;
+  for(const {opt,count} of counts){if(count!==null&&count>0)opt.textContent+='（確認時未読 '+(count===1000?'1,000件以上':count+'件')+'）';}
+  const target=counts.find(r=>r.count>0);
+  if(target&&roleFor(target.opt.value))teams.value=target.opt.value;
+  open(!target&&counts.some(r=>r.count===null)?'未読のチームを確認できませんでした。チームを選択してご確認ください。':'',true);
+ }
+ start();
+ const dispose=()=>{generation++;focusInboxCurrent=null;teams.onchange=null;root.replaceChildren();};
+ dispose.focusInbox=()=>focusInboxCurrent?.();
+ return dispose;
 }
