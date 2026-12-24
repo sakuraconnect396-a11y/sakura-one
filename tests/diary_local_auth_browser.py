@@ -323,12 +323,22 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
         if not coach_section.evaluate("el => el.open"):
             coach_section.locator(":scope > summary").click()
         expect(coach_section).to_have_attribute("open", "")
-        # Wait on the completed scoped roster rather than racing the toggle,
-        # prior admin refresh and the asynchronous roster request.
-        picker = coach_section.get_by_label("選手", exact=True)
-        expect(picker.locator("option").filter(has_text=re.compile(r"^Synthetic A$"))).to_have_count(1, timeout=20000)
-        expect(picker).to_be_enabled()
-        picker.select_option(label="Synthetic A")
+        # The wrapping label's accessible name can include the select's
+        # options. Identify the specific control by its stable ID, then verify
+        # the exact known synthetic athlete and visible label separately.
+        expect(page.locator("#team21")).to_have_value("00000000-0000-0000-0000-000000000001")
+        picker = coach_section.locator("#competitionAthlete56")
+        athlete_id = "20000000-0000-0000-0000-000000000001"
+        try:
+            expect(picker.locator(f'option[value="{athlete_id}"]')).to_have_text("Synthetic A", timeout=20000)
+            expect(picker).to_be_enabled()
+        except AssertionError:
+            # Fixtures only: preserve diagnostic state from the failed load.
+            print("Competition picker synthetic diagnostics:", coach_section.inner_text(),
+                  picker.locator("option").all_text_contents(), events[-30:], failures, flush=True)
+            raise
+        picker.select_option(athlete_id)
+        expect(picker).to_have_value(athlete_id)
         expect(picker.locator("option:checked")).to_have_text("Synthetic A")
         register_competition(coach_section, "隔離コーチの架空マラソン", "登録して承認", "承認済", "2:35:08.125")
         logout()
