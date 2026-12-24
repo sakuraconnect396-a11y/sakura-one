@@ -789,7 +789,7 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await volume.getByRole('button',{name:'ランキングを表示',exact:true}).isEnabled(),false);
   await volume.getByRole('button',{name:'全員を選択',exact:true}).click();
   await volume.getByText('2人選択 ／ 全2人（1回の集計は1,000人まで）',{exact:true}).waitFor();
-  await volume.locator('#rankingClearAllV1').click();
+  await volume.getByRole('button',{name:'全員の選択を解除',exact:true}).click();
   await volume.getByText('0人選択 ／ 全2人（1回の集計は1,000人まで）',{exact:true}).waitFor();
   await volume.getByLabel('架空の選手',{exact:true}).check();
   await volume.getByLabel('集計する拠点').selectOption('fixture-east');

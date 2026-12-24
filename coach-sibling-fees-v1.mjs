@@ -32,16 +32,18 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
  const el=(parent,tag,text)=>{const node=doc.createElement(tag);if(text)node.textContent=text;parent.append(node);return node;};
  const button=(parent,label,run)=>{const b=el(parent,'button',label);b.type='button';b.className='soft';b.onclick=run;return b;};
  const alert=(parent,message)=>{const p=el(parent,'p',message);p.setAttribute('role','status');return p;};
- let generation=0;
+ let generation=0,refreshCurrent=null,pendingCatalogRefresh=false;
  const current=n=>n===generation&&active();
+ const refreshCatalog=()=>{if(!active())return;pendingCatalogRefresh=true;refreshCurrent?.();};
  async function load(focus=false){
   if(!active())return;
-  const n=++generation;root.replaceChildren();alert(root,'兄弟割の設定を読み込んでいます…');
+  const n=++generation;refreshCurrent=null;root.replaceChildren();alert(root,'兄弟割の設定を読み込んでいます…');
   try{
    const data=await api.load();
    if(!current(n))return;
    if(!validState(data?.state)||!Array.isArray(data.courses)||!Array.isArray(data.athletes))throw Error();
    draw(data,focus);
+   if(pendingCatalogRefresh)refreshCurrent?.();
   }catch(error){
    if(!current(n))return;
    root.replaceChildren();
@@ -61,35 +63,44 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
   const form=el(root,'form');form.noValidate=true;
   const fields=el(form,'fieldset');el(fields,'legend','このチームの兄弟割');
   const option=el(fields,'label'), enabled=el(option,'input');enabled.type='checkbox';enabled.checked=state.enabled;option.append(' このチームで兄弟割を使う');
-  const courseMap=new Map(courses.filter(c=>c?.id).map(c=>[c.id,c]));
-  const athleteMap=new Map(athletes.filter(a=>a?.id).map(a=>[a.id,a]));
-  const athleteNames=new Map();
-  for(const a of athleteMap.values())athleteNames.set(a.name,(athleteNames.get(a.name)||0)+1);
+  const courseMap=new Map(),athleteMap=new Map(),athleteNames=new Map();
+  function updateMaps(nextCourses,nextAthletes){
+   courseMap.clear();athleteMap.clear();athleteNames.clear();
+   for(const c of nextCourses)if(c?.id)courseMap.set(c.id,c);
+   for(const a of nextAthletes)if(a?.id){athleteMap.set(a.id,a);athleteNames.set(a.name,(athleteNames.get(a.name)||0)+1);}
+  }
+  updateMaps(courses,athletes);
   const courseName=c=>c.name+'（'+(validYen(c.monthly_fee)?yen.format(c.monthly_fee)+'円':'月額不明')+(c.active?'':'・無効')+'）';
   const athleteName=a=>[a.name,a.grade,a.status==='active'?'':'在籍外',athleteNames.get(a.name)>1?'ID末尾 '+a.id.slice(-6):''].filter(Boolean).join(' ／ ');
   function addChoice(box,label,map,format,listed,value){
    const wrap=el(box,'label',label),select=el(wrap,'select');
    select.setAttribute('aria-label',label);
-   el(select,'option',map===courseMap?'月謝コースを選択':'選手を選択').value='';
-   for(const entry of map.values())if(listed(entry)||entry.id===value)el(select,'option',format(entry)).value=entry.id;
-   if(value&&!map.has(value))el(select,'option','現在は選べない登録（削除してください）').value=value;
-   select.value=value||'';if(select.options.length===1)select.disabled=true;return select;
+   select.refreshSiblingChoice=(next=select.value)=>{
+    select.replaceChildren();
+    el(select,'option',map===courseMap?'月謝コースを選択':'選手を選択').value='';
+    for(const entry of map.values())if(listed(entry)||entry.id===next)el(select,'option',format(entry)).value=entry.id;
+    if(next&&!map.has(next))el(select,'option','現在は選べない登録（削除してください）').value=next;
+    select.value=next||'';select.disabled=select.options.length===1;
+   };
+   select.refreshSiblingChoice(value);return select;
   }
   function addList(title,items,isRule){
    const group=el(fields,'fieldset');el(group,'legend',title);
    const rows=el(group,'div'), empty=el(group,'p',isRule?'登録済みの組み合わせはありません。':'確認済みの2人組はありません。');
    const itemsByRow=new Map();
-   const available=isRule?courses.some(c=>c.active===true):athletes.filter(a=>a.status==='active').length>=2;
-   if(!available){
-    el(group,'p',isRule?'有効な月謝コースがありません。週1回・フリーなどの月謝コースを先に登録すると、兄弟割を設定できます。':'在籍選手が2人以上登録されると、きょうだいを設定できます。');
-    if(isRule){
-     if(openCourseSettings)button(group,'月謝コースの設定へ',openCourseSettings);
-     else el(group,'p','現在のβ版ではコース登録機能の接続待ちです。登録済みの月謝・兄弟割は変更されません。');
-     button(group,'コース一覧を読み直す（未保存の変更は破棄）',()=>load(true));
-    }
+   const guide=el(group,'div');
+   el(guide,'p',isRule?'有効な月謝コースがありません。週1回・フリーなどの月謝コースを先に登録すると、兄弟割を設定できます。':'在籍選手が2人以上登録されると、きょうだいを設定できます。');
+   if(isRule){
+    if(openCourseSettings)button(guide,'月謝コースの設定へ',openCourseSettings);
+    else el(guide,'p','月謝コースを先に登録してください。登録済みの月謝・兄弟割は変更されません。');
    }
    const add=button(group,isRule?'コースの組み合わせを追加':'確認した2人組を追加',()=>append({},true));
-   add.disabled=!available;add.hidden=!available;
+   function refresh(){
+    const available=isRule?[...courseMap.values()].some(c=>c.active===true):[...athleteMap.values()].filter(a=>a.status==='active').length>=2;
+    guide.hidden=available;add.disabled=!available;add.hidden=!available;
+    for(const [row,entry] of itemsByRow){entry.one.refreshSiblingChoice();entry.two.refreshSiblingChoice();row.updateSiblingTotal?.();}
+   }
+   refresh();
    function append(item,giveFocus=false){
     const row=el(rows,'fieldset');row.className='sibling-editor-row-v1';
     el(row,'legend',isRule?'コースの組み合わせ':'確認したきょうだい');
@@ -124,7 +135,7 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
     if(giveFocus)one.focus();
    }
    for(const item of items)append(item);
-   return {values:()=>[...itemsByRow.values()]};
+   return {values:()=>[...itemsByRow.values()],refresh};
   }
   const rules=addList('コースの組み合わせ別の割引',state.rules,true);
 
@@ -133,6 +144,37 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
   const submit=el(fields,'button','兄弟割の設定を保存');submit.type='submit';submit.className='primary';
   const message=alert(form,'');message.tabIndex=-1;
   const recover=el(form,'div');
+  const catalogStatus=alert(root,'');
+  const catalogRecovery=el(root,'div');
+  const refreshButton=button(root,'コース・選手一覧を更新',refreshCatalog);
+  form.before(refreshButton,catalogStatus,catalogRecovery);
+  let refreshing=false,stale=false;
+  function syncCatalogState(){submit.disabled=stale||refreshing;refreshButton.disabled=refreshing||fields.disabled;}
+  refreshCurrent=async()=>{
+   if(!current(n))return;
+   stale=true;syncCatalogState();
+   if(fields.disabled){catalogStatus.textContent='保存結果を確認してから、コース・選手一覧を更新してください。';return;}
+   if(refreshing)return;
+   refreshing=true;pendingCatalogRefresh=false;syncCatalogState();catalogRecovery.replaceChildren();
+   catalogStatus.textContent='コース・選手一覧を確認中…（入力は保持します）';
+   try{
+    const data=await api.load();
+    if(!current(n))return;
+    if(!validState(data?.state)||!Array.isArray(data.courses)||!Array.isArray(data.athletes))throw Error();
+    if(data.state.revision!==state.revision||normalized(data.state)!==normalized(state)){
+     catalogStatus.textContent='別の兄弟割設定が保存されています。入力を確認してから、最新の設定を読み直してください。';
+     button(catalogRecovery,'未保存の入力を破棄して最新の設定を読み直す',()=>load(true));return;
+    }
+    updateMaps(data.courses,data.athletes);rules.refresh();pairs.refresh();stale=false;
+    catalogStatus.textContent='コース・選手一覧を更新しました。入力中の変更は保持しています。';
+   }catch(e){
+    if(!current(n))return;
+    if(e?.isAccessError){refreshCurrent=null;root.replaceChildren();alert(root,'現在は兄弟割の設定を確認できません。権限をご確認ください。');return;}
+    catalogStatus.textContent='一覧を更新できませんでした。入力は保持しています。もう一度更新してください。';
+   }finally{
+    if(current(n)){refreshing=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();}
+   }
+  };
   if(focus)enabled.focus();
   function build(){
    const combinations=new Set(),ids=new Set();
@@ -154,17 +196,17 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
   }
   form.onsubmit=async event=>{
    event.preventDefault();
-   if(fields.disabled||!current(n))return;
+   if(fields.disabled||stale||refreshing||!current(n))return;
    recover.replaceChildren();
    let changes;
    try{changes=build();}catch(error){message.textContent=error.message;message.focus();return;}
    if(normalized(changes)===normalized(state)){message.textContent='変更はありません。保存済みの兄弟割設定がそのまま使われます。';message.focus();return;}
-   onSaved();fields.disabled=true;message.textContent='保存しています…';message.focus();
+   onSaved();fields.disabled=true;syncCatalogState();message.textContent='保存しています…';message.focus();
    try{
     const saved=await api.save(changes);
     if(!current(n))return;
     if(!validState(saved)||saved.revision<=changes.revision||normalized(saved)!==normalized(changes))throw Error();
-    state=saved;onSaved();fields.disabled=false;message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
+    state=saved;onSaved();fields.disabled=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
    }catch(error){
     if(!current(n))return;
     if(error?.code==='PT409'||error?.code==='40001'){
@@ -186,11 +228,11 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
       if(!current(n))return;
       if(!validState(latest))throw Error();
       if(latest.revision>changes.revision&&normalized(latest)===normalized(changes)){
-       state=latest;onSaved();fields.disabled=false;recover.replaceChildren();
+       state=latest;onSaved();fields.disabled=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();recover.replaceChildren();
        message.textContent='保存済みの設定と一致しました。もう一度保存する必要はありません。';message.focus();return;
       }
       if(latest.revision===changes.revision){
-       fields.disabled=false;recover.replaceChildren();
+       fields.disabled=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();recover.replaceChildren();
        message.textContent='現在の保存済み設定には変更が反映されていません。入力を確認して、必要なら保存を押してください。';message.focus();return;
       }
       message.textContent='別の変更が保存されています。最新の設定を読み直してください。';message.focus();
@@ -205,7 +247,8 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
    }
   };
  }
- return load();
+ const loaded=load();
+ return {loaded,refreshCatalog};
 }
 
 const jstMonth=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit'}).format(new Date());

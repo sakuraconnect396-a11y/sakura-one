@@ -59,3 +59,7 @@
 
 ## 12:15回　予定→記録の日誌履歴を再取得
 PR #113 1bbc4c3の11 workflow中9成功、Reflection browserとDiary real Auth browserの2失敗。履歴fixtureに実APIと同じ team_id/athlete_id、日付/ID降順、変更対象IDの照合を追加。実Authで予定から日誌作成後に記録へ戻ると、hidden中に開いたdetailsには再度toggleが発火せず履歴が空になる問題を確認。表示切替時に開いた本人日誌だけ再取得する修正。家族の閲覧と未保存編集の保持・スコープ/403/503拒否・既存データ維持を変更しない。架空Chromiumで65件の履歴/記録移動、旧体調/練習前疲労度、旧日誌の編集・取消、親兄弟切替を確認。実β113から限定変更を再現するscripts/activate_beta114_diary_history_v1.py（index/swのみ）とdocs/beta114-diary-history-fix-v1.patch。実Auth/WebKit CIの再確認は新headを待つ。DB、費用、実選手データに変更なし。
+
+## 12:45回　月謝コースの追加・変更を兄弟割へ即時反映
+前head ee3642c : 8/11 CI 成功、日誌labels Android/WebKitとも合格。残件はReflection browserの旧選択解除ボタン（表示される「全員の選択を解除」で同じ回帰を継続）、実Authブラウザの大会分離後の旧月間grid操作（独立大会予定の詳細に変更、目標記録も確認）、配信物更新後のroot SWキャッシュ版（98）を修正。旧週設定fixtureのage_bandが未導入で400となる場合は旧環境fallbackを維持。実Auth再確認は新head CIで行う。
+コーチの月謝コース追加・価格変更時に兄弟割のコース・選手一覧を自動更新。同じrevisionの場合は入力中のコース選択・割引額・有効設定・選手組合せを保持して見積だけ再計算。通信失敗・別コーチ更新は保存を停止し、再取得または本人の明示的な未保存破棄を案内。保存結果の確認待ち中は一覧の自動表示更新を遅延。新規請求や月謝コースの実データを一切作成せず、合成Auth/RESTで初めてのコース追加、2件目追加、月額変更、失敗復帰、revision差、ログアウト後の遅延を検証。300px台の狭幅。実β114からindex/SW/fee module2のみ更新するガード scripts/activate_beta115_fee_catalog_v1.py と docs/beta115-fee-catalog-v1.patch。実βのランキング・月謝APIは変更なし。本番DB/通常公開/実データ/費用変更なし。

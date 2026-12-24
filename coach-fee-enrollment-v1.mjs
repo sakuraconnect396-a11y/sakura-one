@@ -106,7 +106,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
    const item=await api.updatePrice(attempt);
    if(!live(n))return;
    if(item?.id!==attempt.id||item.monthly_fee!==attempt.newAmount)throw Error();
-   setPriceResult(item);priceStatus.textContent='月額を変更しました。発行済みの月謝は変わりません。兄弟割の設定は開き直してください。';
+   setPriceResult(item);priceStatus.textContent='月額を変更しました。発行済みの月謝は変わりません。兄弟割のコース一覧も更新します。';
   }catch(e){
    if(!live(n))return;
    if(e?.code==='PT422'||e?.code==='22023'||e?.code==='PGRST202'||e?.isAccessError){
@@ -124,7 +124,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
    const rows=await api.catalog();if(!live(n))return;
    const item=rows.courses.find(c=>c.id===attempt.id);
    courses=rows.courses;priceAttempt=null;priceCheck.hidden=true;syncPriceCourses();syncCourses();updateEstimate();onChanged();
-   priceStatus.textContent=item?.monthly_fee===attempt.newAmount?'指定した月額が登録されていることを確認しました。兄弟割の設定は開き直してください。':
+   priceStatus.textContent=item?.monthly_fee===attempt.newAmount?'指定した月額が登録されていることを確認しました。兄弟割のコース一覧も更新します。':
     item?'指定した月額は登録されていません。現在の金額を確認してから変更してください。':'このコースは一覧にありません。';
   }catch{if(live(n))priceStatus.textContent='変更結果を読み込めませんでした。通信を確認してもう一度お試しください。';}
   finally{if(live(n))lock(false);}
@@ -186,7 +186,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  function added(item){
   if(!match(item,courseDraft))throw Error();
   if(!courses.some(c=>c.id===item.id))courses.push(item);
-  syncCourses();if(!priceAttempt)syncPriceCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割にも使う場合は、設定を開き直してください。';readStatus.textContent='';
+  syncCourses();if(!priceAttempt)syncPriceCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割のコース一覧も更新します。';readStatus.textContent='';
   name.value=amount.value='';courseDraft=null;courseCheck.hidden=true;restoreCourse.hidden=true;onChanged();
  }
  restoreCourse.onclick=()=>{

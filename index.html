@@ -4740,7 +4740,7 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
     issue:(plan,id)=>rpc('confirm_monthly_fee_issuance_v1',{p_billing_month:plan.billing_month,p_snapshot:plan.snapshot,p_request_id:id}),
     readReceipt:id=>rpc('get_monthly_fee_issuance_v1',{p_request_id:id})
    });
-   mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
+   const siblingEditor=mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
     api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear,openCourseSettings:()=>{if(active()){setup.open=true;setup.scrollIntoView({block:'start'});heading.focus();}}});
    const receipts=document.createElement('details'),receiptTitle=document.createElement('summary');
    receiptTitle.textContent='月謝の支払い確認';receipts.append(receiptTitle);body.append(receipts);
@@ -4765,7 +4765,7 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
     try{
      const {coachFeeEnrollmentApi,mountCoachFeeEnrollment}=await import('./coach-fee-enrollment-v1.mjs');
      if(setupActive())mountCoachFeeEnrollment(area,{active:setupActive,
-      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:clear});
+      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:()=>{clear();siblingEditor.refreshCatalog();}});
     }catch{if(setupActive())area.textContent='月謝設定を開けませんでした。閉じてから開き直してください。';}
    };
    const deadlineBox=document.createElement('details'),deadlineTitle=document.createElement('summary');
