@@ -424,6 +424,9 @@ class TrainingApi:
             offset = int(query["offset"][0])
             route.fulfill(json=rows[offset:offset + 200])
         elif url.path == "/rest/v1/athlete_locations":
+            if parse_qs(url.query).get("select")==["team_id,athlete_id,location_id"]:
+                assert self.role=="coach" and request.method=="GET"
+                route.fulfill(json=[]);return
             route.fulfill(json=[dict(athlete_id="a",location_id="世田谷")]+[dict(athlete_id="sibling",location_id=n) for n in self.sites])
         elif url.path == "/rest/v1/team_locations":
             if request.method=="PATCH":
@@ -439,6 +442,10 @@ class TrainingApi:
                 return
             assert request.method == "GET"
             names = self.sites if parse_qs(url.query)["team_id"]==["eq.fixture-team"] else ["別チーム拠点"]
+            if parse_qs(url.query).get("select")==["team_id,id,name,is_active"]:
+                assert self.role=="coach"
+                team=parse_qs(url.query)["team_id"][0][3:]
+                route.fulfill(json=[dict(team_id=team,id=n,name=n,is_active=True) for n in names]);return
             route.fulfill(json=[dict(id=name, name=name, is_active=True,practice_days=getattr(self,"weekdays",{}).get(name)) for name in names])
         elif url.path == "/rest/v1/competition_records":
             filters = parse_qs(url.query)
