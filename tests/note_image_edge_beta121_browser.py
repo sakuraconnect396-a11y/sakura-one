@@ -39,6 +39,8 @@ class API(DiaryCalendarAPI):
   super().__init__(role);self.mode='ready';self.calls=[];self.lost=False;self.image_uploads=0;self.denied_image=False;self.ready_denied=False;self.hold_ready=False;self.held_ready=None;self.extra_notes=[];self.note_writes=0
  def direct(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query);path=u.path.removeprefix('/fixture-supabase')
+  if path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert r.request.method=='POST' and r.request.post_data_json.get('p_kind')=='profiles';return r.fulfill(json=[])
   if path=='/rest/v1/rpc/team_note_audience_ready_v1':return r.fulfill(json=self.mode=='ready')
   if path=='/rest/v1/team_notes_052':
    if q.get('select')==['audience']:
@@ -195,5 +197,6 @@ def batch(b):
  a.denied_image=True;card.get_by_role('button',name='画像を更新').click();expect(card.locator('img')).to_have_count(0);p.close()
  p,a,n=mount(b,'parent');expect(n.get_by_role('heading',name='選手の架空ノート')).to_have_count(0);p.close()
  print('PASS exact beta121 multi-select 16 denied, lost ACK no resend, 15 uploaded and 5/10/15 gallery, audience and revocation',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM'),args=['--no-sandbox']) as b:nonblocking(b);coach(b);member(b,'parent');member(b,'athlete');batch(b)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM'),args=['--no-sandbox']) as b:nonblocking(b);coach(b);member(b,'parent');member(b,'athlete');batch(b)
