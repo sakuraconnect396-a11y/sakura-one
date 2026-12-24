@@ -77,7 +77,7 @@ if(enabled){
   }
   const source=rows.get(p.p_to);
   if(!source||source.reply_to||source.author_role!=='coach'||!visible(source,person.id))throw unavailable();
-  if(action==='reply_chat_dispatch_v1'&&role!=='coach')return pin(p.p_id,'private_reply',p.p_body,[source.author],{reply_to:source.id});
+  if(action==='reply_chat_dispatch_v1'&&role!=='coach')return pin(p.p_id,'coach_reply',p.p_body,[source.author],{reply_to:source.id});
   if((action==='preview_chat_group_v1'||action==='reply_chat_group_v1')&&source.discussion){
    const audience=[source.author,...source.audience].filter(x=>x!==person.id),info=audienceInfo(audience);
    if(action==='preview_chat_group_v1')return info;

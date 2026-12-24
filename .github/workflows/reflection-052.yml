@@ -55,6 +55,7 @@ jobs:
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
+      - run: npm run test:note-images --prefix tests/reflection-052
       - run: node tests/reflection-052/scoped-chat-legacy-room.mjs
       - run: node tests/push-worker-v1.test.mjs
       - run: node tests/reflection-052/push-worker-db.mjs

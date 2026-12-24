@@ -2,6 +2,7 @@
 // isolated restore has verified the current catalog, role grants, Storage
 // metadata/version, session semantics and usage limits. No credentials here.
 import {createHash} from 'node:crypto';
+import {Buffer} from 'node:buffer';
 const MAX=1048576,BUCKET='sakura-note-images-v1';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const JWT=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
