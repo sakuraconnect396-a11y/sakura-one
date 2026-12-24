@@ -26,7 +26,10 @@ def run(b,role,root):
  page.set_default_timeout(5000);page.on('pageerror',lambda e: print('pageerror:',e,flush=True));api=API(role);fixture(page,api,root,True);print(role,'login',flush=True)
  if role=='coach':
   page.locator('#adminTab51').click();assert page.locator('#state21 option[value=graduated]').evaluate('x=>x.disabled');assert page.locator('#state21 option[value=withdrawn]').evaluate('x=>x.disabled')
-  cards=page.locator('#list21 [data-exit-impact]');card=cards.first;expect(card).to_be_visible()
+  if page.locator('#rosterGrouping158').count():page.locator('#rosterGrouping158').select_option('list')
+  cards=page.locator('#list21 [data-exit-impact]');card=cards.first
+  if card.locator("xpath=ancestor::details[contains(@class,'rosterTools158')]").count():card.locator("xpath=ancestor::details[contains(@class,'rosterTools158')]").locator(':scope > summary').click()
+  expect(card).to_be_visible()
   print('admin',flush=True);card.locator('summary').click();card.get_by_role('button',name='卒業の場合を確認').click()
   expect(card.get_by_text('解除対象の保護者リンク：1件',exact=True)).to_be_visible()
   print('preview',flush=True);confirm=card.get_by_role('button',name='卒業を確定する',exact=True);expect(confirm).to_be_disabled()

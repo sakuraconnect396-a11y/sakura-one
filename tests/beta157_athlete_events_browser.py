@@ -66,6 +66,7 @@ def run(b,role):
  expect(p.locator('#grade21')).to_have_value('独自学年')
  p.locator('#cancel21').click();expect(p.locator('#event21')).to_have_value('')
  # New coach registration with two selected events and a custom event.
+ if form.is_hidden():p.locator('#eventOpenAthleteRegistrationV1').click()
  p.locator('#name21').fill('架空の新選手');p.locator('#grade21').select_option('大学2年生');p.locator('#athleteEventChoices157 > summary').click()
  picker.get_by_role('checkbox',name='1500m',exact=True).check();picker.get_by_role('checkbox',name='3000m',exact=True).check()
  picker.locator('#athleteEventCustom157').fill('トレイルラン');picker.locator('#athleteEventAdd157').click()

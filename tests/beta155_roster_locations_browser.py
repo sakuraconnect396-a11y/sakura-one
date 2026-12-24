@@ -42,12 +42,17 @@ def run(b,role):
  p.locator('#athleteOptions30 input[name="locations155"][value="site:s2"]').check();expect(A).to_be_visible();expect(B).to_be_visible();expect(C).to_be_hidden()
  p.locator('#athleteOptions30 input[name="status"][value="active"]').check();expect(A).to_be_visible();expect(B).to_be_hidden()
  p.locator('#athleteFilterReset30').click()
+ if A.locator('.rosterTools158').count():A.locator('.rosterTools158 > summary').click()
  A.get_by_text('所属拠点の設定',exact=True).click();A.get_by_label('架空東',exact=True).uncheck();A.get_by_role('button',name='所属拠点を更新').click()
  expect(A).to_contain_text('所属拠点を更新しました。');expect(labels(A)).not_to_contain_text('架空東');expect(labels(A)).to_contain_text('架空西（停止中）')
  assert ('a','s1') not in a.assign
  a.location_fail=True;p.locator('#refresh21').click();expect(labels(A)).to_contain_text('確認できない');expect(labels(C)).not_to_contain_text('未設定')
  a.location_fail=False;a.wrong=True;p.locator('#refresh21').click();expect(labels(A)).to_contain_text('確認できない')
- a.wrong=False;a.delay=True;p.locator('#refresh21').click();expect(labels(A)).to_contain_text('確認中');assert a.pending_loc
+ a.wrong=False;a.delay=True;p.locator('#refresh21').click();expect(labels(A)).to_contain_text('確認中')
+ for _ in range(40):
+  if a.pending_loc:break
+  p.wait_for_timeout(50)
+ assert a.pending_loc
  a.delay=False;p.locator('#team21').select_option('fixture-other-team');D=card('別チーム選手');expect(labels(D)).to_contain_text('別拠点');expect(A).to_have_count(0)
  a.pending_loc.fulfill(json=[dict(team_id='fixture-team',athlete_id='a',location_id='s2')]);expect(labels(D)).to_contain_text('別拠点');assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  p.locator('#manageTab45').click();p.locator('#logout20').click();expect(root).to_be_empty();p.close();print('PASS locations, stopped, multi, pagination, combined filters, save refresh, failures, switch/logout',flush=True)
