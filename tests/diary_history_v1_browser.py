@@ -5,7 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI
-from training_planner_browser import login
+from training_planner_browser import login,TEST_TIME
 root=Path(sys.argv[1]).resolve()
 base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'beta' in str(root) else 'https://example.invalid'
 class API(DiaryCalendarAPI):
@@ -61,7 +61,7 @@ def mount(b,role):
    if f.is_file() and f.parent==root:return r.fulfill(path=f,content_type='text/javascript' if f.suffix=='.mjs' else None)
   r.abort()
  p.route('**/*',route);p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')")
- p.goto(base);login(p);p.locator('#recordsTab49').click()
+ p.clock.set_fixed_time(TEST_TIME);p.goto(base);login(p);p.locator('#recordsTab49').click()
  n=p.locator('#member22 .family-diary-v1').first;n.locator(':scope > summary').click()
  return p,a,n
 def parent(b):
@@ -88,7 +88,17 @@ def parent(b):
  print('PASS parent 65 same-day history, 30/60/65 focus, scope/dup/boundary/403/503/health error, sibling/tab/logout, read only, 320px125%')
 def athlete(b):
  p,a,n=mount(b,'athlete');cards=n.locator('.family-diary-card-v1');more=n.get_by_role('button',name='以前の日誌を30件表示');refresh=n.get_by_role('button',name='日誌を再取得')
- expect(cards).to_have_count(30);more.click();expect(cards).to_have_count(60)
+ expect(cards).to_have_count(30)
+ # Opening the editor in the calendar keeps the records details open but
+ # hidden. Re-entering Records must reload history without another toggle.
+ p.locator('#scheduleTab49').click()
+ cal=p.locator('#seasonSchedule037');cal.locator('[data-log-date="2026-12-11"]').click()
+ cal.get_by_role('button',name='練習日誌を書く',exact=True).click()
+ expect(cal.locator('[data-entry]')).to_be_visible()
+ expect(n).to_have_attribute('open','');expect(n).to_be_hidden()
+ p.locator('#recordsTab49').click();expect(cards).to_have_count(30)
+ expect(cards.first).to_contain_text('架空メニュー65')
+ more.click();expect(cards).to_have_count(60)
  card=cards.nth(30);card.get_by_role('button',name='編集',exact=True).click();editor=card.locator('form.diary-history-edit-v1');editor.locator('textarea').first.fill('編集中の架空日誌')
  expect(more).to_be_disabled();expect(refresh).to_be_disabled();before=len(a.history_calls);p.locator('#homeTab45').click();p.locator('#recordsTab49').click();expect(editor.locator('textarea').first).to_have_value('編集中の架空日誌');assert len(a.history_calls)==before
  editor.get_by_role('button',name='取消',exact=True).click();expect(more).to_be_enabled();more.click();expect(cards).to_have_count(65)

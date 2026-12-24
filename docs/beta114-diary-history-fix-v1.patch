@@ -1,0 +1,20 @@
+diff --git a/dist/index.html b/dist/index.html
+index f592ab7..42f920c 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -767 +767 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新113）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新114）</footer>
+@@ -2483,0 +2484 @@ function updateMemberTab035(panel,tab){
++  const wasHidden=detail.hidden;
+@@ -2485,0 +2487,3 @@ function updateMemberTab035(panel,tab){
++  // The calendar moves the diary editor into its own panel and opens the
++  // hidden diary details. Returning to Records does not fire another toggle.
++  else if(wasHidden&&detail.open)detail.writer89?.reload();
+diff --git a/dist/sw.js b/dist/sw.js
+index 58fa690..6a607e1 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui113", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui114", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";

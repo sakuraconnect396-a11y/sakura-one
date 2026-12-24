@@ -2175,8 +2175,12 @@ function updateMemberTab035(panel,tab){
  for(const detail of panel.querySelectorAll(':scope > details, :scope > [data-parent-athlete] > details')){
   const schedule=/出欠|振替/.test(detail.firstElementChild.textContent);
   if(tab!=='records'&&detail.hasAttribute('data-reflection052')){detail.open=false;detail.lastElementChild.replaceChildren();}
+  const wasHidden=detail.hidden;
   detail.hidden=tab!==(schedule?'schedule':'records')||detail.hasAttribute('data-team-fee039')&&teamSettings039.get(detail.dataset.teamFee039)?.show_fees===false;
   if(detail.hidden)clearParentView035.get(detail)?.();
+  // The calendar moves the diary editor into its own panel and opens the
+  // hidden diary details. Returning to Records does not fire another toggle.
+  else if(wasHidden&&detail.open)detail.writer89?.reload();
  }
 }
 let reflectionFeedbackPending052=new Map(),reflectionSavePending052=new Map(),reflectionSettingsPending052=new Map(),reflectionPrivacyPending052=new Map(),reflectionDeadlinePending052=new Map(),reflectionAssignmentPending052=new Map();

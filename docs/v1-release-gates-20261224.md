@@ -56,3 +56,6 @@
 
 ## 11:45回／11:55 β113実月謝機能接続
 実β既存3段階の205構成と独立native参照完全一致。既存権限・月謝通知は保護者限定の現live仕様を維持、nativeの6段階guardと既存架空行保全、PGlite月謝/RLS/親子/既存請求保護を新規確認。実β専用DBに stage4–9 を各atomic before/after＋実role RLS active/非所属/匿名拒否条件で適用し、全6段階SUCCESS・最終216構成 16c3f1384a5c48f080741a8faadb69a4。実価格/割当/発行/受領行は変更せず、本番/通常公開/費用変更なし。β113公開成功。管理→月謝管理・兄弟割、コース/選手設定/価格/期限/兄弟割/確認、親子同期。最新実画面の架空7操作合格、HTTP200/footer113・SW/fee/rank module一致、実匿名REST401。実利用者ログイン/実機、実請求・支払い操作は未検証。本人へ通知済。適用済SQL再実行不可。PR #113に検証コードと証跡を引継ぐ。
+
+## 12:15回　予定→記録の日誌履歴を再取得
+PR #113 1bbc4c3の11 workflow中9成功、Reflection browserとDiary real Auth browserの2失敗。履歴fixtureに実APIと同じ team_id/athlete_id、日付/ID降順、変更対象IDの照合を追加。実Authで予定から日誌作成後に記録へ戻ると、hidden中に開いたdetailsには再度toggleが発火せず履歴が空になる問題を確認。表示切替時に開いた本人日誌だけ再取得する修正。家族の閲覧と未保存編集の保持・スコープ/403/503拒否・既存データ維持を変更しない。架空Chromiumで65件の履歴/記録移動、旧体調/練習前疲労度、旧日誌の編集・取消、親兄弟切替を確認。実β113から限定変更を再現するscripts/activate_beta114_diary_history_v1.py（index/swのみ）とdocs/beta114-diary-history-fix-v1.patch。実Auth/WebKit CIの再確認は新headを待つ。DB、費用、実選手データに変更なし。
