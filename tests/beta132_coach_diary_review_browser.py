@@ -80,7 +80,7 @@ def member(b,role):
  expect(p.locator('#diary39')).to_be_hidden();n=p.locator('#member22 .family-diary-v1').first;n.locator(':scope > summary').click()
  cards=n.locator('.family-diary-card-v1');expect(cards).to_have_count(30)
  if role=='athlete':
-  first=cards.first;first.get_by_text('コーチのコメント・返信',exact=True).click()
+  first=cards.first;first.locator('.diary-sheet-toggle134').click();first.get_by_text('コーチのコメント・返信',exact=True).click()
   expect(first.get_by_text('架空のコーチコメント',exact=True)).to_be_visible()
   expect(first.get_by_role('button',name='コメントを編集')).to_have_count(0)
   expect(first.get_by_role('button',name='編集',exact=True)).to_be_visible()

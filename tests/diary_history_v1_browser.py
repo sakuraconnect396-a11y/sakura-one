@@ -67,10 +67,10 @@ def mount(b,role):
 def parent(b):
  p,a,n=mount(b,'parent');cards=n.locator('.family-diary-card-v1');more=n.get_by_role('button',name='以前の日誌を30件表示');refresh=n.get_by_role('button',name='日誌を再取得')
  expect(cards).to_have_count(30);expect(cards.first).to_contain_text('架空メニュー65');expect(cards.first).to_contain_text('架空感想65');expect(cards.first).to_contain_text('実走距離 0 km');expect(cards.first).to_contain_text('練習時間 0分');expect(cards.nth(1)).not_to_contain_text('実走距離')
- cards.first.get_by_text('強度・練習環境など').click();expect(cards.first.get_by_text('練習前疲労度：0/10')).to_be_visible();expect(cards.first).not_to_contain_text('12345');expect(cards.nth(1)).not_to_contain_text('練習前疲労度')
+ cards.first.locator('.diary-sheet-toggle134').click();cards.first.get_by_text('強度・練習環境など').click();expect(cards.first.get_by_text('練習前疲労度：0/10')).to_be_visible();expect(cards.first).not_to_contain_text('12345');expect(cards.nth(1)).not_to_contain_text('練習前疲労度')
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  more.press('Enter');expect(cards).to_have_count(60);expect(cards.nth(30)).to_be_focused()
- assert cards.nth(29).locator('time').get_attribute('datetime')==cards.nth(30).locator('time').get_attribute('datetime')
+ assert cards.nth(29).locator('time').first.get_attribute('datetime')==cards.nth(30).locator('time').first.get_attribute('datetime')
  more.click();expect(cards).to_have_count(65);expect(more).to_be_hidden();expect(cards.last).to_contain_text('架空メニュー1');assert len(set(cards.evaluate_all('nodes=>nodes.map(n=>n.dataset.diaryHistoryId)')))==65
  expect(n.get_by_role('button',name='編集',exact=True)).to_have_count(0)
  for shape in ['scope','team','duplicate','boundary','empty']:
@@ -99,13 +99,13 @@ def athlete(b):
  p.locator('#recordsTab49').click();expect(cards).to_have_count(30)
  expect(cards.first).to_contain_text('架空メニュー65')
  more.click();expect(cards).to_have_count(60)
- card=cards.nth(30);card.get_by_role('button',name='編集',exact=True).click();editor=card.locator('form.diary-history-edit-v1');editor.locator('textarea').first.fill('編集中の架空日誌')
+ card=cards.nth(30);card.locator('.diary-sheet-toggle134').click();card.get_by_role('button',name='編集',exact=True).click();editor=card.locator('form.diary-history-edit-v1');editor.locator('textarea').first.fill('編集中の架空日誌')
  expect(more).to_be_disabled();expect(refresh).to_be_disabled();before=len(a.history_calls);p.locator('#homeTab45').click();p.locator('#recordsTab49').click();expect(editor.locator('textarea').first).to_have_value('編集中の架空日誌');assert len(a.history_calls)==before
  editor.get_by_role('button',name='取消',exact=True).click();expect(more).to_be_enabled();more.click();expect(cards).to_have_count(65)
- old=cards.last;old.get_by_role('button',name='編集',exact=True).click();editor=old.locator('form.diary-history-edit-v1');editor.locator('textarea').first.fill('過去の記録を変更');editor.get_by_role('button',name='変更を保存').click();expect(cards).to_have_count(30);assert len(a.edits)==1 and a.edits[0]['p_request_id']=='log-001'
+ old=cards.last;old.locator('.diary-sheet-toggle134').click();old.get_by_role('button',name='編集',exact=True).click();editor=old.locator('form.diary-history-edit-v1');editor.locator('textarea').first.fill('過去の記録を変更');editor.get_by_role('button',name='変更を保存').click();expect(cards).to_have_count(30);assert len(a.edits)==1 and a.edits[0]['p_request_id']=='log-001'
  more.click();expect(cards).to_have_count(60);more.click();expect(cards.last).to_contain_text('過去の記録を変更');assert len(a.edits)==1
  # Unknown deletion response: exact old log selected, pagination locked while pending, no repeat write.
- p.on('dialog',lambda d:d.accept());cards.last.get_by_role('button',name='日誌を削除').click();expect(refresh).to_be_disabled();assert a.deletes==['log-001'] and a.delete_held
+ p.on('dialog',lambda d:d.accept());cards.last.locator('.diary-sheet-toggle134').click();cards.last.get_by_role('button',name='日誌を削除').click();expect(refresh).to_be_disabled();assert a.deletes==['log-001'] and a.delete_held
  a.delete_held.fulfill(status=503,json={});expect(cards.last.get_by_text('削除を確認できませんでした。',exact=False)).to_be_visible();expect(refresh).to_be_enabled()
  refresh.click();expect(cards).to_have_count(30);more.click();expect(cards).to_have_count(60);more.click();expect(cards).to_have_count(64);expect(cards.last).not_to_contain_text('過去の記録を変更');assert a.deletes==['log-001']
  p.locator('#logout20').click();expect(p.locator('#member22')).to_be_empty();p.close()

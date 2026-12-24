@@ -81,7 +81,7 @@ def check_coach(b,root,beta):
     expect(teamDays.locator('[data-day]')).to_have_count(31)
     expect(teamDays.locator('[data-day="2026-12-09"] [data-team-menu-entry] summary').filter(has_text='ジョグ20分')).to_be_visible()
     menu=teamDays.locator('[data-day="2026-12-09"] [data-team-menu-entry]').filter(has_text='ジョグ20分')
-    menu.locator('summary').click();expect(menu.get_by_text('ジョグ20分',exact=True)).to_be_visible()
+    menu.locator('summary').click();expect(menu.locator(':scope > p').filter(has_text='ジョグ20分').last).to_be_visible()
     assert not api.reads
     picker.select_option('a')
     expect(teamDays).to_have_count(0)
