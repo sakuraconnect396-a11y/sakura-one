@@ -5,10 +5,7 @@ on:
     paths:
       - 'drafts/beta_chat_album*'
       - 'drafts/beta_album*'
-      - 'drafts/album-reader-v1.mjs'
-      - 'drafts/album-upload-v1.mjs'
-      - 'drafts/album-server-signature-v1.mjs'
-      - 'drafts/album-server-finalize-v1.mjs'
+      - 'drafts/album-*.mjs'
       - 'drafts/beta-promotion-manifest-v1.mjs'
       - 'scripts/promotion_*_v1.mjs'
       - 'scripts/*_beta_promotion_v1.mjs'
@@ -29,8 +26,8 @@ jobs:
       - name: Verify offline catalog comparison
         run: bash tests/test_v1_catalog_compare.sh
 
-      - name: Run private album reader unit tests
-        run: node --test tests/album-reader-v1.test.mjs tests/album-upload-v1.test.mjs tests/album-server-signature-v1.test.mjs tests/album-server-finalize-v1.test.mjs
+      - name: Run all isolated album candidate tests
+        run: node --test tests/album-*.test.mjs
 
       - name: Verify beta promotion continuity manifest
         run: node --test tests/beta-promotion-manifest-v1.test.mjs
