@@ -11,8 +11,8 @@ do $$ begin
  or exists(select 1 from storage.buckets where id='sakura-album-photos-v3')
  then raise exception 'Album catalog requires independent review';end if;
 end $$;
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('sakura-album-photos-v3','sakura-album-photos-v3',false,1048576,array['image/jpeg']);
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types,versioning_status)
+values('sakura-album-photos-v3','sakura-album-photos-v3',false,1048576,array['image/jpeg'],'DISABLED');
 create policy album_photo_store_read_guard_v3 on storage.objects as restrictive for select to public using(bucket_id<>'sakura-album-photos-v3');
 create policy album_photo_store_insert_guard_v3 on storage.objects as restrictive for insert to public with check(bucket_id<>'sakura-album-photos-v3');
 create policy album_photo_store_update_guard_v3 on storage.objects as restrictive for update to public using(bucket_id<>'sakura-album-photos-v3') with check(bucket_id<>'sakura-album-photos-v3');
@@ -52,6 +52,7 @@ revoke all on private.album_photo_gate_v3,private.album_photo_albums_v3,private.
 create function private.album_photo_scope_v3(actor uuid,sess uuid,t uuid,write_access boolean)
 returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from private.album_photo_gate_v3 where singleton and enabled)
+ and exists(select 1 from storage.buckets b where b.id='sakura-album-photos-v3' and b.public is false and b.versioning_status='DISABLED' and b.file_size_limit=1048576 and b.allowed_mime_types=array['image/jpeg'])
  and actor is not null and sess is not null and t is not null
  and exists(select 1 from auth.sessions s where s.user_id=actor and s.id=sess and (s.not_after is null or s.not_after>now()))
  and exists(select 1 from public.team_members m where m.team_id=t and m.user_id=actor and (
@@ -87,9 +88,9 @@ declare m private.album_photo_media_v3%rowtype; a private.album_photo_albums_v3%
  obj jsonb;v text;object_count bigint;g bigint;tb bigint;out_rows jsonb;last_row jsonb;
 begin
  if op is null or args is null or jsonb_typeof(args)<>'object' or length(args::text)>4096
- or op not in ('ready','rate','albums','create','list','capacity','reserve','begin','finalize','object','withdraw','release','expire')
+ or op not in ('ready','rate','albums','create','list','capacity','reserve','begin','finalize','object','upload_metadata','delete_probe','withdraw','release','expire')
  then raise exception 'Unavailable' using errcode='42501';end if;
- if not private.album_photo_scope_v3(actor,sess,t,op in ('create','capacity','reserve','begin','finalize','withdraw','release','expire')) then raise exception 'Unavailable' using errcode='42501';end if;
+ if not private.album_photo_scope_v3(actor,sess,t,op in ('create','capacity','reserve','begin','finalize','upload_metadata','delete_probe','withdraw','release','expire')) then raise exception 'Unavailable' using errcode='42501';end if;
  if op='ready' then
   return jsonb_build_object('available',true,'canManage',private.album_photo_scope_v3(actor,sess,t,true));
  elsif op='rate' then
@@ -154,11 +155,18 @@ begin
  end if;
  mid:=(args->>'id')::uuid;
  select * into m from private.album_photo_media_v3 x where x.id=mid and x.team_id=t and x.album_id=al for update;
- if not found or not private.album_photo_scope_v3(actor,sess,t,op in ('begin','finalize','withdraw','release')) then raise exception 'Unavailable' using errcode='42501';end if;
+ if not found or not private.album_photo_scope_v3(actor,sess,t,op in ('begin','finalize','upload_metadata','delete_probe','withdraw','release')) then raise exception 'Unavailable' using errcode='42501';end if;
  if op='begin' then
   if m.uploader<>actor or m.state<>'pending' or m.upload_started_at is not null or m.created_at<=now()-interval '1 hour' then return 'null'::jsonb;end if;
   update private.album_photo_media_v3 set upload_started_at=clock_timestamp() where id=mid;
   return jsonb_build_object('path',m.storage_path,'size',m.byte_size,'sha256',m.content_sha256);
+ elsif op='upload_metadata' then
+  if m.uploader<>actor or m.state<>'pending' or m.upload_started_at is null or m.created_at<=now()-interval '1 hour' then return 'null'::jsonb;end if;
+  select count(*) into object_count from storage.objects where bucket_id='sakura-album-photos-v3' and name=m.storage_path;
+  if object_count<>1 then return 'null'::jsonb;end if;
+  select version,metadata into v,obj from storage.objects where bucket_id='sakura-album-photos-v3' and name=m.storage_path;
+  if v is null or length(v) not between 1 and 256 or obj->>'size' is distinct from m.byte_size::text or obj->>'mimetype' is distinct from 'image/jpeg' then return 'null'::jsonb;end if;
+  return jsonb_build_object('id',m.id,'team',m.team_id,'album',m.album_id,'path',m.storage_path,'object_version',v,'byte_size',m.byte_size,'sha256',m.content_sha256);
  elsif op='finalize' then
   ver:=args->>'version';sha:=args->>'sha256';
   if m.uploader<>actor or m.state<>'pending' or m.upload_started_at is null or m.created_at<=now()-interval '1 hour'
@@ -180,6 +188,14 @@ begin
   if m.state not in ('ready','withdrawn') then return 'null'::jsonb;end if;
   if m.state='ready' then update private.album_photo_media_v3 set state='withdrawn',withdrawn_at=clock_timestamp(),withdrawn_by=actor where id=mid;end if;
   return jsonb_build_object('id',m.id,'path',m.storage_path,'version',m.object_version,'released',m.quota_released);
+ elsif op='delete_probe' then
+  if m.state<>'withdrawn' then return 'null'::jsonb;end if;
+  select count(*) into object_count from storage.objects where bucket_id='sakura-album-photos-v3' and name=m.storage_path;
+  if object_count=0 then return jsonb_build_object('id',m.id,'path',m.storage_path,'version',m.object_version,'absent',true);end if;
+  if object_count<>1 or m.quota_released then return 'null'::jsonb;end if;
+  select version,metadata into v,obj from storage.objects where bucket_id='sakura-album-photos-v3' and name=m.storage_path;
+  if v is distinct from m.object_version or obj->>'size' is distinct from m.byte_size::text or obj->>'mimetype' is distinct from 'image/jpeg' then return 'null'::jsonb;end if;
+  return jsonb_build_object('id',m.id,'path',m.storage_path,'version',v,'absent',false);
  elsif op='release' then
   -- For a completed immutable upload only, after trusted Storage deletion.
   -- The tombstone/unique path remains; begin and finalize can never reopen.

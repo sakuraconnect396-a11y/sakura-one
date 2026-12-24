@@ -14,7 +14,7 @@ with rel as (
  or (r.key='public.parent_links' and attname in ('team_id','athlete_id','parent_user_id'))
  or (r.key='public.team_note_images_v1' and attname in ('byte_size','quota_released'))
  or (r.key='storage.objects' and attname in ('bucket_id','name','metadata','version'))
- or (r.key='storage.buckets' and attname in ('id','name','public','file_size_limit','allowed_mime_types'))
+ or (r.key='storage.buckets' and attname in ('id','name','public','file_size_limit','allowed_mime_types','versioning_status'))
  or (r.key='auth.sessions' and attname in ('id','user_id','not_after'))
 ), functions as (
  select n.nspname||'.'||p.proname||'('||oidvectortypes(p.proargtypes)||')' key,

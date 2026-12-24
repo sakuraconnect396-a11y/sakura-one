@@ -13,9 +13,11 @@ with tempfile.TemporaryDirectory(prefix='album-photo-beta-native-') as d:
  sys.path.insert(0,str(ROOT/'scripts'))
  from generate_note_image_15_v1 import functions
  c.execute('update private.note_image_edge_gate_v1 set enabled=true where singleton;'+functions())
+ # Current provider column verified read-only: default DISABLED, non-null text.
+ c.execute("alter table storage.buckets add column versioning_status text not null default 'DISABLED';")
  before=c.snapshot(p/'before.json')
  old_sql=R.SQL;R.SQL=(ROOT/'scripts/album_photo_dependency_catalog_v3.sql').read_text().strip()
- dep=c.digest(p/'dependency.digest').replace('\t',':');print('album dependency digest',dep,flush=True);assert dep=='42:d71668f5c334ae0a547e175b67a3cd06',dep
+ dep=c.digest(p/'dependency.digest').replace('\t',':');print('album dependency digest',dep,flush=True);assert dep=='43:fbb8b98d12e9d9db87035a6a8a0a3340',dep
  R.SQL=old_sql
  draft=(ROOT/'drafts/album_photo_beta_live_candidate_v3.sql').read_text()
  c.execute(draft,'Isolated fixture required')
