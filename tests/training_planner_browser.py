@@ -121,7 +121,7 @@ class TrainingApi:
             team = parse_qs(url.query)["team_id"][0].removeprefix("eq.")
             rows = self.athletes[team]
             query = parse_qs(url.query)
-            if query.get("select") == ["id,name,grade,event,status,competition_category"]:
+            if query.get("select") in (["id,name,grade,event,status,competition_category"],["id,name,grade,event,status,competition_category,user_id,team_id"]):
                 assert self.role == "coach"
                 assert query["order"] == ["name.asc,id.asc"]
                 assert query["limit"] == ["200"]
@@ -137,7 +137,7 @@ class TrainingApi:
                              status="graduated" if i == 1003 else "withdrawn" if i == 1002 else "active")
                         for i in range(1, 1004)
                     ]
-                route.fulfill(json=rows[offset:offset + 200])
+                route.fulfill(json=[dict(r,team_id=team,user_id=r.get("user_id")) for r in rows[offset:offset+200]] if "user_id,team_id" in query["select"][0] else rows[offset:offset+200])
                 return
             if query.get("select") == ["id"] and "id" in query:
                 athlete_id = query["id"][0].removeprefix("eq.")
@@ -180,6 +180,9 @@ class TrainingApi:
             route.fulfill(json=rows)
         elif url.path == "/rest/v1/parent_links":
             filters = parse_qs(url.query)
+            if filters.get("select")==["team_id,athlete_id"]:
+                assert self.role=="coach" and filters.get("order")==["athlete_id.asc,parent_user_id.asc"]
+                return route.fulfill(json=[])
             assert filters["parent_user_id"] == ["eq.fixture-user"]
             ids = ["a"] + (["sibling"] if self.linked_sibling else [])
             route.fulfill(json=[{"athlete_id": athlete_id} for athlete_id in ids]
