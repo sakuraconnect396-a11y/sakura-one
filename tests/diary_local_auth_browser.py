@@ -534,10 +534,14 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     form.get_by_label("1500m", exact=True).check()
     form.get_by_label("目標記録").fill("4:30")
     form.get_by_role("button", name="予定を保存").tap()
-    expect(calendar.get_by_text("目標記録：4:30")).to_be_visible()
-    expect(calendar.get_by_text("出場種目：800m、1500m")).to_be_visible()
-    calendar.get_by_role("button", name="2026-12-15 1件").tap()
-    expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    # Competition is deliberately separate from the daily diary calendar.
+    meet = calendar.locator("details[data-meet-event]").filter(has_text="3拠点のチーム大会")
+    expect(meet).to_have_count(1)
+    if not meet.evaluate("el=>el.open"):
+        meet.locator(":scope > summary").tap()
+    expect(meet.get_by_text("目標記録：4:30")).to_be_visible()
+    expect(meet.get_by_text("出場種目：800m、1500m")).to_be_visible()
+    expect(meet.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
     calendar.get_by_text("遠征・合宿の案内", exact=True).tap()
     calendar.get_by_label("集合場所").fill("架空の集合場所")
     calendar.get_by_role("button", name="遠征・合宿の案内を保存").tap()

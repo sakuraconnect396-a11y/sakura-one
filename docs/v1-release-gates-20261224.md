@@ -53,3 +53,6 @@
 
 ## 11:24–11:34 本人再指示／ランキング実β112反映
 独立repo schemaとレビュー済みprovider/日誌guard/権限の差分をreplayし実β234構成に完全一致。nativeのatomic guard、実PostgREST JWTの明示RPC権限、PGlite RLSと実画面の試験合格。native runnerのRLS自体は空sentinelでも拒否されない異常を確認し証明扱いせず、実βのread-only RLS active確認と**同一atomic transaction内の実ロール・RLS・架空非所属/匿名拒否・新2表空のsentinel**で全検証成功時のみ適用。既存行の変更・削除なし、旧rankingのauthenticated EXECUTEだけ撤回、初期非公開。実β後278構成 3d5de5846148fbbb743c320914416c28 完全一致、実匿名REST 401。実β112の記録→チームランキング→選手へのランキング公開設定を公開、既存全員集計を維持。実利用者でのログイン/実機確認未実施。通常公開/本番DB・料金・他機能変更なし。PC完全バックアップ最新版は未確認であり、こちらでは作らず非破壊の限定DDLで進めた。詳細 `docs/ranking-release-plan-v1.md`。
+
+## 11:45回／11:55 β113実月謝機能接続
+実β既存3段階の205構成と独立native参照完全一致。既存権限・月謝通知は保護者限定の現live仕様を維持、nativeの6段階guardと既存架空行保全、PGlite月謝/RLS/親子/既存請求保護を新規確認。実β専用DBに stage4–9 を各atomic before/after＋実role RLS active/非所属/匿名拒否条件で適用し、全6段階SUCCESS・最終216構成 16c3f1384a5c48f080741a8faadb69a4。実価格/割当/発行/受領行は変更せず、本番/通常公開/費用変更なし。β113公開成功。管理→月謝管理・兄弟割、コース/選手設定/価格/期限/兄弟割/確認、親子同期。最新実画面の架空7操作合格、HTTP200/footer113・SW/fee/rank module一致、実匿名REST401。実利用者ログイン/実機、実請求・支払い操作は未検証。本人へ通知済。適用済SQL再実行不可。PR #113に検証コードと証跡を引継ぐ。
