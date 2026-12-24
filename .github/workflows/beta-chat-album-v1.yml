@@ -17,7 +17,7 @@ permissions:
   contents: read
 jobs:
   rehearsal:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
         run: node --test tests/album-*.test.mjs
 
       - name: Install isolated Chromium
-        run: tests/reflection-052/node_modules/.bin/playwright install chromium
+        run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium
 
       - name: Verify team album mobile gallery
         run: node tests/album_photo_gallery_browser_v3.mjs
