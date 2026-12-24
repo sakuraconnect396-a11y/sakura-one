@@ -137,6 +137,29 @@ begin
  update private.chat_push_config_v1 set vapid_public_key=p_public where singleton;
  return true;
 end $$;
+-- Browser-visible status is intentionally non-sensitive. Only a currently
+-- authorized coach can see the operator-gated setup action; no key/device IDs.
+create function public.chat_push_sender_state_v1(p_team uuid)
+returns text language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=auth.uid();sid uuid;role_name text;ctl private.chat_push_sender_control_v1%rowtype;cfg private.chat_push_config_v1%rowtype;
+begin
+ begin sid:=(auth.jwt()->>'session_id')::uuid;exception when invalid_text_representation then sid:=null;end;
+ if actor is null or sid is null or p_team is null or not private.chat_push_session_valid_v1(actor,sid) then raise exception 'Session required' using errcode='42501';end if;
+ role_name:=private.team_message_role_052(p_team,actor);if role_name is null then raise exception 'Membership required' using errcode='42501';end if;
+ select * into ctl from private.chat_push_sender_control_v1 where singleton;
+ select * into cfg from private.chat_push_config_v1 where singleton;
+ if ctl.enabled and cfg.enabled and ctl.vault_key_id is not null and cfg.vapid_public_key is not null then return 'ready';end if;
+ if role_name is distinct from 'coach' then return 'pending';end if;
+ if ctl.vault_key_id is not null and cfg.vapid_public_key is not null then return 'prepared';end if;
+ if ctl.bootstrap_requested and not ctl.enabled and not cfg.enabled and cfg.vapid_public_key is null and ctl.vault_key_id is null then
+  if ctl.bootstrap_ticket is null then return 'setup';end if;
+  if ctl.bootstrap_at>=now()-interval '90 seconds' then return 'preparing';end if;
+  return 'review';
+ end if;
+ return 'pending';
+end $$;
+revoke all on function public.chat_push_sender_state_v1(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.chat_push_sender_state_v1(uuid) to authenticated;
 revoke all on function private.chat_push_sender_owns_v1(uuid,uuid,uuid,uuid),public.begin_chat_push_sender_v1(uuid,uuid,uuid,uuid),
  public.claim_chat_push_sender_v1(uuid,integer),public.authorize_chat_push_sender_v1(uuid,uuid),public.begin_chat_push_sender_bootstrap_v1(uuid,uuid,uuid),
  public.finish_chat_push_sender_bootstrap_v1(uuid,uuid,uuid,uuid,text,text) from public,anon,authenticated,service_role;

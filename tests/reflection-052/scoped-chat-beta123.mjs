@@ -15,7 +15,7 @@ const origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site';
 try{
  await cp(source,out,{recursive:true});
  const p=join(out,'index.html');let html=await readFile(p,'utf8');
- const rosterCandidate=html.includes('chat-recipient-roster-v1');
+ const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
  assert.ok(html.includes("location.origin==='https://sakura-one-beta.sproutingchicory65.chatgpt.site'&&base==='https://ueyiqauadzsghsvwchhj.supabase.co'"));
  // All external HTTP is intercepted;
  // no session, user account, receipt or real message is sent to any backend.
@@ -26,7 +26,7 @@ try{
    const page=await browser.newPage({...devices[device],viewport:{width:320,height:800},serviceWorkers:'block'});
    page.setDefaultTimeout(9000);
    const sends=[],replies=[],stored=new Map(),receipts=new Map(),checks=[],errors=[],rosterCalls=[];
-   let rosterFail=false,holdRoster=null;
+   let rosterFail=false,holdRoster=null;let senderState='setup',bootstrapCalls=0,wakeCalls=[];
    const readIds=new Map(),markRequests=[];
    let loseReadAck=false,failReadback=false,overrideUnread=null,failUnread=false,totalCalls=0;
    const readFor=role=>{if(!readIds.has(role))readIds.set(role,new Set());return readIds.get(role);};
@@ -69,6 +69,11 @@ try{
       if(settingPatchFail){settingPatchFail=false;settingReadFail=true;return route.fulfill({status:503,json:{}});}
      }else if(settingReadFail)return route.fulfill({status:503,json:{}});
      data=[{id,direct_chat_enabled:id===team?directEnabled:otherDirect}];
+    }else if(u.pathname.endsWith('/chat_push_sender_state_v1')&&senderCandidate){assert.ok([team,other].includes(body.p_team));data=role==='coach'||senderState==='ready'?senderState:'pending';
+    }else if(u.pathname.endsWith('/chat_push_device_v1')&&senderCandidate){assert.equal(body.action,'status');data={ready:false,public_key:null,enabled:false};
+    }else if(u.pathname==='/functions/v1/chat-push-sender-v1'&&senderCandidate){
+     if(body.action==='bootstrap'){assert.equal(role,'coach');assert.deepEqual(body,{action:'bootstrap',team});assert.equal(senderState,'setup');bootstrapCalls++;senderState='prepared';return route.fulfill({status:503,json:{}});}
+     assert.equal(body.action,'wake');assert.equal(senderState,'ready');assert.deepEqual(Object.keys(body).sort(),['action','message','team']);assert.equal(body.team,team);assert.equal(receipts.get(body.message),role);wakeCalls.push({role,...body});return route.fulfill({status:503,json:{}});
     }else if(u.pathname.endsWith('/team_note_audience_ready_v1')){data=true;
     }else if(u.pathname.endsWith('/list_legacy_team_chat_v1')){
      if(failHistory)return route.fulfill({status:503,json:{}});
@@ -164,6 +169,11 @@ try{
    };
    await page.goto(origin);await page.addStyleTag({content:'html{font-size:125%}'});
    await login('coach');
+   if(senderCandidate){const push=page.locator('#chatPushPanelV1');await push.locator('summary').click();const setup=push.locator('#chatPushSetupV1');
+    const prepare=setup.getByRole('button',{name:'通知機能を準備する'});await prepare.waitFor();await prepare.click();await setup.getByText(/準備結果は未確認/).waitFor();assert.equal(bootstrapCalls,1);assert.ok(await prepare.isHidden());
+    await setup.getByRole('button',{name:'準備状況を確認する'}).click();await setup.getByText(/通知機能の準備ができました/).waitFor();assert.equal(bootstrapCalls,1);assert.ok(await prepare.isHidden());
+    senderState='ready';await setup.getByRole('button',{name:'準備状況を確認する'}).click();await setup.getByText(/チームの通知機能は利用できます/).waitFor();await push.locator('summary').click();
+   }
    const panel=page.locator('#scopedChatV1'),kind=panel.getByLabel('送信先の種類'),subject=panel.getByLabel('個人または拠点'),
     verify=panel.getByRole('button',{name:'宛先を確認する'}),send=panel.getByRole('button',{name:'確認した宛先へ送信'});
    const old=page.locator('#teamChat052'), oldSend=old.getByRole('button',{name:'チーム全体に送信'}),
@@ -253,7 +263,9 @@ try{
    await panel.getByLabel('チャットのチーム').selectOption(other);
    assert.equal(await panel.getByRole('button',{name:'送信結果を確認する',exact:true}).count(),0);
    await panel.getByLabel('チャットのチーム').selectOption(team);
-   await panel.getByRole('button',{name:'送信結果を確認する',exact:true}).click();
+   const wakeCoach=senderCandidate?page.waitForRequest(r=>r.url().endsWith('/functions/v1/chat-push-sender-v1')&&r.postDataJSON()?.action==='wake'):null;
+   if(senderCandidate)assert.equal(wakeCalls.length,0);
+   await panel.getByRole('button',{name:'送信結果を確認する',exact:true}).click();if(wakeCoach)await wakeCoach;
    await panel.getByText('送信済みと確認できました。もう一度送る必要はありません。',{exact:true}).waitFor();
    assert.equal(stored.size,1);assert.equal(sends.length,2);assert.equal(checks.length,1);
    await panel.getByText('架空の送信',{exact:true}).waitFor();
@@ -268,6 +280,7 @@ try{
    await page.locator('#contactTab49').click();await panel.getByText('架空の送信',{exact:true}).waitFor();
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
    directEnabled=false;await login('parent');
+   if(senderCandidate){const push=page.locator('#chatPushPanelV1');await push.locator('summary').click();assert.equal(await push.locator('#chatPushSetupV1 button').count(),0);await push.locator('summary').click();}
    await panel.getByText('現在の設定：OFF（個別連絡なし）',{exact:true}).waitFor();
    await panel.getByText('架空の一斉連絡',{exact:true}).waitFor();
    await panel.getByText('このチームの未読：1件',{exact:true}).waitFor();
@@ -295,12 +308,14 @@ try{
    await panel.getByRole('button',{name:'送信結果を確認する',exact:true}).click();
    await panel.getByText(/送信済みの記録を確認できませんでした/).waitFor();
    assert.equal(replies.length,1);
-   await panel.getByRole('button',{name:'同じ内容・宛先で再試行する',exact:true}).click();
+   const wakeParent=senderCandidate?page.waitForRequest(r=>r.url().endsWith('/functions/v1/chat-push-sender-v1')&&r.postDataJSON()?.action==='wake'):null;
+   await panel.getByRole('button',{name:'同じ内容・宛先で再試行する',exact:true}).click();if(wakeParent)await wakeParent;
    await panel.getByText('送信済みと確認できました。',{exact:true}).waitFor();
    assert.equal(replies.length,2);
    assert.equal(await panel.getByText('このグループに返信',{exact:true}).count(),0);
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
    await login('athlete');
+   if(senderCandidate){const push=page.locator('#chatPushPanelV1');await push.locator('summary').click();assert.equal(await push.locator('#chatPushSetupV1 button').count(),0);await push.locator('summary').click();}
    await panel.getByText('このチームの未読：2件',{exact:true}).waitFor();
    failReadback=true;
    await panel.getByRole('button',{name:'このページの未読を既読にする'}).click();
@@ -318,7 +333,8 @@ try{
    await discussion.getByRole('button',{name:'グループ返信の宛先を確認'}).click();
    await discussion.getByText(/このグループだけに返信します：2人/).waitFor();
    await answer.click();
-   await discussion.getByText(/返信結果を確認できません/).waitFor();await panel.getByRole('button',{name:'送信結果を確認する',exact:true}).click();await panel.getByText('送信済みと確認できました。もう一度送る必要はありません。',{exact:true}).waitFor();assert.equal(checks.length,3);
+   await discussion.getByText(/返信結果を確認できません/).waitFor();const wakeAthlete=senderCandidate?page.waitForRequest(r=>r.url().endsWith('/functions/v1/chat-push-sender-v1')&&r.postDataJSON()?.action==='wake'):null;await panel.getByRole('button',{name:'送信結果を確認する',exact:true}).click();if(wakeAthlete)await wakeAthlete;await panel.getByText('送信済みと確認できました。もう一度送る必要はありません。',{exact:true}).waitFor();assert.equal(checks.length,3);
+   if(senderCandidate){assert.equal(bootstrapCalls,1);assert.deepEqual(wakeCalls.map(w=>w.role),['coach','parent','athlete']);assert.equal(new Set(wakeCalls.map(w=>w.message)).size,3);}
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
    await login('coach');
    await panel.getByText('選手グループへの返信',{exact:true}).waitFor();

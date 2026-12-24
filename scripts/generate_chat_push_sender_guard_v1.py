@@ -34,6 +34,7 @@ do $auth$ begin
  if current_user<>'authenticated' or not row_security_active('private.chat_push_devices_v1'::regclass) or not row_security_active('private.chat_push_tickets_v1'::regclass)
  or not row_security_active('private.chat_push_sender_control_v1'::regclass) or not row_security_active('private.chat_push_sender_runs_v1'::regclass) then raise exception 'Push RLS inactive';end if;
  begin perform public.chat_push_device_v1('status');raise exception 'Invalid session accepted';exception when insufficient_privilege then null;end;
+ begin perform public.chat_push_sender_state_v1('00000000-0000-0000-0000-000000000000');raise exception 'Invalid sender state accepted';exception when insufficient_privilege then null;end;
  if has_table_privilege(current_user,'private.chat_push_devices_v1','select') or has_table_privilege(current_user,'private.chat_push_sender_runs_v1','select')
  or has_function_privilege(current_user,'public.begin_chat_push_sender_v1(uuid,uuid,uuid,uuid)','execute')
  or has_function_privilege(current_user,'public.claim_chat_push_sender_v1(uuid,integer)','execute')
@@ -45,6 +46,7 @@ reset role;
 set local role anon;
 do $anon$ begin
  begin perform public.chat_push_device_v1('status');raise exception 'Anon status accepted';exception when insufficient_privilege then null;end;
+ begin perform public.chat_push_sender_state_v1('00000000-0000-0000-0000-000000000000');raise exception 'Anon sender state accepted';exception when insufficient_privilege then null;end;
  if has_function_privilege(current_user,'public.begin_chat_push_sender_v1(uuid,uuid,uuid,uuid)','execute')
  or has_function_privilege(current_user,'public.claim_chat_push_sender_v1(uuid,integer)','execute')
  or has_function_privilege(current_user,'public.authorize_chat_push_sender_v1(uuid,uuid)','execute')

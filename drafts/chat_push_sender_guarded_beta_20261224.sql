@@ -424,6 +424,29 @@ begin
  update private.chat_push_config_v1 set vapid_public_key=p_public where singleton;
  return true;
 end $$;
+-- Browser-visible status is intentionally non-sensitive. Only a currently
+-- authorized coach can see the operator-gated setup action; no key/device IDs.
+create function public.chat_push_sender_state_v1(p_team uuid)
+returns text language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=auth.uid();sid uuid;role_name text;ctl private.chat_push_sender_control_v1%rowtype;cfg private.chat_push_config_v1%rowtype;
+begin
+ begin sid:=(auth.jwt()->>'session_id')::uuid;exception when invalid_text_representation then sid:=null;end;
+ if actor is null or sid is null or p_team is null or not private.chat_push_session_valid_v1(actor,sid) then raise exception 'Session required' using errcode='42501';end if;
+ role_name:=private.team_message_role_052(p_team,actor);if role_name is null then raise exception 'Membership required' using errcode='42501';end if;
+ select * into ctl from private.chat_push_sender_control_v1 where singleton;
+ select * into cfg from private.chat_push_config_v1 where singleton;
+ if ctl.enabled and cfg.enabled and ctl.vault_key_id is not null and cfg.vapid_public_key is not null then return 'ready';end if;
+ if role_name is distinct from 'coach' then return 'pending';end if;
+ if ctl.vault_key_id is not null and cfg.vapid_public_key is not null then return 'prepared';end if;
+ if ctl.bootstrap_requested and not ctl.enabled and not cfg.enabled and cfg.vapid_public_key is null and ctl.vault_key_id is null then
+  if ctl.bootstrap_ticket is null then return 'setup';end if;
+  if ctl.bootstrap_at>=now()-interval '90 seconds' then return 'preparing';end if;
+  return 'review';
+ end if;
+ return 'pending';
+end $$;
+revoke all on function public.chat_push_sender_state_v1(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.chat_push_sender_state_v1(uuid) to authenticated;
 revoke all on function private.chat_push_sender_owns_v1(uuid,uuid,uuid,uuid),public.begin_chat_push_sender_v1(uuid,uuid,uuid,uuid),
  public.claim_chat_push_sender_v1(uuid,integer),public.authorize_chat_push_sender_v1(uuid,uuid),public.begin_chat_push_sender_bootstrap_v1(uuid,uuid,uuid),
  public.finish_chat_push_sender_bootstrap_v1(uuid,uuid,uuid,uuid,text,text) from public,anon,authenticated,service_role;
@@ -513,7 +536,7 @@ with rels as (
  select 'role:'||rolname,jsonb_build_object('superuser',rolsuper,'bypass_rls',rolbypassrls,'create_role',rolcreaterole,'inherit',rolinherit)
  from pg_roles where rolname in ('anon','authenticated')
 )
-select component,contract from components order by component collate "C") s) is distinct from '299:6713c1aaaba33986b0c2ed557f789aad' then raise exception 'Chat push sender catalog mismatch: after';end if;
+select component,contract from components order by component collate "C") s) is distinct from '300:369654c40c93ff07f492035319041578' then raise exception 'Chat push sender catalog mismatch: after';end if;
 end $sender_guard$;
 
 do $owner$ begin
@@ -531,6 +554,7 @@ do $auth$ begin
  if current_user<>'authenticated' or not row_security_active('private.chat_push_devices_v1'::regclass) or not row_security_active('private.chat_push_tickets_v1'::regclass)
  or not row_security_active('private.chat_push_sender_control_v1'::regclass) or not row_security_active('private.chat_push_sender_runs_v1'::regclass) then raise exception 'Push RLS inactive';end if;
  begin perform public.chat_push_device_v1('status');raise exception 'Invalid session accepted';exception when insufficient_privilege then null;end;
+ begin perform public.chat_push_sender_state_v1('00000000-0000-0000-0000-000000000000');raise exception 'Invalid sender state accepted';exception when insufficient_privilege then null;end;
  if has_table_privilege(current_user,'private.chat_push_devices_v1','select') or has_table_privilege(current_user,'private.chat_push_sender_runs_v1','select')
  or has_function_privilege(current_user,'public.begin_chat_push_sender_v1(uuid,uuid,uuid,uuid)','execute')
  or has_function_privilege(current_user,'public.claim_chat_push_sender_v1(uuid,integer)','execute')
@@ -542,6 +566,7 @@ reset role;
 set local role anon;
 do $anon$ begin
  begin perform public.chat_push_device_v1('status');raise exception 'Anon status accepted';exception when insufficient_privilege then null;end;
+ begin perform public.chat_push_sender_state_v1('00000000-0000-0000-0000-000000000000');raise exception 'Anon sender state accepted';exception when insufficient_privilege then null;end;
  if has_function_privilege(current_user,'public.begin_chat_push_sender_v1(uuid,uuid,uuid,uuid)','execute')
  or has_function_privilege(current_user,'public.claim_chat_push_sender_v1(uuid,integer)','execute')
  or has_function_privilege(current_user,'public.authorize_chat_push_sender_v1(uuid,uuid)','execute')
