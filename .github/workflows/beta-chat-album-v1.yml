@@ -7,7 +7,7 @@ on:
       - 'drafts/beta_album*'
       - 'drafts/album-*.mjs'
       - 'drafts/beta-promotion-manifest-v1.mjs'
-      - 'scripts/check_album_subject_consent_v2.sh'
+      - 'scripts/check_album_team_photo_v3.sh'
       - 'scripts/promotion_*_v1.mjs'
       - 'scripts/*_beta_promotion_v1.mjs'
       - 'drafts/chat-transport-v1.mjs'
@@ -24,11 +24,14 @@ jobs:
       - name: Run disposable PostgreSQL rehearsal
         run: bash tests/run_beta_chat_album_isolated.sh
 
-      - name: Verify subject-specific album consent in disposable database
-        run: bash scripts/check_album_subject_consent_v2.sh "$(pg_config --bindir)"
+      - name: Verify team-only photo access in disposable database
+        run: bash scripts/check_album_team_photo_v3.sh "$(pg_config --bindir)"
 
       - name: Verify offline catalog comparison
         run: bash tests/test_v1_catalog_compare.sh
+
+      - name: Install pinned JPEG fixture dependency
+        run: npm ci --prefix tests/reflection-052 --ignore-scripts --no-audit --no-fund
 
       - name: Run all isolated album candidate tests
         run: node --test tests/album-*.test.mjs

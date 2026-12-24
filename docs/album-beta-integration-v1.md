@@ -26,3 +26,13 @@ The isolated session adapter accepts an authenticated Supabase client and a trus
 - 同じteam advisory lockで同意変更とfinalizeを直列化。native TCP 3接続の競合試験（撤回が先→finalize拒否、finalizeが先→撤回後metadata不可・同一finalize再試行拒否）**合格**。Node pg 8.13.1を隔離一時領域に固定して使用した。
 - 再現：`bash scripts/check_album_subject_consent_v2.sh /absolute/pg/bin [/absolute/node_modules/pg]`。第2引数を渡すと競合試験も実施。CIの既存albumワークフローにSQL負試験を追加。
 - **残り**：実JPEG/動画の型・容量・ハッシュ/不可変versionを検証する信頼済workerと、閲覧権限を取得時とバイト返却直前に再確認する認証付きプレビュー（signed URLを返さない）、アップロードと削除フェンス、公開先/対象指定・同意管理UI、複数画像選択/容量表示/ページング、実機/実Storage/最新PCバックアップと復元。今回のmetadataテストは実画像・実動画・実Storageやクラウド配信の成功を示すものではない。通常公開、実βDB、実写真、実Storage、課金を変更していない。
+
+
+## 12/25 07:08 本人決定による設計変更（v3が現方針）
+先行する個別同意v2は実β未適用であり、不採用の隔離記録として保持する。本人「いらないよ ノートに注意事項を書けば十分」。撮影対象タグや本人/保護者同意チェックは設けない。ノートの注意事項はチームが周知し、アルバムはコーチ投稿/削除、在籍選手・現在紐付けのある保護者が既存team/group範囲内で閲覧。外部公開なし。現行β155は変更しない。
+
+- `drafts/beta_album_team_photo_v3.sql` はv2と排他的な新規隔離候補。通常postmasterのfresh fixtureで、role/active athlete/active child link/非archive・非個別roomを強制。認証無し・他チーム・退会/休会・解除リンク・不適切なrole/範囲を拒否。コーチのみ写真予約/削除。旧未検証・pending・failed・動画は非表示。安全な一覧列だけ許可し、raw path/hash/Storage直読は禁止。v2の同意テーブル/タグは作らない。
+- `drafts/album-photo-service-v3.mjs` は隔離先行写真worker。ピン留め済jpeg-jsの実デコード・圧縮、最大2048px/約4.2MP/1MiB、EXIF等を新規JPEGに引き継がない。認証済actor/sessionをtrusted adapterから取得、team/album/mediaを厳密照合、private objectのimmutable version+size+SHA256をチェックし、実デコード、返却直前に同一sessionと権限/metadataを再確認。応答はimage/jpeg、no-store、nosniff。署名URL・外部公開なし。合成JPEGを使用した18試験合格。実際のedge/Storage/Auth接続は未実装。
+- Native PG17.12通常postmasterでRLS sentinelとチーム全体、coach/athlete/linked parent/other team/anonymous/guardianless/休会・紐付け解除/個別・archive/旧未検証・pending/容量・世代不一致・削除を確認。SQL試験は架空Storage metadataであり、実object generationの証明ではない。
+- SQL finalizeはtrusted workerが書き込んだ世代/ハッシュの記録と原子的metadata確定のみ。アップロードの実byte正規化→排他的object作成→Storage実versionの取得・readback→同一世代確定を一貫して行うtrusted adapter、削除フェンス、全無料枠との容量調整、実機/復元検証が残る。実動画はデコーダーなしでは有効化しない。
+- 既存v1のブラウザ直Storage reader/signed URL経路はv3には接続しない。次は認証済byte endpoint用の一覧・写真グリッド、タップ拡大とコーチ限定投稿削除の隔離UI。写真・動画はノート15枚添付と別。実βや本番・実画像・実Storage・費用変更なし。
