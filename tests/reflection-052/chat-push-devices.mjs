@@ -106,6 +106,54 @@ assert.deepEqual(await claims(),[]);
 console.log('PASS scoped chat push candidate: opt-in, session binding, non-replay, role isolation, SSRF allowlist, once-only authorization, read/unlink/logout revocation, default OFF');
 // The server-only scheduler contract is tested without actual Vault/http.
 await db.exec("create schema if not exists extensions;create extension pgcrypto with schema extensions");
+if(process.env.SAKURA_PUSH_EXTERNAL_FIXTURE==='1'){
+ for(const name of ['tests/fixtures/chat_push_worker_platform_v1.sql','drafts/chat_push_external_worker_v1.sql'])await db.exec(await sql(name));
+ await db.exec('update private.chat_push_config_v1 set vapid_public_key=null');
+ const revision=id('a',1),nextRevision=id('a',2),coord='Z'.repeat(43);
+ const current=async()=>Number((await db.query('select floor(extract(epoch from now()))::bigint n')).rows[0].n);
+ const take=async(n,purpose='tick',rev=revision,epoch=null)=>(await as('service','select public.take_chat_push_external_v1($1,$2,$3,$4) data',[rev,n,epoch??await current(),purpose]))[0].data;
+ const save=async(n,rev=revision)=>(await as('service','select public.save_chat_push_external_vapid_v1($1,$2,$3,$4) ok',[rev,n,key,'P'.repeat(43)]))[0].ok;
+ const publicKey=async()=>(await as('service','select public.chat_push_external_key_v1() k'))[0].k;
+ const reset=async()=>db.exec("update private.chat_push_external_runs_v1 set created_at=now()-interval '61 seconds'; update private.chat_push_external_control_v1 set last_tick_minute=null");
+ const count=async()=>(await db.query('select count(*)::int n from private.chat_push_external_runs_v1')).rows[0].n;
+ const n=i=>i.toString(16).padStart(64,'0');
+ assert.equal(await publicKey(),null);assert.equal(await take(n(1)),null);
+ await assert.rejects(as(athlete,'select public.chat_push_external_key_v1()'),forbidden);
+ await assert.rejects(as(parent,'select public.take_chat_push_external_v1($1,$2,$3,$4)',[revision,n(1),await current(),'tick']),forbidden);
+ await assert.rejects(as(null,'select public.save_chat_push_external_vapid_v1($1,$2,$3,$4)',[revision,n(1),key,'P'.repeat(43)]),forbidden);
+ await assert.rejects(as('service','select * from private.chat_push_external_control_v1'),forbidden);
+ await db.query('update private.chat_push_external_control_v1 set signing_x=$1,signing_y=$1,signing_revision=$2',[coord,revision]);
+ assert.deepEqual(await publicKey(),{revision,x:coord,y:coord});
+ assert.equal(await take(n(1),'probe'),null,'probe must be requested');assert.equal(await take(n(1),'tick',nextRevision),null);
+ assert.equal(await take(n(1),'tick',revision,(await current())-92),null);
+ assert.equal(await take(n(1),'tick',revision,(await current())+16),null);
+ assert.deepEqual(await take(n(1)),{mode:'idle'});assert.equal(await count(),0);
+ assert.equal(await take(n(1)),null,'idle replay rejected');assert.equal(await take(n(2)),null,'one tick per minute');
+ await reset();await db.exec('update private.chat_push_external_control_v1 set probe_requested=true');
+ assert.deepEqual(await take(n(2),'probe'),{mode:'probe'});assert.equal(await take(n(2),'probe'),null);assert.equal(await save(n(2)),false);
+ const probeFinish=async (nonce,rev=revision)=>(await as('service','select public.finish_chat_push_external_probe_v1($1,$2) ok',[rev,nonce]))[0].ok;
+ assert.equal(await probeFinish(n(2),nextRevision),false);assert.equal(await probeFinish(n(2)),true);assert.equal(await probeFinish(n(2)),false);
+
+ await reset();assert.deepEqual(await take(n(3)),{mode:'idle'});
+ await reset();await db.exec('update private.chat_push_external_control_v1 set scheduler_enabled=true,bootstrap_requested=true');
+ assert.equal(await save(n(4)),false);assert.deepEqual(await take(n(4)),{mode:'bootstrap'});assert.equal(await save(n(4),nextRevision),false);assert.equal(await save(n(4)),true);assert.equal(await save(n(4)),false);
+ assert.equal((await db.query('select count(*)::int n from vault.secrets')).rows[0].n,1);
+ assert.deepEqual((await db.query('select enabled,vapid_public_key from private.chat_push_config_v1')).rows[0],{enabled:false,vapid_public_key:key});
+ await reset();assert.deepEqual(await take(n(5)),{mode:'idle'},'key stored, configuration remains OFF');
+ await db.exec('update private.chat_push_config_v1 set enabled=true');await device(athlete,'enable',endpoint(athlete),p256dh,authKey,key);
+ await reset();assert.deepEqual(await take(n(6)),{mode:'idle'},'no pending chat');
+ await reset();await send(9,'athlete_all');
+ assert.deepEqual(await take(n(7)),{mode:'deliver',publicKey:key,privateKey:'P'.repeat(43)});assert.equal(await take(n(7)),null);
+ assert.equal(await save(n(7)),false);
+ const pending=await claims();assert.equal(pending.length,1);assert.ok(await authorize(pending[0].ticket_id));assert.equal(await finish(pending[0].ticket_id,true),true);
+ await reset();assert.deepEqual(await take(n(8)),{mode:'idle'},'claimed message never requeues');
+ // Rotate public signer while preserving delivery caps: old revision must fail.
+ await db.query('update private.chat_push_external_control_v1 set signing_revision=$1,last_tick_minute=null',[nextRevision]);
+ assert.equal(await take(n(9)),null,'old signer rejected');assert.deepEqual(await take(n(9),'tick',nextRevision),{mode:'idle'});
+ assert.equal(await count(),3,'only probe/bootstrap/deliver create runs');
+ console.log('PASS external worker DB: service-only key, pending-only, exact revision/time/purpose, idle replay cap, bootstrap once, key privacy, disabled mode');
+ await db.close();process.exit(0);
+}
 if(process.env.SAKURA_PUSH_HTTP_FIXTURE==='1'){
  for(const name of ['tests/fixtures/chat_push_worker_platform_v1.sql','drafts/chat_push_worker_http_v1.sql','tests/fixtures/chat_push_http_platform_v1.sql','drafts/chat_push_scheduler_http_v1.sql'])await db.exec(await sql(name));
  await db.exec('update private.chat_push_config_v1 set vapid_public_key=null');

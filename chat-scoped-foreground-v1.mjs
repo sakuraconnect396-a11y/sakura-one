@@ -1,3 +1,4 @@
+import {readActiveRosterSummaryV1} from './chat-recipient-roster-v1.mjs';
 // Beta live scoped contact. No credentials, message contents, or pending IDs are persisted.
 export const scopesV1=Object.freeze({
  broadcast:'全体一斉連絡',athlete_direct:'選手個別',athlete_campus:'拠点別選手',athlete_all:'選手全体',
@@ -357,6 +358,25 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
    const allow=el('input'),allowLabel=el('label');allow.type='checkbox';allowLabel.hidden=true;
    allowLabel.append(allow,doc.createTextNode('この連絡にグループ返信を許可する'));
    const message=el('textarea'),verify=button('宛先を確認する'),send=el('button','確認した宛先へ送信'),info=live(),result=live();
+   const rosterInfo=live();rosterInfo.className='chat-recipient-roster-v1';rosterInfo.hidden=true;
+   let rosterController=null;
+   function clearRoster(){rosterController?.abort();rosterController=null;rosterInfo.hidden=true;rosterInfo.replaceChildren();}
+   async function showRoster(t,recipientCount){
+    clearRoster();const controller=new AbortController();rosterController=controller;
+    const visible=()=>current()&&turn===t&&scope.value==='athlete_all'&&rosterController===controller;
+    const timer=setTimeout(()=>controller.abort(),6000);
+    rosterInfo.hidden=false;rosterInfo.textContent='在籍選手の登録状況を確認中…';
+    try{
+     const data=await readActiveRosterSummaryV1({request,team,signal:controller.signal});
+     if(!visible())return;
+     if(!data||data.registered-data.unlinked<recipientCount){rosterInfo.textContent='在籍選手の登録数はこの画面では確認できません。上の受信可能人数をご確認ください。';return;}
+     const a=el('span','在籍選手の登録 '+data.registered+'人'),b=el('span','アカウント未連携 '+data.unlinked+'人');
+     const explanation=el('small','未連携の選手は招待コードで参加すると連絡を受信できます。受信人数は上の宛先確認結果が優先です。');
+     rosterInfo.replaceChildren(a,b,explanation);
+    }catch{if(visible())rosterInfo.textContent='在籍選手の登録状況を確認できません。上の受信可能人数をご確認ください。';}
+    finally{clearTimeout(timer);if(rosterController===controller)rosterController=null;}
+   }
+
    scope.add(option('','送信先を選択'));
    for(const [k,label] of Object.entries(scopesV1))scope.add(option(k,label));
    targetLabel.hidden=target.hidden=moreTargets.hidden=true;send.disabled=true;send.type='submit';
@@ -369,7 +389,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
     for(const opt of scope.options)if(directScope(opt.value))opt.disabled=direct!==true||settingBusy;
     if(directScope(scope.value)&&direct!==true&&!busy){
      scope.value='';targetLabel.hidden=target.hidden=moreTargets.hidden=true;
-     ++turn;stamp=null;targetLoading=checking=false;
+     ++turn;stamp=null;targetLoading=checking=false;clearRoster();
      info.textContent='個別連絡を使うにはチーム設定をONにしてください。';
     }
     scope.disabled=target.disabled=message.disabled=allow.disabled=busy;
@@ -377,7 +397,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
     verify.disabled=!valid()||busy||targetLoading||checking;
     send.disabled=!canSend();
    }
-   function clearAudience(){++turn;stamp=null;targetLoading=checking=false;info.textContent='';controls();}
+   function clearAudience(){++turn;stamp=null;targetLoading=checking=false;clearRoster();info.textContent='';controls();}
    async function loadTargets(append=false){
     targetLabel.hidden=target.hidden=!needsTarget(scope.value);
     if(!append){target.replaceChildren(option('','選択してください'));targetCursor=null;moreTargets.hidden=true;}
@@ -402,15 +422,17 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
    verify.onclick=async()=>{
     if(!current()||verify.disabled)return;
     const t=++turn,args=payload(),visible=()=>current()&&turn===t;
-    checking=true;stamp=null;controls();info.textContent='宛先を確認中…';
+    checking=true;stamp=null;clearRoster();controls();info.textContent='宛先を確認中…';
     try{
      const result=await rpc('preview_chat_dispatch_v1',args);
      if(!visible())return;
      if(!Number.isInteger(result?.count)||result.count<0||!(/^[0-9a-f]{64}$/).test(result.stamp))throw Error('Invalid audience');
-     if(result.count===0){info.textContent='受信できるアカウントがありません。招待コードによるチーム参加状況を確認してください。';return;}
+     if(result.count===0){info.textContent='受信できるアカウントがありません。招待コードによるチーム参加状況を確認してください。';if(args.p_scope==='athlete_all')void showRoster(t,result.count);return;}
      stamp=result.stamp;
      info.textContent='宛先：'+scopesV1[args.p_scope]+(args.p_subject?' ／ '+target.selectedOptions[0].textContent:'')+' ／ '+result.count+'人';
-     info.textContent+='（受信できるアカウント数。登録・招待の紐付けが済んでいない選手や保護者は含みません。ログイン中かどうかは関係ありません。）';
+     info.textContent+='（受信できるアカウント数。ログイン中かどうかは関係ありません。）';
+     if(args.p_scope==='athlete_all')void showRoster(t,result.count);
+     else info.textContent+=' 未連携の選手や保護者は含みません。';
     }catch{if(visible())info.textContent='宛先を確認できませんでした。もう一度確認してください。';}
     finally{if(visible()){checking=false;controls();}}
    };
@@ -434,7 +456,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
      else result.textContent='送信結果を確認できません。上の「送信結果を確認する」から確認してください。';
     }finally{settleAttempt(key,attempt);if(current()){busy=false;controls();}}
    };
-   form.className='scoped-chat-compose-v1';form.append(el('h4','連絡を書く'),scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
+   form.className='scoped-chat-compose-v1';form.append(el('h4','連絡を書く'),scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,rosterInfo,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
   }
   frame.append(el('h4','受信・送信履歴'),refresh,unreadStatus,markPage,checkRead,readStatus,status,inbox,older);paintSetting();await reloadSetting();if(current())loadInbox();
  }

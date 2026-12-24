@@ -1,0 +1,94 @@
+diff --git a/dist/chat-recipient-roster-v1.mjs b/dist/chat-recipient-roster-v1.mjs
+new file mode 100644
+index 0000000..8f47d16
+--- /dev/null
++++ b/dist/chat-recipient-roster-v1.mjs
+@@ -0,0 +1,22 @@
++// Coach-only informational roster counts. No name, contact information or
++// message receipt data. The scoped preview/stamp remains send authority.
++const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++export async function readActiveRosterSummaryV1({request,team,signal}){
++ if(!ID.test(team))throw Error('Invalid roster scope');
++ let last=null,registered=0,unlinked=0;
++ // No use of cached/filtered UI roster. Verify every returned row and
++ // strictly advance the keyset; a final empty page proves completion.
++ for(let pages=0;pages<=5;pages++){
++  const q=new URLSearchParams({select:'id,team_id,status,user_id',team_id:'eq.'+team,status:'eq.active',order:'id.asc',limit:'100'});
++  if(last)q.set('id','gt.'+last);
++  const rows=await request('/rest/v1/athletes?'+q,{signal});
++  if(!Array.isArray(rows)||rows.length>100)throw Error('Roster unavailable');
++  if(!rows.length)return {registered,unlinked};
++  for(const row of rows){
++   if(!ID.test(row?.id??'')||(last&&row.id<=last)||row.team_id!==team||row.status!=='active'||!(row.user_id===null||ID.test(row.user_id??'')))throw Error('Roster scope unavailable');
++   last=row.id;registered++;if(row.user_id===null)unlinked++;
++  }
++  if(registered>500)return null;
++ }
++ return null;
++}
+diff --git a/dist/chat-scoped-foreground-v1.mjs b/dist/chat-scoped-foreground-v1.mjs
+index 2f2475d..e9cb710 100644
+--- a/dist/chat-scoped-foreground-v1.mjs
++++ b/dist/chat-scoped-foreground-v1.mjs
+@@ -0,0 +1 @@
++import {readActiveRosterSummaryV1} from './chat-recipient-roster-v1.mjs';
+@@ -359,0 +361,19 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
++   const rosterInfo=live();rosterInfo.className='chat-recipient-roster-v1';rosterInfo.hidden=true;
++   let rosterController=null;
++   function clearRoster(){rosterController?.abort();rosterController=null;rosterInfo.hidden=true;rosterInfo.replaceChildren();}
++   async function showRoster(t,recipientCount){
++    clearRoster();const controller=new AbortController();rosterController=controller;
++    const visible=()=>current()&&turn===t&&scope.value==='athlete_all'&&rosterController===controller;
++    const timer=setTimeout(()=>controller.abort(),6000);
++    rosterInfo.hidden=false;rosterInfo.textContent='在籍選手の登録状況を確認中…';
++    try{
++     const data=await readActiveRosterSummaryV1({request,team,signal:controller.signal});
++     if(!visible())return;
++     if(!data||data.registered-data.unlinked<recipientCount){rosterInfo.textContent='在籍選手の登録数はこの画面では確認できません。上の受信可能人数をご確認ください。';return;}
++     const a=el('span','在籍選手の登録 '+data.registered+'人'),b=el('span','アカウント未連携 '+data.unlinked+'人');
++     const explanation=el('small','未連携の選手は招待コードで参加すると連絡を受信できます。受信人数は上の宛先確認結果が優先です。');
++     rosterInfo.replaceChildren(a,b,explanation);
++    }catch{if(visible())rosterInfo.textContent='在籍選手の登録状況を確認できません。上の受信可能人数をご確認ください。';}
++    finally{clearTimeout(timer);if(rosterController===controller)rosterController=null;}
++   }
++
+@@ -372 +392 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-     ++turn;stamp=null;targetLoading=checking=false;
++     ++turn;stamp=null;targetLoading=checking=false;clearRoster();
+@@ -380 +400 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-   function clearAudience(){++turn;stamp=null;targetLoading=checking=false;info.textContent='';controls();}
++   function clearAudience(){++turn;stamp=null;targetLoading=checking=false;clearRoster();info.textContent='';controls();}
+@@ -405 +425 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-    checking=true;stamp=null;controls();info.textContent='宛先を確認中…';
++    checking=true;stamp=null;clearRoster();controls();info.textContent='宛先を確認中…';
+@@ -410 +430 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-     if(result.count===0){info.textContent='受信できるアカウントがありません。招待コードによるチーム参加状況を確認してください。';return;}
++     if(result.count===0){info.textContent='受信できるアカウントがありません。招待コードによるチーム参加状況を確認してください。';if(args.p_scope==='athlete_all')void showRoster(t,result.count);return;}
+@@ -413 +433,3 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-     info.textContent+='（受信できるアカウント数。登録・招待の紐付けが済んでいない選手や保護者は含みません。ログイン中かどうかは関係ありません。）';
++     info.textContent+='（受信できるアカウント数。ログイン中かどうかは関係ありません。）';
++     if(args.p_scope==='athlete_all')void showRoster(t,result.count);
++     else info.textContent+=' 未連携の選手や保護者は含みません。';
+@@ -437 +459 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-   form.className='scoped-chat-compose-v1';form.append(el('h4','連絡を書く'),scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
++   form.className='scoped-chat-compose-v1';form.append(el('h4','連絡を書く'),scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,rosterInfo,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
+diff --git a/dist/index.html b/dist/index.html
+index be0b0a9..5313035 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -542,0 +543,5 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
++</style><style>
++.chat-recipient-roster-v1:not([hidden]){display:grid;gap:6px;padding:10px 12px;margin:4px 0 10px;border:1px solid #e3c6d6;border-radius:12px;background:#fff5f9;font-size:.9rem;line-height:1.45;overflow-wrap:anywhere}
++.chat-recipient-roster-v1 span{font-weight:700;color:#7b2046}
++.chat-recipient-roster-v1 small{font-size:.8rem;color:#695563}
++.chat-recipient-roster-v1[hidden]{display:none!important}
+@@ -786 +791 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新124）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新125）</footer>
+diff --git a/dist/sw.js b/dist/sw.js
+index 5f13557..ed8cdb4 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui124", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui125", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";

@@ -15,6 +15,7 @@ const origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site';
 try{
  await cp(source,out,{recursive:true});
  const p=join(out,'index.html');let html=await readFile(p,'utf8');
+ const rosterCandidate=html.includes('chat-recipient-roster-v1');
  assert.ok(html.includes("location.origin==='https://sakura-one-beta.sproutingchicory65.chatgpt.site'&&base==='https://ueyiqauadzsghsvwchhj.supabase.co'"));
  // All external HTTP is intercepted;
  // no session, user account, receipt or real message is sent to any backend.
@@ -24,7 +25,8 @@ try{
   try{
    const page=await browser.newPage({...devices[device],viewport:{width:320,height:800},serviceWorkers:'block'});
    page.setDefaultTimeout(9000);
-   const sends=[],replies=[],stored=new Map(),receipts=new Map(),checks=[],errors=[];
+   const sends=[],replies=[],stored=new Map(),receipts=new Map(),checks=[],errors=[],rosterCalls=[];
+   let rosterFail=false,holdRoster=null;
    const readIds=new Map(),markRequests=[];
    let loseReadAck=false,failReadback=false,overrideUnread=null,failUnread=false,totalCalls=0;
    const readFor=role=>{if(!readIds.has(role))readIds.set(role,new Set());return readIds.get(role);};
@@ -78,11 +80,18 @@ try{
     }else if(u.pathname.endsWith('/list_chat_targets_v1')){
      assert.equal(role,'coach');assert.equal(body.p_team,team);assert.ok(['athlete_campus','parent_campus','athlete_direct','parent_direct'].includes(body.p_scope));
      data=[{id:east,label:'架空の東拠点'}];
+    }else if(u.pathname==='/rest/v1/athletes'&&u.searchParams.get('select')==='id,team_id,status,user_id'){
+     assert.equal(role,'coach');assert.equal(u.searchParams.get('team_id'),'eq.'+team);
+     assert.equal(u.searchParams.get('status'),'eq.active');assert.equal(u.searchParams.get('order'),'id.asc');assert.equal(u.searchParams.get('limit'),'100');
+     rosterCalls.push(u.searchParams.get('id'));
+     if(rosterFail)return route.fulfill({status:503,json:{}});
+     if(holdRoster&&!u.searchParams.has('id'))await holdRoster;
+     data=u.searchParams.has('id')?[]:Array.from({length:4},(_,i)=>({id:'30000000-0000-0000-0000-'+String(i+1).padStart(12,'0'),team_id:team,status:'active',user_id:i<2?users.athlete:null}));
     }else if(u.pathname.endsWith('/preview_chat_dispatch_v1')){
      assert.equal(role,'coach');
      assert.equal(body.p_team,team);assert.equal(body.p_subject,body.p_scope.endsWith('_campus')||body.p_scope.endsWith('_direct')?east:null);
      if(holdPreview&&body.p_scope==='athlete_campus')await holdPreview;
-     data={count:1,stamp};
+     data={count:rosterCandidate&&body.p_scope==='athlete_all'?2:1,stamp};
     }else if(u.pathname.endsWith('/send_chat_dispatch_v1')){
      assert.equal(role,'coach');assert.equal(body.p_scope,'athlete_campus');assert.equal(body.p_subject,east);
      assert.equal(body.p_body,'架空の送信');assert.equal(body.p_discussion,true);
@@ -203,7 +212,29 @@ try{
    for(const scope of ['broadcast','athlete_direct','athlete_campus','athlete_all','parent_direct','parent_campus','parent_all']){
     await kind.selectOption(scope);
     if(scope.endsWith('_direct')||scope.endsWith('_campus')){await subject.locator('option').filter({hasText:'架空の東拠点'}).waitFor({state:'attached'});await subject.selectOption(east);}
-    await verify.click();await panel.getByText(/宛先：.*1人/).waitFor();
+    await verify.click();await panel.getByText(scope==='athlete_all'&&rosterCandidate?/宛先：選手全体.*2人/:/宛先：.*1人/).waitFor();
+    if(rosterCandidate&&scope==='athlete_all'){
+     await panel.getByText('在籍選手の登録 4人',{exact:true}).waitFor();
+     await panel.getByText('アカウント未連携 2人',{exact:true}).waitFor();
+     assert.equal(rosterCalls.length,2);
+    }else if(rosterCandidate)assert.ok(await panel.locator('.chat-recipient-roster-v1').isHidden());
+
+   }
+   if(rosterCandidate){
+    await kind.selectOption('athlete_all');rosterFail=true;await verify.click();
+    await panel.getByText(/在籍選手の登録状況を確認できません/).waitFor();
+    await panel.getByLabel('連絡文').fill('架空の下書き');
+    assert.ok(!await send.isDisabled(),'informational roster failure does not alter verified recipient stamp');
+    rosterFail=false;
+    let releaseRoster;holdRoster=new Promise(resolve=>{releaseRoster=resolve;});
+    const seen=page.waitForRequest(req=>req.url().includes('/rest/v1/athletes?')&&req.url().includes('select=id%2Cteam_id%2Cstatus%2Cuser_id'));
+    await verify.click();await seen;
+    await kind.selectOption('parent_all');await verify.click();
+    await panel.getByText(/宛先：保護者全体.*1人/).waitFor();
+    releaseRoster();holdRoster=null;await page.waitForTimeout(100);
+    assert.ok(await panel.locator('.chat-recipient-roster-v1').isHidden());
+    assert.equal(sends.length,0);
+    await panel.getByLabel('連絡文').fill('');
    }
    await choose();await panel.getByLabel('連絡文').fill('架空の送信');
    assert.ok(await send.isDisabled());
