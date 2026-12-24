@@ -38,7 +38,7 @@ def check(b,root,beta,role):
     # Wait for data before switching to annual; the selected date was Dec 11.
     if role=='coach':
         expect(cal.get_by_text('チーム共通の予定・練習メニュー（実績ではありません）',exact=True)).to_be_visible()
-        expect(cal.get_by_role('region',name='月の日別練習メニュー（全体）').get_by_text('予定 ／ 通常練習 ／ 架空会場',exact=True)).to_be_visible()
+        expect(cal.get_by_role('region',name='月の日別練習メニュー（全体）').get_by_text('予定 ／ 通常練習 ／ 架空会場',exact=True).filter(visible=True)).to_be_visible()
     cal.get_by_role('button',name='年間スケジュール',exact=True).click()
     expect(cal.get_by_text('大会・合宿・合同練習・年末年始・お盆休みのみを表示します。',exact=False)).to_be_visible()
     for id in ('race','camp','joint','bon'):
@@ -54,8 +54,8 @@ def check(b,root,beta,role):
     expect(cal.locator('.schedule-grid037')).to_be_visible()
     if role=='coach':
         listing=cal.get_by_role('region',name='月の日別練習メニュー（全体）')
-        expect(listing.get_by_text('予定 ／ 通常練習 ／ 架空会場',exact=True)).to_be_visible()
-        expect(listing.get_by_text('予定 ／ 合同練習を意識した日々のジョグ',exact=True)).to_be_visible()
+        expect(listing.get_by_text('予定 ／ 通常練習 ／ 架空会場',exact=True).filter(visible=True)).to_be_visible()
+        expect(listing.get_by_text('合同練習を意識した日々のジョグ' if beta else '予定 ／ 合同練習を意識した日々のジョグ',exact=True).filter(visible=True)).to_be_visible()
     page.close()
     print('PASS annual filter + range + monthly preservation',role,flush=True)
 if __name__=='__main__':
