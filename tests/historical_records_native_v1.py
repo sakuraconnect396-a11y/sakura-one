@@ -12,6 +12,7 @@ def main():
  if not 1<=len(args)<=2:raise SystemExit('usage: script <native bin> [node pg path] [--legacy-protected] [--rpc-only]')
  with tempfile.TemporaryDirectory(prefix='historical-native-') as d:
   p=Path(d);r=R.Cluster(Path(args[0]),p/'ref');c=R.Cluster(Path(args[0]),p/'trial')
+  if len(args)>1:r.prime_normal_oids();c.prime_normal_oids()
   P.baseline(r);P.baseline(c)
   for cluster in (r,c):cluster.execute((ROOT/'tests/fixtures/historical_beta_legacy_rpc_v1.sql').read_text())
   if protected:

@@ -12,7 +12,7 @@ def run():
  with tempfile.TemporaryDirectory(prefix='reviewed-exit-live-') as d:
   p=Path(d);r=R.Cluster(Path(sys.argv[1]),p/'ref');c=R.Cluster(Path(sys.argv[1]),p/'trial')
   for cluster in (r,c):
-   P.baseline(cluster)
+   cluster.prime_normal_oids();P.baseline(cluster)
    for f in ('tests/fixtures/historical_beta_legacy_rpc_v1.sql','drafts/protect_historical_competition_rankings.sql','drafts/historical_team_records_v1.sql','drafts/historical_default_open_v1.sql','drafts/former_athlete_read_live_v1.sql'):cluster.execute((ROOT/f).read_text())
    cluster.execute('grant execute on function public.accept_invite(uuid),public.create_invite(uuid,uuid,text),public.revoke_invite(uuid) to service_role;')
   before=r.snapshot(p/'ref-before.json');assert c.snapshot(p/'trial-before.json')==before

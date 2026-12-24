@@ -43,6 +43,30 @@ class Cluster:
                         "-A", "trust", "-E", "UTF8", "--no-locale"],
                        env=self.env, check=True, stdout=subprocess.DEVNULL)
 
+    def prime_normal_oids(self, port=55438):
+        """Before replay for TCP/RLS tests: allocate a normal user OID.
+        Single-user replay immediately after initdb can allocate relation
+        OIDs below PostgreSQL FirstNormalObjectId, where RLS is skipped.
+        This starts/stops only the new disposable cluster on loopback.
+        Catalog-only tests do not need a postmaster.
+        """
+        ctl=self.pg.parent/'pg_ctl'
+        subprocess.run([str(ctl),'-D',str(self.path),'-l',str(self.path/'oid-bootstrap.log'),
+                        '-o',f"-h 127.0.0.1 -k '' -p {port}",'-w','start'],
+                       env=self.env,check=True,stdout=subprocess.DEVNULL)
+        try:
+            psql=[str(self.pg.parent/'psql'),'-XAtq','-h','127.0.0.1','-p',str(port),
+                  '-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1']
+            empty=subprocess.check_output(psql+['-c',"select to_regclass('public.athletes') is null"],
+                                          env=self.env,text=True).strip()
+            assert empty=='t','OID bootstrap requires empty fixture before replay'
+            oid=subprocess.check_output(psql+['-c',"create table public.fixture_oid_bootstrap(x int); select oid from pg_class where oid='public.fixture_oid_bootstrap'::regclass; drop table public.fixture_oid_bootstrap;"],
+                                        env=self.env,text=True).strip()
+            assert int(oid)>=16384,oid
+        finally:
+            subprocess.run([str(ctl),'-D',str(self.path),'-m','fast','-w','stop'],
+                           env=self.env,check=True,stdout=subprocess.DEVNULL)
+
     def execute(self, sql, error=None):
         # A single ordinary line of SQL contains a hex-encoded body. This
         # avoids single-user newline/dollar-quote parsing changing definitions.
@@ -93,6 +117,8 @@ def main(bin_dir, live_digests=None, reconcile=False, postgrest=None, rpc_only=F
     with tempfile.TemporaryDirectory(prefix="sakura-native-rank-") as tmp:
         p = Path(tmp)
         ref, target = Cluster(bin_dir, p/"reference"), Cluster(bin_dir, p/"target")
+        if postgrest:
+            ref.prime_normal_oids();target.prime_normal_oids()
         ref.replay()
         target.replay()
         if reconcile:

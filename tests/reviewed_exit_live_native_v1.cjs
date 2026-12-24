@@ -15,6 +15,8 @@ const sessions=new Map([coach,self,parent,single,outsider].map((u,i)=>[u,id('6',
  const as=async(u,q,args=[],sid=sessions.get(u),conn=c)=>{await begin(u,sid,conn);try{const r=await v(q,args,conn);await conn.query('commit');return r;}catch(e){await conn.query('rollback');throw e;}};
  const prep=(u,sid=sessions.get(u))=>as(u,"select public.prepare_former_athlete_exit_ticket_v1($1,$2,'graduated') v",[team,a],sid);
  const done=(u,t,sid=sessions.get(u))=>as(u,'select public.confirm_former_athlete_exit_ticket_v1($1) v',[t],sid);
+ assert.equal(await as(coach,"select row_security_active('public.athletes') and row_security_active('public.training_logs') and row_security_active('public.parent_links') v"),true,'native fixture RLS must be active');
+ assert.equal(Number(await as(outsider,"select count(id) v from public.athletes where team_id=$1",[team])),0,'unrelated team roster must be hidden');
  const forbidden={code:'42501'};
  for(const u of [self,single,outsider])await assert.rejects(prep(u),forbidden);
  // parent has separately assigned coach role, so test only real unprivileged single parent.
