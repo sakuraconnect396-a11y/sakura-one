@@ -15,7 +15,7 @@ const origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site';
 try{
  await cp(source,out,{recursive:true});
  const p=join(out,'index.html');let html=await readFile(p,'utf8');
- const contactCandidate=html.includes('id="contactQuickV1"');const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
+ const compactChat=html.includes('id="chatReadability161"');const contactCandidate=html.includes('id="contactQuickV1"');const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
  assert.ok(html.includes("location.origin==='https://sakura-one-beta.sproutingchicory65.chatgpt.site'&&base==='https://ueyiqauadzsghsvwchhj.supabase.co'"));
  // All external HTTP is intercepted;
  // no session, user account, receipt or real message is sent to any backend.
@@ -190,7 +190,23 @@ try{
     oldSummary=old.locator(':scope > summary'), oldText=old.getByText('架空の旧投稿',{exact:true}),
     oldEdit=old.getByText('メッセージを編集',{exact:true}),
     oldArchive=old.getByText(/旧チャットは履歴のみ表示/);
-   await kind.waitFor();await panel.getByText('現在の設定：ON（個別連絡あり）',{exact:true}).waitFor();assert.equal(await page.locator('#betaChatV1').count(),0);
+   const waitSetting=async on=>{
+    if(compactChat)await panel.locator('.chatSetting161').waitFor();
+    const compact=panel.locator('details.chatSetting161');if(compactChat&&await compact.count())await compact.locator('.chatSettingBadge161').getByText(on?'ON':'OFF',{exact:true}).waitFor();
+    else await panel.getByText(on?'現在の設定：ON（個別連絡あり）':'現在の設定：OFF（個別連絡なし）',{exact:true}).waitFor();
+   };
+   await kind.waitFor();await waitSetting(true);assert.equal(await page.locator('#betaChatV1').count(),0);
+   if(compactChat){
+    const panelSetting=panel.locator('details.chatSetting161');
+    assert.equal(await panelSetting.evaluate(d=>d.open),false);
+    assert.ok(!await panel.getByLabel('個別連絡の設定',{exact:true}).isVisible());
+    assert.ok(await panelSetting.locator('summary').evaluate(x=>x.getBoundingClientRect().height>=44));
+    assert.ok(await panel.locator('.chatHistoryTop161').getByRole('button',{name:'チャットを更新'}).isVisible());
+    await panel.getByLabel('連絡文').fill('折りたたみで保持する架空下書き');
+    await panelSetting.locator('summary').click();await panelSetting.locator('summary').click();
+    assert.equal(await panel.getByLabel('連絡文').inputValue(),'折りたたみで保持する架空下書き');
+    await panel.getByLabel('連絡文').fill('');
+   }
    await oldSummary.click();await oldText.waitFor();
    assert.ok(await oldText.isVisible()&&!await oldSend.isVisible());
    assert.equal(await oldEdit.count(),0);
@@ -205,6 +221,7 @@ try{
    assert.equal(await oldText.count(),0);assert.ok(!await oldSend.isVisible());
    failHistory=false;await oldRefresh.click();await oldText.waitFor();
    assert.ok(!await oldSend.isVisible());
+   if(compactChat&&!await panel.locator('details.chatSetting161').evaluate(d=>d.open))await panel.locator('details.chatSetting161 > summary').click();
    const setting=panel.getByLabel('個別連絡の設定',{exact:true}),saveSetting=panel.getByRole('button',{name:'個別連絡の設定を保存'}),checkSetting=panel.getByRole('button',{name:'個別連絡の設定を確認'});
    assert.ok(await saveSetting.isDisabled());
    await setting.selectOption('false');assert.equal(patches.length,0);
@@ -212,10 +229,12 @@ try{
    assert.equal(directEnabled,false);assert.equal(patches.length,1);assert.ok(await kind.locator('option[value="athlete_direct"]').evaluate(e=>e.disabled));
    assert.ok(!await kind.locator('option[value="athlete_all"]').evaluate(e=>e.disabled));
    await panel.getByLabel('チャットのチーム').selectOption(other);
-   await panel.getByText('現在の設定：OFF（個別連絡なし）',{exact:true}).waitFor();
+   await waitSetting(false);
+   if(compactChat)await panel.locator('details.chatSetting161 > summary').click();
    assert.ok(await saveSetting.isDisabled());
    await panel.getByLabel('チャットのチーム').selectOption(team);
-   await panel.getByText('現在の設定：OFF（個別連絡なし）',{exact:true}).waitFor();
+   await waitSetting(false);
+   if(compactChat)await panel.locator('details.chatSetting161 > summary').click();
    await setting.selectOption('true');settingPatchFail=true;
    await saveSetting.click();await panel.getByText(/保存結果を確認できません/).waitFor();assert.ok(await saveSetting.isDisabled());
    assert.equal(patches.length,2);settingReadFail=false;await checkSetting.click();
@@ -291,7 +310,7 @@ try{
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
    directEnabled=false;await login('parent');
    if(senderCandidate){const push=page.locator('#chatPushPanelV1');await push.locator('summary').click();assert.equal(await push.locator('#chatPushSetupV1 button').count(),0);await push.locator('summary').click();}
-   await panel.getByText('現在の設定：OFF（個別連絡なし）',{exact:true}).waitFor();
+   await waitSetting(false);
    await panel.getByText('架空の一斉連絡',{exact:true}).waitFor();
    await panel.getByText('このチームの未読：1件',{exact:true}).waitFor();
    await page.locator('#chatUnreadBadgeV1').waitFor({state:'visible'});
@@ -309,7 +328,7 @@ try{
 
    assert.equal(await panel.getByText('送信元コーチに個別返信',{exact:true}).count(),0);
    directEnabled=true;await panel.getByRole('button',{name:'チャットを更新'}).click();
-   await panel.getByText('現在の設定：ON（個別連絡あり）',{exact:true}).waitFor();
+   await waitSetting(true);
    assert.equal(await panel.getByLabel('送信先の種類').count(),0);assert.equal(await panel.getByRole('button',{name:'個別連絡の設定を保存'}).count(),0);
    await panel.getByText('送信元コーチに個別返信',{exact:true}).click();
    await panel.getByLabel('コーチへの個別返信').fill('架空の返信');
@@ -369,7 +388,7 @@ try{
    await old.waitFor({state:'detached'});
    // Fresh login baseline, then a timed background-of-the-screen refresh.
    overrideUnread=0;await page.clock.install();await login('coach');
-   await panel.getByText('現在の設定：ON（個別連絡あり）',{exact:true}).waitFor();
+   await waitSetting(true);
    await page.locator('#homeTab45').click();
    await page.waitForTimeout(200);const baselineCalls=totalCalls;
    assert.ok(await page.locator('#chatIncomingAlertV1').isHidden());
@@ -406,9 +425,15 @@ try{
     await page.waitForFunction(()=>document.activeElement?.tagName==='ARTICLE'&&document.activeElement.textContent.includes('別チームの未読連絡'));
     assert.equal(markRequests.length,marksBefore,'navigation must not mark a message read');
     await panel.getByLabel('連絡文').fill('未送信の架空下書き');
-    await page.locator('#contactQuickChatV1').click();
-    assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
-    await page.locator('#contactQuickNoticeV1').click();assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
+    if(await page.locator('#contactQuickChatV1').isVisible()){
+     await page.locator('#contactQuickChatV1').click();
+     assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
+     await page.locator('#contactQuickNoticeV1').click();assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
+    }else if(compactChat){
+     // Beta156 removed same-page duplicate links; the new disclosure must preserve the draft.
+     const disclosure=panel.locator('details.chatSetting161 > summary');await disclosure.click();await disclosure.click();
+     assert.equal(await panel.getByLabel('連絡文').inputValue(),'未送信の架空下書き');
+    }
     console.log('PASS explicit unread jump scans real team counts, finds older message, preserves unsent draft and never marks read');
    }
    await page.locator('#logout20').click();await panel.waitFor({state:'detached'});
