@@ -24,3 +24,20 @@ test('invalid type, caching, revoked scope, overflow denied',async()=>{
  }
  let alive=true;const c=createAlbumPhotoClientV3({...config,active:()=>alive,fetcher:async()=>{alive=false;return response('x','image/jpeg')}});await assert.rejects(c.download(scope));
 });
+
+test('writes require explicit opt-in and same-team server readiness; binary JPEG and UUID-only scope',async()=>{
+ const calls=[];let canManage=false;
+ const c=createAlbumPhotoClientV3({...config,writeEnabled:true,fetcher:async(u,o)=>{
+  calls.push([u,o]);let value=u.endsWith('/ready')?{available:true,canManage}:u.endsWith('/albums')?[]:u.endsWith('/capacity')?{remaining:100000}:u.endsWith('/create')?{id:scope.album,team_id:scope.team,title:'架空',created_at:'2026-12-25T00:00:00Z'}:u.endsWith('/upload')?{id:scope.id}:true;
+  return response(JSON.stringify(value),'application/json');
+ }});
+ const file=new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'});
+ await assert.rejects(c.upload({...scope,file,requestId:id(5)}));assert.equal(calls.length,0);
+ await c.ready(scope.team);await assert.rejects(c.upload({...scope,file,requestId:id(5)}));
+ canManage=true;await c.ready(scope.team);assert.equal((await c.create({team:scope.team,title:'架空',requestId:id(9)})).id,scope.album);
+ assert.equal((await c.capacity(scope)).remaining,100000);
+ assert.equal((await c.upload({...scope,file,requestId:id(5),path:'forged',actor:id(9)})).id,scope.id);
+ const [u,o]=calls.at(-1);assert(u.endsWith('/upload'));assert.equal(o.headers['Content-Type'],'image/jpeg');assert.equal(o.headers['x-sakura-team'],scope.team);assert.equal(o.headers['x-sakura-album'],scope.album);assert.equal(o.headers['x-sakura-request'],id(5));assert.equal(o.body,file);
+ assert.equal(await c.remove(scope),true);
+ await assert.rejects(c.upload({...scope,team:id(8),file,requestId:id(5)}));
+});

@@ -42,6 +42,9 @@ jobs:
       - name: Verify team album mobile gallery
         run: node tests/album_photo_gallery_browser_v3.mjs
 
+      - name: Verify authenticated photo hub through isolated HTTP Edge
+        run: node tests/album-photo-hub-browser-v3.mjs
+
       - name: Verify beta promotion continuity manifest
         run: node --test tests/beta-promotion-manifest-v1.test.mjs
 

@@ -10,7 +10,7 @@ const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const JWT=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const ACTIONS=new Set(['ready','albums','create','list','capacity','upload','download','remove']);
 const RPC_OPS=new Set(['ready','rate','albums','create','list','capacity','reserve','begin','upload_metadata','finalize','object','withdraw','delete_probe','release']);
-const HEADERS=new Set(['authorization','apikey','content-type','x-sakura-team','x-sakura-album','x-sakura-request']);
+const HEADERS=new Set(['authorization','apikey','content-type','x-sakura-team','x-sakura-album','x-sakura-request','cache-control']);
 const fail=()=>{throw Error('Album unavailable')};
 const id=x=>typeof x==='string'&&ID.test(x)?x:fail();
 const size=x=>Number.isSafeInteger(x)&&x>=1&&x<=MAX?x:fail();
