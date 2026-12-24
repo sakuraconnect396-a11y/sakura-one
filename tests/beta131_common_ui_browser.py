@@ -14,6 +14,9 @@ class API(DiaryCalendarAPI):
    if self.role=='parent':
     return route.fulfill(json=[dict(id='a',name='架空の子A',status='active',user_id='child'),dict(id='sibling',name='架空の子B',status='active',user_id='child2'),dict(id='unlinked',name='架空別人',status='active',user_id='other')])
   if u.path in ('/rest/v1/saved_paces','/rest/v1/athlete_goals','/rest/v1/meet_standards','/rest/v1/standard_reviews','/rest/v1/development_milestones','/rest/v1/monthly_fees'):return route.fulfill(json=[])
+  if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.method=='POST' and route.request.post_data_json['p_kind']=='profiles'
+   return route.fulfill(json=[])
   if u.path=='/rest/v1/rpc/can_write_injury_note_040':return route.fulfill(json=False)
   return super().respond(route)
 tabs={'home':'homeTab45','schedule':'scheduleTab49','records':'recordsTab49','contact':'contactTab49','manage':'manageTab45','admin':'adminTab51'}
