@@ -9,7 +9,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodyValid=body=>body.length>0&&[...body].length<=2000;
 const timestamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
 
-export function mountScopedChatLive(root,{request,getSession,getMemberships,pending=new Map()}){
+export function mountScopedChatLive(root,{request,getSession,getMemberships,pending=new Map(),onConfirmed=null}){
  const doc=root.ownerDocument,session=getSession();
  const el=(tag,content)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
  const button=text=>{const b=el('button',text);b.type='button';return b;};
@@ -52,7 +52,8 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
   const blocked=()=>Boolean(currentPending());
   const controlsListeners=new Set(),inboxControls=new Set();
   const notifyControls=()=>{for(const f of [...controlsListeners,...inboxControls])f();};
-  function clearAttempt(key,attempt){if(pending.get(key)===attempt){pending.delete(key);notifyControls();showPending();}}
+  function wakeConfirmed(attempt){if(getSession()!==session||typeof onConfirmed!=='function')return;try{void Promise.resolve(onConfirmed(attempt.team,attempt.id)).catch(()=>{});}catch{/* Sending is already confirmed. */}}
+ function clearAttempt(key,attempt){if(pending.get(key)===attempt){pending.delete(key);notifyControls();showPending();}}
   function beginAttempt(key,name,args,description){
    if(blocked())return null;
    const attempt={id:crypto.randomUUID(),team,name,args:null,saving:true,description};
@@ -78,7 +79,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
     try{
      const confirmed=await rpc('get_chat_dispatch_receipt_v1',{p_team:team,p_id:attempt.id});
      if(!alive())return;
-     if(confirmed===true){pending.delete(key);open('送信済みと確認できました。もう一度送る必要はありません。');return;}
+     if(confirmed===true){wakeConfirmed(attempt);pending.delete(key);open('送信済みと確認できました。もう一度送る必要はありません。');return;}
      if(confirmed!==false)throw Error('Invalid receipt');
      feedback.textContent='送信済みの記録を確認できませんでした。時間を置いて確認するか、同じ内容と宛先で再試行できます。自動では再送しません。';
      retry.hidden=false;
@@ -90,7 +91,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
     retry.disabled=check.disabled=true;attempt.saving=true;feedback.textContent='同じ内容・宛先で再試行中…';
     try{
      const sent=await rpc(attempt.name,attempt.args);
-     if(sent===true){if(pending.get(key)===attempt)pending.delete(key);if(current())open('送信済みと確認できました。');return;}
+     if(sent===true){wakeConfirmed(attempt);if(pending.get(key)===attempt)pending.delete(key);if(current())open('送信済みと確認できました。');return;}
      if(alive())feedback.textContent='送信結果を確認できませんでした。再度、送信履歴を確認してください。';
     }catch(err){if(alive()){
      if(err?.code==='40001'){pending.delete(key);open('宛先が変わりました。送信先を選び直してください。');return;}
@@ -145,7 +146,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
        entry.disabled=submit.disabled=true;feedback.textContent='送信中…';
        try{
         const result=await rpc('reply_chat_dispatch_v1',{p_team:team,p_to:row.id,p_id:attempt.id,p_body:body});
-        if(result===true)clearAttempt(key,attempt);
+        if(result===true){wakeConfirmed(attempt);clearAttempt(key,attempt);}
         if(!activeCard())return;
         if(result!==true)throw Error('Unconfirmed reply');
         entry.value='';feedback.textContent='コーチだけに返信しました。';
@@ -186,7 +187,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
        busy=true;controls();feedback.textContent='送信中…';
        try{
         const sent=await rpc(attempt.name,attempt.args);
-        if(sent===true)clearAttempt(key,attempt);
+        if(sent===true){wakeConfirmed(attempt);clearAttempt(key,attempt);}
         if(!alive()||turn!==revision)return;
         if(sent!==true)throw Error('Unconfirmed group reply');
         entry.value='';audience=null;feedback.textContent='グループに返信しました。';
@@ -288,7 +289,7 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
     busy=true;controls();result.textContent='送信中…';
     try{
      const sent=await rpc(attempt.name,attempt.args);
-     if(sent===true)clearAttempt(key,attempt);
+     if(sent===true){wakeConfirmed(attempt);clearAttempt(key,attempt);}
      if(!current())return;
      if(sent!==true)throw Error('Unconfirmed send');
      message.value='';clearAudience();result.textContent='送信しました。';loadInbox(false);

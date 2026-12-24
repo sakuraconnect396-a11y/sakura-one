@@ -63,6 +63,9 @@ jobs:
       - run: node tests/reflection-052/scoped-chat-legacy-room.mjs
       - run: node tests/reflection-052/historical-team-records.mjs
       - run: node tests/reflection-052/chat-push-devices.mjs
+      - run: SAKURA_PUSH_SENDER_FIXTURE=1 node tests/reflection-052/chat-push-devices.mjs
+      - run: node tests/reflection-052/chat-push-sender-edge.mjs
+      - run: node tests/reflection-052/chat-push-sender-trigger.mjs
       - run: node tests/reflection-052/chat-web-push-worker.mjs
       - run: node tests/push-worker-v1.test.mjs
       - run: node tests/reflection-052/push-worker-db.mjs
@@ -82,6 +85,7 @@ jobs:
           python-version: '3.12'
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: node tests/reflection-052/chat-push-settings.mjs
+      - run: node tests/reflection-052/chat-push-sender-browser.mjs
       - run: node tests/reflection-052/invite-identity.mjs
       - run: node tests/reflection-052/invite-revoke.mjs
       - run: node tests/reflection-052/membership-race.mjs

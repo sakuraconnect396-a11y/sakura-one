@@ -106,6 +106,46 @@ assert.deepEqual(await claims(),[]);
 console.log('PASS scoped chat push candidate: opt-in, session binding, non-replay, role isolation, SSRF allowlist, once-only authorization, read/unlink/logout revocation, default OFF');
 // The server-only scheduler contract is tested without actual Vault/http.
 await db.exec("create schema if not exists extensions;create extension pgcrypto with schema extensions");
+if(process.env.SAKURA_PUSH_SENDER_FIXTURE==='1'){
+ for(const name of ['tests/fixtures/chat_push_worker_platform_v1.sql','drafts/chat_push_sender_wake_v1.sql'])await db.exec(await sql(name));
+ await db.exec('update private.chat_push_config_v1 set vapid_public_key=null');
+ const service=async(name,params)=> (await as('service',`select public.${name}(${params.map((_,i)=>'$'+(i+1)).join(',')}) as v`,params))[0].v;
+ const bootstrap=(u=coach,sid=sessions.get(u),t=team)=>service('begin_chat_push_sender_bootstrap_v1',[u,sid,t]);
+ const save=(ticket,u=coach,sid=sessions.get(u),t=team)=>service('finish_chat_push_sender_bootstrap_v1',[u,sid,t,ticket,key,'Q'.repeat(43)]);
+ const begin=(message,u=coach,sid=sessions.get(u),t=team)=>service('begin_chat_push_sender_v1',[u,sid,t,message]);
+ const claim=run=>as('service','select * from public.claim_chat_push_sender_v1($1,5)',[run]);
+ assert.equal(await bootstrap(),null);
+ await assert.rejects(as(coach,'select public.begin_chat_push_sender_bootstrap_v1($1,$2,$3)',[coach,sessions.get(coach),team]),forbidden);
+ await assert.rejects(as('service','select * from private.chat_push_sender_control_v1'),forbidden);
+ await db.exec('update private.chat_push_sender_control_v1 set bootstrap_requested=true');
+ assert.equal(await bootstrap(parent),null);assert.equal(await bootstrap(coach,sessions.get(parent)),null);
+ const ticket=await bootstrap();assert.ok(ticket);assert.equal(await bootstrap(),null);
+ assert.equal(await save(ticket,parent),false);assert.equal(await save(id('9',99)),false);assert.equal(await save(ticket),true);assert.equal(await save(ticket),false);
+ assert.deepEqual((await db.query('select enabled,vapid_public_key from private.chat_push_config_v1')).rows[0],{enabled:false,vapid_public_key:key});
+ assert.equal((await db.query('select count(*)::int n from vault.secrets')).rows[0].n,1);
+ const paused=await send(90,'athlete_all');assert.equal(await begin(paused),null);
+ await db.exec('update private.chat_push_sender_control_v1 set enabled=true;update private.chat_push_config_v1 set enabled=true');
+ await device(athlete,'enable',endpoint(athlete),p256dh,authKey,key);await device(parent,'enable',endpoint(parent),p256dh,authKey,key);
+ await db.exec("update private.chat_push_tickets_v1 set created_at=now()-interval '61 seconds'");
+ const a=await send(91,'athlete_all'),p=await send(92,'parent_all');
+ assert.equal(await begin(a,parent),null);assert.equal(await begin(a,coach,sessions.get(parent)),null);assert.equal(await begin(a,coach,sessions.get(coach),otherTeam),null);
+ await assert.rejects(as(athlete,'select public.begin_chat_push_sender_v1($1,$2,$3,$4)',[coach,sessions.get(coach),team,a]),forbidden);
+ const run=await begin(a);assert.ok(run?.run);assert.equal(await begin(a),null,'one wake per confirmed message');
+ assert.deepEqual(await claim(id('9',101)),[]);const jobs=await claim(run.run);assert.equal(jobs.length,1);
+ assert.equal(await service('authorize_chat_push_sender_v1',[id('9',102),jobs[0].ticket_id]),null);const snap=await service('authorize_chat_push_sender_v1',[run.run,jobs[0].ticket_id]);assert.equal(snap.endpoint,endpoint(athlete));assert.equal(await finish(jobs[0].ticket_id,true),true);
+ assert.deepEqual(await claim(run.run),[]);assert.equal((await db.query('select count(*)::int n from private.chat_push_tickets_v1 where message_id=$1',[p])).rows[0].n,0,'other message not claimed');
+ const next=await begin(p);assert.ok(next?.run);await db.query('delete from auth.sessions where id=$1',[sessions.get(coach)]);
+ assert.deepEqual(await claim(next.run),[],'sender signout before claim blocked');
+ await db.query('insert into auth.sessions values($1,$2,null)',[sessions.get(coach),coach]);
+ const denied=await send(94,'parent_all');const deniedRun=await begin(denied);assert.ok(deniedRun?.run);const deniedTickets=await claim(deniedRun.run);assert.equal(deniedTickets.length,1);await db.query('delete from auth.sessions where id=$1',[sessions.get(coach)]);
+ assert.equal(await service('authorize_chat_push_sender_v1',[deniedRun.run,deniedTickets[0].ticket_id]),null,'sender signout before authorization blocked');await db.query('insert into auth.sessions values($1,$2,null)',[sessions.get(coach),coach]);
+ await db.exec("update private.chat_push_tickets_v1 set created_at=now()-interval '61 seconds'");
+ const prev=await send(93,'parent_all');const prevRun=await begin(prev);assert.ok(prevRun?.run);
+ await db.query('delete from public.parent_links where parent_user_id=$1',[parent]);assert.deepEqual(await claim(prevRun.run),[],'recipient unlink before claim blocked');
+ await db.exec('update private.chat_push_sender_control_v1 set enabled=false');assert.deepEqual(await claim(next.run),[]);
+ console.log('PASS sender wake DB: operator-gated bootstrap, service-only, exact message and sender/session/role, idempotency, revocation, default OFF');
+ await db.close();process.exit(0);
+}
 if(process.env.SAKURA_PUSH_EXTERNAL_FIXTURE==='1'){
  for(const name of ['tests/fixtures/chat_push_worker_platform_v1.sql','drafts/chat_push_external_worker_v1.sql'])await db.exec(await sql(name));
  await db.exec('update private.chat_push_config_v1 set vapid_public_key=null');
