@@ -49,6 +49,11 @@ Deno.test('Deno Edge exact auth, no replay, bootstrap generates key, encrypted p
  mode='bootstrap';taken=false;r=await handler(req({nonce}));assert.equal(r.status,200);assert.deepEqual(await r.json(),{ready:true,mode:'bootstrap'});assert.equal(saved,true);assert.equal(providerCalls,0);
  mode='deliver';taken=false;r=await handler(req({nonce}));assert.equal(r.status,200);assert.deepEqual(await r.json(),{sent:1,cancelled:0,unresolved:0});assert.equal(providerCalls,1);
  assert.equal((await handler(req({nonce}))).status,401);assert.equal(providerCalls,1);
+ mode='probe';taken=false;r=await handler(new Request(target,{method:'HEAD',headers:{'X-Sakura-Worker-Nonce':nonce}}));
+ assert.equal(r.status,200);assert.equal(await r.text(),'');assert.equal(providerCalls,1);
+ assert.equal((await handler(new Request(target,{method:'HEAD',headers:{'X-Sakura-Worker-Nonce':nonce}}))).status,401);
+ assert.equal((await handler(new Request(target,{method:'HEAD',headers:{'X-Sakura-Worker-Nonce':nonce,Origin:'https://evil.invalid'}}))).status,405);
+
  assert.throws(()=>createChatPushEdge({project:'https://production.invalid',serviceKey:fakeService,webPush}));
 });
 Deno.test('RPC loss does not retry or expose private data',async()=>{

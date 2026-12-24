@@ -26,11 +26,13 @@ export function createChatPushEdge({project,serviceKey,webPush,fetchImpl=fetch})
   if(!result.ok)throw Error('RPC unavailable');
   return await result.json();
  }
- return async request=>{
+ const handle=async request=>{
   // No CORS, no browser-facing registration, no secret/key/endpoint echo.
-  if(request.method!=='POST'||request.headers.has('Origin')||request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return response(405,{error:'Unavailable'});
-  const nonce=await smallBody(request);
-  if(!nonce)return response(401,{error:'Unauthorized'});
+  const head=request.method==='HEAD';
+  if(request.headers.has('Origin')||(!head&&(request.method!=='POST'||request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')))return response(405,{error:'Unavailable'});
+  const nonce=head?request.headers.get('X-Sakura-Worker-Nonce'):await smallBody(request);
+  if(head&&request.body!==null)return response(401,{error:'Unauthorized'});
+  if(!nonce||!NONCE.test(nonce))return response(401,{error:'Unauthorized'});
   let auth;
   try{auth=await rpc('take_chat_push_worker_v1',{p_nonce:nonce},AbortSignal.timeout(5000));}
   catch{return response(503,{error:'Unavailable'});}
@@ -58,4 +60,5 @@ export function createChatPushEdge({project,serviceKey,webPush,fetchImpl=fetch})
    return response(200,counts);
   }catch{return response(503,{error:'Unavailable'});}
  };
+ return async request=>{const result=await handle(request);return request.method==='HEAD'?new Response(null,{status:result.status,headers:result.headers}):result;};
 }
