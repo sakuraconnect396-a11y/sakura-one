@@ -30,3 +30,8 @@
 - https://supabase.com/docs/guides/functions/schedule-functions
 - https://supabase.com/docs/guides/functions/pricing
 - https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations
+
+## β124 / 2026-12-24 16:24 JST
+- 本人の通知一覧改善要望に対応。共通の parent-inbox renderer で3役割をカード化。タイトル横の未読・既読バッジ、未読のピンク背景と左色帯、短い本文、日時・チームのメタ行、余白の削減。既読書き込み、ページング、失敗時再取得、権限、タブ・ログアウト処理は変更なし。実β124 (source be71f163a4749f6e52b88c188ee47ecc1bce6d23) 公開済み。320px/125%の架空3役割105件、未読フィルター、同時刻ページング、通信障害/他アカウント/退出/再ログイン、短い既読カード155px以下、バッジ横並び確認。実通知内容・DB・送信・費用変更なし。
+- PRでの push 追加進捗：独立nativeの前208:377c570abe536272eaddf775bf0ef709（実βと一致）、後263:cf42f426b1c5ed34e7942a8bbbea02a8。新 provider fixture は auth.jwt の定義と auth.sessions の必要3列・読み取り権限。before/afterの意図的driftで完全rollback。実環境用の無効状態・匿名/失効session/サービスロールの否定sentinelを含む migration SHA fa1ec0bc1a3c71ff5cbca159389c7c75d3658d50062d8d7dfe71e995b34dc21c。承認カードの期限切れで実適用していない。実βのcatalog再確認必須。承認を迂回しない。実通知はまだ送られない。
+- 架空PGliteで404/410の古い登録revisionによる新しい登録の誤失効を防止し、30日rolling上限のチケットを残した旧データのGCを検証。Deno Edge / worker秘密認証 / scheduling と UI/SW接続は次工程。UIの今回改善はこれらに依存しない。

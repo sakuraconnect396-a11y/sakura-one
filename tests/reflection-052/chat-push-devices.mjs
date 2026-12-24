@@ -74,6 +74,27 @@ assert.equal(await authorize(tickets[0].ticket_id),null);await assert.rejects(de
 await db.query('insert into auth.sessions values($1,$2,null)',[sessions.get(athlete),athlete]);
 assert.equal((await device(athlete,'disable',endpoint(athlete))).enabled,false);
 await send(6,'athlete_all');assert.deepEqual(await claims(),[]);
+// The provider may reject an old registration after the user has already
+// explicitly enrolled a new key. The old result must not disable the new one.
+await device(athlete,'enable',endpoint(athlete),p256dh,authKey,key);
+await db.exec("update private.chat_push_tickets_v1 set created_at=now()-interval '61 seconds'");
+await send(7,'athlete_all');tickets=await claims();assert.equal(tickets.length,1);
+t=tickets[0].ticket_id;assert.ok(await authorize(t));
+await device(athlete,'enable',endpoint(athlete),'D'.repeat(87),authKey,key);
+assert.equal((await as('service','select public.finish_chat_push_v1($1,false,true) as v',[t]))[0].v,true);
+assert.equal((await device(athlete,'status',endpoint(athlete))).enabled,true);
+await db.exec("update private.chat_push_tickets_v1 set created_at=now()-interval '61 seconds'");
+await send(8,'athlete_all');tickets=await claims();assert.equal(tickets.length,1);
+t=tickets[0].ticket_id;assert.ok(await authorize(t));
+assert.equal((await as('service','select public.finish_chat_push_v1($1,false,true) as v',[t]))[0].v,true);
+assert.equal((await device(athlete,'status',endpoint(athlete))).enabled,false);
+// Expired old device/tickets can be reclaimed, but recent tickets stay so
+// logout/re-enrolment cannot reset rolling delivery accounting.
+await db.query("update private.chat_push_devices_v1 set expires_at=now()-interval '31 days' where user_id=$1",[athlete]);
+await db.exec("update private.chat_push_tickets_v1 set created_at=now()-interval '31 days' where device_id in (select id from private.chat_push_devices_v1 where expires_at<now()-interval '30 days')");
+await claims();
+assert.equal((await db.query('select count(*)::int n from private.chat_push_devices_v1 where user_id=$1',[athlete])).rows[0].n,0);
+assert.equal((await db.query('select count(*)::int n from private.chat_push_tickets_v1')).rows[0].n,1);
 await db.query('update private.chat_push_config_v1 set enabled=false');
 assert.deepEqual(await claims(),[]);
 console.log('PASS scoped chat push candidate: opt-in, session binding, non-replay, role isolation, SSRF allowlist, once-only authorization, read/unlink/logout revocation, default OFF');

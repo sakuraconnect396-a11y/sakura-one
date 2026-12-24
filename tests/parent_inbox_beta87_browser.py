@@ -66,6 +66,15 @@ def test(b,role):
  p,a=mount(b,role);n=p.locator('#notices48');cards=n.locator('article');more=n.get_by_role('button',name='前の通知をさらに表示');refresh=n.get_by_role('button',name='通知を読み直す')
  expect(n.locator('summary').first).to_contain_text('あなた宛ての通知');expect(cards).to_have_count(50);expect(n.locator('summary').first).to_contain_text('未読 2件')
  first=cards.first;expect(first.locator('time')).to_have_text('2026年12月21日 00:05')
+ # Compact cards: unread and read badges are visible beside titles, and
+ # fully read short messages no longer waste a separate status paragraph.
+ expect(first.locator('.notice-badge-v124')).to_have_text('未読')
+ expect(cards.nth(2).locator('.notice-badge-v124')).to_have_text('既読')
+ assert first.get_attribute('data-unread')=='true'
+ assert cards.nth(2).get_attribute('data-unread')=='false'
+ assert cards.nth(2).bounding_box()['height']<=155
+ assert cards.nth(2).locator('h3').bounding_box()['y']==cards.nth(2).locator('.notice-badge-v124').bounding_box()['y']
+
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  first.get_by_label('全文を読む：架空通知 105').click();expect(first.locator('details p')).to_be_visible()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')

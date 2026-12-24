@@ -125,6 +125,11 @@ declare max_jobs integer; cfg private.chat_push_config_v1%rowtype;
 begin
  select * into cfg from private.chat_push_config_v1 where singleton for update;
  if not cfg.enabled or cfg.vapid_public_key is null then return;end if;
+ -- Keep rolling delivery caps and deduplication intact: prune only after the
+ -- full 30-day accounting window. Never remove a device with a recent ticket.
+ delete from private.chat_push_tickets_v1 where created_at<now()-interval '30 days';
+ delete from private.chat_push_devices_v1 s where s.expires_at<now()-interval '30 days'
+  and not exists(select from private.chat_push_tickets_v1 z where z.device_id=s.id);
  select greatest(0,least(least(greatest(coalesce(p_limit,1),1),10),
   500-count(*) filter(where created_at>=now()-interval '1 day'),5000-count(*)))::int
  into max_jobs from private.chat_push_tickets_v1 where created_at>=now()-interval '30 days';
