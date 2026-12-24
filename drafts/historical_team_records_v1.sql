@@ -25,6 +25,18 @@ alter table private.historical_record_consents_v1 enable row level security;
 alter table private.historical_record_departure_v1 enable row level security;
 revoke all on private.historical_team_visibility_v1,private.historical_record_consents_v1,private.historical_record_departure_v1 from public,anon,authenticated;
 
+-- A valid signed JWT is not enough after explicit logout. Use the actual
+-- beta Auth session contract independently of any push migration.
+create function private.historical_record_actor_v1() returns uuid
+language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=auth.uid();sid uuid;
+begin
+ begin sid:=(auth.jwt()->>'session_id')::uuid;exception when invalid_text_representation then sid:=null;end;
+ if actor is null or sid is null or not exists(select 1 from auth.sessions s where s.id=sid and s.user_id=actor and (s.not_after is null or s.not_after>now())) then return null;end if;
+ return actor;
+end $$;
+revoke all on function private.historical_record_actor_v1() from public,anon,authenticated;
+
 -- Exact eligible result set and identity, not mutable grade or notes. The
 -- consent page must preview the complete set before accepting this revision.
 create function private.historical_record_snapshot_v1(t uuid,a uuid)
@@ -109,6 +121,11 @@ execute function private.historical_record_transition_v1();
 create function private.historical_record_reset_link_v1() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
+ -- Serialize every reset against consent's athlete row lock; a concurrent
+ -- mutation either commits first or resets any newly saved consent afterward.
+ if tg_op='INSERT' then perform 1 from public.athletes a where (a.team_id,a.id)=(new.team_id,new.athlete_id) for update;
+ elsif tg_op='DELETE' then perform 1 from public.athletes a where (a.team_id,a.id)=(old.team_id,old.athlete_id) for update;
+ else perform 1 from public.athletes a where (a.team_id,a.id) in ((old.team_id,old.athlete_id),(new.team_id,new.athlete_id)) order by a.team_id,a.id for update;end if;
  if tg_op<>'INSERT' then
   delete from private.historical_record_consents_v1 c
    using public.athletes a where (a.team_id,a.id)=(old.team_id,old.athlete_id)
@@ -126,6 +143,9 @@ for each row execute function private.historical_record_reset_link_v1();
 create function private.historical_record_reset_member_v1() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
+ perform 1 from public.athletes a where a.team_id=old.team_id and a.status='active'
+ and (a.user_id=old.user_id or exists(select 1 from public.parent_links l where l.team_id=a.team_id and l.athlete_id=a.id and l.parent_user_id=old.user_id))
+ order by a.team_id,a.id for update;
  delete from private.historical_record_consents_v1 c using public.athletes a
  where a.team_id=old.team_id and a.status='active' and (c.team_id,c.athlete_id)=(a.team_id,a.id)
  and (a.user_id=old.user_id or exists(select 1 from public.parent_links l
@@ -145,6 +165,9 @@ begin
     old.competition_date,old.wind,old.official,old.approval_status)
   is not distinct from (new.team_id,new.athlete_id,new.id,new.event,new.result_value,new.result_unit,
     new.competition_date,new.wind,new.official,new.approval_status) then return null; end if;
+ if tg_op='INSERT' then perform 1 from public.athletes a where (a.team_id,a.id)=(new.team_id,new.athlete_id) for update;
+ elsif tg_op='DELETE' then perform 1 from public.athletes a where (a.team_id,a.id)=(old.team_id,old.athlete_id) for update;
+ else perform 1 from public.athletes a where (a.team_id,a.id) in ((old.team_id,old.athlete_id),(new.team_id,new.athlete_id)) order by a.team_id,a.id for update;end if;
  if tg_op<>'INSERT' then
   delete from private.historical_record_consents_v1 where team_id=old.team_id and athlete_id=old.athlete_id;
  end if;
@@ -159,7 +182,7 @@ for each row execute function private.historical_record_reset_result_v1();
 create function private.historical_record_setting_v1(t uuid,v boolean default null) returns boolean
 language plpgsql security definer set search_path='' as $$
 begin
- if auth.uid() is null or not private.ranking_coach_v1(t) then raise exception 'Access denied' using errcode='42501'; end if;
+ if private.historical_record_actor_v1() is null or not private.ranking_coach_v1(t) then raise exception 'Access denied' using errcode='42501'; end if;
  if v is not null then insert into private.historical_team_visibility_v1 values(t,v)
  on conflict(team_id) do update set enabled=excluded.enabled; end if;
  return coalesce((select enabled from private.historical_team_visibility_v1 where team_id=t),false);
@@ -169,7 +192,7 @@ end $$;
 -- former participant. Former participants cannot obtain new grants.
 create function private.historical_record_consent_v1(t uuid,a uuid,v boolean default null,expected text default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare actor uuid:=auth.uid(); actors uuid[]; s text; n bigint; is_active boolean; allowed boolean; data jsonb;
+declare actor uuid:=private.historical_record_actor_v1(); actors uuid[]; s text; n bigint; is_active boolean; allowed boolean; data jsonb;
 begin
  if actor is null then raise exception 'Access denied' using errcode='42501'; end if;
  select x.status='active' into is_active from public.athletes x where x.team_id=t and x.id=a for update;
@@ -206,7 +229,7 @@ create function private.historical_record_rows_v1(t uuid,ev text,un text)
 returns table("position" bigint,display_name text,result_value numeric,result_unit text,result_date date)
 language plpgsql stable security definer set search_path='' as $$
 begin
- if auth.uid() is null or not (private.ranking_coach_v1(t) or private.ranking_active_athlete_v1(t))
+ if private.historical_record_actor_v1() is null or not (private.ranking_coach_v1(t) or private.ranking_active_athlete_v1(t))
  or not exists(select 1 from private.historical_team_visibility_v1 where team_id=t and enabled)
  then raise exception 'Access denied' using errcode='42501'; end if;
  if ev is null or length(ev) not between 1 and 120 or un is null or un not in ('seconds','meters','points')
@@ -231,7 +254,7 @@ create function private.historical_record_options_v1(t uuid)
 returns table(event text,result_unit text)
 language plpgsql stable security definer set search_path='' as $$
 begin
- if auth.uid() is null or not (private.ranking_coach_v1(t) or private.ranking_active_athlete_v1(t))
+ if private.historical_record_actor_v1() is null or not (private.ranking_coach_v1(t) or private.ranking_active_athlete_v1(t))
  or not exists(select 1 from private.historical_team_visibility_v1 where team_id=t and enabled)
  then raise exception 'Access denied' using errcode='42501'; end if;
  return query select r.event,r.result_unit
@@ -253,15 +276,33 @@ language sql stable security invoker set search_path='' as $$select * from priva
 revoke all on function public.historical_record_options_v1(uuid) from public,anon,authenticated;
 grant execute on function public.historical_record_options_v1(uuid) to authenticated;
 
+-- Authoritative private selector for active consent. No coach roster, accounts,
+-- guardian identities, other athletes, or cross-team lookup are exposed.
+create function private.historical_record_subjects_v1(t uuid)
+returns table(athlete_id uuid,display_name text)
+language sql stable security definer set search_path='' as $$
+ select a.id,a.name from public.athletes a
+ where private.historical_record_actor_v1() is not null and a.team_id=t and a.status='active'
+ and private.historical_record_actor_v1()=any(private.historical_record_participants_v1(t,a.id))
+ order by a.name,a.id limit 101
+$$;
+revoke all on function private.historical_record_subjects_v1(uuid) from public,anon,authenticated;
+grant execute on function private.historical_record_subjects_v1(uuid) to authenticated;
+create function public.historical_record_subjects_v1(t uuid)
+returns table(athlete_id uuid,display_name text)
+language sql stable security invoker set search_path='' as $$select * from private.historical_record_subjects_v1(t)$$;
+revoke all on function public.historical_record_subjects_v1(uuid) from public,anon,authenticated;
+grant execute on function public.historical_record_subjects_v1(uuid) to authenticated;
+
 create function private.historical_record_departures_v1()
 returns table(team_id uuid,athlete_id uuid,team_name text,athlete_name text,allowed boolean)
 language sql stable security definer set search_path='' as $$
  select d.team_id,d.athlete_id,t.name,a.name,exists(select 1 from private.historical_record_consents_v1 c
- where c.team_id=d.team_id and c.athlete_id=d.athlete_id and c.actor_id=auth.uid())
+ where c.team_id=d.team_id and c.athlete_id=d.athlete_id and c.actor_id=private.historical_record_actor_v1())
  from private.historical_record_departure_v1 d
  join public.athletes a on a.team_id=d.team_id and a.id=d.athlete_id and a.user_id=d.athlete_account and a.status=d.status
  join public.teams t on t.id=d.team_id
- where auth.uid() is not null and auth.uid()=any(d.participants)
+ where private.historical_record_actor_v1() is not null and private.historical_record_actor_v1()=any(d.participants)
  order by d.team_id,d.athlete_id limit 100
 $$;
 revoke all on function private.historical_record_departures_v1() from public,anon,authenticated;

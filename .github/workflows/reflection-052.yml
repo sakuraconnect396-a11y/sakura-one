@@ -86,6 +86,7 @@ jobs:
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: node tests/reflection-052/chat-push-settings.mjs
       - run: node tests/reflection-052/chat-push-sender-browser.mjs
+      - run: node tests/reflection-052/historical-records-browser.mjs
       - run: node tests/reflection-052/invite-identity.mjs
       - run: node tests/reflection-052/invite-revoke.mjs
       - run: node tests/reflection-052/membership-race.mjs

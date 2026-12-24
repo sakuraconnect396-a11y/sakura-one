@@ -7,6 +7,8 @@ await db.exec(await file('../ranking_fixture.sql'));
 await db.exec(`alter table teams add column name text default '架空チーム';
 alter table competition_records add column wind numeric;
 create schema private; grant usage on schema private to authenticated;
+create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);
+create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',nullif(current_setting('request.jwt.claim.session_id',true),''))$$;
 create function private.ranking_coach_v1(t uuid) returns boolean language sql security definer set search_path='' as $$select public.is_team_coach(t)$$;
 create function private.ranking_active_athlete_v1(t uuid) returns boolean language sql security definer set search_path='' as $$select exists(select 1 from public.athletes x join public.team_members m on x.team_id=m.team_id and x.user_id=m.user_id and m.role='athlete' where x.team_id=t and x.user_id=auth.uid() and x.status='active')$$;
 insert into teams(id) values ('${team}'),('${other}');
@@ -17,14 +19,23 @@ for(let i=0;i<4;i++){
  await db.query('insert into parent_links values($1,$2,$3)',[team,athletes[i],parents[i]]);
  await db.query("insert into competition_records(id,team_id,athlete_id,event,result_value,result_unit,competition_date,approval_status,official,wind) values($1,$2,$3,'1500m',$4,'seconds','2026-12-01','approved',true,0)",[records[i],team,athletes[i],250+i]);
 }
+const sessions=new Map([coach,outside,...parents,...users].map((u,i)=>[u,id(100+i)]));
+for(const [actor,sid] of sessions)await db.query('insert into auth.sessions values($1,$2,null)',[sid,actor]);
 await db.exec(await file('../../drafts/protect_historical_competition_rankings.sql'));
 await db.exec(await file('../../drafts/historical_team_records_v1.sql'));
-async function as(actor,sql,params=[]){return db.transaction(async tx=>{await tx.exec('set local role '+(actor?'authenticated':'anon'));if(actor)await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[actor]);return (await tx.query(sql,params)).rows;});}
+async function as(actor,sql,params=[],sid=sessions.get(actor)){return db.transaction(async tx=>{await tx.exec('set local role '+(actor?'authenticated':'anon'));if(actor){await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[actor]);await tx.query("select set_config('request.jwt.claim.session_id',$1,true)",[sid??'']);}return (await tx.query(sql,params)).rows;});}
 const set=(actor,v,t=team)=>as(actor,'select historical_record_setting_v1($1,$2) as v',[t,v]);
 const consent=async(actor,a,v=null,expected=null,t=team)=>(await as(actor,'select historical_record_consent_v1($1,$2,$3,$4) as v',[t,a,v,expected]))[0].v;
 const rows=(actor,t=team)=>as(actor,"select * from historical_record_rows_v1($1,'1500m','seconds')",[t]);
 const departures=actor=>as(actor,'select * from historical_record_departures_v1()');
 const forbidden={code:'42501'};
+const subjects=(actor,t=team)=>as(actor,'select * from historical_record_subjects_v1($1)',[t]);
+assert.deepEqual(await subjects(users[0]),[{athlete_id:athletes[0],display_name:'架空0'}]);
+assert.deepEqual(await subjects(parents[0]),[{athlete_id:athletes[0],display_name:'架空0'}]);
+assert.deepEqual(await subjects(coach),[]);assert.deepEqual(await subjects(outside),[]);assert.deepEqual(await subjects(users[0],other),[]);await assert.rejects(subjects(null),{code:'42501'});
+
+assert.deepEqual(await as(users[0],'select * from historical_record_subjects_v1($1)',[team],sessions.get(parents[0])),[]);await assert.rejects(as(coach,'select historical_record_setting_v1($1,null)',[team],'not-a-uuid'),forbidden);
+await db.query('delete from auth.sessions where id=$1',[sessions.get(users[0])]);assert.deepEqual(await subjects(users[0]),[]);await assert.rejects(consent(users[0],athletes[0]),forbidden);await db.query('insert into auth.sessions values($1,$2,null)',[sessions.get(users[0]),users[0]]);
 assert.equal((await set(coach,null))[0].v,false);await assert.rejects(rows(coach),forbidden);
 for(const who of [users[0],parents[0],outside,null])await assert.rejects(set(who,true),forbidden);
 await set(coach,true);assert.deepEqual(await rows(coach),[]);
@@ -60,7 +71,7 @@ await db.query('delete from team_members where user_id in ($1,$2)',[users[0],par
 assert.equal((await rows(coach)).length,4);
 assert.equal((await rows(users[1])).length,4);
 await assert.rejects(rows(users[0]),forbidden);
-assert.equal((await departures(users[0])).length,1);assert.equal((await departures(parents[0])).length,1);assert.deepEqual(await departures(users[1]),[]);
+assert.deepEqual(await subjects(users[0]),[]);assert.deepEqual(await subjects(parents[0]),[]);assert.equal((await departures(users[0])).length,1);assert.equal((await departures(parents[0])).length,1);assert.deepEqual(await departures(users[1]),[]);
 assert.deepEqual((await consent(parents[0],athletes[0])).records,[]);
 await assert.rejects(consent(users[0],athletes[0],true,preview.snapshot),forbidden);
 await consent(parents[0],athletes[0],false);assert.equal((await rows(coach)).length,3);

@@ -20,3 +20,10 @@
 
 ## CIの修正
 PR #113 bf777e3 の Diary real Auth browser は操作と負のテスト自体を完了したが、最後の予期しないRESTエラー検査で fixture の `practice_week_090.age_band` と `team_notes_052.audience` 未作成を検出した。前者は既存のfixture RLSに列/制約/更新権限を反映、後者は既存のノート公開先候補SQLをそのまま使用。エラー除外リストは緩めていない。Docker実行での再CIが必要。
+
+## 12/24 19:52 JST 更新：同意画面と競合検証
+- `historical-records-v1.mjs` / CSS：コーチの現在の公開設定（初期OFF）、本人・保護者の個別同意と全対象公式記録確認、種目別歴代ランキング・30件ごとの表示、卒業・退会後の取消専用画面。本人・保護者は個別に同意する。500件全件確認と明示チェック必須、501件以上・不正レスポンス・通信断は非公開、書込結果が不明なら読取で確認して再保存しない。チーム切替・ログアウト時の古い表示と回答を防ぐ。ランキングはコーチと現役選手だけ。元の名前/競技結果は架空データのデモで試せる。
+- `historical_record_subjects_v1(uuid)`：現在の本人・紐付け保護者が自分の対象選手だけ取得。コーチ用名簿の転用なし。Auth `session_id` の有効性もすべての公開APIで確認し、失効したJWT・他team・非所属・異なるsessionからの操作を拒否。
+- 競技記録修正/復元、親子リンク追加・削除、所属削除トリガーが同意保存の選手行ロックと直列化し、競合後に旧同意が戻らない。独立native PG17の3実接続、変更側がロック待ち→同意commit→変更commit→旧同意falseを確認。既存の退出処理の順序修正は未実施。旧リンク削除先行の場合は安全に非公開を維持する。
+- PGlite `historical-team-records.mjs`、Chromium 320px125% `historical-records-browser.mjs`：3役割＋退出者、公開ON/OFF、両者の個別同意、3人未満、全500件、501件制限、ACK喪失後の読取確認、取消、ログアウト/失効、期中変更、他team/匿名拒否。native `tests/historical_records_concurrency_v1.py` + `.cjs` 合格。候補SQLは実DB未適用、実ユーザー同意・公開は未実施。旧歴代API空ガード維持。
+- `scripts/prepare_beta_historical_demo_v1.py` はβ125 actualに架空デモ4ファイルだけ追加する限定処理。実アプリindex SHA 464efc7d2d8f130f2ef600975d7768c4af44c480864b47390ac1759dc681d9f6 / SW86ff48debbfe7b91c5624a2409d042c3aa900681d9695ed15fe9520c051da1dd / foreground既存SHAを厳密維持する。ログイン不要、外部接続なし。実アプリの更新番号125のまま。通知用β126候補のベースファイルSHAを保持しており、次回最新Site sourceに対して同じexactチェックの上で通知候補を構築可能。
