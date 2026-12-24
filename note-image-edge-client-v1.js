@@ -25,7 +25,7 @@ function createNoteImageEdgeClientV1({origin,getSession,fetcher=fetch,edge=null}
     const url=endpoint+'/'+action;
     const headers={Authorization:'Bearer '+session,'Content-Type':blob?'image/jpeg':'application/json',...(edge?{apikey:edge.publicKey}:{})};
     if(blob){headers['X-Sakura-Team']=data.team;headers['X-Sakura-Note']=data.note;headers['X-Sakura-Revision']=String(data.revision);}
-    const response=await fetcher(url,{method:'POST',headers,body:blob??JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+    const response=await fetcher(url,{method:'POST',headers,body:blob??JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(action==='upload'?45000:12000)});
     if(getSession()!==session||!response.ok||response.redirected||response.url&&new URL(response.url).origin!==responseOrigin||!/(^|,)\s*no-store\b/i.test(response.headers.get('cache-control')??''))throw Error('Image service unavailable');
     const mime=response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
     const result=await readCapped(response,action==='download'?MAX:16384);

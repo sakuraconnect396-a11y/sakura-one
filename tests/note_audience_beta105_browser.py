@@ -13,6 +13,10 @@ class API(DiaryCalendarAPI):
   self.notes=[dict(id=f'n-{i:03}',team_id='fixture-team',archived=False,title=f'架空ノート{i}',body='架空本文'+str(i),pinned=False,revision=1,updated_at='2026-12-20T01:00:00Z',audience=['all','athlete','parent'][i%3]) for i in range(1,106)]
  def respond(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
+  if u.path.startswith('/functions/v1/note-images-v1/'):
+   # Text notes must work even if the independent image service is unavailable.
+   assert u.path.endswith('/ready')
+   return r.fulfill(status=403,json={},headers={'Cache-Control':'no-store','Access-Control-Allow-Origin':base})
   if u.path=='/rest/v1/rpc/team_note_audience_ready_v1':
    if self.mode=='denied':return r.fulfill(status=403,json={'code':'42501'})
    return r.fulfill(json=self.mode=='ready')

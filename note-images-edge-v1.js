@@ -30,7 +30,7 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
   const urls=new Set();let epoch=0,closed=false;
   const dispose=()=>{closed=true;epoch++;for(const url of urls)URL.revokeObjectURL(url);urls.clear();root.replaceChildren();};
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
-  const status=el('p'), list=el('div'), toggle=el('button','画像を表示');
+  const status=el('p'), list=el('div'), toggle=el('button',coach?'画像を追加・確認':'画像を表示');
   toggle.type='button';toggle.className='soft';toggle.style.minHeight='44px';status.setAttribute('role','status');
   root.append(toggle,status,list);let rows=[],loaded=false,working=false,capacity=null;
   function revoke(){for(const url of urls)URL.revokeObjectURL(url);urls.clear();}

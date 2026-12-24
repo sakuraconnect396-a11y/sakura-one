@@ -1710,6 +1710,7 @@ function renderFamilyQuickV1(coach,tab){
   panel.querySelector('summary').focus({preventScroll:true});
   panel.scrollIntoView({block:'start'});
  });
+ best.setAttribute('aria-label',best.textContent);
  best.className=coach||!athlete?'primary':'soft';
  if(coach||!athlete)group.append(best);
  if(coach)return;
@@ -1739,7 +1740,7 @@ function renderFamilyQuickV1(coach,tab){
  ];
  for(const [label,view,target,race] of items){
   if(athlete&&view==='contact')group.append(best);
-  const button=document.createElement('button');button.type='button';button.className=athlete&&view==='records'?'primary':'soft';button.textContent=label;
+  const button=document.createElement('button');button.type='button';button.className=athlete&&view==='records'?'primary':'soft';button.textContent=label;button.setAttribute('aria-label',label);
   const icon=scheduleElement037('span',view==='schedule'?'▦':view==='records'?'✎':'✉');icon.setAttribute('aria-hidden','true');icon.style.fontSize='1.45rem';button.prepend(icon);
   button.onclick=()=>{
    if(race){

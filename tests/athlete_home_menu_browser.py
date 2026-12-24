@@ -11,6 +11,7 @@ expected=['練習日誌','練習・大会の出欠','大会予定を登録','自
 class HomeAPI(DiaryCalendarAPI):
  def respond(self,route):
   u=urlsplit(route.request.url)
+  if u.path=='/rest/v1/rpc/can_write_injury_note_040' and route.request.method=='POST':return route.fulfill(json=False)
   if u.path in ('/rest/v1/saved_paces','/rest/v1/meet_standards','/rest/v1/standard_reviews','/rest/v1/development_milestones') and route.request.method=='GET':return route.fulfill(json=[])
   return super().respond(route)
 def check(browser,role):
@@ -43,7 +44,7 @@ def check(browser,role):
   assert not editor.get_by_label('登録先').locator('option[value=team]').count()
   editor.get_by_role('button',name='閉じる',exact=True).click()
   page.locator('#homeTab45').click()
-  buttons.nth(3).click()
+  quick.get_by_role('button',name='自己ベストを入力',exact=True).click()
   expect(page.locator('#development038')).to_be_visible()
   expect(page.locator('#manage45')).to_have_attribute('data-entry95','best')
   page.locator('#homeTab45').click()
@@ -51,9 +52,13 @@ def check(browser,role):
   expect(page.locator('#contactTab49')).to_have_attribute('aria-pressed','true')
  elif role=='coach':
   assert names()==['自己ベストを入力'],names()
+  quick.get_by_role('button',name='自己ベストを入力',exact=True).click()
+  expect(page.locator('#development038')).to_have_attribute('open','')
  else:
   assert names()[0]=='お子さんの自己ベストを確認',names()
   assert '大会予定を登録' not in names() and 'お子さんの練習日誌' in names(),names()
+  quick.get_by_role('button',name='お子さんの自己ベストを確認',exact=True).click()
+  expect(page.locator('#development038')).to_have_attribute('open','')
  page.locator('#logout20').click()
  expect(page.locator('#login20')).to_be_visible()
  page.close()
