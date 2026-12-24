@@ -12,6 +12,8 @@ class API(DiaryCalendarAPI):
   super().__init__(role);self.posts=[];self.choices={};self.mode='unknown';self.read_fail=0;self.dup=False;self.held=None;self.closes=[];self.closed=False;self.close_mode='unknown';self.creates=[];self.created=[];self.create_mode='unknown';self.wrong_order=False;self.bad_scope=False;self.bad_totals=False;self.bad_options=False
  def respond(self,route):
   u=urlsplit(route.request.url);q=parse_qs(u.query)
+  if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.method=='POST' and route.request.post_data_json.get('p_kind')=='profiles';return route.fulfill(json=[])
   if u.path=='/rest/v1/team_notes_052':
    if q.get('select')==['audience']:return route.fulfill(status=400,json={'code':'42703'})
    return route.fulfill(json=[])
