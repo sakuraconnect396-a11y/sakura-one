@@ -61,8 +61,8 @@ begin
  if action is null or action not in ('status','enable','disable') then raise exception 'Invalid action' using errcode='22023'; end if;
  select * into cfg from private.chat_push_config_v1 where singleton for update;
  if action='disable' then
-  update private.chat_push_devices_v1 set enabled=false where user_id=actor and session_id=sid
-   and (p_endpoint is null or endpoint=p_endpoint);
+  if p_endpoint is null then raise exception 'Device endpoint required' using errcode='22023';end if;
+  update private.chat_push_devices_v1 set enabled=false where user_id=actor and session_id=sid and endpoint=p_endpoint;
  elsif action='enable' then
   if not cfg.enabled or cfg.vapid_public_key is null or p_vapid is distinct from cfg.vapid_public_key
    or not private.chat_push_has_membership_v1(actor) then raise exception 'Not ready' using errcode='42501'; end if;
@@ -95,7 +95,7 @@ begin
  return jsonb_build_object('ready',cfg.enabled and cfg.vapid_public_key is not null and private.chat_push_has_membership_v1(actor),
   'public_key',case when cfg.enabled then cfg.vapid_public_key else null end,
   'enabled',exists(select 1 from private.chat_push_devices_v1 d where d.user_id=actor and d.session_id=sid and d.enabled
-   and d.expires_at>now() and d.vapid_key=cfg.vapid_public_key and (p_endpoint is null or d.endpoint=p_endpoint)));
+   and d.expires_at>now() and d.vapid_key=cfg.vapid_public_key and d.endpoint=p_endpoint));
 end $$;
 -- Recheck the exact scoped recipient snapshot, revocation, sender, read state,
 -- and current campus/role at both claim and authorization. No legacy chat.
