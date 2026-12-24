@@ -54,6 +54,8 @@ assert.equal((await rows(coach)).length,4);assert.equal((await rows(users[0])).l
 for(const who of [parents[0],outside,null])await assert.rejects(rows(who),forbidden);
 await assert.rejects(rows(users[0],other),forbidden);
 assert.deepEqual(await as(coach,'select * from get_team_rankings($1,true)',[team]),[]);
+assert.equal((await as(coach,'select * from get_team_rankings($1,false)',[team])).length,4);
+for(const who of [users[0],parents[0],outside,null])for(const flag of [true,false])await assert.rejects(as(who,'select * from get_team_rankings($1,$2)',[team,flag]),forbidden);
 assert.equal((await rows(users[1]))[0].display_name,'架空0');
 assert.deepEqual(await as(users[1],'select * from historical_record_options_v1($1)',[team]),[{event:'1500m',result_unit:'seconds'}]);
 await assert.rejects(as(parents[0],'select * from historical_record_options_v1($1)',[team]),forbidden);
