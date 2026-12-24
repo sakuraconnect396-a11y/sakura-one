@@ -38,6 +38,73 @@ try{
   await file('tests/recovery_existing_rows.sql');
   await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  await check('reviewed exit preserves only previously consented historical records and never sibling access',async()=>{
+    const f=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const sibling=toId('2',701),req=toId('9',701),inv=toId('8',701),otherTeam=toId('0',2);
+    const sessions=new Map([coach,self,parent,other,unassigned].map((u,i)=>[u,toId('6',701+i)]));
+    const install=async name=>f.exec(readFileSync('drafts/'+name+'.sql','utf8'));
+    const auth=async(who,sql,params=[])=>f.transaction(async tx=>{
+      await tx.exec('set local role '+(who?'authenticated':'anon'));
+      if(who){await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[who]);await tx.query("select set_config('request.jwt.claim.session_id',$1,true)",[sessions.get(who)]);}
+      return value(tx,sql,params);
+    });
+    const reviewed=(sql,params)=>f.transaction(async tx=>{
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[coach]);
+      return value(tx,sql,params);
+    });
+    const consent=(who,a,v=null,revision=null)=>auth(who,'select public.historical_record_consent_v1($1,$2,$3,$4)',[team,a,v,revision]);
+    const visible=()=>value(f,'select private.historical_record_visible_v1($1,$2)',[team,athlete]);
+    const apply=(proof)=>reviewed('select private.rehearse_former_athlete_exit_v1($1,$2,$3,$4,$5)',[team,athlete,'graduated',req,proof]);
+    try{
+      await f.exec("create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',nullif(current_setting('request.jwt.claim.session_id',true),''))$$;");
+      for(const [u,sid] of sessions)await f.query('insert into auth.sessions values($1,$2,null)',[sid,u]);
+      // Reuse the exact authorization helpers, not a more permissive mock.
+      const ranking=readFileSync('drafts/team_ranking_visibility_v1.sql','utf8');
+      for(const name of ['ranking_active_athlete_v1','ranking_coach_v1']){
+        const start=ranking.indexOf('create function private.'+name+'(');
+        await f.exec(ranking.slice(start,ranking.indexOf('$$;',start)+3));
+      }
+      for(const n of ['invite_expiry_v1','former_athlete_exit_preview_v1','former_athlete_exit_rehearsal_v1','former_athlete_team_access_rehearsal_v1','historical_team_records_v1'])await install(n);
+      await f.query("insert into public.athletes(id,team_id,user_id,name,status) values($1,$2,$3,'Synthetic sibling','active')",[sibling,team,unassigned]);
+      await f.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'athlete')",[team,unassigned]);
+      await f.query('insert into public.parent_links values($1,$2,$3)',[team,sibling,parent]);
+      await f.query("insert into public.team_invites(id,team_id,athlete_id,role,created_by,expires_at) values($1,$2,$3,'parent',$4,now()+interval '1 day')",[inv,team,athlete,coach]);
+      assert.equal(await auth(coach,'select public.historical_record_setting_v1($1,true)',[team]),true);
+      const p=await consent(self,athlete);assert.equal(p.record_count,1);assert.equal(p.allowed,false);
+      await consent(self,athlete,true,p.snapshot);assert.equal(await visible(),false);
+      await consent(parent,athlete,true,p.snapshot);assert.equal(await visible(),true);
+      // Direct status change is not a supported exit. Must never create a historical grant.
+      await assert.rejects(auth(coach,"update public.athletes set status='graduated' where id=$1 returning status",[athlete]),{code:'42501'});
+      const proof=await reviewed("select private.former_athlete_exit_review_v1($1,$2,'graduated')",[team,athlete]);
+      assert.equal(proof.impact.guardians_with_other_enrolled_athletes,1);
+      // Fail AFTER the status transition and frozen permission: all effects must roll back.
+      await f.exec("create function private.fail_exit_link_fixture() returns trigger language plpgsql as $$begin raise exception 'Synthetic unlink failure';end$$;create trigger zz_fail_exit_link_fixture before delete on public.parent_links for each row execute function private.fail_exit_link_fixture();");
+      await assert.rejects(apply(proof),/Synthetic unlink failure/);
+      assert.equal(await value(f,'select status from public.athletes where id=$1',[athlete]),'active');
+      assert.equal(await value(f,'select count(*) from private.historical_record_departure_v1'),0);
+      assert.equal(await value(f,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
+      assert.equal(await value(f,'select revoked_at from public.team_invites where id=$1',[inv]),null);
+      assert.equal(await visible(),true);
+      await f.exec('drop trigger zz_fail_exit_link_fixture on public.parent_links');
+      assert.equal((await apply(proof)).status,'graduated');
+      assert.equal((await apply(proof)).already_applied,true);
+      assert.equal(await value(f,'select count(*) from private.historical_record_departure_v1'),1);
+      assert.equal(await visible(),true);
+      assert.equal(await value(f,'select count(*) from public.parent_links where athlete_id=$1',[athlete]),0);
+      assert.equal(await value(f,'select count(*) from public.parent_links where athlete_id=$1',[sibling]),1);
+      assert.equal(await auth(parent,'select public.is_team_member($1)',[team]),true);
+      assert.equal(await auth(self,'select public.is_team_member($1)',[team]),false);
+      const rev=await consent(parent,athlete);assert.equal(rev.allowed,true);assert.deepEqual(rev.records,[]);
+      await assert.rejects(consent(parent,athlete,true,p.snapshot),{code:'42501'});
+      await assert.rejects(consent(other,athlete,false),{code:'42501'});
+      await consent(parent,athlete,false);assert.equal(await visible(),false);
+      assert.equal(await value(f,'select count(*) from public.competition_records where athlete_id=$1',[athlete]),1);
+      // The sibling never had a grant; exit must not fabricate one.
+      const siblingProof=await reviewed("select private.former_athlete_exit_review_v1($1,$2,'withdrawn')",[team,sibling]);
+      await reviewed('select private.rehearse_former_athlete_exit_v1($1,$2,$3,$4,$5)',[team,sibling,'withdrawn',toId('9',702),siblingProof]);
+      assert.equal(await value(f,'select count(*) from private.historical_record_departure_v1 where athlete_id=$1',[sibling]),0);
+    }finally{await f.close();}
+  });
   await check('practice roster is class-specific, active only and preserves absences',async()=>{
     const test=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     try{

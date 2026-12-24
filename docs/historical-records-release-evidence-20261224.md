@@ -18,3 +18,11 @@ native TCPの row_security_active はロール非BYPASS・RLS有効にもかか�
 ## 未完了 / 本番に適用しない
 - 既存退会処理は親リンクを先に削除するため、新歴代同意が安全側で無効になる。退出処理とトランザクション順を整合し、許可済み履歴だけ保持する統合テストを次に行う。既に退出した選手へ推測で同意を追加しない。
 - β実DBの旧API修正・歴代テーブル作成・実同意/公開は未実施。実データなし、費用0、本番変更なし。実際のリリースは最新カタログ、保護確認、互換確認およびオーナー承認後。
+
+## 20:45 JST 追加検証
+- 実β schema-only 再確認: 旧ランキングのbefore 157:f864e6e33ff1e6876955ddb75bc4bdf1 維持。既存 competition_records、team_ranking_visibility_v1、team_ranking_consent_v1 の実β authenticated における row_security_active はすべて true（実データ読み取りなし）。
+- 退会/歴代/exit-ticket 名のRPCは実βに**存在しない**。以下は統合候補のみ。
+- 旧APIだけの独立候補 `drafts/legacy_rankings_guarded_beta_20261224.sql` SHA256 c420409af2a0dc1c614e2fdcdb55d6793a7f4d9132cf02b8b6d7a0faf5b1cbc6。before 157:f864e6e33ff1e6876955ddb75bc4bdf1、after 157:03261ac8b8e00b64371256f7da321461。比較上1関数だけ変更、現在のランキング設定・同意テーブルや実データは変更しない。旧APIの歴代引数は空、現役はコーチ限定。独立native before/after/両drift全体rollback・架空未所属者/匿名拒否を確認。生成・検証: `scripts/generate_legacy_rankings_guard_v1.py`, `tests/legacy_rankings_native_guard_v1.py`。**未適用・承認待ち**。旧API単独保護後の歴代候補は `tests/historical_records_native_v1.py <pgbin> --legacy-protected` で再現し、同じafter211に到達。実DBが単独修正後なら旧beforeを再適用しない。
+- 退出rehearsalは正規receipt保存とstatus更新→対象guardian link削除の順に修正。歴代機能がない場合も同一トランザクション内で従来結果を維持。歴代がある場合は本当に許可済みの参加者を先に確定。unlink失敗注入でreceipt・status・招待・凍結同意を全rollback、同意なし退出の自動公開なし、兄弟リンク・記録・許可取消を確認。既存PGlite DB suite 36シナリオ全合格。
+- native PG17 3独立接続で実際のreviewed exitの完了前に保護者の公開取消がロック待ちし、exitのcommit後に取消で非公開となることを確認（`tests/historical_exit_concurrency_v1.py/cjs`）。兄弟リンク、元の競技記録、1件だけの退出receiptを維持。ローカル実効RLS sentinelの問題自体は未解消。実βの既存3テーブルのtrueは**新規歴代テーブルの証明ではない**。
+- βアプリ/実DBを変更せず。通知候補の承認期限切れは別案件。現行βの見やすさ・快適化を継続し、本人が承認可能と明示するまでは承認カードを繰り返さない。
