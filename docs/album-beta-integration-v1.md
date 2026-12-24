@@ -36,3 +36,10 @@ The isolated session adapter accepts an authenticated Supabase client and a trus
 - Native PG17.12通常postmasterでRLS sentinelとチーム全体、coach/athlete/linked parent/other team/anonymous/guardianless/休会・紐付け解除/個別・archive/旧未検証・pending/容量・世代不一致・削除を確認。SQL試験は架空Storage metadataであり、実object generationの証明ではない。
 - SQL finalizeはtrusted workerが書き込んだ世代/ハッシュの記録と原子的metadata確定のみ。アップロードの実byte正規化→排他的object作成→Storage実versionの取得・readback→同一世代確定を一貫して行うtrusted adapter、削除フェンス、全無料枠との容量調整、実機/復元検証が残る。実動画はデコーダーなしでは有効化しない。
 - 既存v1のブラウザ直Storage reader/signed URL経路はv3には接続しない。次は認証済byte endpoint用の一覧・写真グリッド、タップ拡大とコーチ限定投稿削除の隔離UI。写真・動画はノート15枚添付と別。実βや本番・実画像・実Storage・費用変更なし。
+
+## 12/25 07:26 写真ギャラリー隔離画面
+- 本人07:23「ベータ版までやろう」。実β接続まで継続する。既存β155はまだ変更していない。
+- `drafts/album-photo-gallery-v3.mjs` は2列の写真グリッド、1ページ5枚、日付、タップ再認可して拡大・閉じる、ページ移動、更新、ノートと別のチームアルバム。コーチ権限とtrusted upload/remove adapterがある場合だけ複数（1回5枚・JPEG各1MiB）投稿・削除を表示。曖昧なACKは再送せず一覧更新で確認。退室/ログアウト/タブ非表示/権限エラーで画像URL破棄、ページ移動時も破棄。選手/保護者/閲覧専用は書込なし。
+- `drafts/album-photo-client-v3.mjs` はJWT認証付きexact-origin Edgeの候補 `album-photos-v3/list,download` のみ。redirect/cache拒否・厳密境界・最大応答bytesとJSON/画像MIME、ページのscope/重複を検証。署名URL、raw Storage path、サービスキー、ローカル永続化なし。実endpoint未接続、書込adapterは未提供。
+- 合成写真だけの320px/125% Chromium Headless Shellで4役（read-only/選手/保護者/コーチ）、2列/5枚/2枚次ページ→戻る、タップ拡大・閉じる、URL破棄、コーチ2枚投稿、削除ACK喪失後再送なし、権限失効・読取拒否・logoutクリア、横はみ出しなし PASS。11 client unit＋既存含む89/89 PASS。実機/実DB/実画像・Storage・費用変更なし。
+- 次の実β向け課題：最新実catalogを正確に再現する復元DBに、旧隔離の仮chat/album schemaを直接入れず、新規album専用migration候補を組む。既存 note-image Edge の実認証・session・service-only dispatch・immutable version+hash/Storage readback・上限・削除フェンスを参考にする。全共有範囲と実データ保全、合計Storage quota、free egress/処理上限を確認。実βデプロイはバックアップ/復元と権限・実worker検証を通した後。
