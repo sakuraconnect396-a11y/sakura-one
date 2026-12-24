@@ -263,14 +263,34 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
   root.append(parentHistoryControl(button(doc,parent?'共有の状況を更新':'履歴を読み直す',()=>{
    if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:true});
   })));
-  const entries=el(doc,'div'),count=el(doc,'p');root.append(count,entries);
-  let shown=0;
+  const entries=el(doc,'div'),count=note(doc),controls=el(doc,'div');
+  controls.className='reflection-history-filters148';
+  const type=el(doc,'select'),status=el(doc,'select');
+  type.append(option(doc,'all','すべての種類'),...periods.map(p=>option(doc,p,label[p])));
+  status.append(option(doc,'all','すべて'),option(doc,'submitted','提出済み'),option(doc,'memo','保存済みメモ'));
+  controls.append(labelled(doc,'履歴の種類',type));
+  if(!parent)controls.append(labelled(doc,'履歴の状態',status));
+  if(rows.length)root.append(controls);
+  root.append(count,entries);
+  let shown=0,filtered=rows,lastType='all',lastStatus='all',filterGeneration=0;
+  function applyFilter(){
+   if(!viewingHistory())return;
+   if([...entries.querySelectorAll('textarea')].some(input=>input.value.trim())&&!doc.defaultView.confirm('入力中のコメントを閉じて、履歴の表示を切り替えますか？')){
+    type.value=lastType;status.value=lastStatus;return;
+   }
+   lastType=type.value;lastStatus=status.value;
+   filtered=rows.filter(row=>(lastType==='all'||row.period===lastType)&&(parent||lastStatus==='all'||row.status===lastStatus));
+   filterGeneration++;shown=0;entries.replaceChildren();eventLabels.clear();appendPage();
+  }
+  type.onchange=status.onchange=applyFilter;
   const more=parentHistoryControl(button(doc,'以前の振り返りを表示',()=>appendPage(true)));
   function appendPage(focus=false){
   if(!viewingHistory())return;
-  const page=rows.slice(shown,shown+(parent?rows.length:30)), first=entries.childElementCount;
+  const filterVersion=filterGeneration;
+  const page=filtered.slice(shown,shown+(parent?filtered.length:30)), first=entries.childElementCount;
   for(const row of page){
    const entry=el(doc,'details'),title=el(doc,'summary',parentHistoryTitle(row)),body=el(doc,'div');
+   entry.className='reflection-history-card148';entry.dataset.historyId=row.id;entry.dataset.historyPeriod=row.period;
    parentHistoryControl(title);
    entry.append(title,body);entries.append(entry);
    if(eventPeriod(row.period)&&uuid.test(row.target_key)){
@@ -279,7 +299,7 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
    }
    let opened=0;
    async function readEntry(fromRetry=false){
-    const g=++opened, entryCurrent=()=>viewingHistory()&&entry.open&&g===opened;
+    const g=++opened, entryCurrent=()=>viewingHistory()&&filterVersion===filterGeneration&&entries.contains(entry)&&entry.open&&g===opened;
     body.replaceChildren();if(!entryCurrent())return;
     // The list is only an index. Re-fetch the body so an assignment or
     // sharing change on another device takes effect when reopening an entry.
@@ -366,10 +386,13 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
    }
    entry.ontoggle=()=>void readEntry();
   }
-  shown+=page.length;count.textContent=parent?'':shown+'件／'+rows.length+'件を表示';
-  more.remove();if(shown<rows.length)root.append(more);
+  shown+=page.length;
+  const narrowed=lastType!=='all'||lastStatus!=='all';
+  count.textContent=!filtered.length&&rows.length?'条件に合う振り返りはありません。'
+   :parent&&!narrowed?'':shown+'件／'+filtered.length+'件を表示'+(narrowed?'（全'+rows.length+'件）':'');
+  more.remove();if(shown<filtered.length)root.append(more);
   if(focus){entries.children[first]?.querySelector('summary')?.focus();}
-  if(eventLabels.size)void historyEvents(ctx,[...eventLabels.keys()],viewingHistory,event=>{
+  if(eventLabels.size)void historyEvents(ctx,[...eventLabels.keys()],()=>viewingHistory()&&filterVersion===filterGeneration,event=>{
    for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=parentHistoryTitle(row,event);
   });
   }

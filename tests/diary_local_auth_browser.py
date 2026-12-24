@@ -317,9 +317,19 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             assert not failures, failures
 
         page.locator("#recordsTab49").click()
+        expect(page.locator("#recordsTab49")).to_have_attribute("aria-pressed", "true")
         coach_section = page.locator("#competition56")
-        coach_section.locator("summary").click()
-        coach_section.get_by_label("選手", exact=True).select_option(label="Synthetic A")
+        expect(coach_section).to_be_visible()
+        if not coach_section.evaluate("el => el.open"):
+            coach_section.locator(":scope > summary").click()
+        expect(coach_section).to_have_attribute("open", "")
+        # Wait on the completed scoped roster rather than racing the toggle,
+        # prior admin refresh and the asynchronous roster request.
+        picker = coach_section.get_by_label("選手", exact=True)
+        expect(picker.locator("option").filter(has_text=re.compile(r"^Synthetic A$"))).to_have_count(1, timeout=20000)
+        expect(picker).to_be_enabled()
+        picker.select_option(label="Synthetic A")
+        expect(picker.locator("option:checked")).to_have_text("Synthetic A")
         register_competition(coach_section, "隔離コーチの架空マラソン", "登録して承認", "承認済", "2:35:08.125")
         logout()
         login(2)

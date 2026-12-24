@@ -49,6 +49,9 @@ class API(DiaryCalendarAPI):
    return route.fulfill(json=rows)
   if u.path=='/rest/v1/reflection_feedback_052' or u.path.startswith('/rest/v1/rpc/reflection_'):
    raise AssertionError('Parent must not query feedback or write')
+  if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.method=='POST' and route.request.post_data_json['p_kind']=='profiles'
+   return route.fulfill(json=[])
   return super().respond(route)
 def mount(b):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,timezone_id='Pacific/Honolulu',service_workers='block');a=API()
@@ -65,6 +68,12 @@ def mount(b):
 def test(b):
  p,a,n,picker=mount(b);entries=n.locator('details');retry=n.get_by_role('button',name='一覧を読み直す');refresh=n.get_by_role('button',name='共有の状況を更新')
  expect(retry).to_be_visible();expect(entries).to_have_count(0);retry.click();expect(entries).to_have_count(204);expect(n.get_by_text('204件。項目を押すと内容を読めます。')).to_be_visible()
+ kind=n.get_by_label('履歴の種類');expect(n.get_by_label('履歴の状態')).to_have_count(0)
+ before=len([r for r in a.reads if r[0]=='list'])
+ kind.select_option('competition');expect(entries).to_have_count(1);expect(n.get_by_text('1件／1件を表示（全204件）')).to_be_visible()
+ expect(n.get_by_text('大会：2026-12-20 架空大会',exact=True)).to_be_visible()
+ kind.select_option('camp');expect(n.get_by_text('条件に合う振り返りはありません。')).to_be_visible();expect(entries).to_have_count(0)
+ kind.select_option('all');expect(entries).to_have_count(204);assert len([r for r in a.reads if r[0]=='list'])==before
  expect(n.get_by_text('大会：2026-12-20 架空大会',exact=True)).to_be_visible();expect(n.get_by_text('別チーム大会',exact=False)).to_have_count(0);expect(n.get_by_text('メモ・',exact=False)).to_have_count(0)
  m=n.get_by_text('月間：2009年1月',exact=True);assert m.bounding_box()['height']>=44;m.click();body_retry=n.get_by_role('button',name='内容を読み直す');expect(body_retry).to_be_visible();body_retry.click();expect(n.get_by_text('架空の記録 a 2009-01',exact=False)).to_be_visible();expect(n.get_by_text('秘密の非表示回答')).to_have_count(0);expect(m).to_be_focused()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')

@@ -12,7 +12,7 @@ def item(i,athlete):
  return dict(id=f'52000000-0000-0000-0000-{i:012}',team_id='fixture-team',athlete_id=athlete,period='monthly',target_key=f'{2020+(i-1)//12:04}-{(i-1)%12+1:02}',status='memo' if i==1 else 'submitted',submitted_at=None if i==1 else '2026-12-19T16:30:00Z',updated_at='2026-12-19T16:30:00Z')
 class API(DiaryCalendarAPI):
  def __init__(self,role):
-  super().__init__(role);self.target=coach_athlete if role=='coach' else 'a';self.reflection_rows=[item(i,self.target) for i in range(1,66)];self.fail=0;self.wrong=False;self.mode='ok';self.comment_fail=0;self.comment_wrong=False;self.comments=[];self.writes=[];self.write_mode='unknown';self.hold=None
+  super().__init__(role);self.target=coach_athlete if role=='coach' else 'a';self.reflection_rows=[item(i,self.target) for i in range(1,66)];self.fail=0;self.wrong=False;self.mode='ok';self.comment_fail=0;self.comment_wrong=False;self.comments=[];self.writes=[];self.write_mode='unknown';self.hold=None;self.list_reads=0
  def respond(self,route):
   u=urlsplit(route.request.url);q=parse_qs(u.query);path=u.path
   if path=='/rest/v1/reflection_coach_assignments_052':
@@ -20,6 +20,7 @@ class API(DiaryCalendarAPI):
   if path=='/rest/v1/athletes' and q.get('select')==['id,name'] and 'id' in q and coach_athlete in q['id'][0]:
    return route.fulfill(json=[{'id':coach_athlete,'name':'架空担当選手'}])
   if path=='/rest/v1/reflection_records_052':
+   self.list_reads+=1
    assert q['team_id']==['eq.fixture-team'] and q['athlete_id']==['eq.'+self.target] and q['select']==['id,team_id,athlete_id,period,target_key,status,submitted_at,updated_at']
    if self.fail:status=self.fail;self.fail=0;return route.fulfill(status=status,json={'code':'42501' if status==403 else '503'})
    rows=self.reflection_rows if self.role!='parent' else self.reflection_rows[1:]
@@ -51,6 +52,9 @@ class API(DiaryCalendarAPI):
    self.comments.append(dict(id=id,team_id='fixture-team',record_id=d['p_record'],body=d['p_body'],created_at='2026-12-20T00:00:00Z'))
    if self.write_mode=='unknown':return route.fulfill(status=503,json={})
    return route.fulfill(json=id)
+  if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+   assert route.request.method=='POST' and route.request.post_data_json['p_kind']=='profiles'
+   return route.fulfill(json=[])
   return super().respond(route)
 def mount(b,role):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,timezone_id='Pacific/Honolulu',service_workers='block');a=API(role)
@@ -70,6 +74,13 @@ def run(b,role):
  p,a,n=mount(b,role)
  more=n.get_by_role('button',name='以前の振り返りを表示');refresh=n.get_by_role('button',name='履歴を読み直す')
  expect(n.get_by_text('30件／65件を表示')).to_be_visible()
+ kind=n.get_by_label('履歴の種類');state=n.get_by_label('履歴の状態');before=a.list_reads
+ kind.select_option('annual');expect(n.get_by_text('条件に合う振り返りはありません。')).to_be_visible();expect(more).to_have_count(0)
+ state.select_option('memo');kind.select_option('monthly');expect(n.get_by_text('1件／1件を表示（全65件）')).to_be_visible()
+ expect(n.locator('[data-history-id]')).to_have_count(1)
+ kind.select_option('all');state.select_option('all');expect(n.get_by_text('30件／65件を表示')).to_be_visible();assert a.list_reads==before
+ a.mode='hold';n.get_by_text('月間：2020年2月',exact=True).click();expect(n.get_by_text('閲覧できる内容を確認中…')).to_be_visible();kind.select_option('annual')
+ r,row=a.hold;r.fulfill(json=row);expect(n.locator('article')).to_have_count(0);a.mode='ok';kind.select_option('all');expect(n.get_by_text('30件／65件を表示')).to_be_visible()
  more.press('Enter');expect(n.get_by_text('60件／65件を表示')).to_be_visible();more.click();expect(n.get_by_text('65件／65件を表示')).to_be_visible()
  memo=n.get_by_text('メモ・月間：2020年1月',exact=True);memo.click();expect(n.get_by_text('架空の振り返り 2020-01',exact=False)).to_be_visible();expect(n.get_by_role('button',name='コメントを読み直す')).to_have_count(0);memo.click()
  month=n.get_by_text('月間：2020年2月',exact=True);a.mode='offline';month.click();n.get_by_role('button',name='内容を読み直す').click();expect(n.get_by_text('架空の振り返り 2020-02',exact=False)).to_be_visible();expect(n.get_by_text('コーチ：架空の既存コメント')).to_be_visible()
@@ -77,7 +88,7 @@ def run(b,role):
  cr=n.get_by_role('button',name='コメントを読み直す');a.comment_fail=503;cr.click();expect(n.get_by_text('コーチ：架空の既存コメント')).to_have_count(0);cr.click();expect(n.get_by_text('コーチ：架空の既存コメント')).to_be_visible()
  a.comment_wrong=True;cr.click();expect(n.get_by_text('コーチ：架空の既存コメント')).to_have_count(0);cr.click();expect(n.get_by_text('コーチ：架空の既存コメント')).to_be_visible()
  if role=='coach':
-  send=n.get_by_role('button',name='コメントを保存');field=n.get_by_label('コーチコメント',exact=True);field.fill('架空の保存不明');send.click();expect(n.get_by_text('コーチ：架空の保存不明')).to_be_visible();expect(send).to_be_disabled();assert len(a.writes)==1
+  send=n.get_by_role('button',name='コメントを保存');field=n.get_by_label('コーチコメント',exact=True);field.fill('架空の保存不明');p.once('dialog',lambda d:d.dismiss());kind.select_option('annual');expect(kind).to_have_value('all');expect(field).to_have_value('架空の保存不明');send.click();expect(n.get_by_text('コーチ：架空の保存不明')).to_be_visible();expect(send).to_be_disabled();assert len(a.writes)==1
   month.click();month.click();expect(field).to_have_value('架空の保存不明');expect(send).to_be_disabled();assert len(a.writes)==1
   p.once('dialog',lambda d:d.accept());n.get_by_role('button',name='未確認の入力を破棄').click();expect(send).to_be_enabled();a.write_mode='known';field.fill('架空の保存確定');send.click();expect(n.get_by_text('コメントを保存したことを履歴で確認しました。')).to_be_visible();expect(field).to_have_value('');assert len(a.writes)==2
  else:expect(n.get_by_role('button',name='コメントを保存')).to_have_count(0)
