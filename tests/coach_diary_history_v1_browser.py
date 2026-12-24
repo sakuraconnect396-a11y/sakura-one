@@ -16,6 +16,15 @@ class API(DiaryCalendarAPI):
   return q['team_id'][0][3:],q['athlete_id'][0][3:]
  def respond(self,route):
   u=urlsplit(route.request.url);q=parse_qs(u.query);sel=q.get('select',[''])[0]
+  if u.path=='/rest/v1/team_members' and sel=='team_id,role':
+   assert self.role=='coach';team=q['team_id'][0][3:];return route.fulfill(json=[dict(team_id=team,role='coach')])
+  if u.path=='/rest/v1/athletes' and sel=='id,status':
+   assert self.role=='coach';team=q['team_id'][0][3:];aid=q['id'][0][3:];return route.fulfill(json=[dict(id=a['id'],status=a['status']) for a in self.athletes[team] if a['id']==aid and a['status']=='active'])
+  if u.path=='/rest/v1/training_logs' and sel=='id,team_id,athlete_id,log_date,distance_km':
+   assert self.role=='coach' and route.request.method=='GET' and q['limit']==['200'] and q['order']==['log_date.asc,id.asc']
+   team,ath=self.selected(q);m=re.fullmatch(r'\(log_date.gte.(\d{4}-\d{2}-\d{2}),log_date.lte.(\d{4}-\d{2}-\d{2})\)',q['and'][0]);assert m
+   rows=[{k:r[k] for k in ('id','team_id','athlete_id','log_date','distance_km')} for r in self.rows_history if r['team_id']==team and r['athlete_id']==ath and m[1]<=r['log_date']<=m[2]]
+   rows.sort(key=lambda r:(r['log_date'],r['id']));off=int(q['offset'][0]);return route.fulfill(json=rows[off:off+200])
   if u.path=='/rest/v1/training_logs' and sel.startswith('id,team_id,athlete_id,log_date,detail,times'):
    assert self.role=='coach' and route.request.method=='GET' and q['limit']==['31'] and q['order']==['log_date.desc,id.desc']
    team,ath=self.selected(q);self.history_reads.append((team,ath,q))
@@ -49,6 +58,7 @@ class API(DiaryCalendarAPI):
   if u.path=='/rest/v1/rpc/read_health_040':
    d=route.request.post_data_json
    if self.health_failure:return route.fulfill(status=503,json={})
+   if d['requested']==['diary_fatigue']:return route.fulfill(json=[])
    if d['a']!='a' or d['t']!='fixture-team' or d['requested']==['diary_condition']:return route.fulfill(json=[])
    assert d['requested']==['diary_condition','diary_fatigue','diary_sleep']
    return route.fulfill(json=[dict(id='log-065',field='diary_fatigue',numeric_value=0),dict(id='log-065',field='diary_sleep',numeric_value=7),dict(id='log-065',field='weight',numeric_value=12345),dict(id='log-064',field='diary_fatigue',numeric_value=''),dict(id='unrelated',field='diary_fatigue',numeric_value=999)])
