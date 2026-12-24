@@ -121,6 +121,7 @@ def demo(b):
  expect(cards).to_have_count(30);more.click();expect(cards).to_have_count(60);expect(cards.nth(30)).to_be_focused();more.click();expect(cards).to_have_count(65);expect(more).to_be_hidden()
  p.get_by_role('button',name='日誌を再取得').click();expect(cards).to_have_count(30);assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.close()
  print('PASS isolated no-network demo 30/60/65 and focus, reload')
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
-  parent(b);athlete(b);demo(b)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
+   parent(b);athlete(b);demo(b)

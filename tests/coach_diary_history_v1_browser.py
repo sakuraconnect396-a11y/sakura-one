@@ -126,6 +126,7 @@ def demo(b):
  cards.last.locator(':scope>summary').click();cards.last.get_by_role('button',name='記録を修正').click();expect(refresh).to_be_disabled();expect(p.get_by_label('選手を選択')).to_be_disabled();cards.last.get_by_role('button',name='取消').click()
  p.get_by_label('選手を選択').select_option('b');expect(cards).to_have_count(2);expect(p.get_by_role('heading',name='架空選手 Bの個人ページ')).to_be_visible();assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.close()
  print('PASS no-network coach demo 30/60/65, focus, edit cancel, selected athlete')
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
-  coach(b);role(b,'athlete');role(b,'parent');demo(b)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
+   coach(b);role(b,'athlete');role(b,'parent');demo(b)
