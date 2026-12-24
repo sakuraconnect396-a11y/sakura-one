@@ -595,18 +595,32 @@ function renderCoachStatus(root,ctx,valid,rows){
  const doc=root.ownerDocument, period=periodSelect(doc), keyRoot=el(doc,'div'), deadline=el(doc,'div'), filter=el(doc,'select'), body=el(doc,'div'), msg=note(doc);
  filter.append(option(doc,'all','すべて'),option(doc,'missing','未提出のみ'),option(doc,'submitted','提出済みのみ'));
  root.replaceChildren(el(doc,'h4','提出状況'),labelled(doc,'集計する種類',period),keyRoot,deadline,labelled(doc,'提出状況の絞り込み',filter),msg,body);
- const names=new Map(rows.map(row=>[row.id,row.name]));let generation=0, results=[];
+ const names=new Map(rows.map(row=>[row.id,row.name]));let generation=0,results=[],loaded=false;
+ const summary=el(doc,'div'),progress=el(doc,'progress'),total=el(doc,'strong'),rate=el(doc,'span'),count=note(doc),search=el(doc,'input');
+ summary.className='reflection-status-summary150';summary.hidden=true;progress.setAttribute('aria-label','担当選手の提出率');
+ search.type='search';search.maxLength=80;search.placeholder='氏名の一部';search.disabled=true;
+ summary.append(total,rate,progress,el(doc,'p','集計対象は、この期間・予定の担当選手のみです。対象外の選手は未提出に含めません。'));
+ const searchLabel=labelled(doc,'提出状況の氏名検索',search);searchLabel.hidden=true;
+ msg.after(summary,searchLabel,count);body.className='reflection-status-list150';
+ const normalize=value=>String(value).normalize('NFKC').toLocaleLowerCase('ja').replace(/\s+/g,'');
+ function clearResults(){loaded=false;results=[];search.value='';search.disabled=true;searchLabel.hidden=true;summary.hidden=true;count.textContent='';body.replaceChildren();filter.disabled=true;}
+
  const mounted=()=>valid()&&root.contains(keyRoot);
  function render(){
+  if(!mounted()||!loaded)return;
   body.replaceChildren();
-  for(const row of results){
-   if(!names.has(row.athlete_id)||filter.value==='missing'&&row.submitted||filter.value==='submitted'&&!row.submitted)continue;
-   body.append(el(doc,'p',names.get(row.athlete_id)+'：'+(row.submitted?'提出済み':'未提出')));
+  const query=normalize(search.value),filtered=results.filter(row=>
+    names.has(row.athlete_id)&&!(filter.value==='missing'&&row.submitted)&&!(filter.value==='submitted'&&!row.submitted)&&(!query||normalize(names.get(row.athlete_id)).includes(query)));
+  count.textContent=filtered.length+'名を表示 ／ 対象 '+results.length+'名';
+  if(!filtered.length&&results.length)body.append(el(doc,'p','条件に合う担当選手はいません。'));
+  for(const row of filtered){
+   const card=el(doc,'p',names.get(row.athlete_id)+'：'+(row.submitted?'提出済み':'未提出'));
+   card.className='reflection-status-card150';card.dataset.submissionStatus=row.submitted?'submitted':'missing';body.append(card);
   }
  }
- filter.onchange=render;
+ filter.onchange=search.oninput=render;
  async function choose(){
-  const g=++generation,p=period.value;keyRoot.replaceChildren();deadline.replaceChildren();body.replaceChildren();msg.textContent='';results=[];
+  const g=++generation,p=period.value;keyRoot.replaceChildren();deadline.replaceChildren();clearResults();msg.textContent='';filter.value='all';
   const active=()=>mounted()&&generation===g;
   filter.disabled=true;
   keyRoot.textContent='提出設定を取得中…';
@@ -640,18 +654,22 @@ function renderCoachStatus(root,ctx,valid,rows){
   const refresh=button(doc,'提出状況を確認',async()=>{
    if(!active()||!key.reportValidity()||!key.value)return;
    const n=++loadSeq,k=key.value,current=()=>active()&&n===loadSeq&&k===key.value;
-   results=[];render();msg.textContent='取得中…';
+   clearResults();msg.textContent='取得中…';
    try{
     const response=await readPages(query=>rpc(ctx.call,'coach_status',{p_team:ctx.team,p_period:p,p_target:k},query),current,'athlete_id');
     if(!current())return;
+    if(response.some(x=>typeof x.submitted!=='boolean'))throw Error('Invalid submission state');
     results=response.filter(x=>names.has(x.athlete_id)).sort((a,b)=>names.get(a.athlete_id).localeCompare(names.get(b.athlete_id),'ja'));
     const submitted=results.filter(x=>x.submitted).length;
-    msg.textContent=results.length?'提出済み '+submitted+'名 ／ 未提出 '+(results.length-submitted)+'名':'対象の担当選手はいません。';render();
+    msg.textContent=results.length?'提出済み '+submitted+'名 ／ 未提出 '+(results.length-submitted)+'名':'対象の担当選手はいません。';
+    if(!results.length)return;
+    total.textContent='集計対象 '+results.length+'名';rate.textContent='提出率 '+Math.round(submitted/results.length*100)+'%';
+    progress.max=results.length;progress.value=submitted;summary.hidden=false;
+    loaded=true;filter.disabled=false;search.disabled=false;searchLabel.hidden=false;render();
    }catch(e){if(current())msg.textContent=statusError(e);}
   });
-  key.onchange=()=>{loadSeq++;results=[];render();msg.textContent='';loadDeadline();};
+  key.onchange=()=>{loadSeq++;clearResults();filter.value='all';msg.textContent='';loadDeadline();};
   keyRoot.replaceChildren(labelled(doc,'集計対象',key),refresh);
-  filter.disabled=false;
   loadDeadline();
  }
  period.onchange=choose;void choose();

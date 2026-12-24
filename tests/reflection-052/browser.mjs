@@ -828,6 +828,13 @@ for(const [label,engine,descriptor] of targets){
   setStatusFailure(false);
   await coach.getByRole('button',{name:'提出状況を確認'}).click();
   await coach.getByText('提出済み 1名 ／ 未提出 1名').waitFor();
+  const progress=coach.getByRole('progressbar',{name:'担当選手の提出率'});
+  assert.equal(await progress.getAttribute('max'),'2');assert.equal(await progress.getAttribute('value'),'1');
+  await coach.getByText('提出率 50%',{exact:true}).waitFor();
+  const statusSearch=coach.getByLabel('提出状況の氏名検索');
+  await statusSearch.fill('なし');await coach.getByText('条件に合う担当選手はいません。',{exact:true}).waitFor();
+  await statusSearch.fill('架空の担当選手Ｂ');await coach.getByText('架空の担当選手B：未提出',{exact:true}).waitFor();
+  assert.equal(await coach.getByText('架空の選手：提出済み').count(),0);await statusSearch.fill('');
   await coach.getByLabel('提出状況の絞り込み').selectOption('missing');
   assert.equal(await coach.getByText('架空の選手：提出済み').count(),0);
   await coach.getByText('架空の担当選手B：未提出',{exact:true}).waitFor();
