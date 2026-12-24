@@ -33,7 +33,7 @@ class Member(Feedback,MemberAPI):
  def __init__(self,role):
   super().__init__(role);self.sent=0
  def respond(self,r):
-  if urlsplit(r.request.url).path=='/rest/v1/staff_feedback_040':return self.comments(r)
+  if urlsplit(r.request.url).path=='/rest/v1/staff_feedback_040' and 'own_receipt' not in parse_qs(urlsplit(r.request.url).query):return self.comments(r)
   return super().respond(r)
 def mount(b,api):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,service_workers='block')

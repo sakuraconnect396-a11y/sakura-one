@@ -86,6 +86,11 @@ class TrainingApi:
             route.fulfill(json={"user": {"id": "fixture-signup"}})
             return
         assert request.headers["authorization"] == "Bearer fixture-token"
+        if url.path == "/rest/v1/staff_feedback_040" and "own_receipt" in parse_qs(url.query):
+            q=parse_qs(url.query)
+            assert request.method=="GET" and self.role=="athlete" and q["author"]==["neq.fixture-user"] and q["own_receipt"]==["is.null"] and q["own_receipt.reader"]==["eq.fixture-user"]
+            assert q["team_id"]==["eq.fixture-team"] and q["athlete_id"]==["eq.a"] and q["log_id"]==["not.is.null"]
+            return route.fulfill(json=[])
         if url.path == "/rest/v1/rpc/get_chat_unread_total_v1":
             assert request.method=="POST" and request.post_data_json=={}
             return route.fulfill(json=0)
