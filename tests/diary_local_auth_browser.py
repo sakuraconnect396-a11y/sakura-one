@@ -57,7 +57,7 @@ REST_PATHS = {
     "rpc/coach_regular_practice_counts_v1",
     "rpc/register_event_athletes",
     "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
-    "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
+    "rpc/list_chat_dispatch_v1", "rpc/get_chat_dispatch_receipt_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
     "rpc/preview_chat_group_v1", "rpc/reply_chat_group_v1", "rpc/withdraw_chat_group_reply_v1",
     "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
@@ -100,6 +100,12 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
                 html = (ROOT / "index.html").read_text(encoding="utf-8")
                 html, count = re.subn(r"(?m)^const base='[^']+';$",
                                       "const base='https://ffffffffffffffffffff.supabase.co';", html)
+                assert count == 1
+                # The loopback rehearsal guard requires the explicitly synthetic
+                # key in addition to intercepted API origin. Never reuse the
+                # regular deployment's publishable key in this fixture.
+                html, count = re.subn(r"(?m)^const key='[^']+';$",
+                                     "const key='local.diary.fixture';", html)
                 assert count == 1
                 route.fulfill(content_type="text/html; charset=utf-8", body=html)
             else:

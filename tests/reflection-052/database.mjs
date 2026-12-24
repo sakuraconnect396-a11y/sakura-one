@@ -657,6 +657,7 @@ try{
     await file('drafts/chat_legacy_cutover_state_v1.sql');
     await file('drafts/chat_team_readonly_v1.sql');
     await file('tests/recovery_v1_legacy_team_chat.sql');
+    await file('drafts/chat_unread_v1.sql');
     const scoped=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     try{
       const east=toId('5',80),west=toId('5',81),otherVenue=toId('5',82),
@@ -678,6 +679,10 @@ try{
         "select public.reply_chat_dispatch_v1($1,$2,$3,'架空の個別返信')",[tid,id,to]));
       const list=(actor,tid=team)=>runAs(scoped,actor,tx=>query(tx,'select * from public.list_chat_dispatch_v1($1)',[tid]));
       const receipt=(actor,id,tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_dispatch_receipt_v1($1,$2)',[tid,id]));
+      const unread=(actor,ids=[],tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_unread_v1($1,$2::uuid[])',[tid,ids]));
+      const totalUnread=actor=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_unread_total_v1()',[]));
+      const markRead=(actor,ids,tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.mark_chat_read_v1($1,$2::uuid[])',[tid,ids]));
+
       const targets=(actor,scope,after=null)=>runAs(scoped,actor,tx=>query(tx,
         'select * from public.list_chat_targets_v1($1,$2,$3)',[team,scope,after]));
       const [broadcast,ad,ac,aa,pd,pc,pa,response,rejected]=Array.from({length:9},(_,i)=>toId('8',855+i));
@@ -716,6 +721,20 @@ try{
       for(const [actor,expected] of [[self,[broadcast,ad,ac,aa]],[parent,[broadcast,pd,pc,pa]],[teammate,[broadcast,aa]],[otherParent,[broadcast,pa]],[unassigned,[broadcast]],[other,[]]]){
         assert.deepEqual((await list(actor)).map(x=>x.id).sort(),expected.sort());
       }
+      assert.deepEqual(await unread(self,[broadcast,ad,ac,aa,pd]),{count:4,unread_ids:[broadcast,ad,ac,aa].sort(),visible_ids:[broadcast,ad,ac,aa].sort()});
+      assert.equal(await totalUnread(parent),4);assert.equal(await totalUnread(coach),0);assert.equal(await totalUnread(other),0);
+      assert.equal(await markRead(self,[broadcast,pd]),false);assert.equal(await totalUnread(self),4);
+      assert.equal(await markRead(self,[broadcast,ad]),true);assert.equal(await totalUnread(self),2);assert.equal(await totalUnread(parent),4);
+      const firstRead=await value(scoped,'select read_at from private.chat_dispatch_recipients_v1 where user_id=$1 and message_id=$2',[self,broadcast]);
+      assert.equal(await markRead(self,[broadcast,ad]),true);
+      assert.deepEqual(await value(scoped,'select read_at from private.chat_dispatch_recipients_v1 where user_id=$1 and message_id=$2',[self,broadcast]),firstRead);
+      assert.deepEqual(await unread(self,[broadcast,ad,ac]),{count:2,unread_ids:[ac],visible_ids:[broadcast,ad,ac].sort()});
+      assert.equal(await markRead(coach,[broadcast]),false); // sender not a recipient
+      await assert.rejects(markRead(parent,[broadcast,broadcast]),e=>e.code==='22023');
+      await assert.rejects(markRead(other,[broadcast]),e=>e.code==='42501');
+      await assert.rejects(unread(parent,[],teamB),e=>e.code==='42501');
+      await assert.rejects(totalUnread(null),e=>e.code==='42501');
+      await assert.rejects(runAs(scoped,self,tx=>query(tx,'update private.chat_dispatch_recipients_v1 set read_at=now()')),e=>e.code==='42501');
       for(const actor of [self,parent,otherParent,other,null]){
         await assert.rejects(preview(actor,'broadcast'),e=>e.code==='42501');
         await assert.rejects(send(actor,rejected,'athlete_direct',teammate),e=>e.code==='42501');
@@ -740,6 +759,9 @@ try{
       assert.equal(await receipt(parent,response),true);assert.equal(await receipt(coach,response),false);
       const coachReply=(await list(coach)).find(m=>m.id===response);
       assert.equal(coachReply.reply_to,broadcast);
+      assert.equal(await totalUnread(coach),1);assert.deepEqual((await unread(coach,[response,broadcast])).unread_ids,[response]);
+      assert.equal(await markRead(coach,[response]),true);assert.equal(await totalUnread(coach),0);
+
       assert.match(coachReply.author_label,/Fixture Sibling.*ID [A-F0-9]{10}/);
       assert.equal((await list(coach)).find(m=>m.id===ac).target_label,'Fixture East');
       assert.equal((await list(self)).find(m=>m.id===ac).target_label,null);
@@ -776,6 +798,11 @@ try{
       assert.equal(await groupReply(parent,guardianReply,parentGroup,guardianAudience.stamp),true);
       assert.equal(await groupReply(coach,coachReplyId,athleteGroup,(await inspectGroup(coach,athleteGroup)).stamp),true);
       assert.ok((await list(teammate)).some(r=>r.id===athleteReply&&r.author_label===null));
+      assert.deepEqual((await unread(teammate,[athleteReply,guardianReply,coachReplyId])).unread_ids,[athleteReply,coachReplyId].sort());
+      assert.deepEqual((await unread(otherParent,[athleteReply,guardianReply,coachReplyId])).unread_ids,[guardianReply]);
+      assert.deepEqual((await unread(coach,[athleteReply,guardianReply,coachReplyId])).unread_ids,[athleteReply,guardianReply].sort());
+      assert.equal(await markRead(otherParent,[guardianReply,athleteReply]),false);
+
       assert.ok((await list(otherParent)).some(r=>r.id===guardianReply&&r.author_label===null));
       assert.ok(!(await list(otherParent)).some(r=>r.id===athleteReply||r.id===coachReplyId));
       assert.ok(!(await list(teammate)).some(r=>r.id===guardianReply));
@@ -787,11 +814,15 @@ try{
       assert.equal(await receipt(self,athleteReply),true);assert.equal(await receipt(teammate,athleteReply),false);
       assert.ok((await list(teammate)).some(r=>r.id===athleteReply&&r.withdrawn&&r.body==='コーチが投稿を取り下げました。'));
       assert.equal(await value(scoped,'select body from private.chat_dispatch_v1 where id=$1',[athleteReply]),'架空のグループ返信');
+      assert.ok(!(await unread(teammate,[athleteReply])).visible_ids.includes(athleteReply));
+      assert.equal(await markRead(teammate,[athleteReply]),false);
+
       // Neither a new membership nor a later campus placement can widen an old audience.
       await scoped.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'athlete')",[team,newJoin]);
       await scoped.query("insert into public.athletes(id,team_id,user_id,status,name) values($1,$2,$3,'active','Fixture New')",[newAthlete,team,newJoin]);
       await scoped.query("insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$4),($1,$3,$4)",[team,westAthlete,newAthlete,east]);
       assert.deepEqual(await list(newJoin),[]);
+      assert.equal(await totalUnread(newJoin),0);assert.equal(await markRead(newJoin,[broadcast]),false);
       await assert.rejects(inspectGroup(newJoin,athleteGroup),e=>e.code==='42501');
       assert.ok(!(await list(teammate)).some(m=>m.id===ac));
       await scoped.query("update public.team_locations set is_active=false where id=$1",[east]);
@@ -801,6 +832,7 @@ try{
       await scoped.query('delete from public.parent_links where team_id=$1 and parent_user_id=$2',[team,parent]);
       await assert.rejects(receipt(parent,response),e=>e.code==='42501');
       assert.deepEqual(await list(parent),[]);
+      assert.equal(await totalUnread(parent),0);await assert.rejects(markRead(parent,[broadcast]),e=>e.code==='42501');
       await assert.rejects(reply(parent,rejected,broadcast),e=>e.code==='42501');
       await assert.rejects(inspectGroup(parent,parentGroup),e=>e.code==='42501');
       await scoped.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='coach'",[team,coach]);

@@ -59,6 +59,8 @@ class API(DiaryCalendarAPI):
   if path=='/rest/v1/teams' and q.get('select')==['id,direct_chat_enabled']:
    assert r.request.method=='GET' and q.get('id',[None])[0] in ('eq.'+team,'eq.'+other)
    return r.fulfill(json=[{'id':q['id'][0][3:],'direct_chat_enabled':False}])
+  if path=='/rest/v1/rpc/get_chat_unread_total_v1':return r.fulfill(json=0)
+  if path=='/rest/v1/rpc/get_chat_unread_v1':return r.fulfill(json={'count':0,'unread_ids':[],'visible_ids':[]})
   if path=='/rest/v1/rpc/get_chat_dispatch_receipt_v1':
    assert r.request.method=='POST';return r.fulfill(json=False)
   if path=='/rest/v1/rpc/list_chat_dispatch_v1':

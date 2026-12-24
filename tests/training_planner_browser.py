@@ -86,6 +86,9 @@ class TrainingApi:
             route.fulfill(json={"user": {"id": "fixture-signup"}})
             return
         assert request.headers["authorization"] == "Bearer fixture-token"
+        if url.path == "/rest/v1/rpc/get_chat_unread_total_v1":
+            assert request.method=="POST" and request.post_data_json=={}
+            return route.fulfill(json=0)
         if url.path == "/auth/v1/logout":
             route.fulfill(status=204)
         elif url.path == "/rest/v1/team_members":
