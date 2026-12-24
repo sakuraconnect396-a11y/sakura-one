@@ -43,7 +43,9 @@ assert.equal(qualify({ ...standard, sex: 'female' }, {}, reviews, [legal]), '対
 console.log('Development calculations, eligibility and record correction passed.');
 
 const rankingFunctions = html.slice(html.indexOf('function rankCompetition68'), html.indexOf('async function loadTeamRanking68'));
-const rankUi = vm.runInNewContext(rankingFunctions + '\n({pages:rankingPages68,group:rankCompetition68,filter:filterRank68,division:rankingDivision68})');
+const candidateFunctions = html.slice(html.indexOf('function competitionRecordDateV1('), html.indexOf('function competitionRecordCardV1('));
+assert.ok(candidateFunctions.includes('function competitionCandidateV1('));
+const rankUi = vm.runInNewContext(candidateFunctions + rankingFunctions + '\n({pages:rankingPages68,group:rankCompetition68,filter:filterRank68,division:rankingDivision68})');
 const rowId = n => '70000000-0000-0000-0000-' + String(n).padStart(12, '0');
 (async () => {
   // Simulate a lower API page cap and more than the old 1,000-row threshold.
