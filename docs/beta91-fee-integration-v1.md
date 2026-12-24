@@ -1,0 +1,7 @@
+# β91 月謝限定差分隔離
+最新β91に既存β75の月謝限定差分を新規隔離ディレクトリに適用。5モジュール不変。
+- 最新index SHA256 9ece61e56b4e3a5b990ee6a262f59dffee2c25f81788185e9ae8d0fac4c549f1
+- 月謝限定差分後index SHA256 293b019a0bcdfed1de3d533455d1de38bf84d0f29651b4fd7e1efa1e80e7c814
+- scripts/prepare_beta91_fee_integration_v1.py は6元ファイルと限定patchのSHA厳密照合、異版適用不可。
+- 実βの新月謝APIは未有効化。
+- 月謝7操作と親振り返り回帰合格。

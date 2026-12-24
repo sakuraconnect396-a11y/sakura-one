@@ -1,0 +1,2 @@
+# β103 月謝統合候補（隔離のみ）
+実β103 dist/index.html 0c2c9b917f673279270dce7cf32818a20e06c66c67ee3c38558e256820d5efb4 に固定済みβ75月謝差分を適用し、隔離候補index deffc7fe5f5c4d55107514ecc9e591bf242d2b045697130cb00c2e47f7de577e を生成する。scripts/prepare_beta103_fee_integration_v1.py を使用。既存β75差分のSHA256を維持。DB API・実Auth/RLS、バックアップの確認が済むまでは月謝候補を公開しない。

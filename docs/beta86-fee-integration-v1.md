@@ -1,0 +1,6 @@
+# β86 月謝限定差分隔離
+未紐付け保護者の招待案内を改善した最新β86に、既存β75の月謝限定差分を新規隔離ディレクトリに適用。5モジュール不変。
+- 最新index SHA256 5983d7ae01b67186041b292ba746c29901e511cd4e6590fe3bcb7c5b1d217b28
+- 月謝限定差分後index SHA256 fc650dcbf7540c3693a351e91ab24d09f8d7ee48bdea5c773b03817c8c99ad9f
+- scripts/prepare_beta86_fee_integration_v1.py は6元ファイルと限定patchのSHA厳密照合、異版適用不可。
+- 隔離版の月謝7操作・保護者招待導線回帰は架空Auth/RESTで確認。実βの新月謝APIは未有効化。

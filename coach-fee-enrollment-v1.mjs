@@ -10,7 +10,9 @@ export function coachFeeEnrollmentApi({rpc,list,team,active}){
    return {courses,athletes};
   },
   create:({id,name,monthly_fee})=>rpc('create_fee_course_v1',{p_course_id:id,p_name:name,p_monthly_fee:monthly_fee}),
+  updatePrice:({id,oldAmount,newAmount})=>rpc('update_fee_course_price_v1',{p_course_id:id,p_expected_monthly_fee:oldAmount,p_monthly_fee:newAmount}),
   read:id=>rpc('get_fee_enrollment_v1',{p_athlete_id:id}),
+  readPreference:id=>rpc('get_family_course_preference_for_coach_v1',{p_athlete_id:id}),
   save:(id,course,method,before)=>rpc('save_fee_enrollment_v1',{
    p_athlete_id:id,p_course_id:course,p_payment_method:method,p_expected:before
   }),
@@ -29,17 +31,29 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  const readStatus=note(root), retry=button(root,'一覧を読み直す');
  const panels=el(root,'div');panels.hidden=true;
  const createForm=el(panels,'form');el(createForm,'h4','月謝コースを追加');
- const name=field(createForm,'コース名','input');name.maxLength=60;name.required=true;
+ el(createForm,'p','チームごとにコース名と月額を自由に設定できます。小学生・中高生などで料金が異なる場合は、別のコースとして登録してください。');
+ const name=field(createForm,'コース名','input');name.maxLength=60;name.required=true;name.placeholder='例：小学生 週1回';
  const amount=field(createForm,'月額（円）','input');amount.inputMode='numeric';amount.maxLength=10;amount.required=true;
  const create=button(createForm,'コースを追加する');create.type='submit';
  const createStatus=note(createForm), courseCheck=button(createForm,'コースの登録結果を確認する');courseCheck.hidden=true;
  const restoreCourse=button(createForm,'前回の入力に戻す');restoreCourse.hidden=true;
+ const priceForm=el(panels,'form');el(priceForm,'h4','登録済みコースの月額を変更');
+ el(priceForm,'p','このコースを利用する全選手の、これから発行する月謝に反映します。発行済みの月謝は変わりません。');
+ const priceCourse=field(priceForm,'変更するコース','select');
+ const priceAmount=field(priceForm,'変更後の月額（円）','input');priceAmount.inputMode='numeric';priceAmount.maxLength=10;
+ const priceEstimate=note(priceForm);
+ const confirmPrice=field(priceForm,'今後発行する月謝の変更を確認しました','input');confirmPrice.type='checkbox';
+ const priceSave=button(priceForm,'コースの月額を変更する');priceSave.type='submit';
+ const priceStatus=note(priceForm),priceCheck=button(priceForm,'月額の変更結果を確認する');priceCheck.hidden=true;
+ priceForm.hidden=typeof api.updatePrice!=='function';
  const form=el(panels,'form');el(form,'h4','選手にコースを割り当てる');
  const search=field(form,'選手名・学年で絞り込む','input');search.type='search';search.placeholder='例：中学1年';
  const findStatus=note(form);
  const athlete=field(form,'対象の選手','select');athlete.required=true;
  const inputs=el(form,'fieldset');inputs.hidden=true;
  const legend=el(inputs,'legend','選手の月謝設定');
+ const preference=el(inputs,'p');preference.setAttribute('role','status');
+ el(inputs,'small','共有された通い方・対象区分を参考に、チームの月謝コースを選んでください。自動で請求やコース割当は変更しません。');
  const course=field(inputs,'月謝コース','select');course.required=true;
  const payment=field(inputs,'支払い方法','select');payment.required=true;
  option(payment,'','選んでください');option(payment,'bank','銀行振込');option(payment,'cash','現金手渡し');
@@ -48,7 +62,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  const save=button(inputs,'選手の月謝設定を保存');save.type='submit';
  const status=note(form);
  const readAgain=button(form,'保存状況を確認・読み直す');readAgain.hidden=true;
- let courses=[],athletes=[],generation=0,busy=false,before,requested,courseDraft=null;
+ let courses=[],athletes=[],generation=0,busy=false,before,requested,courseDraft=null,priceAttempt=null,beforePreference;
  const live=n=>active()&&n===generation;
  const match=(a,b)=>a?.id===b?.id&&a?.name===b?.name&&a?.monthly_fee===b?.monthly_fee;
  function syncCourses(preferred=course.value){
@@ -56,6 +70,65 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   for(const c of courses)option(course,c.id,c.name+'（'+yen.format(c.monthly_fee)+'円）');
   course.value=courses.some(c=>c.id===preferred)?preferred:'';
  }
+ function selectedPrice(){return courses.find(c=>c.id===priceCourse.value);}
+ function refreshPrice(){
+  const selected=selectedPrice(),v=priceAmount.value.normalize('NFKC').trim(),n=Number(v);
+  const valid=/^\d{1,10}$/.test(v)&&n<=2147483647;
+  priceEstimate.textContent=selected?(valid?'現在 '+yen.format(selected.monthly_fee)+'円 → 変更後 '+yen.format(n)+'円': '0円以上の整数を入力してください。'):'変更するコースを選んでください。';
+  priceCourse.disabled=busy||!!priceAttempt;priceAmount.disabled=busy||!!priceAttempt||!selected;
+  confirmPrice.disabled=busy||!!priceAttempt||!selected||!valid||n===selected?.monthly_fee;
+  priceSave.disabled=busy||!!priceAttempt||!selected||!valid||n===selected?.monthly_fee||!confirmPrice.checked;
+  priceCheck.disabled=busy;
+ }
+ function resetPrice(){
+  priceAmount.value=selectedPrice()?String(selectedPrice().monthly_fee):'';
+  confirmPrice.checked=false;refreshPrice();
+ }
+ function syncPriceCourses(){
+  const selected=priceCourse.value;
+  priceCourse.replaceChildren();option(priceCourse,'','選んでください');
+  for(const c of courses)option(priceCourse,c.id,c.name+'（'+yen.format(c.monthly_fee)+'円）');
+  if(courses.some(c=>c.id===selected))priceCourse.value=selected;
+  resetPrice();
+ }
+ priceCourse.onchange=()=>{priceStatus.textContent='';resetPrice();};
+ priceAmount.oninput=()=>{confirmPrice.checked=false;refreshPrice();};
+ confirmPrice.onchange=refreshPrice;
+ function setPriceResult(item){
+  courses=courses.map(c=>c.id===item.id?item:c);
+  priceAttempt=null;priceCheck.hidden=true;syncPriceCourses();syncCourses();updateEstimate();onChanged();
+ }
+ priceForm.onsubmit=async event=>{
+  event.preventDefault();if(!active()||priceSave.disabled)return;
+  const c=selectedPrice(),attempt={id:c.id,oldAmount:c.monthly_fee,newAmount:Number(priceAmount.value.normalize('NFKC').trim())};
+  const n=generation;priceAttempt=attempt;lock(true);priceStatus.textContent='月額を変更しています…';
+  try{
+   const item=await api.updatePrice(attempt);
+   if(!live(n))return;
+   if(item?.id!==attempt.id||item.monthly_fee!==attempt.newAmount)throw Error();
+   setPriceResult(item);priceStatus.textContent='月額を変更しました。発行済みの月謝は変わりません。兄弟割の設定は開き直してください。';
+  }catch(e){
+   if(!live(n))return;
+   if(e?.code==='PT422'||e?.code==='22023'||e?.code==='PGRST202'||e?.isAccessError){
+    priceAttempt=null;confirmPrice.checked=false;
+    priceStatus.textContent=e?.code==='PT422'?'登録済みの個別割引・兄弟割を下回る金額には変更できません。割引設定を確認してください。':'月額を変更できませんでした。権限・コース・入力内容を確認してください。';
+   }else{
+    priceCheck.hidden=false;priceStatus.textContent='変更結果を確認できませんでした。もう一度変更する前に結果を確認してください。';onChanged();
+   }
+  }finally{if(live(n))lock(false);}
+ };
+ priceCheck.onclick=async()=>{
+  if(!active()||busy||!priceAttempt)return;
+  const attempt=priceAttempt,n=generation;lock(true);
+  try{
+   const rows=await api.catalog();if(!live(n))return;
+   const item=rows.courses.find(c=>c.id===attempt.id);
+   courses=rows.courses;priceAttempt=null;priceCheck.hidden=true;syncPriceCourses();syncCourses();updateEstimate();onChanged();
+   priceStatus.textContent=item?.monthly_fee===attempt.newAmount?'指定した月額が登録されていることを確認しました。兄弟割の設定は開き直してください。':
+    item?'指定した月額は登録されていません。現在の金額を確認してから変更してください。':'このコースは一覧にありません。';
+  }catch{if(live(n))priceStatus.textContent='変更結果を読み込めませんでした。通信を確認してもう一度お試しください。';}
+  finally{if(live(n))lock(false);}
+ };
  const athleteLabel=a=>a.grade?a.name+'（'+a.grade+'）':a.name;
  function syncAthletes(){
   const selected=athlete.value,q=search.value.trim().normalize('NFKC').toLowerCase();
@@ -92,7 +165,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  course.onchange=payment.onchange=updateEstimate;
  function lock(locked){
   busy=locked;for(const control of [athlete,search,name,amount,create,courseCheck,restoreCourse,readAgain])control.disabled=locked;
-  inputs.disabled=locked;create.disabled=locked||!courseCheck.hidden;updateEstimate();
+  inputs.disabled=locked;create.disabled=locked||!courseCheck.hidden;updateEstimate();refreshPrice();
  }
  async function load(){
   if(!active()||busy)return;
@@ -101,7 +174,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   try{
    const rows=await api.catalog();
    if(!live(n))return;
-   courses=rows.courses;athletes=rows.athletes;syncCourses();syncAthletes();
+   courses=rows.courses;athletes=rows.athletes;syncCourses();syncPriceCourses();syncAthletes();
    panels.hidden=false;
    readStatus.textContent=courses.length?'':'最初に月謝コースを追加してください。';
   }catch{
@@ -113,7 +186,7 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  function added(item){
   if(!match(item,courseDraft))throw Error();
   if(!courses.some(c=>c.id===item.id))courses.push(item);
-  syncCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割にも使う場合は、設定を開き直してください。';readStatus.textContent='';
+  syncCourses();if(!priceAttempt)syncPriceCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割にも使う場合は、設定を開き直してください。';readStatus.textContent='';
   name.value=amount.value='';courseDraft=null;courseCheck.hidden=true;restoreCourse.hidden=true;onChanged();
  }
  restoreCourse.onclick=()=>{
@@ -165,6 +238,22 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   }catch{if(live(n))createStatus.textContent='登録結果を読み込めませんでした。通信を確認してもう一度お試しください。';}
   finally{if(live(n))lock(false);}
  };
+ const courseLabels={weekly:'週1',free:'フリーコース'},ageLabels={elementary:'小学生',secondary_plus:'中学生以上'};
+ async function getPreference(id){
+  if(typeof api.readPreference!=='function')return undefined;
+  try{
+   const data=await api.readPreference(id);
+   if(data===null)return null;
+   if(!data||!Object.hasOwn(courseLabels,data.course)||(data.age_band!==null&&!Object.hasOwn(ageLabels,data.age_band)))return undefined;
+   return {course:data.course,age_band:data.age_band};
+  }catch{return undefined;}
+ }
+ function showPreference(value){
+  beforePreference=value;
+  preference.textContent=value===undefined?'選手・保護者の共有設定：取得できません。':
+   value===null?'選手・保護者の共有設定：まだ登録されていません。':
+   '選手・保護者の共有設定：'+(ageLabels[value.age_band]||'対象区分未設定')+'・'+courseLabels[value.course];
+ }
  function showEnrollment(data){
   before=data;
   syncCourses(data?.course_id||'');payment.value=data?.payment_method||'';
@@ -176,13 +265,13 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
  async function enrollment(recovering=false){
   if(!active()||busy)return;
   let nextFocus;
-  inputs.hidden=true;readAgain.hidden=true;
+  inputs.hidden=true;readAgain.hidden=true;beforePreference=undefined;preference.textContent='';
   const id=athlete.value,n=++generation;
   if(!id){status.textContent='';requested=null;return;}
   lock(true);status.textContent='選手の設定を読み込んでいます…';
   try{
-   const data=await api.read(id);if(!live(n))return;
-   showEnrollment(data);
+   const [data,pref]=await Promise.all([api.read(id),getPreference(id)]);if(!live(n))return;
+   showPreference(pref);showEnrollment(data);
    status.textContent=requested?.id===id&&data?.course_id===requested.course&&data?.payment_method===requested.payment?
     '指定したコースと支払い方法が保存されていることを確認しました。':
     requested?.id===id?(data?'指定した内容とは違う設定が登録されています。表示された設定を確認してください。':
@@ -205,6 +294,14 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
   if(before?.discount_amount>selected.monthly_fee){status.textContent='このコースの月額は現在の個別割引より低いため、選べません。';return;}
   lock(true);status.textContent='保存しています…';
   try{
+   if(beforePreference!==undefined){
+    const fresh=await getPreference(id);if(!live(n))return;
+    if(fresh===undefined||JSON.stringify(fresh)!==JSON.stringify(beforePreference)){
+     inputs.hidden=true;readAgain.hidden=false;
+     status.textContent=fresh===undefined?'共有設定を読み直せなかったため、今回の割り当ては保存していません。':'選手・保護者の通い方が変わっています。設定を読み直してからコースを選んでください。';
+     return;
+    }
+   }
    const data=await api.save(id,c,p,before);if(!live(n))return;
    if(data?.course_id!==c||data?.payment_method!==p)throw Error();
    showEnrollment(data);status.textContent='月謝コースと支払い方法を保存しました。';onChanged();

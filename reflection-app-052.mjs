@@ -1,7 +1,8 @@
 import {summaryLabels} from './reflection-summary-settings-052.mjs';
 import {periods,defaultFields,prepareSubmission} from './reflection-core-052.mjs';
+import {prepareTeamReflectionSettings} from './reflection-team-settings-052.mjs';
 import {mountReflectionSettings} from './reflection-settings-view-052.mjs';
-import {mountReflectionPrivacy} from './reflection-privacy-view-052.mjs';
+import {mountConfirmedReflectionPrivacy} from './reflection-privacy-view-052.mjs';
 import {reflectionTargetAtJst} from './reflection-target-052.mjs';
 
 const label={monthly:'月間',annual:'年間',competition:'大会',camp:'合宿'};
@@ -21,7 +22,7 @@ async function readPages(read,current,key){
  while(current()){
   const page=await read({order:key+'.asc',limit:'200',...(last?{[key]:'gt.'+last}:{})});
   if(!current())return [];
-  if(!Array.isArray(page))throw Error('Incomplete response');
+  if(!Array.isArray(page)||page.length>200)throw Error('Incomplete response');
   if(!page.length)return rows;
   for(const row of page){
    const id=row?.[key];
@@ -47,14 +48,14 @@ function periodTitle(row,event){
  }
  return (row.status==='memo'?'メモ・':'')+label[row.period]+'：'+name;
 }
-async function historyEvents({team,call},ids,valid,add){
+async function historyEvents({team,call,role},ids,valid,add){
  for(let i=0;i<ids.length&&valid();i+=40){
   const chunk=new Set(ids.slice(i,i+40));
   try{
    const list=await table(call,'team_events',{team_id:'eq.'+team,id:'in.('+[...chunk].join(',')+')',
-    select:'id,title,event_date,event_type'});
+    select:'id,team_id,title,event_date,event_type'});
    if(!valid())return;
-   for(const event of list)if(chunk.has(event.id))add(event);
+   for(const event of list)if(chunk.has(event.id)&&event.team_id===team)add(event);
   }catch{/* Missing event access or a network failure must not hide history. */}
  }
 }
@@ -87,40 +88,132 @@ async function showAthleteSummary(root,call,args,active){
   root.replaceChildren(stats);
  }catch(e){if(active()&&root.isConnected)root.replaceChildren(note(doc,'自動集計を取得できませんでした。入力や保存は続けられます。'));}
 }
-async function showAthleteDeadline(root,call,args,active){
- try{
-  const policy=await rpc(call,'deadline_load',args);
-  if(active()&&root.isConnected&&policy?.dueOn)root.textContent='提出期限：'+policy.dueOn.replaceAll('-','/')+'（日本時間）'+(policy.overdue?'・期限を過ぎています。':'');
- }catch{/* Deadline must not prevent opening or saving a reflection. */}
+// Deadline RPC returns null for unset/unavailable; no revision or scope fields
+// are guaranteed. Never treat a missing/malformed read as a successful write.
+const validDeadlineDate=value=>typeof value==='string'&&/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+function deadlinePolicy(value,args){
+ if(value===null)return {dueOn:null,remind:false,overdue:false};
+ if(!value||typeof value!=='object'||Array.isArray(value)||!validDeadlineDate(value.dueOn)||typeof value.remind!=='boolean'||typeof value.overdue!=='boolean')throw Error('Invalid deadline');
+ for(const [field,expected] of [['team_id',args.p_team],['athlete_id',args.p_athlete],['period',args.p_period],['target_key',args.p_target]])if(Object.hasOwn(value,field)&&value[field]!==expected)throw Error('Invalid deadline scope');
+ return {dueOn:value.dueOn,remind:value.remind,overdue:value.overdue};
 }
-async function mountCoachDeadline(root,ctx,period,key,active){
- const doc=root.ownerDocument,args={p_team:ctx.team,p_period:period,p_target:key},msg=note(doc,'期限を取得中…');
- root.replaceChildren(msg);
+const sameDeadline=(a,b)=>a?.dueOn===b?.dueOn&&a?.remind===b?.remind;
+const deadlineText=p=>p.dueOn?p.dueOn.replaceAll('-','/')+'（日本時間・当日中）／ 期限後の未提出通知：'+(p.remind?'あり':'なし'):'期限なし（通知なし）';
+export async function showAthleteDeadline(root,call,args,active){
+ if(!active()||!root.isConnected)return;
+ const doc=root.ownerDocument;
+ root.replaceChildren(note(doc,'提出期限を取得中…'));
  try{
-  const old=await rpc(ctx.call,'deadline_load',{...args,p_athlete:null});
-  if(!active())return;
-  const day=el(doc,'input'),notify=el(doc,'input');day.type='date';notify.type='checkbox';
-  day.value=old?.dueOn??'';notify.checked=old?.remind??false;notify.disabled=!day.value;
-  day.onchange=()=>{if(!day.value)notify.checked=false;notify.disabled=!day.value;};
-  const save=button(doc,'期限設定を保存',async()=>{
-   if(!active()||save.disabled||!day.checkValidity())return;
-   const due=day.value||null,remind=!!due&&notify.checked;
-   save.disabled=true;day.disabled=true;notify.disabled=true;
-   try{
-    const result=await rpc(ctx.call,'deadline_save',{...args,p_due:due,p_remind:remind});
-    if(result!==true)throw Error('Not confirmed');
-    if(active())msg.textContent=due?'期限設定を保存しました。':'期限設定を解除しました。';
-   }catch(e){if(active())msg.textContent=statusError(e);}
-   finally{save.disabled=false;day.disabled=false;notify.disabled=!day.value;}
-  });
-  msg.textContent='';
-  root.replaceChildren(el(doc,'h5','期限と通知'),labelled(doc,'提出期限（日本時間・当日中）',day),
-   labelled(doc,'期限を過ぎた未提出選手にアプリ内通知を1回送る',notify),
-   el(doc,'p','期限は任意です。期限を過ぎても提出できます。'),save,msg);
- }catch(e){if(active())msg.textContent=statusError(e);}
+  const policy=deadlinePolicy(await rpc(call,'deadline_load',args),args);
+  if(!active()||!root.isConnected)return;
+  root.replaceChildren(el(doc,'span',policy.dueOn?'提出期限：'+policy.dueOn.replaceAll('-','/')+'（日本時間・当日中）'+(policy.overdue?'。期限を過ぎていますが、提出できます。':''):'現在表示できる提出期限はありません。'));
+  if(policy.dueOn&&policy.remind)root.append(el(doc,'span',' 期限後、未提出の場合はアプリ内通知の対象になります。'));
+ }catch{
+  if(active()&&root.isConnected)root.replaceChildren(note(doc,'提出期限を取得できませんでした。入力・保存は続けられます。'),button(doc,'期限を読み直す',()=>showAthleteDeadline(root,call,args,active)));
+ }
 }
-async function feedbackRows(call,team,record){
- return table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'body,created_at',order:'created_at.asc,id.asc'});
+export async function mountCoachDeadline(root,ctx,period,key,active){
+ const doc=root.ownerDocument,args={p_team:ctx.team,p_period:period,p_target:key},map=ctx.deadlinePending,localKey=JSON.stringify([ctx.team,period,key]);
+ let generation=0;
+ const read=async()=>{
+  const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:period});
+  if(!config||config.period!==period||config.enabled!==true||config.submissionMode==='memo'||!['submission',undefined].includes(config.submissionMode)||!Number.isSafeInteger(config.version)||config.version<1||(Object.hasOwn(config,'team_id')&&config.team_id!==ctx.team))throw Error('Submission not available');
+  if(!active())throw Error('Inactive scope');
+  const policy=deadlinePolicy(await rpc(ctx.call,'deadline_load',{...args,p_athlete:null}),{...args,p_athlete:null});
+  return {...policy,version:config.version};
+ };
+ const sameBase=(a,b)=>sameDeadline(a,b)&&a.version===b.version;
+ const matches=(base,entry)=>base.version===entry.base.version&&sameDeadline(base,entry.draft);
+ const valid=g=>active()&&root.isConnected&&g===generation;
+ async function refresh(message='',confirmed=null){
+  const g=++generation;if(!valid(g))return;
+  root.replaceChildren(note(doc,'期限を取得中…'));
+  try{
+   const base=confirmed??await read();if(!valid(g))return;
+   let entry=map.get(localKey);
+   if(entry?.busy){root.replaceChildren(note(doc,'保存処理中です。完了後に期限を読み直してください。'),button(doc,'期限を読み直す',()=>refresh()));return;}
+   // A non-null persisted policy can be confirmed by read alone; null may also
+   // mean the target or template is no longer available, so do not confirm a lost clear.
+   if(entry&&entry.attempted&&entry.draft.dueOn!==null&&matches(base,entry)){
+    map.delete(localKey);entry=null;message='現在の期限設定が選択内容と一致していることを確認しました。';
+   }
+   if(entry&&!entry.attempted&&matches(base,entry)){map.delete(localKey);entry=null;}
+   const heading=el(doc,'h5','期限と通知');
+   const saved=el(doc,'p','現在取得できる期限設定：'+deadlineText(base));
+   if(entry&&(entry.attempted||!sameBase(base,entry.base))){
+    const unchanged=sameBase(base,entry.base);
+    const clearUnknown=entry.attempted&&entry.draft.dueOn===null&&base.dueOn===null;
+    const message=clearUnknown?'現在取得できる期限はありません。解除処理の結果は確定できません。':
+     unchanged?'期限の設定は変更前と一致しています。保持した入力を確認してから保存できます。':'別の期限設定が見つかりました。保持した入力は自動で保存しません。';
+    root.replaceChildren(heading,saved,note(doc,message),el(doc,'p','保持した入力：'+deadlineText(entry.draft)),
+     button(doc,'期限を読み直す',()=>refresh()));
+    if(unchanged&&!clearUnknown)root.append(button(doc,'保持した期限を戻して編集',()=>{
+     if(!valid(g)||map.get(localKey)!==entry)return;
+     map.set(localKey,{base,draft:entry.draft,attempted:false,busy:false});void refresh();
+    }));
+    root.append(button(doc,'保持した期限を破棄',()=>{
+     if(!valid(g)||map.get(localKey)!==entry)return;
+     map.delete(localKey);void refresh('保持した入力を破棄しました。保存済み設定は変更していません。');
+    }));return;
+   }
+   const day=el(doc,'input'),notify=el(doc,'input'),msg=note(doc,message||(entry?'まだ保存していません。':''));
+   day.type='date';day.min='1000-01-01';day.max='9999-12-31';notify.type='checkbox';
+   day.value=entry?.draft.dueOn??base.dueOn??'';notify.checked=entry?.draft.remind??base.remind;notify.disabled=!day.value;
+   // Preserve an intentional clear rather than falling back to the old date.
+   if(entry&&entry.draft.dueOn===null)day.value='';notify.disabled=!day.value;
+   const draft=()=>({dueOn:day.value||null,remind:!!day.value&&notify.checked});
+   const save=button(doc,'期限設定を保存',async()=>{
+    if(!valid(g)||save.disabled||!day.reportValidity()||map.get(localKey)?.attempted)return;
+    const chosen=draft();if(chosen.dueOn!==null&&!validDeadlineDate(chosen.dueOn))return;
+    const attempt={base,draft:chosen,attempted:true,busy:true};
+    map.set(localKey,attempt);day.disabled=true;notify.disabled=true;clear.disabled=true;save.disabled=true;msg.textContent='最新の期限設定を確認中…';
+    try{
+     const before=await read();
+     if(!valid(g)||map.get(localKey)!==attempt)return;
+     if(!sameBase(before,base))throw Error('Changed before saving');
+     msg.textContent='期限設定を保存中…';let ack=false;
+     try{ack=await rpc(ctx.call,'deadline_save',{...args,p_due:chosen.dueOn,p_remind:chosen.remind})===true;}catch{/* Read only. */}
+     if(!valid(g)||map.get(localKey)!==attempt)return;
+     const after=await read();
+     if(!valid(g)||map.get(localKey)!==attempt||!matches(after,attempt)||(!ack&&chosen.dueOn===null))throw Error('Not confirmed');
+     map.delete(localKey);
+     await refresh(ack?(chosen.dueOn?'期限設定を保存しました。':'期限設定を解除しました。'):'現在の期限設定が選択内容と一致していることを確認しました。',after);
+    }catch{
+     if(valid(g))root.replaceChildren(heading,note(doc,'期限設定の保存結果を確認できません。再送せず、期限を読み直してください。'),button(doc,'期限を読み直す',()=>refresh()));
+    }finally{if(map.get(localKey)===attempt)attempt.busy=false;}
+   });
+   save.style.minHeight='44px';
+   const changed=()=>{
+    if(!valid(g)||map.get(localKey)?.attempted)return;
+    if(!day.value)notify.checked=false;notify.disabled=!day.value;
+    const value=draft(),dirty=!sameDeadline(base,value);
+    if(dirty)map.set(localKey,{base,draft:value,attempted:false,busy:false});else map.delete(localKey);
+    save.disabled=!dirty||!day.checkValidity()||(value.dueOn!==null&&!validDeadlineDate(value.dueOn));clear.disabled=!day.value;
+    msg.textContent=dirty?'まだ保存していません。':'変更はありません。';
+   };
+   const clear=button(doc,'期限なしにする',()=>{if(valid(g)&&!clear.disabled&&!map.get(localKey)?.attempted){day.value='';changed();}});clear.style.minHeight='44px';clear.disabled=!day.value;
+   day.onchange=changed;day.oninput=changed;notify.onchange=changed;save.disabled=sameDeadline(base,draft());
+   const toggle=labelled(doc,'期限を過ぎた未提出選手にアプリ内通知を1回送る',notify);
+   toggle.style.cssText='display:flex;align-items:center;gap:.5rem;min-height:44px;flex-wrap:wrap;';
+   notify.style.cssText='width:1.2em;height:1.2em;flex:0 0 auto;';
+   root.replaceChildren(heading,saved,labelled(doc,'提出期限（日本時間・当日中）',day),clear,toggle,
+    el(doc,'p','期限は任意です。期限を過ぎても提出できます。通知は同じ振り返りにつき1回までです。'),
+    save,button(doc,'期限を読み直す',()=>refresh()),msg);
+  }catch{
+   if(valid(g))root.replaceChildren(note(doc,'期限設定を取得できませんでした。提出の設定や接続を確認してください。'),button(doc,'期限を読み直す',()=>refresh()));
+  }
+ }
+ await refresh();
+}
+const reflectionStamp=value=>{
+ const m=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/);
+ return m?Date.parse(m[1]+m[3])*1000+Number((m[2]||'').padEnd(6,'0')):NaN;
+};
+const feedbackDate=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
+async function feedbackRows(call,team,record,current){
+ const rows=await readPages(query=>table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'id,team_id,record_id,body,created_at',...query}),current,'id');
+ if(rows.some(row=>row.team_id!==team||row.record_id!==record||typeof row.body!=='string'||!Number.isFinite(reflectionStamp(row.created_at))))throw Error('Unexpected feedback scope');
+ return rows.sort((a,b)=>reflectionStamp(a.created_at)-reflectionStamp(b.created_at)||a.id.localeCompare(b.id));
 }
 function parentHistoryControl(node){
  node.style.minHeight='44px';
@@ -128,35 +221,58 @@ function parentHistoryControl(node){
  node.style.overflowWrap='anywhere';
  return node;
 }
+function parentHistoryTarget(row){
+ return row.period==='monthly'?typeof row.target_key==='string'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(row.target_key)
+  :row.period==='annual'?typeof row.target_key==='string'&&/^[1-9]\d{3}$/.test(row.target_key)
+  :eventPeriod(row.period)&&typeof row.target_key==='string'&&uuid.test(row.target_key);
+}
+function parentHistoryTitle(row,event){
+ if(row.period==='monthly'){
+  const [year,month]=row.target_key.split('-');
+  return (row.status==='memo'?'メモ・':'')+'月間：'+year+'年'+Number(month)+'月';
+ }
+ return periodTitle(row,event);
+}
 async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
  const parent=ctx.role==='parent';
- const doc=root.ownerDocument, msg=note(doc,parent?'お子さんの振り返りを読み込んでいます…':'取得中…');
+ const doc=root.ownerDocument, msg=note(doc,parent?'お子さんの振り返りを読み込んでいます…':'振り返りの履歴を読み込んでいます…');
+ const guide=parent?'お子さんが保護者に共有した振り返りを読めます。提出していないメモや下書きは表示されません。':coach?'担当選手の提出済みの振り返りと保存済みメモを読めます。下書きは表示されません。':'提出済みの振り返りと保存済みメモを確認できます。';
  root.replaceChildren(msg);
- if(parent){
-  root.prepend(el(doc,'p','お子さんが保護者に共有した振り返りを読めます。下書きは表示されません。'));
-  if(focusStatus){msg.tabIndex=-1;msg.focus();}
- }
+ root.prepend(el(doc,'p',guide));
+ if(focusStatus){msg.tabIndex=-1;msg.focus();}
  const viewingHistory=()=>valid()&&msg.parentNode===root;
  try{
   const history=await readPages(query=>table(ctx.call,'reflection_records_052',{
    team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,status:parent?'eq.submitted':'in.(submitted,memo)',
-   select:'id,period,target_key,status,submitted_at,updated_at',...query
+   select:'id,team_id,athlete_id,period,target_key,status,submitted_at,updated_at',...query
   }),viewingHistory,'id');
   if(!viewingHistory())return;
   const rows=parent?history.filter(row=>row.status==='submitted'):history;
-  const stamp=row=>Date.parse(row.submitted_at??row.updated_at)||0;
+  {
+   const targets=new Set();
+   for(const row of rows){
+    const target=JSON.stringify([row.period,row.target_key]);
+    if(row.team_id!==ctx.team||row.athlete_id!==ctx.athlete||!parentHistoryTarget(row)||!['submitted','memo'].includes(row.status)||!Number.isFinite(reflectionStamp(row.submitted_at??row.updated_at))||targets.has(target))throw Error('Unexpected history scope');
+    targets.add(target);
+   }
+  }
+  const stamp=row=>reflectionStamp(row.submitted_at??row.updated_at);
   rows.sort((a,b)=>stamp(b)-stamp(a)||a.id.localeCompare(b.id));
   const eventLabels=new Map();
-  msg.textContent=parent?(rows.length?rows.length+'件。項目を押すと内容を読めます。':'お子さんから共有された振り返りはまだありません。'):(rows.length?'':'保存済みのメモや提出済みの振り返りはありません。');
-  if(parent){
-   root.append(parentHistoryControl(button(doc,'共有の状況を更新',()=>{
-    if(viewingHistory())void renderHistory(root,ctx,valid,{focusStatus:true});
-   })));
-  }
-  for(const row of rows){
-   const entry=el(doc,'details'),title=el(doc,'summary',periodTitle(row)),body=el(doc,'div');
-   if(parent)parentHistoryControl(title);
-   entry.append(title,body);root.append(entry);
+  msg.textContent=rows.length?rows.length+'件。項目を押すと内容を読めます。':parent?'お子さんから共有された振り返りはまだありません。':'保存済みのメモや提出済みの振り返りはありません。';
+  root.append(parentHistoryControl(button(doc,parent?'共有の状況を更新':'履歴を読み直す',()=>{
+   if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:true});
+  })));
+  const entries=el(doc,'div'),count=el(doc,'p');root.append(count,entries);
+  let shown=0;
+  const more=parentHistoryControl(button(doc,'以前の振り返りを表示',()=>appendPage(true)));
+  function appendPage(focus=false){
+  if(!viewingHistory())return;
+  const page=rows.slice(shown,shown+(parent?rows.length:30)), first=entries.childElementCount;
+  for(const row of page){
+   const entry=el(doc,'details'),title=el(doc,'summary',parentHistoryTitle(row)),body=el(doc,'div');
+   parentHistoryControl(title);
+   entry.append(title,body);entries.append(entry);
    if(eventPeriod(row.period)&&uuid.test(row.target_key)){
     if(!eventLabels.has(row.target_key))eventLabels.set(row.target_key,[]);
     eventLabels.get(row.target_key).push({row,title});
@@ -174,45 +290,95 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
     try{visible=await rpc(ctx.call,'load',{...scope(ctx),p_period:row.period,p_target:row.target_key});}
     catch(e){
      if(entryCurrent()){
-      const denied=e?.code==='42501'||(parent&&e?.isAccessError===true);
-      body.replaceChildren(note(doc,denied?unavailable:parent?'内容を読み込めませんでした。通信を確認して、もう一度お試しください。':statusError(e)));
-      if(parent&&!denied)body.append(parentHistoryControl(button(doc,'内容を読み直す',()=>{if(entryCurrent())void readEntry(true);})));
+      const denied=e?.code==='42501'||e?.isAccessError===true;
+      body.replaceChildren(note(doc,denied?unavailable:'内容を読み込めませんでした。通信を確認して、もう一度お試しください。'));
+      if(!denied)body.append(parentHistoryControl(button(doc,'内容を読み直す',()=>{if(entryCurrent())void readEntry(true);})));
      }
      return;
     }
     if(!entryCurrent())return;
-    if(visible?.id!==row.id||(parent?visible.status!=='submitted':!['memo','submitted'].includes(visible.status))){
+    if(visible?.id!==row.id||(visible.status!==row.status||visible.team_id!==ctx.team||visible.athlete_id!==ctx.athlete||visible.period!==row.period||visible.target_key!==row.target_key)||!Array.isArray(visible.snapshot?.fields)||visible.snapshot.fields.some(f=>!f||typeof f.id!=='string'||typeof f.label!=='string')||!visible.answers||typeof visible.answers!=='object'||Array.isArray(visible.answers)){
      body.replaceChildren(note(doc,unavailable));return;
     }
-    const section=card(doc,visible,'振り返りの内容');body.replaceChildren(section);
-    if(!coach&&ctx.role!=='athlete')return;
-    const comments=el(doc,'div'),info=note(doc);section.append(comments,info);
+    const section=card(doc,visible,'振り返りの内容');section.style.overflowWrap='anywhere';body.replaceChildren(section);
+    const savedDate=el(doc,'p',(row.status==='memo'?'更新日：':'提出日：')+feedbackDate.format(new Date(row.submitted_at??row.updated_at))+'（日本時間）');
+    section.insertBefore(savedDate,section.children[1]??null);
+    if(parent||row.status==='memo'||(!coach&&ctx.role!=='athlete'))return;
+    const comments=el(doc,'div'),info=note(doc),actions=el(doc,'div'),pendingInfo=note(doc);
+    section.append(el(doc,'h5','コーチからのコメント'),comments,info,actions,pendingInfo);
     const current=()=>entryCurrent()&&section.isConnected;
-    async function refresh(){try{const items=await feedbackRows(ctx.call,ctx.team,visible.id);if(!current())return;comments.replaceChildren(...items.map(x=>{const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';return p;}));}catch(e){if(current())info.textContent=statusError(e);}}
-    let feedback=false;
-    if(coach&&visible.status!=='memo'){
-     try{const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:row.period});feedback=config?.enabled&&config?.feedbackEnabled;}
+    const pendingMap=ctx.feedbackPending??new Map(), pendingKey=JSON.stringify([ctx.team,ctx.athlete,visible.id]);
+    let input,send,discard,reading=false,allowed=false,readSeq=0,verified=false;
+    function updateControls(){
+     const pending=pendingMap.get(pendingKey);
+     if(send){send.disabled=!allowed||reading||!verified||!!pending;input.disabled=!!pending?.saving;discard.hidden=!pending||pending.saving||!verified||reading;}
+     pendingInfo.textContent=pending?.saving?'コメントを保存しています…':pending?'コメントの保存結果がまだ確認できません。読み直して内容をご確認ください。自動で再送しません。':'';
+    }
+    async function refresh(){
+     const seq=++readSeq,isRead=()=>current()&&seq===readSeq;reading=true;verified=false;
+     comments.replaceChildren();info.textContent='コメントを読み込んでいます…';updateControls();
+     try{
+      const items=await feedbackRows(ctx.call,ctx.team,visible.id,isRead);
+      if(!isRead())return;
+      comments.replaceChildren(...items.map(x=>{
+       const item=el(doc,'div');item.className='item';item.style.overflowWrap='anywhere';
+       const time=el(doc,'time',feedbackDate.format(new Date(x.created_at))+'（日本時間）');time.dateTime=x.created_at;
+       const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';item.append(time,p);return item;
+      }));
+      verified=true;info.textContent=items.length?items.length+'件のコメント':'まだコメントはありません。';
+      const pending=pendingMap.get(pendingKey);
+      if(pending&&!pending.saving&&pending.id&&items.some(x=>x.id===pending.id&&x.body===pending.body)){
+       pendingMap.delete(pendingKey);if(input?.value.trim()===pending.body)input.value='';
+       info.textContent='コメントを保存したことを履歴で確認しました。';
+      }
+     }catch(e){if(isRead()){
+      comments.replaceChildren();info.textContent=e?.code==='42501'||e?.isAccessError===true?'コメントを見る権限を確認できません。':'コメントを読み込めませんでした。もう一度お試しください。';
+     }}finally{if(isRead()){reading=false;updateControls();}}
+    }
+    section.append(parentHistoryControl(button(doc,'コメントを読み直す',()=>{if(current())void refresh();})));
+    if(coach){
+     try{const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:row.period});allowed=config?.enabled===true&&config?.feedbackEnabled===true;}
      catch(e){if(current())info.textContent=statusError(e);}
     }
     if(!current())return;
-    if(feedback){
-     const input=el(doc,'textarea');input.maxLength=10000;section.append(labelled(doc,'コーチコメント',input));
-     const send=button(doc,'コメントを保存',async()=>{
-      if(!current()||send.disabled||!input.value.trim())return;
-      send.disabled=true;try{await rpc(ctx.call,'add_feedback',{p_team:ctx.team,p_record:visible.id,p_body:input.value});if(current()){input.value='';info.textContent='コメントを保存しました。';await refresh();}}catch(e){if(current())info.textContent=statusError(e);}finally{send.disabled=false;}
-     });section.append(send);
+    if(coach&&allowed){
+     input=el(doc,'textarea');input.maxLength=10000;input.style.maxWidth='100%';
+     const pending=pendingMap.get(pendingKey);if(pending)input.value=pending.body;
+     actions.append(labelled(doc,'コーチコメント',input));
+     send=parentHistoryControl(button(doc,'コメントを保存',async()=>{
+      if(!current()||send.disabled||!input.value.trim()||pendingMap.has(pendingKey))return;
+      const entry={body:input.value.trim(),id:null,saving:true};pendingMap.set(pendingKey,entry);updateControls();
+      try{const id=await rpc(ctx.call,'add_feedback',{p_team:ctx.team,p_record:visible.id,p_body:entry.body});
+       if(typeof id==='string'&&uuid.test(id))entry.id=id;
+      }catch{/* With no returned ID, a matching body is not proof of success. */}
+      finally{entry.saving=false;if(current()){updateControls();await refresh();}}
+     }));
+     discard=parentHistoryControl(button(doc,'未確認の入力を破棄',()=>{
+      const entry=pendingMap.get(pendingKey);
+      if(!current()||!verified||reading||!entry||entry.saving)return;
+      if(!doc.defaultView.confirm('保存済みかは確定できません。未確認の入力を破棄しますか？'))return;
+      pendingMap.delete(pendingKey);if(input.value.trim()===entry.body)input.value='';
+      info.textContent='未確認の入力を破棄しました。保存済みのコメントが残っている場合があります。';updateControls();
+     }));
+     actions.append(send,discard);
     }
     await refresh();
    }
    entry.ontoggle=()=>void readEntry();
   }
+  shown+=page.length;count.textContent=parent?'':shown+'件／'+rows.length+'件を表示';
+  more.remove();if(shown<rows.length)root.append(more);
+  if(focus){entries.children[first]?.querySelector('summary')?.focus();}
   if(eventLabels.size)void historyEvents(ctx,[...eventLabels.keys()],viewingHistory,event=>{
-   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=periodTitle(row,event);
+   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=parentHistoryTitle(row,event);
   });
+  }
+  appendPage();
  }catch(e){if(viewingHistory()){
-  msg.textContent=parent?'一覧を読み込めませんでした。通信を確認して、もう一度お試しください。':statusError(e);
-  const retry=button(doc,parent?'一覧を読み直す':'履歴を再取得',()=>{if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:parent});});
-  root.append(parent?parentHistoryControl(retry):retry);
+  root.replaceChildren(el(doc,'p',guide),msg);
+  msg.textContent=e?.code==='42501'||e?.isAccessError===true?'振り返りを見る権限を確認できません。共有の状況やチームへの参加状況をご確認ください。':'一覧を読み込めませんでした。通信を確認して、もう一度お試しください。';
+  const retry=button(doc,'一覧を読み直す',()=>{if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:true});});
+  root.append(parentHistoryControl(retry));
  }}
 }
 async function targets(ctx,period,current){
@@ -243,27 +409,39 @@ function newTarget(doc,period){
  input.value=reflectionTargetAtJst(period);
  return input;
 }
+// Compare the RPC's persisted record, not merely an HTTP success or revision.
+const stableValue=value=>Array.isArray(value)?value.map(stableValue):
+ value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stableValue(value[k])])):value;
+const sameValue=(a,b)=>JSON.stringify(stableValue(a))===JSON.stringify(stableValue(b));
+const snapshotOf=t=>({period:t?.period,enabled:t?.enabled,fields:t?.fields,submissionMode:t?.submissionMode??'submission'});
+function validAthleteRow(row,ctx,p,k){
+ return row===null || (row&&uuid.test(row.id)&&row.team_id===ctx.team&&row.athlete_id===ctx.athlete&&
+  row.period===p&&row.target_key===k&&['draft','memo','submitted'].includes(row.status)&&
+  Number.isSafeInteger(row.revision)&&row.revision>0&&row.answers&&typeof row.answers==='object'&&!Array.isArray(row.answers)&&
+  row.snapshot?.period===p&&Array.isArray(row.snapshot.fields)&&typeof row.snapshot.enabled==='boolean'&&
+  (row.status==='memo')===(row.snapshot.submissionMode==='memo'));
+}
+const sameBase=(row,base)=>row===null?base===null:!!base&&row.id===base.id&&row.revision===base.revision&&row.status===base.status&&sameValue(row.answers,base.answers)&&sameValue(snapshotOf(row.snapshot),snapshotOf(base.snapshot));
+const matchesSaved=(row,attempt)=>!!row&&(!attempt.base||row.id===attempt.base.id)&&row.revision===(attempt.base?.revision??0)+1&&
+ row.status===attempt.status&&sameValue(row.answers,attempt.answers)&&sameValue(snapshotOf(row.snapshot),attempt.snapshot);
 function renderAthlete(root,ctx,valid){
  const doc=root.ownerDocument, period=periodSelect(doc), targetRoot=el(doc,'div'), editorRoot=el(doc,'div'), historyRoot=el(doc,'div');
- let generation=0;
+ const saves=ctx.savePending;let generation=0;
  root.append(labelled(doc,'振り返りの種類',period),targetRoot,editorRoot,el(doc,'h4','振り返り履歴'),historyRoot);
  const privacy=el(doc,'details'), prefs=el(doc,'div');
  privacy.append(el(doc,'summary','保護者への共有設定'),el(doc,'p','初期設定は共有しません。設定は過去の提出分にも適用され、下書きと提出のないメモは共有されません。'),prefs);root.append(privacy);
- let privacyGeneration=0;
- privacy.ontoggle=async()=>{
-  const g=++privacyGeneration;const current=()=>valid()&&g===privacyGeneration&&privacy.open;
-  prefs.replaceChildren();
-  if(!current())return;
-  prefs.textContent='取得中…';
-  try{
-   const rows=await table(ctx.call,'reflection_privacy_052',{team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,select:periods.join(',')});
-   if(!current())return;
-   mountReflectionPrivacy(prefs,{initial:rows[0]??{},onSave:async values=>{
-    if(!current())throw Error('Inactive scope');
-    const saved=await rpc(ctx.call,'privacy_save',{...scope(ctx),...Object.fromEntries(periods.map(key=>['p_'+key,values[key]]))});
-    if(saved!==true)throw Error('Not confirmed');
-   }});
-  }catch(e){if(current())prefs.textContent=statusError(e);}
+ let closePrivacy;
+ privacy.ontoggle=()=>{
+  closePrivacy?.();prefs.replaceChildren();
+  if(!valid()||!privacy.open)return;
+  const current=()=>valid()&&privacy.open;
+  const read=async()=>{
+   const rows=await table(ctx.call,'reflection_privacy_052',{team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,select:'team_id,athlete_id,'+periods.join(',')});
+   if(!Array.isArray(rows)||rows.length>1)throw Error('Invalid privacy response');
+   if(rows.length&&(rows[0]?.team_id!==ctx.team||rows[0]?.athlete_id!==ctx.athlete||periods.some(k=>typeof rows[0][k]!=='boolean')))throw Error('Invalid privacy scope or flags');
+   return {...Object.fromEntries(periods.map(k=>[k,rows.length?rows[0][k]:false])),_present:rows.length===1};
+  };
+  closePrivacy=mountConfirmedReflectionPrivacy(prefs,{current,read,pending:ctx.privacyPending,key:JSON.stringify([ctx.team,ctx.athlete]),write:values=>rpc(ctx.call,'privacy_save',{...scope(ctx),...Object.fromEntries(periods.map(key=>['p_'+key,values[key]]))})});
  };
  async function choosePeriod(){
   const g=++generation, p=period.value, current=()=>valid()&&g===generation;
@@ -289,41 +467,92 @@ function renderAthlete(root,ctx,valid){
    try{
     const row=await rpc(ctx.call,'load',args);
     if(!active())return;
-    const summaryRoot=el(doc,'div'), deadlineRoot=el(doc,'p');
-    if(row?.status==='submitted'){
-     editorRoot.replaceChildren(summaryRoot,card(doc,row,eventNames.get(k)||periodTitle(row)));
-     void showAthleteSummary(summaryRoot,ctx.call,args,active);return;
+    if(!validAthleteRow(row,ctx,p,k))throw Error('Unexpected reflection scope');
+    const localKey=JSON.stringify([ctx.team,ctx.athlete,p,k]);
+    let savedInput=saves.get(localKey), recovered=false;
+    const summaryRoot=el(doc,'div'), deadlineRoot=el(doc,'div');
+    // A read can confirm the exact next record, but cannot prove who created it.
+    if(savedInput?.attempt&&!savedInput.busy&&matchesSaved(row,savedInput.attempt)){
+     saves.delete(localKey);savedInput=null;recovered=true;
     }
     const template=row?.snapshot??await rpc(ctx.call,'template_current',{...scope(ctx),p_period:p});
     if(!active())return;
-    if(!template?.enabled){editorRoot.replaceChildren(note(doc,'この種類の振り返りは現在利用できません。'));return;}
+    const compatible=!!template?.enabled&&template.period===p&&Array.isArray(template.fields);
+    const unchanged=savedInput&&sameBase(row,savedInput.base)&&compatible&&sameValue(snapshotOf(template),savedInput.snapshot)&&
+     (savedInput.templateVersion==null||row!==null||template.version===savedInput.templateVersion);
+    if(savedInput&&(savedInput.busy||(!unchanged)||savedInput.attempt)){
+     const panel=el(doc,'section');panel.className='item';
+     panel.append(el(doc,'h4',savedInput.busy?'保存の応答を待っています':'保存結果・入力内容の確認'));
+     panel.append(note(doc,savedInput.busy?'処理中です。少し待ってから保存結果を確認してください。':
+      unchanged?'読み直した記録に変更はありません。元の入力を戻すか、破棄してから操作してください。':
+      '別の記録または設定が見つかりました。上書きせず、入力内容を残しています。'));
+     panel.append(button(doc,'保存結果を確認',()=>load.click()));
+     // Show local text only after a scoped, successful read and enabled template.
+     if(!savedInput.busy){
+      if(compatible||row?.status==='submitted'){
+       const copy=el(doc,'textarea');copy.readOnly=true;copy.rows=4;
+       copy.value=savedInput.snapshot.fields.filter(f=>Object.hasOwn(savedInput.raw,f.id)&&savedInput.raw[f.id]!=='').map(f=>f.label+'：'+savedInput.raw[f.id]).join('\n');
+       panel.append(labelled(doc,'保存前の入力（コピー用）',copy));
+      }
+      if(unchanged&&row?.status!=='submitted')panel.append(button(doc,'入力を戻して編集',()=>{
+       if(!active()||saves.get(localKey)!==savedInput)return;
+       savedInput.attempt=null;load.click();
+      }));
+      panel.append(button(doc,'保持した入力を破棄',()=>{
+       if(!active()||saves.get(localKey)!==savedInput||!doc.defaultView.confirm('保存前の入力を破棄しますか？ 保存済みの記録は変更しません。'))return;
+       saves.delete(localKey);load.click();
+      }));
+     }
+     editorRoot.replaceChildren(panel,...(row?[card(doc,row,eventNames.get(k)||periodTitle(row))]:[]));
+     return;
+    }
+    if(row?.status==='submitted'){
+     editorRoot.replaceChildren(summaryRoot,...(recovered?[note(doc,'提出済みの記録を確認しました。')]:[]),card(doc,row,eventNames.get(k)||periodTitle(row)));
+     void showAthleteSummary(summaryRoot,ctx.call,args,active);return;
+    }
+    if(!compatible){editorRoot.replaceChildren(note(doc,'この種類の振り返りは現在利用できません。'));return;}
     const memo=template.submissionMode==='memo';
-    let revision=row?.revision??null;const inputs=new Map(), form=el(doc,'form'), msg=note(doc);
+    let base=row;const inputs=new Map(), form=el(doc,'form'), msg=note(doc);
     form.onsubmit=e=>e.preventDefault();
+    const rawValues=()=>Object.fromEntries([...inputs].map(([f,i])=>[f.id,i.value]));
+    const remember=()=>{if(active()&&!controls.some(x=>x.disabled))saves.set(localKey,{base,snapshot:snapshotOf(template),templateVersion:base?null:template.version,raw:rawValues(),attempt:null,busy:false});};
     for(const f of template.fields){
      if(f.mode==='hidden')continue;
      const input=el(doc,f.type==='rating'?'select':'textarea');
      if(f.type==='rating')for(const i of ['',1,2,3,4,5])input.append(option(doc,String(i),i===''?'未選択':String(i)));
      else input.maxLength=10000;
-     input.value=row?.answers?.[f.id]??'';inputs.set(f,input);
+     input.value=savedInput?.raw?.[f.id]??row?.answers?.[f.id]??'';inputs.set(f,input);
+     input.setAttribute('aria-label',f.label+(!memo&&f.mode==='required'?'（必須）':''));
+     input.oninput=remember;input.onchange=remember;
      form.append(labelled(doc,f.label+(!memo&&f.mode==='required'?'（必須）':''),input));
     }
     let controls=[];
+    if(recovered)msg.textContent=memo?'保存済みのメモを確認しました。':'保存済みの下書きを確認しました。';
     async function save(submit){
-     if(!active()||controls.some(x=>x.disabled))return;
+     if(!active()||controls.some(x=>x.disabled)||saves.get(localKey)?.attempt)return;
      const entered=Object.fromEntries([...inputs].map(([f,i])=>[f.id,f.type==='rating'&&i.value!==''?Number(i.value):i.value]));
      const result=prepareSubmission(template,entered,submit);
      if(memo&&!Object.keys(result.values).length){msg.textContent='メモを入力してから保存してください。';return;}
      if(!result.ok){msg.textContent='必須項目や入力値を確認してください。';return;}
-     controls.forEach(i=>i.disabled=true);let stayDisabled=false;
+     const attempt={base,status:memo?'memo':submit?'submitted':'draft',answers:result.values,snapshot:snapshotOf(template)};
+     const pending={base,snapshot:attempt.snapshot,templateVersion:base?null:template.version,raw:rawValues(),attempt,busy:true};
+     saves.set(localKey,pending);controls.forEach(i=>i.disabled=true);msg.textContent='保存中…';
      try{
-      const saved=await rpc(ctx.call,'save',{...args,p_answers:result.values,p_submit:submit,p_expected_revision:revision});
-      if(!active())return;
-      if(saved?.status!==(memo?'memo':submit?'submitted':'draft')||!Number.isSafeInteger(saved.revision))throw Error('Not confirmed');
-      revision=saved.revision;stayDisabled=submit;msg.textContent=memo?'メモを保存しました。':submit?'提出しました。':'下書きを保存しました。';
-      if(submit||memo)void renderHistory(historyRoot,ctx,valid);
-     }catch(e){if(active())msg.textContent=statusError(e);}
-     finally{if(!stayDisabled)controls.forEach(i=>i.disabled=false);}
+      const saved=await rpc(ctx.call,'save',{...args,p_answers:result.values,p_submit:submit,p_expected_revision:base?.revision??null});
+      if(!validAthleteRow(saved,ctx,p,k)||!matchesSaved(saved,attempt))throw Error('Not confirmed');
+      pending.busy=false;
+      if(active()&&saves.get(localKey)===pending){
+       saves.delete(localKey);base=saved;msg.textContent=memo?'メモを保存しました。':submit?'提出しました。':'下書きを保存しました。';
+       if(!submit)controls.forEach(i=>i.disabled=false);
+       if(submit||memo)void renderHistory(historyRoot,ctx,valid);
+      }
+     }catch(e){
+      pending.busy=false;
+      if(active()&&saves.get(localKey)===pending){
+       msg.textContent='保存結果を確認できません。再送せず、保存結果を確認してください。';
+       form.append(button(doc,'保存結果を確認',()=>load.click()));
+      }
+     }
     }
     const actions=memo?[button(doc,'メモを保存',()=>save(false))]
      :[button(doc,'下書き保存',()=>save(false)),button(doc,'提出する',()=>save(true))];
@@ -405,10 +634,20 @@ function renderCoachStatus(root,ctx,valid,rows){
  period.onchange=choose;void choose();
 }
 
-async function mountCoachAssignments(root,ctx,valid,reload){
- const doc=root.ownerDocument;
- const roster=(id,search='')=>rpc(ctx.call,'assignment_roster',{p_team:ctx.team,p_athlete:id,p_search:search});
- // Existing deployments and coaches without the explicit capability retain the normal view.
+export async function mountCoachAssignments(root,ctx,valid,reload){
+ const doc=root.ownerDocument,pending=ctx.assignmentPending??new Map();
+ const roster=async(id,search='')=>{
+  const data=await rpc(ctx.call,'assignment_roster',{p_team:ctx.team,p_athlete:id,p_search:search});
+  if(data===null)return null;
+  if(!data||!Array.isArray(data.items)||data.items.length>50||typeof data.more!=='boolean'||(data.more&&data.items.length!==50)||
+    (Object.hasOwn(data,'team_id')&&data.team_id!==ctx.team)||(Object.hasOwn(data,'athlete_id')&&data.athlete_id!==id))throw Error('Invalid roster');
+  const seen=new Set();
+  for(const row of data.items){
+   if(!row||!uuid.test(row.id)||seen.has(row.id)||typeof row.name!=='string'||!row.name.trim()||(id&&typeof row.assigned!=='boolean'))throw Error('Invalid roster item');
+   seen.add(row.id);
+  }
+  return data;
+ };
  let initial;
  try{initial=await roster(null);}catch{return;}
  if(!valid()||!initial)return;
@@ -419,110 +658,202 @@ async function mountCoachAssignments(root,ctx,valid,reload){
  panel.hidden=true;toggle.setAttribute('aria-expanded','false');
  const athleteSearch=el(doc,'input'), choose=el(doc,'select'), coachPanel=el(doc,'div'), athleteMsg=note(doc);
  athleteSearch.type='search';athleteSearch.maxLength=80;
- let athleteSeq=0, coachSeq=0, saving=false;
+ let athleteSeq=0,coachSeq=0,saving=false,athletes=new Map();
+ const labelId=row=>row.name.includes('（ID: '+row.id.slice(-8)+'）')?row.name:row.name+'（ID: '+row.id.slice(-8)+'）';
+ const large=b=>{b.style.minHeight='44px';b.style.maxWidth='100%';return b;};
  function fillAthletes(result){
+  athletes=new Map();
   choose.replaceChildren(option(doc,'','選手を選択'));
-  for(const row of result.items)choose.append(option(doc,row.id,row.name));
-  athleteMsg.textContent=result.more?'最初の50名です。選手名で絞り込めます。':result.items.length?'':'該当する在籍選手はいません。';
+  if(!result){athleteMsg.textContent='担当を設定する権限を確認できません。';choose.disabled=true;return;}
+  athletes=new Map(result.items.map(row=>[row.id,row]));
+  for(const row of result.items)choose.append(option(doc,row.id,labelId(row)));
+  athleteMsg.textContent=result.more?'50名を表示しています。選手名で絞り込んでください。':result.items.length?result.items.length+'名の在籍選手を表示しています。':'該当する在籍選手はいません。';
+  choose.disabled=!result.items.length;
  }
  async function findAthletes(){
   if(saving||!valid())return;
-  const seq=++athleteSeq;coachSeq++;choose.disabled=true;coachPanel.replaceChildren();
+  const seq=++athleteSeq;coachSeq++;choose.disabled=true;choose.replaceChildren(option(doc,'','選手を選択'));athletes.clear();coachPanel.replaceChildren();
   athleteMsg.textContent='選手を取得中…';
-  try{
-   const result=await roster(null,athleteSearch.value);
-   if(valid()&&seq===athleteSeq)fillAthletes(result);
-  }catch(e){if(valid()&&seq===athleteSeq)athleteMsg.textContent=statusError(e);}
-  finally{if(seq===athleteSeq)choose.disabled=false;}
+  try{const result=await roster(null,athleteSearch.value);if(valid()&&seq===athleteSeq)fillAthletes(result);}
+  catch(e){if(valid()&&seq===athleteSeq)athleteMsg.textContent=statusError(e)+' 選手を再検索してください。';}
  }
- const findAthletesButton=button(doc,'選手を検索',findAthletes);
+ const findAthletesButton=large(button(doc,'選手を検索',findAthletes));
  athleteSearch.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void findAthletes();}};
  choose.onchange=()=>{
-  const id=choose.value, generation=++coachSeq;coachPanel.replaceChildren();
-  if(!id)return;
-  const search=el(doc,'input'), list=el(doc,'div'), msg=note(doc), saveMsg=note(doc);
+  const id=choose.value,athlete=athletes.get(id),generation=++coachSeq;coachPanel.replaceChildren();
+  if(!athlete)return;
+  const search=el(doc,'input'),list=el(doc,'div'),msg=note(doc),saveMsg=note(doc),recovery=el(doc,'div');
   search.type='search';search.maxLength=80;
   let request=0;
   const active=()=>valid()&&generation===coachSeq&&choose.value===id;
-  const findCoaches=async({afterSave=false}={})=>{
-   if(!active()||saving&&!afterSave)return;
-   const seq=++request;msg.textContent='コーチを取得中…';list.replaceChildren();
+  const key=row=>JSON.stringify([ctx.team,id,row.id]);
+  const exact=async coachId=>{
+   const data=await roster(id,coachId.slice(-8));
+   if(!data)throw Error('No permission');
+   const row=data.items.find(x=>x.id===coachId);
+   if(!row)throw Error('Coach unavailable');
+   return row;
+  };
+  const lock=busy=>{
+   saving=busy;choose.disabled=busy;findAthletesButton.disabled=busy;search.disabled=busy;findButton.disabled=busy;
+   for(const b of coachPanel.querySelectorAll('button'))b.disabled=busy;
+  };
+  function abandon(s){
+   if(!active()||pending.get(key(s))!==s||s.busy)return;
+   if(!doc.defaultView.confirm('未確認の操作を破棄しますか？ 現在の担当設定は変更しません。'))return;
+   pending.delete(key(s));void findCoaches();
+  }
+  async function checkPending(s){
+   if(!active()||saving||s.busy)return;
+   lock(true);saveMsg.textContent='現在の担当を確認中…';list.replaceChildren();recovery.replaceChildren();
+   try{
+    const row=await exact(s.id);
+    if(!active()||pending.get(key(s))!==s)return;
+    if(row.assigned===s.desired){
+     pending.delete(key(s));saveMsg.textContent='現在の担当設定が選択内容と一致することを確認しました。';void reload();
+    }else{
+     pending.delete(key(s));saveMsg.textContent='現在の担当設定は変更前と一致しています。必要な場合は改めて操作してください。';
+    }
+   }catch(e){if(active())saveMsg.textContent='担当設定を確認できませんでした。再送せず、もう一度読み直してください。';}
+   finally{lock(false);if(active())await findCoaches();}
+  }
+  function renderPending(){
+   recovery.replaceChildren();
+   for(const s of pending.values()){
+    if(s.team!==ctx.team||s.athlete!==id)continue;
+    const box=el(doc,'section');box.className='item';
+    // Do not display stale names if current roster permission is unavailable.
+    box.append(el(doc,'p',s.busy?'担当設定の応答を待っています。':'担当設定に未確認の操作があります。'),large(button(doc,'担当設定を読み直す',()=>checkPending(s))),large(button(doc,'未確認の操作を破棄',()=>abandon(s))));
+    for(const b of box.querySelectorAll('button'))b.disabled=!!s.busy;
+    recovery.append(box);
+   }
+  }
+  const findCoaches=async()=>{
+   if(!active()||saving)return;
+   const seq=++request;msg.textContent='コーチを取得中…';list.replaceChildren();recovery.replaceChildren();
    try{
     const data=await roster(id,search.value);
     if(!active()||seq!==request)return;
-    msg.textContent=data.more?'最初の50名です。氏名またはIDで絞り込めます。':data.items.length?'':'該当する在籍コーチはいません。';
+    if(!data){msg.textContent='担当を設定する権限を確認できません。';saveMsg.textContent='';return;}
+    msg.textContent=data.more?'50名を表示しています。氏名またはID末尾8桁で絞り込んでください。':data.items.length?data.items.length+'名を表示 ／ この一覧の担当中 '+data.items.filter(x=>x.assigned).length+'名':'該当する在籍コーチはいません。';
+    renderPending();
     for(const row of data.items){
      const item=el(doc,'div');item.className='item';
-     item.append(el(doc,'p',row.name+'：'+(row.assigned?'担当中':'未割当')));
-     const act=button(doc,row.assigned?'担当から外す':'担当に追加',async()=>{
-      if(saving||!active()||seq!==request)return;
-      saving=true;saveMsg.textContent='保存中…';choose.disabled=true;findAthletesButton.disabled=true;
-      for(const b of list.querySelectorAll('button'))b.disabled=true;
-      let confirmed=false;
+     item.append(el(doc,'p',labelId(row)+'：'+(row.assigned?'担当中':'未割当')));
+     const act=large(button(doc,row.assigned?'担当から外す':'担当に追加',async()=>{
+      if(saving||!active()||seq!==request||pending.has(key(row)))return;
+      lock(true);saveMsg.textContent='現在の担当を確認中…';
+      const s={team:ctx.team,athlete:id,id:row.id,desired:!row.assigned,busy:true};
       try{
-       if(await rpc(ctx.call,'assignment_save',{p_team:ctx.team,p_athlete:id,p_coach:row.id,p_assigned:!row.assigned})!==true)throw Error('Not confirmed');
-       confirmed=true;
-       if(active()){
-        saveMsg.textContent=row.assigned?'担当から外しました。':'担当に追加しました。';
-        void reload();
-        await findCoaches({afterSave:true});
-       }
-      }catch(e){if(active())saveMsg.textContent=statusError(e);}
-      finally{
-       saving=false;choose.disabled=false;findAthletesButton.disabled=false;
-       if(!confirmed&&active())for(const b of list.querySelectorAll('button'))b.disabled=false;
-      }
-     });
+       const before=await exact(row.id);
+       if(!active())return;
+       if(before.assigned!==row.assigned){saveMsg.textContent='担当設定が変わっています。最新の状態を表示します。';return;}
+       pending.set(key(row),s);saveMsg.textContent='保存中…';
+       let acknowledged=false;
+       try{acknowledged=await rpc(ctx.call,'assignment_save',{p_team:ctx.team,p_athlete:id,p_coach:row.id,p_assigned:s.desired})===true;}catch{/* read only below */}
+       if(!active())return;
+       const after=await exact(row.id);
+       if(!active()||pending.get(key(row))!==s)return;
+       if(after.assigned!==s.desired)throw Error('Unconfirmed');
+       pending.delete(key(row));
+       saveMsg.textContent=acknowledged?(s.desired?'担当に追加しました。':'担当から外しました。'):'現在の担当設定が選択内容と一致することを確認しました。';
+       void reload();
+      }catch(e){if(active())saveMsg.textContent=pending.has(key(row))?'担当設定の保存結果を確認できません。自動で再送しません。':'現在の担当設定を確認できません。保存せずに読み直します。';}
+      finally{s.busy=false;lock(false);if(active())await findCoaches();}
+     }));
+     act.disabled=pending.has(key(row));
      act.setAttribute('aria-label',(row.assigned?'担当から外す：':'担当に追加：')+row.name);item.append(act);list.append(item);
     }
-   }catch(e){if(active()&&seq===request)msg.textContent=statusError(e);}
+   }catch(e){if(active()&&seq===request){list.replaceChildren();recovery.replaceChildren();msg.textContent=statusError(e)+' コーチを再検索してください。';saveMsg.textContent='';}}
   };
+  const findButton=large(button(doc,'コーチを検索',findCoaches));
   search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void findCoaches();}};
-  coachPanel.append(labelled(doc,'コーチ名またはID',search),button(doc,'コーチを検索',()=>findCoaches()),msg,list,saveMsg);
+  coachPanel.append(el(doc,'h4','割当対象：'+labelId(athlete)),labelled(doc,'コーチ名またはID',search),findButton,msg,list,recovery,saveMsg);
   void findCoaches();
  };
  fillAthletes(initial);
  panel.append(el(doc,'p','担当に追加すると、保存済みのメモと提出済みの振り返りを閲覧できます。下書きは閲覧できません。'),
   labelled(doc,'選手名で検索',athleteSearch),findAthletesButton,labelled(doc,'割当対象の選手',choose),athleteMsg,coachPanel);
- root.replaceChildren(toggle,panel);
+ root.replaceChildren(large(toggle),panel);
 }
 
 async function renderCoach(root,ctx,valid){
  const doc=root.ownerDocument, period=periodSelect(doc), settings=el(doc,'div'), assignments=el(doc,'div'), list=el(doc,'div'), history=el(doc,'div'), report=el(doc,'div');
  root.append(labelled(doc,'設定する振り返りの種類',period),settings,assignments,report,el(doc,'h4','担当選手の振り返り履歴'),list,history);
  let seq=0, selected=0, rosterSeq=0, repaintReport=()=>{};
- let editingPeriod=period.value,dirty=false;
- async function settingsFor(){
-  editingPeriod=period.value;dirty=false;
-  const g=++seq,p=period.value,current=()=>valid()&&g===seq;settings.replaceChildren(note(doc,'取得中…'));
-  try{
-   const initial=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
-   if(!current())return;let version=initial?.version??0;
-   mountReflectionSettings(settings,{onDirty:value=>{if(current())dirty=value;},initial:initial?{...initial,summaryMetrics:initial.metrics}:{period:p,enabled:false,fields:defaultFields},onSave:async payload=>{
-    if(!current())throw Error('Inactive scope');
-    period.disabled=true;
-    try{
-     let failure;
-     try{
-      const result=await rpc(ctx.call,'settings_save',{p_team:ctx.team,p_period:p,p_enabled:payload.enabled,p_fields:payload.fields,p_metrics:payload.summaryMetrics,p_feedback:payload.feedbackEnabled,p_expected_version:version,p_submission_mode:payload.submissionMode});
-      if(result!==version+1)failure=Error('Not confirmed');
-     }catch(error){failure=error;}
-     if(!current())throw Error('Inactive scope');
-     const saved=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p});
-     const fields=items=>JSON.stringify(items.map(f=>[f.id,f.label,f.type,f.mode]));
-     if(!current()||saved?.version!==version+1||saved.period!==p||saved.enabled!==payload.enabled||
-        saved.feedbackEnabled!==payload.feedbackEnabled||saved.submissionMode!==payload.submissionMode||
-        fields(saved.fields)!==fields(payload.fields)||JSON.stringify(saved.metrics)!==JSON.stringify(payload.summaryMetrics))
-       throw failure||Error('Not confirmed');
-     version=saved.version;repaintReport();
-    }finally{period.disabled=false;}
-   }});
-  }catch(e){if(current())settings.replaceChildren(note(doc,statusError(e)));}
+ const settingsPending=ctx.settingsPending;
+ // The read RPC returns only period and settings, not team_id. Scope is bound
+ // to the coach's current team by the existing RPC authorization and call guard.
+ function readConfig(row,p){
+  if(row===null)return {version:0,raw:null,initial:{period:p,enabled:false,fields:defaultFields}};
+  if(!row||(Object.hasOwn(row,'team_id')&&row.team_id!==ctx.team)||row.period!==p||!Number.isSafeInteger(row.version)||row.version<1||typeof row.enabled!=='boolean'||
+   typeof row.feedbackEnabled!=='boolean'||!['submission','memo'].includes(row.submissionMode)||
+   !Array.isArray(row.fields)||row.fields.length>50||!Array.isArray(row.metrics))throw Error('Unexpected settings response');
+  const raw={period:p,enabled:row.enabled,fields:row.fields,summaryMetrics:row.metrics,feedbackEnabled:row.feedbackEnabled,submissionMode:row.submissionMode};
+  return {version:row.version,raw,initial:prepareTeamReflectionSettings(raw)};
  }
- period.onchange=()=>{
-  if(dirty&&!doc.defaultView.confirm('更新していない設定を破棄して種類を切り替えますか？')){period.value=editingPeriod;return;}
-  void settingsFor();
- };void settingsFor();
+ const matches=(config,pending)=>config.version===pending.base.version+1&&sameValue(config.raw,pending.payload);
+ const sameSettings=(a,b)=>a.version===b.version&&sameValue(a.raw,b.raw);
+ function settingsText(value){
+  const mode={optional:'任意',required:'必須',hidden:'非表示'},type={text:'自由記述',rating:'5段階評価'};
+  return [(value.enabled?'利用する':'利用しない'),(value.submissionMode==='memo'?'メモのみ':'提出あり'),
+   'コーチコメント：'+(value.feedbackEnabled?'利用する':'利用しない'),
+   '自動集計：'+(value.summaryMetrics.map(k=>summaryLabels[k]??k).join('、')||'なし'),
+   ...value.fields.map((f,i)=>(i+1)+'. '+(f.label||'（未入力）')+' ／ '+type[f.type]+' ／ '+mode[f.mode])].join('\n');
+ }
+ async function settingsFor(){
+  const g=++seq,p=period.value,current=()=>valid()&&g===seq&&period.value===p;
+  const key=JSON.stringify([ctx.team,p]), read=async()=>readConfig(await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:p}),p);
+  settings.replaceChildren(note(doc,'取得中…'));
+  try{
+   let base=await read();if(!current())return;
+   let saved=settingsPending.get(key),initialMessage='';
+   if(saved?.payload&&!saved.busy&&matches(base,saved)){
+    settingsPending.delete(key);saved=null;
+    initialMessage='更新済みの設定（第'+base.version+'版）を確認しました。';repaintReport();
+   }
+   if(saved&&(saved.busy||saved.payload||!sameSettings(base,saved.base))){
+    const panel=el(doc,'section');panel.className='item';
+    const same=sameSettings(base,saved.base);
+    panel.append(el(doc,'h4',saved.busy?'更新の応答を待っています':'更新結果・保持した設定の確認'),
+     note(doc,saved.busy?'処理中です。少し待ってから設定を読み直してください。':same?'保存済みの設定は変わっていません。保持した入力を戻すか、破棄してください。':'別の設定が見つかりました。上書きせず、保持した入力を残しています。'),
+     el(doc,'p','現在の設定：'+(base.version?'第'+base.version+'版':'未設定')),
+     button(doc,'設定を読み直す',settingsFor));
+    if(!saved.busy){
+     const old=el(doc,'textarea');old.readOnly=true;old.rows=7;old.value=settingsText(saved.draft);old.style.maxWidth='100%';
+     const now=el(doc,'textarea');now.readOnly=true;now.rows=7;now.value=settingsText(prepareTeamReflectionSettings(base.initial));now.style.maxWidth='100%';
+     panel.append(labelled(doc,'保持した設定（コピー用）',old),labelled(doc,'現在の設定（コピー用）',now));
+     if(same)panel.append(button(doc,'保持した設定を戻して編集',()=>{
+      if(!current()||settingsPending.get(key)!==saved)return;saved.payload=null;void settingsFor();
+     }));
+     panel.append(button(doc,'保持した設定を破棄',()=>{
+      if(!current()||settingsPending.get(key)!==saved||!doc.defaultView.confirm('未確認・未保存の設定を破棄しますか？ 保存済みの設定は変更しません。'))return;
+      settingsPending.delete(key);void settingsFor();
+     }));
+    }
+    settings.replaceChildren(panel);return;
+   }
+   mountReflectionSettings(settings,{initial:base.initial,version:base.version,draft:saved?.draft??null,initialMessage:initialMessage||(saved?'未保存の設定を保持しています。':''),
+    onRecovery:settingsFor,onDirty:(dirty,draft)=>{
+     if(!current())return;
+     const existing=settingsPending.get(key);if(existing?.payload)return;
+     if(dirty)settingsPending.set(key,{base,draft,payload:null,busy:false});else settingsPending.delete(key);
+    },onSave:async(payload,draft)=>{
+     if(!current()||settingsPending.get(key)?.payload)throw Error('Inactive or unconfirmed');
+     const pending={base,draft,payload,busy:true};settingsPending.set(key,pending);
+     try{
+      // A failed response can still mean a committed update. No auto resend.
+      let acknowledged=false;
+      try{acknowledged=await rpc(ctx.call,'settings_save',{p_team:ctx.team,p_period:p,p_enabled:payload.enabled,p_fields:payload.fields,p_metrics:payload.summaryMetrics,p_feedback:payload.feedbackEnabled,p_expected_version:base.version,p_submission_mode:payload.submissionMode})===base.version+1;}catch{/* Read only below */}
+      if(!current())throw Error('Inactive scope');
+      const result=await read();
+      if(!current()||!matches(result,pending)||settingsPending.get(key)!==pending)throw Error('Not confirmed');
+      settingsPending.delete(key);base=result;repaintReport();return {version:base.version,acknowledged};
+     }finally{pending.busy=false;}
+    }});
+  }catch(e){if(current())settings.replaceChildren(note(doc,statusError(e)),button(doc,'設定を読み直す',settingsFor));}
+ }
+ period.onchange=settingsFor;void settingsFor();
  void mountCoachAssignments(assignments,ctx,valid,loadAssigned);
  void loadAssigned();
  async function loadAssigned(){
@@ -550,6 +881,7 @@ async function renderCoach(root,ctx,valid){
 }
 
 export function mountReflectionApp(root,ctx){
+ ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map(),savePending:ctx.savePending??new Map(),settingsPending:ctx.settingsPending??new Map(),privacyPending:ctx.privacyPending??new Map(),deadlinePending:ctx.deadlinePending??new Map(),assignmentPending:ctx.assignmentPending??new Map()};
  const valid=()=>ctx.isCurrent()&&root.isConnected;
  root.replaceChildren();
  if(!valid())return;

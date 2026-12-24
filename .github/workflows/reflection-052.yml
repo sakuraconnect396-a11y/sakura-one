@@ -8,7 +8,10 @@ on:
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
       - 'drafts/sibling_fee_*_v1.sql'
+      - 'drafts/family_course_age_v1.sql'
+      - 'scripts/check_beta_family_course_age_v1.sql'
       - 'scripts/check_beta_fee_enrollment_v1.sql'
+      - 'scripts/check_beta_fee_settings_extended_v1.sql'
       - 'tests/fixtures/legacy_catalog_platform.sql'
       - 'tests/fixtures/legacy_catalog_schema.sql'
       - 'drafts/push-worker-v1.mjs'
@@ -21,6 +24,9 @@ on:
       - 'sw.js'
       - 'team-notes-052.js'
       - 'chat-scoped-rehearsal-v1.mjs'
+      - 'drafts/chat_*_v1.sql'
+      - 'scripts/prepare_beta107_scoped_chat_v1.py'
+      - 'demo-scoped-chat-v1.html'
       - 'demo-contact-v1.*'
       - 'demo-attendance-v1.mjs'
       - 'competition-decision-v1.mjs'
@@ -49,6 +55,7 @@ jobs:
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
+      - run: node tests/reflection-052/scoped-chat-legacy-room.mjs
       - run: node tests/push-worker-v1.test.mjs
       - run: node tests/reflection-052/push-worker-db.mjs
   reflection-browser:

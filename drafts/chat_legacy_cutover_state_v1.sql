@@ -30,8 +30,10 @@ begin
  if not enabled then delete from private.legacy_chat_readonly_v1 x where x.team_id=t; return; end if;
  if to_regprocedure('public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean)') is null
   or to_regprocedure('public.list_chat_dispatch_v1(uuid,timestamptz,uuid)') is null
+  or to_regprocedure('public.get_chat_dispatch_receipt_v1(uuid,uuid)') is null
   or not has_function_privilege('authenticated','public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean)','EXECUTE')
   or not has_function_privilege('authenticated','public.list_chat_dispatch_v1(uuid,timestamptz,uuid)','EXECUTE')
+  or not has_function_privilege('authenticated','public.get_chat_dispatch_receipt_v1(uuid,uuid)','EXECUTE')
  then raise exception 'Scoped chat API prerequisites not met'; end if;
  if num_nonnulls(to_regclass('public.chat_rooms'),to_regclass('public.chat_room_members'),to_regclass('public.chat_messages')) not in (0,3)
  then raise exception 'Room chat installation is incomplete'; end if;

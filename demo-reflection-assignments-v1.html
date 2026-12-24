@@ -1,0 +1,25 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 担当コーチの設定デモ</title><style>
+*{box-sizing:border-box}body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}main{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.5rem}.item,section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}button,input,select{font:inherit;min-height:44px;max-width:100%}button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .6rem;margin:.2rem 0}button:disabled{opacity:.55}label{display:block}label select,label input{display:block;width:100%}:focus-visible{outline:2px solid #781344}
+</style><main><h1>担当コーチの設定</h1><p>架空データのみ。選手を選び、コーチの追加・解除を試せます。実データやサーバーには接続しません。</p>
+<label>次の保存結果<select id="outcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option></select></label><section id="assign"></section></main>
+<script type="module">
+import {mountCoachAssignments} from './reflection-app-052.mjs';
+const athletes=[{id:'21000000-0000-0000-0000-000000000001',name:'架空選手A'},{id:'21000000-0000-0000-0000-000000000002',name:'架空選手A'}];
+const coaches=[1,2,3].map(x=>({id:'22000000-0000-0000-0000-00000000000'+x,name:'架空コーチ'+(x===3?'B':'A')+'（ID: 0000000'+x+'）'}));
+const states=new Set(),outcome=document.getElementById('outcome');let offline=false;
+async function call(path,opts){
+ const d=JSON.parse(opts.body);
+ if(path.endsWith('/reflection_assignment_roster_052')){
+  if(offline){offline=false;throw Error('Offline');}
+  return {items:(d.p_athlete?coaches.map(c=>({...c,assigned:states.has(d.p_athlete+c.id)})):athletes).filter(x=>x.name.includes(d.p_search)),more:false};
+ }
+ if(path.endsWith('/reflection_assignment_save_052')){
+  if(outcome.value!=='missing'){const k=d.p_athlete+d.p_coach;if(d.p_assigned)states.add(k);else states.delete(k);}
+  if(outcome.value!=='ok'){offline=true;throw Error('Offline');}
+  return true;
+ }
+ throw Error('Demo only');
+}
+void mountCoachAssignments(document.getElementById('assign'),{team:'fixture',call,assignmentPending:new Map()},()=>true,()=>{});
+</script></html>

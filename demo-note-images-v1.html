@@ -1,0 +1,58 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'"><title>SAKURA ONE | ノート画像・公開先デモ</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;line-height:1.55;background:#fff6f9;color:#30232b;margin:0;padding:16px;overflow-wrap:anywhere}main{max-width:520px;margin:auto}h1{font-size:1.35rem;color:#b0004b}h2{font-size:1.2rem}h3{font-size:1.05rem}section,article,details{max-width:100%}article,.panel{background:#fff;border:1px solid #edccd9;border-radius:14px;padding:12px;margin:12px 0}label{display:block;margin:8px 0}button,select,input:not([type=checkbox]),textarea{max-width:100%;min-height:44px;font-size:1rem;border:1px solid #dcb8c9;padding:8px;border-radius:9px;color:#70213f;background:#fff}select,input:not([type=checkbox]),textarea{width:100%}button{margin:4px 3px;background:#fce7ef;font-weight:600}button[type=submit]{background:#b0004b;color:white}summary{cursor:pointer;color:#8d1948;font-weight:700;padding:8px 0}p{margin:.65em 0}.notice{background:#fff2d9;border-radius:9px;padding:10px}button:focus,select:focus{outline:2px solid #b0004b}textarea{resize:vertical}
+</style></head><body><main><h1>SAKURA ONE｜ノート画像・公開先デモ</h1><p class="notice">架空データだけの確認用画面です。ログイン・実際のノートの保存・送信はありません。役割を切り替えて、公開先の違いを試せます。ノートを掲載した後に「画像を表示」から追加できます。添付はこの画面内だけで、外部には送信されません。</p><label>確認する役割<select id="role"><option value="coach">コーチ</option><option value="athlete">選手</option><option value="parent">保護者</option></select></label><section id="notes" class="panel"></section></main>
+<script src="note-images-v1.js"></script><script src="team-notes-images-preview-v1.js"></script><script>
+const noteRoot=document.querySelector('#notes'),role=document.querySelector('#role');
+const team='synthetic-team'; let rows=[
+ {id:'common',title:'集合時間のお知らせ',body:'全員向け。集合は架空競技場の正門前です。',audience:'all',pinned:true,revision:1,updated_at:'2026-12-23T00:00:00Z'},
+ {id:'athlete',title:'選手向けの練習準備',body:'練習後に日誌を記入しましょう。',audience:'athlete',pinned:false,revision:1,updated_at:'2026-12-23T00:00:00Z'},
+ {id:'parent',title:'保護者向けの事務連絡',body:'来月の参加コースをご確認ください。',audience:'parent',pinned:false,revision:1,updated_at:'2026-12-23T00:00:00Z'}
+].map(x=>({...x,team_id:team,archived:false}));
+const images=new Map();
+const sample=async()=>{
+ const c=document.createElement('canvas');c.width=640;c.height=260;const a=c.getContext('2d');
+ a.fillStyle='#fff0f6';a.fillRect(0,0,640,260);a.fillStyle='#a7004b';a.font='bold 38px sans-serif';a.fillText('SAKURA ONE',40,70);
+ a.fillStyle='#3d2b32';a.font='28px sans-serif';a.fillText('練習メニューの画像例',40,145);a.fillText('架空データ',40,205);
+ return new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.8));
+};
+function allowed(teamId,noteId){
+ return teamId===team&&rows.find(x=>x.id===noteId&&!x.archived&&(role.value==='coach'||x.audience==='all'||x.audience===role.value));
+}
+const imageService={
+ async ready(){return true;},
+ async list({team:teamId,note}){if(!allowed(teamId,note))throw Error('Denied');
+  if(note==='athlete'&&!images.has(note))images.set(note,[{id:'sample',blob:await sample()}]);
+  return (images.get(note)||[]).filter(x=>!x.withdrawn).map(x=>({id:x.id,team:teamId,note,size:x.blob.size}));},
+ async download({team:teamId,note,id}){if(!allowed(teamId,note))throw Error('Denied');const x=(images.get(note)||[]).find(x=>x.id===id&&!x.withdrawn);if(!x)throw Error('Missing');return x.blob;},
+ async upload({team:teamId,note,revision,blob}){const n=allowed(teamId,note);if(role.value!=='coach'||!n||n.revision!==revision)throw Error('Denied');
+  const current=images.get(note)||[];if(current.filter(x=>!x.withdrawn).length>=3||blob.type!=='image/jpeg'||blob.size>1048576)throw Error('Invalid');const id='demo-'+crypto.randomUUID();images.set(note,[...current,{id,blob}]);return {id};},
+ async withdraw({team:teamId,note,revision,id}){
+  const n=allowed(teamId,note);if(role.value!=='coach'||!n||n.revision!==revision)throw Error('Denied');
+  const x=(images.get(note)||[]).find(x=>x.id===id);if(!x)throw Error('Missing');
+  x.withdrawn=true;return true;
+ },
+ async capacity({team:teamId,note}){
+  if(role.value!=='coach'||!allowed(teamId,note))throw Error('Denied');
+  const used=[...images.values()].flat().reduce((total,x)=>total+x.blob.size,0);
+  return {remaining:Math.max(0,26214400-used),slots:Math.max(0,3-(images.get(note)||[]).filter(x=>!x.withdrawn).length),expiredHeld:0};
+ }
+};
+const app=createTeamNotes052(noteRoot,async(path,options={})=>{
+ const u=new URL(path,'https://fixture.invalid'),r=role.value,method=options.method||'GET';
+ if(u.pathname==='/rest/v1/rpc/team_note_audience_ready_v1')return true;
+ if(u.pathname!=='/rest/v1/team_notes_052')return [];
+ if(u.searchParams.get('select')==='audience')return [];
+ if(method==='GET'){
+  const allowed=u.searchParams.get('audience')?.slice(4,-1).split(',');
+  return rows.filter(x=>(u.searchParams.has('id')?'eq.'+x.id===u.searchParams.get('id'):!x.archived)&&(r==='coach'||!x.archived&&(x.audience==='all'||x.audience===r))&&(!allowed||allowed.includes(x.audience))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updated_at.localeCompare(a.updated_at)||b.id.localeCompare(a.id));
+ }
+ if(r!=='coach')throw {code:'42501'};
+ const data=JSON.parse(options.body);
+ if(method==='POST'){const note={...data,id:'fixture-'+Date.now(),archived:false,revision:1,updated_at:new Date().toISOString()};rows.push(note);return [note];}
+ const found=rows.find(x=>'eq.'+x.id===u.searchParams.get('id')&&'eq.'+x.revision===u.searchParams.get('revision'));
+ if(!found)return [];Object.assign(found,data,{revision:found.revision+1,updated_at:new Date().toISOString()});return [found];
+},imageService,{requireAudience:true});
+function openRole(){app.clear(true);app.open([{role:role.value,teams:{id:team,name:'架空チーム'}}],()=>true)}
+role.onchange=openRole;openRole();
+</script></body></html>

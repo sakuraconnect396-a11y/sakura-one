@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 振り返り履歴デモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem} h2{font-size:1.2rem}
+section,article{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
+details{border-top:1px solid #e3cad8}
+button,summary{min-height:44px;font:inherit;overflow-wrap:anywhere}
+button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
+summary{padding:.5rem 0}
+:focus-visible{outline:2px solid #781344}
+.reflection-text052{white-space:pre-wrap;overflow-wrap:anywhere}
+select,textarea,input{font:inherit;max-width:100%;min-height:44px} label{display:block}
+</style>
+<main><h1>振り返り履歴のデモ</h1>
+<p>架空の記録です。ログイン不要で、コメントも外部には送信されません。</p>
+<label>表示する立場<select id="role"><option value="athlete">選手</option><option value="coach">コーチ</option><option value="parent">保護者</option></select></label>
+<button id="fail">次の読み込みで通信切れを試す</button>
+<section id="history"></section></main>
+<script type="module">
+import {mountReflectionApp} from './reflection-app-052.mjs';
+const team='fixture-team',athlete='21000000-0000-0000-0000-000000000001';
+const rows=Array.from({length:65},(_,i)=>({id:'52000000-0000-0000-0000-'+String(i+1).padStart(12,'0'),team_id:team,athlete_id:athlete,period:'monthly',target_key:String(2020+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0'),status:i===0?'memo':'submitted',submitted_at:i===0?null:'2026-12-19T16:30:00Z',updated_at:'2026-12-19T16:30:00Z'}));
+let seq=0,fail=false,comments=[];
+const config={period:'monthly',enabled:true,fields:[{id:'text',label:'振り返り',type:'text',mode:'required'}],version:1,metrics:[],feedbackEnabled:true,submissionMode:'submission'};
+document.getElementById('fail').onclick=()=>{fail=true;};
+function open(){
+ const role=document.getElementById('role').value,g=++seq,root=document.getElementById('history');comments=[];fail=false;
+ mountReflectionApp(root,{team,athlete,role,isCurrent:()=>g===seq,call:async(path,options)=>{
+  const [route,query]=path.split('?'),q=new URLSearchParams(query),d=options?.body?JSON.parse(options.body):{};
+  if(route.endsWith('/reflection_records_052')){
+   if(fail){fail=false;throw Error('Demo offline');}
+   return rows.filter(r=>(role!=='parent'||r.status==='submitted')&&r.id>(q.get('id')?.slice(3)??'')).slice(0,200);
+  }
+  if(route.endsWith('/reflection_coach_assignments_052'))return q.has('athlete_id')?[]:[{athlete_id:athlete}];
+  if(route.endsWith('/athletes'))return [{id:athlete,name:'架空の担当選手'}];
+  if(route.endsWith('/reflection_template_current_052'))return config;
+  if(route.endsWith('/reflection_assignment_roster_052'))return null;
+  if(route.endsWith('/reflection_deadline_load_052'))return null;
+  if(route.endsWith('/reflection_load_052')){
+   if(fail){fail=false;throw Error('Demo offline');}
+   const r=rows.find(r=>r.target_key===d.p_target);
+   return r?{...r,revision:1,snapshot:{...config,submissionMode:r.status==='memo'?'memo':'submission'},answers:{text:'最後まで同じペースで走れました。（架空）'}}:null;
+  }
+  if(route.endsWith('/reflection_feedback_052')){
+   if(fail){fail=false;throw Error('Demo offline');}
+   const id=q.get('record_id').slice(3);
+   return [{id:'53000000-0000-0000-0000-000000000001',team_id:team,record_id:id,body:'次も自分のペースを大切に。（架空）',created_at:'2026-12-20T00:00:00Z'},...comments].filter(r=>r.record_id===id&&r.id>(q.get('id')?.slice(3)??''));
+  }
+  if(route.endsWith('/reflection_add_feedback_052')&&role==='coach'){
+   const id='53000000-0000-0000-0000-'+String(comments.length+2).padStart(12,'0');
+   comments.push({id,team_id:team,record_id:d.p_record,body:d.p_body,created_at:'2026-12-20T00:00:00Z'});return id;
+  }
+  if(route.endsWith('/reflection_summary_052'))return {};
+  throw Error('Read-only simulation');
+ }});
+}
+document.getElementById('role').onchange=open;open();
+</script></html>

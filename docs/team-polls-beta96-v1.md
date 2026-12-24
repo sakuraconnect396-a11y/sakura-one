@@ -1,0 +1,10 @@
+# β96 チーム投票（12/24 03:15回）
+
+コーチ・選手・保護者共通の状態表示（回答済み、未回答、締切済み・匿名）、日本時間の回答期限・掲載日、送信済み回答と未送信選択の区別、44px操作、30件ごとの過去履歴・件数・追加先頭フォーカス。既存の4投票RPC・匿名票・締切後かつ回答者3人以上の集計・回答取消・コーチ専用掲載と締切を維持。RPCはteam_idを返さない仕様のため呼出p_teamと現在のチーム/タブを照合し、返却に異なるteam_idが含まれる不正fixtureも拒否（実RLSの代替ではない）。ID/時刻（マイクロ秒）/降順/重複/31件目先頭・選択肢/回答番号/集計の整合性を検査、部分/403/通信/不正時は古い投票を消去、予告頁空なら先頭再取得。
+
+同じログインのチーム+投票ID単位で送信中・結果不明・拒否と回答/締切操作を区別。回答結果不明時は同一IDの選択集合、締切時は同一IDが締切済みという現在状態を読取確認、権限拒否後は再取得まで無効。再送自動化なし。新規掲載は未保存入力をチーム別メモリで保持、既存RPCが返すID・タイトル・全選択肢・複数可否・期限を一覧で照合した場合のみ確定。IDが不明なときは見た目の一致を成功扱いせず、一覧更新/確認・明示入力破棄後のみ新規入力可。ログアウトでメモリ消去。旧ノート・チャット・画像/公開先・DB/RLS/新API有効化なし。
+
+実β95 source 99ba9d401b361ee8c6b04760c565a4466e27f508、元index SHA256 768a51e2edf069f1d4bf391e9ca39e2b1f66282f37372998ca50cdf3c05d519e、元team-notes-052.js SHA256 7039dfba14a9f5e17d412ef0aaacd51dd987deb14c869af7f6b1bfd88a0a7eb9。docs/beta96-team-polls.patch SHA256 0df74950d94c5bd85be397eacec17eb412709d77617a3ed14e8196d0d87fcf40（元SHA確認後のみ git apply --unidiff-zero）。β96 index SHA256 80a0ac67c3769e1cde6c327c87f20be6350fc5579236a836735ef5ea0886800c、module SHA256 7473ae61d204bd6bf97e88ad78fd02b95d4c82eeb9c8e8b8674b5dff19a74c11、新架空デモ demo-team-polls-v1.html SHA256 dcdd1507d3465d64d17ccac3e2fcdd6494ff1c2a6ec6aa4dd92018c227089475。旧親デモは返却createdAtを補完のみ。
+
+実β/repo/隔離月謝候補 tests/parent_polls_beta89_browser.py 65件×3役割、30/60/65・日時/マイクロ秒・焦点・匿名・無効集計・scope/順序/番号/重複/403・再取得、親選手コーチ回答結果不明/同一選択集合・取消/権限/遅延/別チーム/タブ/ログアウト、コーチ締切未知/読取・新規入力保持/未知掲載済み/読み直し・明示破棄/正常掲載・再送なし、320px125%・新旧架空デモ。旧親投票、poll-pending、旧ノート3役割・親既存チャット、reflection browser source-only/隔離build全回帰、隔離月謝7操作合格。実DB/Auth/RLS・実機/WebKit未検証、通常公開/GitHub/課金変更なし。
+training_planner全回帰も合格（初回並行試験中、既存招待取消の待ち6秒でタイムアウト。再試験時のみ20秒に延長して全合格、テスト原本復元）。reflection source-onlyは後続ページで既知掲載IDを確認した場合のフォーム再生成追加前、隔離build全体と実β/候補の対象回帰は追加後合格。β96公開 source 51c2cf3da45723689779b64e62921e648f76bd70 version appgprj_6b2380ffc6188191a9feb6bcc3224176~appgver_22d3108e8c948191ac534ed7fc910442 deploy appgdep_6b2c10b127b48191810df778f404172e succeeded、HTTP200 footer96・module配信バイト一致・新旧架空デモscript一致。https://sakura-one-beta.sproutingchicory65.chatgpt.site/demo-team-polls-v1?v=96&fresh=0320

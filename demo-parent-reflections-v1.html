@@ -34,7 +34,7 @@ summary{padding:.5rem 0}
 <script type="module">
 import {mountReflectionApp} from './reflection-app-052.mjs';
 const team='fixture-team',athlete='fixture-athlete',key='2026-12';
-const row={id:'52000000-0000-0000-0000-000000000001',period:'monthly',target_key:key,status:'submitted',submitted_at:'2026-12-20T00:00:00Z'};
+const row={id:'52000000-0000-0000-0000-000000000001',team_id:team,athlete_id:athlete,period:'monthly',target_key:key,status:'submitted',submitted_at:'2026-12-20T00:00:00Z'};
 const root=document.getElementById('history'),revoke=document.getElementById('revoke');let seq=0;
 let withdrawn=false;
 revoke.onclick=()=>{withdrawn=true;revoke.disabled=true;document.getElementById('shared-status').textContent='選手が共有を取り消しました。「共有の状況を更新」で一覧を確認できます。';};

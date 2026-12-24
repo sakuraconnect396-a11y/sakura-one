@@ -87,12 +87,13 @@ const setup=async(browser,device)=>{
   if(path==='/auth/v1/token'){const role=args.email.split('@')[0];data={access_token:role,user:{id:'user-'+role,email:args.email}};}
   if(path==='/rest/v1/team_members')data=auth==='invitee'?[]:[{role:auth,teams:{id:team,name:'架空チーム'}}];
   if(path==='/rest/v1/team_notes_052'){
+   if(url.searchParams.get('select')==='audience')return route.fulfill({status:400,json:{code:'42703'}});
    if(req.method()==='GET'){
     assert.equal(url.searchParams.get('team_id'),'eq.'+team);assert.equal(url.searchParams.get('archived'),'eq.false');
     data=noteRow&&!noteRow.archived?[noteRow]:[];
    }else if(req.method()==='POST'){
     assert.equal(auth,'coach');assert.equal(args.team_id,team);
-    noteRow={...args,id:'fixture-note',revision:1,updated_at:'2026-12-13T00:00:00+00:00'};data=[noteRow];
+    noteRow={...args,archived:false,id:'fixture-note',revision:1,updated_at:'2026-12-13T00:00:00+00:00'};data=[noteRow];
    }else{
     assert.equal(auth,'coach');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
     assert.equal(url.searchParams.get('id'),'eq.fixture-note');assert.equal(url.searchParams.get('revision'),'eq.'+noteRow.revision);
@@ -135,7 +136,7 @@ const setup=async(browser,device)=>{
    }
   }
   if(path==='/rest/v1/athletes')data=[athlete];
-  if(path==='/rest/v1/athletes'&&auth==='coach'&&url.searchParams.get('select')==='id,name'&&url.searchParams.get('order')==='name.asc,id.asc'&&url.searchParams.get('status')==='eq.active'){
+  if(path==='/rest/v1/athletes'&&auth==='coach'&&['id,name','id,name,grade,event'].includes(url.searchParams.get('select'))&&url.searchParams.get('order')==='name.asc,id.asc'&&url.searchParams.get('status')==='eq.active'){
    const rows=[athlete,{id:'20000000-0000-0000-0000-000000000011',name:'架空の選手B'}];
    data=rows.slice(Number(url.searchParams.get('offset')||0));
   }
@@ -143,7 +144,7 @@ const setup=async(browser,device)=>{
   if(url.searchParams.get('order')==='id.asc'){
    const id1='20000000-0000-0000-0000-000000000001',id2='20000000-0000-0000-0000-000000000002',id3='20000000-0000-0000-0000-000000000003';
    const page=(items)=>items.filter(x=>!url.searchParams.has('id')||x.id>url.searchParams.get('id').slice(3)).slice(0,1);
-   if(path==='/rest/v1/athletes'&&url.searchParams.get('select')==='id,name')data=page([athlete,{id:'20000000-0000-0000-0000-000000000011',name:'架空の選手B'}]);
+   if(path==='/rest/v1/athletes'&&['id,name','id,name,grade,event'].includes(url.searchParams.get('select')))data=page([athlete,{id:'20000000-0000-0000-0000-000000000011',name:'架空の選手B'}]);
    else if(path==='/rest/v1/athletes')data=page([
     {id:id1,name:'架空ランクA',grade:'中1',status:'active',competition_category:'female'},
     {id:id2,name:'架空ランクB',grade:'中2',status:'active',competition_category:'female'},
@@ -222,12 +223,12 @@ const setup=async(browser,device)=>{
   if(path.endsWith('/preview_training_metric_ranking')){
    assert.equal(auth,'coach');assert.ok(!('p_location_id' in args));
    assert.deepEqual([...args.p_athlete_ids].sort(),[athlete.id,'20000000-0000-0000-0000-000000000011']);
-   data=[{position:1,athlete_name:athlete.name,total:21}];
+   data=[{position:1,athlete_id:athlete.id,athlete_name:athlete.name,total:21}];
   }
   if(path.endsWith('/preview_training_venue_ranking_052')){
    assert.equal(auth,'coach');assert.equal(args.p_location_id,'fixture-east');
    assert.deepEqual(args.p_athlete_ids,[athlete.id]);
-   data=[{position:1,athlete_name:athlete.name,total:7}];
+   data=[{position:1,athlete_id:athlete.id,athlete_name:athlete.name,total:7}];
   }
   if(path==='/rest/v1/event_attendance'&&req.method()==='PATCH'){
    assert.equal(auth,'athlete');assert.equal(url.searchParams.get('team_id'),'eq.'+team);
@@ -284,15 +285,15 @@ const setup=async(browser,device)=>{
     .sort((a,b)=>a.id.localeCompare(b.id)).slice(0,1);
    data=eventForAthlete?events.map(event=>({event_id:event.id,team_events:event})):events;
   }
-  if(path==='/rest/v1/team_events'&&url.searchParams.get('select')==='id,title,event_date,event_type'){
+  if(path==='/rest/v1/team_events'&&['id,title,event_date,event_type','id,team_id,title,event_date,event_type'].includes(url.searchParams.get('select'))){
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    if(auth==='parent'){
     assert.equal(url.searchParams.get('id').includes(campId),false,'Never request event metadata for reflections not shared to this parent');
    }
-   data=url.searchParams.get('id').includes(meetId)?[meet]:[];
+   data=url.searchParams.get('id').includes(meetId)?[{...meet,team_id:team}]:[];
   }
   if(path==='/rest/v1/parent_links')data=[{athlete_id:athlete.id}];
-  if(path==='/rest/v1/reflection_privacy_052')data=[privacy];
+  if(path==='/rest/v1/reflection_privacy_052')data=[{...privacy,team_id:url.searchParams.get('team_id')?.slice(3),athlete_id:url.searchParams.get('athlete_id')?.slice(3)}];
   const oneAssignedRow=(items)=>{
    assert.equal(url.searchParams.get('order'),'athlete_id.asc');
    const after=url.searchParams.get('athlete_id')?.slice(3)??'';
@@ -307,11 +308,11 @@ const setup=async(browser,device)=>{
   }
   if(path.endsWith('/reflection_assignment_roster_052')){
    data=auth!=='coach'?null:args.p_athlete
-    ?{items:[{id:'user-coach',name:'架空のコーチ',assigned}],more:false}
+    ?{items:[{id:'22000000-0000-0000-0000-000000000001',name:'架空のコーチ',assigned}],more:false}
     :{items:!args.p_search||athlete.name.includes(args.p_search)?[athlete]:[],more:false};
   }
   if(path.endsWith('/reflection_assignment_save_052')){
-   assert.equal(auth,'coach');assert.equal(args.p_coach,'user-coach');
+   assert.equal(auth,'coach');assert.equal(args.p_coach,'22000000-0000-0000-0000-000000000001');
    assert.equal(args.p_athlete,athlete.id);assigned=args.p_assigned;data=true;
   }
   if(path.endsWith('/reflection_template_current_052'))data=template;
@@ -321,28 +322,29 @@ const setup=async(browser,device)=>{
    assert.equal(auth==='coach'||auth==='parent'||auth==='athlete',true);
    assert.equal(url.searchParams.get('team_id'),'eq.'+team);
    assert.equal(url.searchParams.get('athlete_id'),'eq.'+athlete.id);
-   assert.equal(url.searchParams.get('select'),'id,period,target_key,status,submitted_at,updated_at');
+   assert.equal(url.searchParams.get('select'),'id,team_id,athlete_id,period,target_key,status,submitted_at,updated_at');
    assert.equal(url.searchParams.get('status'),auth==='parent'?'eq.submitted':'in.(submitted,memo)');
    if(auth==='parent'&&reflectionFailures.delete('list'))return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
    assert.equal(url.searchParams.get('order'),'id.asc');
    const after=url.searchParams.get('id')?.slice(3)??'';
    data=[...records.values()].filter(row=>visible(row)&&row.status!=='draft'&&row.id>after)
     .sort((a,b)=>a.id.localeCompare(b.id)).slice(0,1)
-    .map(({id,period,target_key,status,submitted_at,updated_at})=>({id,period,target_key,status,submitted_at,updated_at}));
+    .map(({id,period,target_key,status,submitted_at,updated_at})=>({id,period,target_key,status,submitted_at:status==='submitted'?submitted_at??'2026-12-20T00:00:00Z':null,updated_at:updated_at??'2026-12-20T00:00:00Z',team_id:team,athlete_id:athlete.id}));
   }
   if(path.endsWith('/reflection_coach_status_052')){
    assert.equal(auth,'coach');assert.equal(args.p_team,team);
    if(failStatusPage&&url.searchParams.has('athlete_id'))return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
    data=oneAssignedRow(assigned?[{athlete_id:athlete.id,submitted:record?.target_key===args.p_target&&record?.status==='submitted'},{athlete_id:secondAthlete.id,submitted:false}]:[]);
   }
-  if(path.endsWith('/reflection_deadline_load_052'))data=deadlines.get(args.p_target)??null;
+  if(path.endsWith('/reflection_deadline_load_052')){const row=deadlines.get(args.p_target);data=row?.dueOn?{...row,overdue:false}:null;}
   if(path.endsWith('/reflection_deadline_save_052')){assert.equal(auth,'coach');deadlines.set(args.p_target,{dueOn:args.p_due,remind:args.p_remind});data=true;}
   if(path.endsWith('/reflection_summary_052'))data=template.metrics.includes('distanceMeters')?{distanceMeters:5200}:{};
   if(path.endsWith('/reflection_load_052')){
    assert.equal(args.p_team,team);assert.equal(args.p_athlete,athlete.id);
    if(auth==='parent'&&reflectionFailures.delete('body'))return route.fulfill({status:503,json:{},headers:{'access-control-allow-origin':'*'}});
-   const row=records.get(args.p_target);data=visible(row)?row:null;
+   const row=records.get(args.p_target);data=visible(row)?{...row,team_id:team,athlete_id:athlete.id}:null;
   }
+  if(path==='/rest/v1/reflection_feedback_052'){assert.notEqual(auth,'parent');data=[];}
   if(path.endsWith('/reflection_privacy_save_052')){for(const key of Object.keys(privacy))privacy[key]=args['p_'+key];data=true;}
   if(path.endsWith('/reflection_save_052')){
    const previous=records.get(args.p_target);
@@ -350,7 +352,7 @@ const setup=async(browser,device)=>{
    const snapshot=previous?.snapshot??template;
    const status=snapshot.submissionMode==='memo'?'memo':args.p_submit?'submitted':'draft';
    if(status==='memo')assert.equal(args.p_submit,false);
-   record={id:'52000000-0000-0000-0000-'+args.p_target.replace('-','').padStart(12,'0'),period:'monthly',target_key:args.p_target,status,revision:(previous?.revision??0)+1,answers:args.p_answers,snapshot};
+   record={id:'52000000-0000-0000-0000-'+args.p_target.replace('-','').padStart(12,'0'),team_id:team,athlete_id:athlete.id,period:args.p_period,target_key:args.p_target,status,revision:(previous?.revision??0)+1,answers:args.p_answers,snapshot};
    records.set(args.p_target,record);data=record;
   }
   return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
@@ -431,6 +433,30 @@ for(const [label,engine,descriptor] of targets){
  try{
   const {context,seedParentReflection,revoke,failParentReflection,signupCalls,nextCoachWrite,coachPostCount,releaseCoachWrite,competitionWrites,setAttendanceResult,seedEventReflections,setEventFailure,setStatusFailure,setAssignment}=await setup(browser,devices[descriptor]);const page=await context.newPage();
   const uncaught=[];page.setDefaultTimeout(8000);page.on('pageerror',err=>uncaught.push(err.message));
+  if(process.env.REFLECTION_HISTORY_ROLES_ONLY==='1'){
+   seedParentReflection();
+   await login(page,'athlete');
+   const history=page.locator('[data-reflection052]');
+   await history.locator('summary').first().click();
+   await history.getByText('月間：2026年12月',{exact:true}).click();
+   await history.locator('article').getByText('架空のテスト記録').waitFor();
+   await history.getByText('メモ・合宿：予定名を確認できません（記録日 2026/12/20）',{exact:true}).waitFor();
+   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
+   await login(page,'coach');
+   const coach=page.locator('#reflectionCoach052');
+   await coach.locator('summary').first().click();
+   await coach.getByRole('button',{name:'提出状況を確認'}).click();
+   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
+   const memo=coach.getByText('メモ・合宿：予定名を確認できません（記録日 2026/12/20）',{exact:true});
+   await memo.click();await coach.getByText('架空の合宿メモ',{exact:true}).waitFor();
+   await memo.click();await coach.getByText('架空の合宿メモ',{exact:true}).waitFor({state:'detached'});
+   setAssignment(false);await memo.click();
+   await coach.getByText('この振り返りは現在閲覧できません。',{exact:true}).waitFor();
+   assert.deepEqual(uncaught,[]);
+   await context.close();
+   console.log('PASS '+label+': athlete/coach submitted and memo history, revoked assignment');
+   continue;
+  }
   if(process.env.REFLECTION_PARENT_HISTORY_ONLY==='1'){
    seedParentReflection();
    await verifyParentReflection(page,{revoke,failParentReflection});
@@ -552,7 +578,12 @@ for(const [label,engine,descriptor] of targets){
   await verifyCompetition.click();
   await competitionForm.getByText('競技記録の登録を確認しました。',{exact:true}).waitFor();
   assert.equal(competitionWrites().length,1);
-  await competition.getByText(/架空の冬のマラソン.*2:35:08\.125.*承認待ち/).waitFor();
+  const marathon0=competition.locator('[data-competition-record="'+competitionWrites()[0]+'"]');
+  await marathon0.getByText('架空の冬のマラソン',{exact:true}).waitFor();
+  await marathon0.getByText('マラソン',{exact:true}).waitFor();
+  await marathon0.getByText('2:35:08.125',{exact:true}).waitFor();
+  await marathon0.getByText('承認待ち',{exact:true}).waitFor();
+  assert.equal(await marathon0.count(),1);
   await competitionForm.getByLabel('大会名',{exact:true}).fill('架空の春のマラソン');
   await competitionForm.locator('[name=event]').fill('マラソン');
   await competitionForm.getByLabel('記録',{exact:true}).fill('2:35:08.125');
@@ -562,7 +593,12 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(competitionWrites().length,2);
   assert.equal(await competitionForm.getByLabel('大会名',{exact:true}).inputValue(),'架空の春のマラソン');
   await competitionForm.getByRole('button',{name:'同じ内容で登録する',exact:true}).click();
-  await competition.getByText(/架空の春のマラソン.*2:35:08\.125.*承認待ち/).waitFor();
+  const marathon1=competition.locator('[data-competition-record="'+competitionWrites()[1]+'"]');
+  await marathon1.getByText('架空の春のマラソン',{exact:true}).waitFor();
+  await marathon1.getByText('マラソン',{exact:true}).waitFor();
+  await marathon1.getByText('2:35:08.125',{exact:true}).waitFor();
+  await marathon1.getByText('承認待ち',{exact:true}).waitFor();
+  assert.equal(await marathon1.count(),1);
   assert.equal(competitionWrites().length,3);
   assert.equal(competitionWrites()[1],competitionWrites()[2]);
   assert.notEqual(competitionWrites()[0],competitionWrites()[1]);
@@ -628,7 +664,7 @@ for(const [label,engine,descriptor] of targets){
   await detail.getByLabel('振り返りの種類').waitFor({state:'detached'});
   await detail.locator('summary').first().click();
   await detail.getByText('大会：2026-11-23 架空記録会',{exact:true}).waitFor();
-  await detail.getByText('メモ・合宿：予定名を確認できません',{exact:true}).click();
+  await detail.getByText('メモ・合宿：予定名を確認できません（記録日 2026/12/20）',{exact:true}).click();
   await detail.getByText('架空の合宿メモ',{exact:true}).waitFor();
   assert.equal(await detail.getByText('51000000-0000-0000-0000-000000000002',{exact:false}).count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
@@ -749,21 +785,26 @@ for(const [label,engine,descriptor] of targets){
   assert.equal(await ranking.getByText('架空ランクA',{exact:false}).count(),0);
   const volume=page.locator('#ranking41');
   await volume.locator('summary').click();
-  await volume.getByText('0人選択 ／ 2人',{exact:true}).waitFor();
-  assert.equal(await volume.getByRole('button',{name:'集計',exact:true}).isEnabled(),false);
+  await volume.getByText('0人選択 ／ 全2人（1回の集計は1,000人まで）',{exact:true}).waitFor();
+  assert.equal(await volume.getByRole('button',{name:'ランキングを表示',exact:true}).isEnabled(),false);
   await volume.getByRole('button',{name:'全員を選択',exact:true}).click();
-  await volume.getByText('2人選択 ／ 2人',{exact:true}).waitFor();
-  await volume.getByRole('button',{name:'全員の選択を解除',exact:true}).click();
-  await volume.getByText('0人選択 ／ 2人',{exact:true}).waitFor();
+  await volume.getByText('2人選択 ／ 全2人（1回の集計は1,000人まで）',{exact:true}).waitFor();
+  await volume.locator('#rankingClearAllV1').click();
+  await volume.getByText('0人選択 ／ 全2人（1回の集計は1,000人まで）',{exact:true}).waitFor();
   await volume.getByLabel('架空の選手',{exact:true}).check();
   await volume.getByLabel('集計する拠点').selectOption('fixture-east');
-  await volume.getByRole('button',{name:'集計',exact:true}).click();
-  await volume.getByText('1位 架空の選手：7',{exact:true}).waitFor();
+  await volume.getByRole('button',{name:'ランキングを表示',exact:true}).click();
+  const volumeCard=volume.locator('[data-ranking-card]').filter({has:page.getByText('架空の選手',{exact:true})});
+  await volumeCard.getByText('1位',{exact:true}).waitFor();
+  await volumeCard.getByText('7 本',{exact:true}).waitFor();
+  assert.equal(await volumeCard.count(),1);
   await volume.getByLabel('集計する拠点').selectOption('');
-  assert.equal(await volume.getByText('1位 架空の選手：7',{exact:true}).count(),0);
+  assert.equal(await volumeCard.count(),0);
   await volume.getByRole('button',{name:'全員を選択',exact:true}).click();
-  await volume.getByRole('button',{name:'集計',exact:true}).click();
-  await volume.getByText('1位 架空の選手：21',{exact:true}).waitFor();
+  await volume.getByRole('button',{name:'ランキングを表示',exact:true}).click();
+  await volumeCard.getByText('1位',{exact:true}).waitFor();
+  await volumeCard.getByText('21 本',{exact:true}).waitFor();
+  assert.equal(await volumeCard.count(),1);
   const coach=page.locator('#reflectionCoach052');
   await coach.locator('summary').first().click();
   await coach.getByRole('button',{name:'振り返り設定を更新',exact:true}).click();
@@ -833,7 +874,7 @@ for(const [label,engine,descriptor] of targets){
   await page.locator('#logout20').click();await page.locator('#email20').waitFor();
   await login(page,'coach');await coach.locator('summary').first().click();
   await coach.getByLabel('担当選手',{exact:true}).selectOption(athleteId());
-  const coachMemo=coach.getByText('メモ・月間：2026-10',{exact:true});
+  const coachMemo=coach.getByText('メモ・月間：2026年10月',{exact:true});
   await coachMemo.click();
   await coach.getByText('保存だけのメモ',{exact:true}).waitFor();
   await coachMemo.click();
@@ -861,7 +902,7 @@ for(const [label,engine,descriptor] of targets){
   await notes.getByLabel('上に固定').check();
   page.once('dialog',dialog=>dialog.accept());
   await notes.getByRole('button',{name:'ノートを掲載'}).click();
-  await notes.getByRole('heading',{name:'【固定】練習の持ち物'}).waitFor();
+  await notes.getByRole('heading',{name:'練習の持ち物'}).waitFor();
   await switchRole('athlete');
   await notes.getByText('水筒を持ってきてください。').waitFor();
   assert.equal(await notes.getByText('新しいノートを書く').count(),0);
@@ -874,9 +915,9 @@ for(const [label,engine,descriptor] of targets){
   await notes.getByText('帽子と水筒を持ってきてください。').waitFor();
   assert.equal(await notes.getByText('ノートを編集').count(),0);
   // Show a full first page, then revoke access before the next request.
-  const notesApi='**/rest/v1/team_notes_052?*';
+  const notesApi=url=>url.pathname==='/rest/v1/team_notes_052'&&url.searchParams.get('select')!=='audience';
   const notePage=Array.from({length:51},(_,i)=>({
-   id:'note-'+i,title:'架空の限定ノート'+i,body:'非公開の連絡'+i,
+   id:'note-'+String(50-i).padStart(2,'0'),team_id:'fixture-team',archived:false,title:'架空の限定ノート'+i,body:'非公開の連絡'+i,
    pinned:false,revision:1,updated_at:'2026-12-13T00:00:00Z'
   }));
   await page.route(notesApi,route=>route.fulfill({json:notePage}),{times:1});
@@ -925,7 +966,7 @@ for(const [label,engine,descriptor] of targets){
    await polls.getByRole('button',{name:submitLabel,exact:true}).click();
    await polls.getByRole('button',{name:'回答を取り消す'}).waitFor();
   }
-  const voteOn=(...names)=>voteWith('回答を保存',...names);
+  const voteOn=(...names)=>voteWith('回答を送信する',...names);
   await voteOn('土曜');
   await switchRole('athlete');
   assert.equal(await polls.getByText('新しい投票を作る').count(),0);
@@ -946,7 +987,7 @@ for(const [label,engine,descriptor] of targets){
   await polls.getByText('送信済みの回答：土曜、日曜',{exact:true}).waitFor();
   assert.equal(await polls.getByRole('button',{name:/回答(?:の変更)?を送信する/}).count(),0);
   async function checkEmptyContinuation(area,api,refresh,more,empty,record){
-   const rows=Array.from({length:31},(_,i)=>({...record,id:'fixture-'+i}));
+   const rows=Array.from({length:31},(_,i)=>({...record,id:'fixture-'+String(30-i).padStart(2,'0')}));
    await page.route(api,route=>route.fulfill({json:rows}),{times:1});
    await area.getByRole('button',{name:refresh}).click();
    const next=area.getByRole('button',{name:more});
@@ -964,13 +1005,13 @@ for(const [label,engine,descriptor] of targets){
    status:403,contentType:'application/json',body:JSON.stringify({code:'42501'})
   }),{times:1});
   await polls.getByRole('button',{name:'投票の状況を確認する',exact:true}).click();
-  await polls.getByText('投票を読み込めませんでした。',{exact:false}).waitFor();
+  await polls.getByText('投票を見る権限を確認できません。',{exact:false}).waitFor();
   for(const privateText of ['架空の練習日アンケート','日曜：2票','送信済みの回答：土曜、日曜'])
    assert.equal(await polls.getByText(privateText,{exact:true}).count(),0);
   await polls.getByRole('button',{name:'投票の状況を確認する',exact:true}).click();
   await polls.getByText('送信済みの回答：土曜、日曜',{exact:true}).waitFor();
   await checkEmptyContinuation(polls,'**/rpc/team_poll_list_052','投票の状況を確認する','続きの投票を表示',
-   '回答できる投票はまだありません。',{title:'架空の投票',closed:true,myChoices:[1],options:['朝','昼'],
+   '回答できる投票はまだありません。',{title:'架空の投票',closed:true,multiple:false,myChoices:[1],options:['朝','昼'],
    deadline:'2026-12-13T00:00:00Z',createdAt:'2026-12-11T00:00:00Z'});
   console.log('PASS',label,'poll refresh denial clears results and retry restores authorized ballot');
   await switchRole('athlete');
@@ -989,12 +1030,12 @@ for(const [label,engine,descriptor] of targets){
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   assert.equal(await chat.getByText('メッセージを編集',{exact:true}).count(),0);
   await checkEmptyContinuation(chat,'**/rpc/team_messages_list_052','チャットを読み直す','以前のメッセージを読む',
-   'このチームのチャットには、まだメッセージがありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1});
+   'このチームのチャットには、まだメッセージがありません。',{role:'coach',body:'架空の連絡',sentAt:'2026-12-13T00:00:00Z',revision:1,mine:false});
   await switchRole('coach');await expandChat();
   await chat.getByText('架空の集合連絡・変更済み',{exact:true}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await chat.getByRole('button',{name:'メッセージを取り下げ'}).click();
-  await chat.getByText('メッセージはまだありません。').waitFor();
+  await chat.getByText('このチームのチャットには、まだメッセージがありません。').waitFor();
   await switchRole('parent');await expandChat();
   await chat.getByText('このチームのチャットには、まだメッセージがありません。',{exact:true}).waitFor();
   assert.deepEqual(uncaught,[]);

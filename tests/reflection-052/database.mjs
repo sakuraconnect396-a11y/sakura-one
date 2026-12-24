@@ -677,6 +677,7 @@ try{
       const reply=(actor,id,to,tid=team)=>runAs(scoped,actor,tx=>value(tx,
         "select public.reply_chat_dispatch_v1($1,$2,$3,'架空の個別返信')",[tid,id,to]));
       const list=(actor,tid=team)=>runAs(scoped,actor,tx=>query(tx,'select * from public.list_chat_dispatch_v1($1)',[tid]));
+      const receipt=(actor,id,tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_dispatch_receipt_v1($1,$2)',[tid,id]));
       const targets=(actor,scope,after=null)=>runAs(scoped,actor,tx=>query(tx,
         'select * from public.list_chat_targets_v1($1,$2,$3)',[team,scope,after]));
       const [broadcast,ad,ac,aa,pd,pc,pa,response,rejected]=Array.from({length:9},(_,i)=>toId('8',855+i));
@@ -697,6 +698,13 @@ try{
         assert.equal(await send(coach,id,scope,subject),true);
         assert.equal(await send(coach,id,scope,subject,'別の内容'),false);
       }
+      assert.equal(await receipt(coach,broadcast),true);
+      assert.equal(await receipt(coach,rejected),false);
+      assert.equal(await receipt(self,broadcast),false);
+      assert.equal(await receipt(parent,broadcast),false);
+      await assert.rejects(receipt(null,broadcast),e=>e.code==='42501');
+      await assert.rejects(receipt(other,broadcast),e=>e.code==='42501');
+      await assert.rejects(receipt(coach,broadcast,teamB),e=>e.code==='42501');
       for(const [actor,expected] of [[self,[broadcast,ad,ac,aa]],[parent,[broadcast,pd,pc,pa]],[teammate,[broadcast,aa]],[otherParent,[broadcast,pa]],[unassigned,[broadcast]],[other,[]]]){
         assert.deepEqual((await list(actor)).map(x=>x.id).sort(),expected.sort());
       }
@@ -721,6 +729,7 @@ try{
       await assert.rejects(reply(parent,rejected,ad),e=>e.code==='42501');
       assert.equal(await reply(parent,response,broadcast),true);
       assert.equal(await reply(parent,response,broadcast),true);
+      assert.equal(await receipt(parent,response),true);assert.equal(await receipt(coach,response),false);
       const coachReply=(await list(coach)).find(m=>m.id===response);
       assert.equal(coachReply.reply_to,broadcast);
       assert.match(coachReply.author_label,/Fixture Sibling.*ID [A-F0-9]{10}/);
@@ -767,6 +776,7 @@ try{
       await assert.rejects(withdraw(self,athleteReply),e=>e.code==='42501');
       assert.equal(await withdraw(unassigned,athleteReply),false);
       assert.equal(await withdraw(coach,athleteReply),true);
+      assert.equal(await receipt(self,athleteReply),true);assert.equal(await receipt(teammate,athleteReply),false);
       assert.ok((await list(teammate)).some(r=>r.id===athleteReply&&r.withdrawn&&r.body==='コーチが投稿を取り下げました。'));
       assert.equal(await value(scoped,'select body from private.chat_dispatch_v1 where id=$1',[athleteReply]),'架空のグループ返信');
       // Neither a new membership nor a later campus placement can widen an old audience.
@@ -781,6 +791,7 @@ try{
       assert.ok(!(await list(self)).some(m=>m.id===ac));
       await assert.rejects(reply(parent,rejected,pc),e=>e.code==='42501');
       await scoped.query('delete from public.parent_links where team_id=$1 and parent_user_id=$2',[team,parent]);
+      await assert.rejects(receipt(parent,response),e=>e.code==='42501');
       assert.deepEqual(await list(parent),[]);
       await assert.rejects(reply(parent,rejected,broadcast),e=>e.code==='42501');
       await assert.rejects(inspectGroup(parent,parentGroup),e=>e.code==='42501');
@@ -861,6 +872,10 @@ try{
     await assert.rejects(change(coach,self,true),/Coach unavailable/);
     await assert.rejects(change(coach,unassigned,true,team,toId('2',999)),/Athlete unavailable/);
     assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,false);
+    const matching=(await roster(coach,team,athlete,unassigned.slice(-8))).items;
+    assert.equal(matching.find(x=>x.id===unassigned).assigned,false);
+    assert.ok(matching.find(x=>x.id===unassigned).name.endsWith('（ID: '+unassigned.slice(-8)+'）'));
+    assert.deepEqual((await roster(coach,team,athlete,unassigned)).items,[]);
     assert.equal(await change(coach,unassigned,true),true);
     assert.equal(await change(coach,unassigned,true),true);
     assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,true);
@@ -1037,6 +1052,13 @@ try{
     assert.equal(await generate('2026-10-03'),0);
     assert.equal(await generate('2026-10-04'),1);
     assert.equal(await generate('2026-10-05'),0);
+    assert.equal(await notices(),1);
+    // Editing, clearing and re-enabling a previously notified target must not reset delivery history.
+    assert.equal(await set(coach,'2026-09',null,false),true);
+    assert.deepEqual(await policy(self,'2026-09'),null);
+    assert.equal(await generate('2026-10-06'),0);
+    assert.equal(await set(coach,'2026-09','2026-10-07',true),true);
+    assert.equal(await generate('2026-10-08'),0);
     assert.equal(await notices(),1);
     assert.equal(await value(db,"select user_id from public.notifications where title='振り返りが未提出です'"),self);
     // Late submission remains available and a saved memo never receives a reminder.

@@ -54,6 +54,7 @@ REST_PATHS = {
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
     "practice_week_090", "practice_absence_090", "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
+    "rpc/coach_regular_practice_counts_v1",
     "rpc/register_event_athletes",
     "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
     "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
@@ -598,7 +599,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     roster.get_by_label("担当者のアカウントID").fill("10000000-0000-0000-0000-000000000001")
     roster.get_by_role("button", name="担当者を登録").tap()
     expect(roster.get_by_text("担当者を登録しました。")).to_be_visible()
-    page.locator("#recordsTab49").click()
+    page.locator("#adminTab51").click()
     dashboard = page.locator("#staffDashboard040")
     dashboard.locator(":scope > summary").tap()
     expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()

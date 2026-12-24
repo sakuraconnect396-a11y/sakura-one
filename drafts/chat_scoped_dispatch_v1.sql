@@ -313,6 +313,22 @@ language sql stable security definer set search_path='' as $$
  and ((p_before is null and p_cursor is null) or (d.created_at,d.id)<(p_before,p_cursor))
  order by d.created_at desc,d.id desc limit 31
 $$;
+-- Exact, read-only acknowledgement. No body, recipient list or information
+-- about another user's message; a missing row does not authorize a new ID.
+create function public.get_chat_dispatch_receipt_v1(p_team uuid,p_id uuid)
+returns boolean language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=auth.uid(); caller_kind text;
+begin
+ caller_kind:=private.team_message_role_052(p_team,actor);
+ if actor is null or caller_kind is null then
+  raise exception 'Membership required' using errcode='42501';
+ end if;
+ return exists(select 1 from private.chat_dispatch_v1 d
+  where d.team_id=p_team and d.id=p_id and d.author_id=actor and d.author_role=caller_kind
+  and (d.scope<>'group_reply' or exists(select 1 from private.chat_group_scope_v1(p_team,d.reply_to,actor) g where g.kind=caller_kind)));
+end $$;
+revoke all on function public.get_chat_dispatch_receipt_v1(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.get_chat_dispatch_receipt_v1(uuid,uuid) to authenticated;
 revoke all on function private.chat_dispatch_target_v1(uuid,text,uuid,uuid),private.chat_dispatch_recipients_v1(uuid,text,uuid,uuid),
  private.check_chat_dispatch_scope_v1(uuid,text,uuid),private.chat_dispatch_contact_label_v1(uuid,uuid,text),public.preview_chat_dispatch_v1(uuid,text,uuid),
  public.send_chat_dispatch_v1(uuid,uuid,text,uuid,text,text,boolean),public.reply_chat_dispatch_v1(uuid,uuid,uuid,text),

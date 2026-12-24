@@ -1,0 +1,202 @@
+diff --git a/dist/demo-reflection-history-v1.html b/dist/demo-reflection-history-v1.html
+index 1c8e785..4c8f397 100644
+--- a/dist/demo-reflection-history-v1.html
++++ b/dist/demo-reflection-history-v1.html
+@@ -50 +50 @@ function open(){
+-   return {...r,snapshot:config,answers:{text:'最後まで同じペースで走れました。（架空）'}};
++   return r?{...r,revision:1,snapshot:{...config,submissionMode:r.status==='memo'?'memo':'submission'},answers:{text:'最後まで同じペースで走れました。（架空）'}}:null;
+diff --git a/dist/demo-reflection-save-v1.html b/dist/demo-reflection-save-v1.html
+new file mode 100644
+index 0000000..ee6c444
+--- /dev/null
++++ b/dist/demo-reflection-save-v1.html
+@@ -0,0 +1,55 @@
++<!doctype html>
++<html lang="ja">
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta name="robots" content="noindex,nofollow">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
++<title>SAKURA ONE | 振り返り保存デモ</title>
++<style>
++*{box-sizing:border-box}
++body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
++main{max-width:40rem;margin:auto;padding:1rem}
++h1{font-size:1.5rem} h2{font-size:1.2rem}
++section,article{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
++details{border-top:1px solid #e3cad8}
++button,summary{min-height:44px;font:inherit;overflow-wrap:anywhere}
++button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
++summary{padding:.5rem 0}
++:focus-visible{outline:2px solid #781344}
++.reflection-text052{white-space:pre-wrap;overflow-wrap:anywhere}
++select,textarea,input{font:inherit;max-width:100%;min-height:44px} label{display:block}
++</style>
++<main><h1>振り返りの保存・通信切れデモ</h1>
++<p>すべて架空の記録。通信切れでも二重送信せず、保存結果を読み直します。</p>
++<label>次の保存結果<select id="outcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option><option value="conflict">別画面で更新</option></select></label>
++<label>運用方法<select id="mode"><option value="submission">提出あり</option><option value="memo">メモのみ</option></select></label>
++<section id="history"></section></main>
++<script type="module">
++import {mountReflectionApp} from './reflection-app-052.mjs';
++const team='fixture-team',athlete='21000000-0000-0000-0000-000000000001',rows=new Map(),savePending=new Map();
++const fields=[{id:'text',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'自己評価',type:'rating',mode:'optional'}];
++const mode=document.getElementById('mode'),outcome=document.getElementById('outcome');
++let seq=0;
++function open(){
++ const g=++seq;
++ mountReflectionApp(document.getElementById('history'),{team,athlete,role:'athlete',savePending,isCurrent:()=>g===seq,call:async(path,options)=>{
++  const [route,query]=path.split('?'),q=new URLSearchParams(query),d=options?.body?JSON.parse(options.body):{};
++  const key=d.p_period+':'+d.p_target,config={period:d.p_period,enabled:true,fields,version:1,submissionMode:mode.value};
++  if(route.endsWith('/reflection_records_052'))return [...rows.values()].filter(r=>r.status!=='draft'&&r.id>(q.get('id')?.slice(3)??'')).sort((a,b)=>a.id.localeCompare(b.id));
++  if(route.endsWith('/reflection_template_current_052'))return config;
++  if(route.endsWith('/reflection_summary_052'))return {};
++  if(route.endsWith('/reflection_deadline_load_052'))return null;
++  if(route.endsWith('/reflection_load_052'))return rows.get(key)??null;
++  if(route.endsWith('/reflection_feedback_052'))return [];
++  if(route.endsWith('/reflection_save_052')){
++   const old=rows.get(key),snapshot=old?.snapshot??config;
++   const row={id:old?.id??crypto.randomUUID(),team_id:team,athlete_id:athlete,period:d.p_period,target_key:d.p_target,status:snapshot.submissionMode==='memo'?'memo':d.p_submit?'submitted':'draft',revision:(old?.revision??0)+1,answers:d.p_answers,snapshot,updated_at:new Date().toISOString(),submitted_at:d.p_submit?new Date().toISOString():null};
++   if(outcome.value==='conflict'){rows.set(key,{...row,answers:{text:'別画面で入力した架空の記録'}});throw Error('Conflict');}
++   if(outcome.value==='missing')throw Error('Offline');
++   rows.set(key,row);if(outcome.value==='lost')throw Error('Offline');return row;
++  }
++  throw Error('Demo only');
++ }});
++}
++mode.onchange=()=>{rows.clear();savePending.clear();open();};open();
++</script></html>
+\ No newline at end of file
+diff --git a/dist/index.html b/dist/index.html
+index d65a09e..bf1b150 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新98）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新99）</footer>
+@@ -1284 +1284 @@ function signedIn31(active){
+-function reset(){reflectionFeedbackPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+@@ -2446 +2446 @@ function updateMemberTab035(panel,tab){
+-let reflectionFeedbackPending052=new Map();
++let reflectionFeedbackPending052=new Map(),reflectionSavePending052=new Map();
+@@ -2457 +2457 @@ function bindReflection052(detail,root,session,scope){
+-   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,isCurrent:()=>isCurrent()&&token===currentSession});
++   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,savePending:reflectionSavePending052,isCurrent:()=>isCurrent()&&token===currentSession});
+diff --git a/dist/reflection-app-052.mjs b/dist/reflection-app-052.mjs
+index 856dbdb..b989c70 100644
+--- a/dist/reflection-app-052.mjs
++++ b/dist/reflection-app-052.mjs
+@@ -325,0 +326,15 @@ function newTarget(doc,period){
++// Compare the RPC's persisted record, not merely an HTTP success or revision.
++const stableValue=value=>Array.isArray(value)?value.map(stableValue):
++ value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stableValue(value[k])])):value;
++const sameValue=(a,b)=>JSON.stringify(stableValue(a))===JSON.stringify(stableValue(b));
++const snapshotOf=t=>({period:t?.period,enabled:t?.enabled,fields:t?.fields,submissionMode:t?.submissionMode??'submission'});
++function validAthleteRow(row,ctx,p,k){
++ return row===null || (row&&uuid.test(row.id)&&row.team_id===ctx.team&&row.athlete_id===ctx.athlete&&
++  row.period===p&&row.target_key===k&&['draft','memo','submitted'].includes(row.status)&&
++  Number.isSafeInteger(row.revision)&&row.revision>0&&row.answers&&typeof row.answers==='object'&&!Array.isArray(row.answers)&&
++  row.snapshot?.period===p&&Array.isArray(row.snapshot.fields)&&typeof row.snapshot.enabled==='boolean'&&
++  (row.status==='memo')===(row.snapshot.submissionMode==='memo'));
++}
++const sameBase=(row,base)=>row===null?base===null:!!base&&row.id===base.id&&row.revision===base.revision&&row.status===base.status&&sameValue(row.answers,base.answers)&&sameValue(snapshotOf(row.snapshot),snapshotOf(base.snapshot));
++const matchesSaved=(row,attempt)=>!!row&&(!attempt.base||row.id===attempt.base.id)&&row.revision===(attempt.base?.revision??0)+1&&
++ row.status===attempt.status&&sameValue(row.answers,attempt.answers)&&sameValue(snapshotOf(row.snapshot),attempt.snapshot);
+@@ -328 +343 @@ function renderAthlete(root,ctx,valid){
+- let generation=0;
++ const saves=ctx.savePending;let generation=0;
+@@ -371,0 +387,3 @@ function renderAthlete(root,ctx,valid){
++    if(!validAthleteRow(row,ctx,p,k))throw Error('Unexpected reflection scope');
++    const localKey=JSON.stringify([ctx.team,ctx.athlete,p,k]);
++    let savedInput=saves.get(localKey), recovered=false;
+@@ -373,3 +391,3 @@ function renderAthlete(root,ctx,valid){
+-    if(row?.status==='submitted'){
+-     editorRoot.replaceChildren(summaryRoot,card(doc,row,eventNames.get(k)||periodTitle(row)));
+-     void showAthleteSummary(summaryRoot,ctx.call,args,active);return;
++    // A read can confirm the exact next record, but cannot prove who created it.
++    if(savedInput?.attempt&&!savedInput.busy&&matchesSaved(row,savedInput.attempt)){
++     saves.delete(localKey);savedInput=null;recovered=true;
+@@ -379 +397,34 @@ function renderAthlete(root,ctx,valid){
+-    if(!template?.enabled){editorRoot.replaceChildren(note(doc,'この種類の振り返りは現在利用できません。'));return;}
++    const compatible=!!template?.enabled&&template.period===p&&Array.isArray(template.fields);
++    const unchanged=savedInput&&sameBase(row,savedInput.base)&&compatible&&sameValue(snapshotOf(template),savedInput.snapshot)&&
++     (savedInput.templateVersion==null||row!==null||template.version===savedInput.templateVersion);
++    if(savedInput&&(savedInput.busy||(!unchanged)||savedInput.attempt)){
++     const panel=el(doc,'section');panel.className='item';
++     panel.append(el(doc,'h4',savedInput.busy?'保存の応答を待っています':'保存結果・入力内容の確認'));
++     panel.append(note(doc,savedInput.busy?'処理中です。少し待ってから保存結果を確認してください。':
++      unchanged?'読み直した記録に変更はありません。元の入力を戻すか、破棄してから操作してください。':
++      '別の記録または設定が見つかりました。上書きせず、入力内容を残しています。'));
++     panel.append(button(doc,'保存結果を確認',()=>load.click()));
++     // Show local text only after a scoped, successful read and enabled template.
++     if(!savedInput.busy){
++      if(compatible||row?.status==='submitted'){
++       const copy=el(doc,'textarea');copy.readOnly=true;copy.rows=4;
++       copy.value=savedInput.snapshot.fields.filter(f=>Object.hasOwn(savedInput.raw,f.id)&&savedInput.raw[f.id]!=='').map(f=>f.label+'：'+savedInput.raw[f.id]).join('\n');
++       panel.append(labelled(doc,'保存前の入力（コピー用）',copy));
++      }
++      if(unchanged&&row?.status!=='submitted')panel.append(button(doc,'入力を戻して編集',()=>{
++       if(!active()||saves.get(localKey)!==savedInput)return;
++       savedInput.attempt=null;load.click();
++      }));
++      panel.append(button(doc,'保持した入力を破棄',()=>{
++       if(!active()||saves.get(localKey)!==savedInput||!doc.defaultView.confirm('保存前の入力を破棄しますか？ 保存済みの記録は変更しません。'))return;
++       saves.delete(localKey);load.click();
++      }));
++     }
++     editorRoot.replaceChildren(panel,...(row?[card(doc,row,eventNames.get(k)||periodTitle(row))]:[]));
++     return;
++    }
++    if(row?.status==='submitted'){
++     editorRoot.replaceChildren(summaryRoot,...(recovered?[note(doc,'提出済みの記録を確認しました。')]:[]),card(doc,row,eventNames.get(k)||periodTitle(row)));
++     void showAthleteSummary(summaryRoot,ctx.call,args,active);return;
++    }
++    if(!compatible){editorRoot.replaceChildren(note(doc,'この種類の振り返りは現在利用できません。'));return;}
+@@ -381 +432 @@ function renderAthlete(root,ctx,valid){
+-    let revision=row?.revision??null;const inputs=new Map(), form=el(doc,'form'), msg=note(doc);
++    let base=row;const inputs=new Map(), form=el(doc,'form'), msg=note(doc);
+@@ -382,0 +434,2 @@ function renderAthlete(root,ctx,valid){
++    const rawValues=()=>Object.fromEntries([...inputs].map(([f,i])=>[f.id,i.value]));
++    const remember=()=>{if(active()&&!controls.some(x=>x.disabled))saves.set(localKey,{base,snapshot:snapshotOf(template),templateVersion:base?null:template.version,raw:rawValues(),attempt:null,busy:false});};
+@@ -388 +441,3 @@ function renderAthlete(root,ctx,valid){
+-     input.value=row?.answers?.[f.id]??'';inputs.set(f,input);
++     input.value=savedInput?.raw?.[f.id]??row?.answers?.[f.id]??'';inputs.set(f,input);
++     input.setAttribute('aria-label',f.label+(!memo&&f.mode==='required'?'（必須）':''));
++     input.oninput=remember;input.onchange=remember;
+@@ -391,0 +447 @@ function renderAthlete(root,ctx,valid){
++    if(recovered)msg.textContent=memo?'保存済みのメモを確認しました。':'保存済みの下書きを確認しました。';
+@@ -393 +449 @@ function renderAthlete(root,ctx,valid){
+-     if(!active()||controls.some(x=>x.disabled))return;
++     if(!active()||controls.some(x=>x.disabled)||saves.get(localKey)?.attempt)return;
+@@ -398 +454,3 @@ function renderAthlete(root,ctx,valid){
+-     controls.forEach(i=>i.disabled=true);let stayDisabled=false;
++     const attempt={base,status:memo?'memo':submit?'submitted':'draft',answers:result.values,snapshot:snapshotOf(template)};
++     const pending={base,snapshot:attempt.snapshot,templateVersion:base?null:template.version,raw:rawValues(),attempt,busy:true};
++     saves.set(localKey,pending);controls.forEach(i=>i.disabled=true);msg.textContent='保存中…';
+@@ -400,7 +458,15 @@ function renderAthlete(root,ctx,valid){
+-      const saved=await rpc(ctx.call,'save',{...args,p_answers:result.values,p_submit:submit,p_expected_revision:revision});
+-      if(!active())return;
+-      if(saved?.status!==(memo?'memo':submit?'submitted':'draft')||!Number.isSafeInteger(saved.revision))throw Error('Not confirmed');
+-      revision=saved.revision;stayDisabled=submit;msg.textContent=memo?'メモを保存しました。':submit?'提出しました。':'下書きを保存しました。';
+-      if(submit||memo)void renderHistory(historyRoot,ctx,valid);
+-     }catch(e){if(active())msg.textContent=statusError(e);}
+-     finally{if(!stayDisabled)controls.forEach(i=>i.disabled=false);}
++      const saved=await rpc(ctx.call,'save',{...args,p_answers:result.values,p_submit:submit,p_expected_revision:base?.revision??null});
++      if(!validAthleteRow(saved,ctx,p,k)||!matchesSaved(saved,attempt))throw Error('Not confirmed');
++      pending.busy=false;
++      if(active()&&saves.get(localKey)===pending){
++       saves.delete(localKey);base=saved;msg.textContent=memo?'メモを保存しました。':submit?'提出しました。':'下書きを保存しました。';
++       if(!submit)controls.forEach(i=>i.disabled=false);
++       if(submit||memo)void renderHistory(historyRoot,ctx,valid);
++      }
++     }catch(e){
++      pending.busy=false;
++      if(active()&&saves.get(localKey)===pending){
++       msg.textContent='保存結果を確認できません。再送せず、保存結果を確認してください。';
++       form.append(button(doc,'保存結果を確認',()=>load.click()));
++      }
++     }
+@@ -633 +699 @@ export function mountReflectionApp(root,ctx){
+- ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map()};
++ ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map(),savePending:ctx.savePending??new Map()};

@@ -1,0 +1,7 @@
+# β88 月謝限定差分隔離
+保護者のお知らせを改善した最新β88に、既存β75の月謝限定差分を新規隔離ディレクトリに適用。5モジュール不変。
+- 最新index SHA256 4905403fd38af0b4a4e0710c94f0cf85caac0ae5842281c507d0a79aa3284452
+- 月謝限定差分後index SHA256 38e30363ef388a3aba29d14c82497eb0bd3e8451cead3e456eec7590f94a819d
+- scripts/prepare_beta88_fee_integration_v1.py は6元ファイルと限定patchのSHA厳密照合、異版適用不可。
+- 実βの新月謝APIは未有効化。
+- 月謝7操作と親のお知らせ回帰合格。

@@ -1,0 +1,5 @@
+# β84 月謝限定差分隔離
+最新β83→84ではランキング表示と架空デモのみ変更した。既存月謝統合候補の5モジュールを変更せず、β75からの月謝差分を最新β84に別ディレクトリで適用。
+- 最新index SHA256 b278f4e89be092ec07241244e177da11f473fe13478dbfee3f2ff606af00a304
+- 月謝限定差分後index SHA256 3acc605bc2b0790b79dfbc610390d1e9440a861a95b4bebd020fa274321265da
+- scripts/prepare_beta84_fee_integration_v1.py は6ファイルの元SHAと既存限定patch SHAを厳密に確認。異版に適用不可。実βには月謝API追加を反映しない。

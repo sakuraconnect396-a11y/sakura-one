@@ -24,20 +24,21 @@ class InboxApi(TrainingApi):
         url = urlsplit(route.request.url)
         if url.path == "/rest/v1/notifications":
             q = parse_qs(url.query)
-            assert route.request.method == "GET" and q["limit"] == ["50"]
+            assert route.request.method == "GET" and q["limit"] in (["51"],["1"])
             assert q["user_id"][0].startswith("eq.")
             assert route.request.headers["authorization"] == "Bearer fixture-token"
             if self.fail_reads:
                 route.fulfill(status=503, json={"message": "fixture-only-server-error"})
             else:
                 route.fulfill(json=[] if self.empty else [
-                    dict(id=rid, title=title, body="架空の内容。", teams={"name": "見本クラブ"},
+                    dict(id=rid, user_id="fixture-user", title=title, body="架空の内容。", teams={"name": "見本クラブ"},
                          created_at="2026-12-20T15:05:00Z",
                          read_at="2026-12-20T16:00:00Z" if rid in self.read else None)
-                    for rid, title in [("first", "振替申請が承認されました"), ("second", "予定が更新されました")]
+                    for rid, title in [("second", "予定が更新されました"), ("first", "振替申請が承認されました")]
+                    if not q.get("id") or q["id"] == ["eq."+rid]
                 ])
         elif url.path == "/rest/v1/rpc/mark_notification_read":
-            assert route.request.method == "POST" and self.role == "parent"
+            assert route.request.method == "POST" and self.role in ("parent","athlete","coach")
             rid = route.request.post_data_json["p_notification_id"]
             self.posts.append(rid)
             self.read.add(rid)
@@ -58,12 +59,6 @@ def check_app(browser, base, role):
     open_home(page, base)
     page.locator("#contactTab49").click()
     detail = page.locator("#notices48")
-    if role != "parent":
-        expect(detail.locator("summary")).to_contain_text("お知らせ")
-        expect(detail.get_by_role("button", name="更新", exact=True)).to_be_visible()
-        expect(detail.locator("article")).to_have_count(0)
-        page.close()
-        return
     expect(detail.locator("summary")).to_contain_text("あなた宛ての通知")
     expect(detail.locator("summary")).to_contain_text("未読 2件")
     row = detail.locator("article").filter(has_text="振替申請が承認されました")
@@ -160,4 +155,4 @@ if __name__ == "__main__":
                     case(browser, base, *args)
         finally:
             server.shutdown()
-    print("PASS parent inbox dates, lost response, refresh without resent write, separate announcement, athlete unchanged, enlarged demo")
+    print("PASS parent inbox dates, lost response, refresh without resent write, separate announcement, athlete and coach unified, enlarged demo")

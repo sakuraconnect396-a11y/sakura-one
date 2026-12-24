@@ -164,6 +164,188 @@ try {
   assert.deepEqual(await bills(parent,first),before,'settings do not rewrite old invoices');
   assert.deepEqual(await bills(parent,next),[]);
   assert.deepEqual(await bills(parent,last),oldPaid,'future course changes do not affect the previously paid invoice');
+  const elementaryFull=uid(3,7), elementaryWeekly=uid(3,8), custom=uid(3,9);
+  assert.deepEqual(await course(elementaryFull,'小学生 フリー',16000),{id:elementaryFull,name:'小学生 フリー',monthly_fee:16000});
+  assert.deepEqual(await course(elementaryWeekly,'小学生 週1',10000),{id:elementaryWeekly,name:'小学生 週1',monthly_fee:10000});
+  assert.deepEqual(await course(custom,'独自コース',13750),{id:custom,name:'独自コース',monthly_fee:13750});
+  const previousCourse=await current(b);
+  await assign(b,elementaryFull,'cash',previousCourse);
+  await rpc(coach,'set_sibling_fee_settings_v1',[team,1,true,
+    JSON.stringify([{course_a:weekly,course_b:elementaryFull,discount:3000}]),
+    JSON.stringify([{athlete_a:a,athlete_b:b}])]);
+  const individual=await preview(next);
+  assert.equal(individual.amount,27500);
+  assert.equal(individual.pair_count,0);
+  await db.query('update public.athlete_fee_settings set discount_amount=0 where team_id=$1 and athlete_id=$2',[team,a]);
+  const mixed=await preview(next);
+  assert.equal(mixed.amount,25000);
+  assert.equal(mixed.pair_count,1);
+  assert.deepEqual(await bills(parent,first),before);
+  assert.deepEqual(await bills(parent,last),oldPaid);
+  // The candidate is additive; no real database is contacted.
+  const oldPriceRows=await snapshotRows();
+  await db.exec(sql('drafts/sibling_fee_course_price_v1.sql'));
+  assert.deepEqual(await snapshotRows(),oldPriceRows);
+  const changePrice=(who,tid,id,oldAmount,newAmount)=>rpc(who,'update_fee_course_price_v1',[tid,id,oldAmount,newAmount]);
+  for(const who of [null,parent,athlete,otherCoach,removed]) await reject(changePrice(who,team,elementaryFull,16000,17000),'42501');
+  await reject(changePrice(coach,team,foreign,10000,11000),'22023');
+  await reject(changePrice(coach,team,elementaryFull,16000,-1),'22023');
+  await reject(changePrice(coach,team,elementaryFull,15000,17000),'PT409');
+  await db.query('update public.athlete_fee_settings set discount_amount=7000 where team_id=$1 and athlete_id=$2',[team,b]);
+  await reject(changePrice(coach,team,elementaryFull,16000,6000),'PT422');
+  await db.query('update public.athlete_fee_settings set discount_amount=0 where team_id=$1 and athlete_id=$2',[team,b]);
+  // Same-course sibling denominator uses both new prices.
+  await rpc(coach,'set_sibling_fee_settings_v1',[team,2,true,
+    JSON.stringify([{course_a:elementaryFull,course_b:elementaryFull,discount:4000},{course_a:weekly,course_b:elementaryFull,discount:3000}]),
+    JSON.stringify([{athlete_a:a,athlete_b:b}])]);
+  await reject(changePrice(coach,team,elementaryFull,16000,1000),'PT422');
+  const pricePreview=await preview(next);
+  assert.deepEqual(await changePrice(coach,team,elementaryFull,16000,16500),{id:elementaryFull,name:'小学生 フリー',monthly_fee:16500});
+  await reject(changePrice(coach,team,elementaryFull,16000,16500),'PT409');
+  await reject(rpc(coach,'confirm_monthly_fee_issuance_v1',[team,next,pricePreview.snapshot,uid(4,3)]),'PT409');
+  const newPricePreview=await preview(next);
+  assert.equal(newPricePreview.amount,25500);
+  assert.deepEqual(await bills(parent,first),before);
+  assert.deepEqual(await bills(parent,last),oldPaid);
+  assert.equal(await changePrice(otherCoach,other,foreign,10000,13500).then(x=>x.monthly_fee),13500);
+  assert.equal((await preview(next)).amount,25500);
+  const extendedCheck=()=>read(db,sql('scripts/check_beta_fee_settings_extended_v1.sql'));
+  assert.deepEqual((await extendedCheck()).map(x=>x.result),['missing','missing','missing','ok']);
+  const billsBeforeDeadline=await read(db,'select * from public.monthly_fees order by id');
+  await db.exec(sql('drafts/sibling_fee_deadlines_v1.sql'));
+  assert.deepEqual((await extendedCheck()).map(x=>x.result),['missing','ok','missing','ok']);
+  const deadline=(method,type,offset,day,expected,who=coach,tid=team)=>rpc(who,'set_fee_deadline_v1',[tid,method,type,offset,day,JSON.stringify(expected)]);
+  for(const who of [null,parent,athlete,otherCoach,removed])await reject(deadline('bank','month_end',-1,null,null,who),'42501');
+  await reject(deadline('card','month_end',0,null,null),'22023');
+  await reject(deadline('bank','specific_day',0,32,null),'22023');
+  await reject(deadline('bank','none',-1,null,null),'22023');
+  await reject(deadline('bank','specific_day',0,null,null),'22023');
+  const bank=await deadline('bank','specific_day',-1,25,null);
+  const cash=await deadline('cash','specific_day',0,31,null);
+  await reject(deadline('bank','month_end',0,null,null),'PT409');
+  assert.deepEqual(bank,{deadline_type:'specific_day',month_offset:-1,deadline_day:25});
+  assert.deepEqual(cash,{deadline_type:'specific_day',month_offset:0,deadline_day:31});
+  await assign(a,weekly,'bank',await current(a));
+  const february=await read(db,"select athlete_id,due_date::text from sakura_sibling_fee_v1.issuance_rows($1,'2097-02-01') order by athlete_id",[team]);
+  // If the system's next month coincides with February, no rows have been issued for next yet.
+  assert.deepEqual(february,[{athlete_id:a,due_date:'2097-01-25'},{athlete_id:b,due_date:'2097-02-28'}]);
+  const leap=await read(db,"select athlete_id,due_date::text from sakura_sibling_fee_v1.issuance_rows($1,'2096-02-01') order by athlete_id",[team]);
+  assert.equal(leap[1].due_date,'2096-02-29');
+  const beforeDeadline=await preview(next);
+  const newCash=await deadline('cash','month_end',-1,null,cash);
+  assert.notEqual((await preview(next)).snapshot,beforeDeadline.snapshot);
+  await reject(rpc(coach,'confirm_monthly_fee_issuance_v1',[team,next,beforeDeadline.snapshot,uid(4,4)]),'PT409');
+  await deadline('cash','none',0,null,newCash);
+  const cleared=await read(db,"select athlete_id,due_date from sakura_sibling_fee_v1.issuance_rows($1,'2096-02-01') order by athlete_id",[team]);
+  assert.equal(cleared[1].due_date,null);
+  await deadline('bank','specific_day',0,10,null,otherCoach,other);
+  assert.deepEqual(await read(db,'select deadline_day,month_offset from public.fee_deadlines where team_id=$1 and payment_method=$2',[team,'bank']),[{deadline_day:25,month_offset:-1}]);
+  assert.deepEqual(await read(db,'select * from public.monthly_fees order by id'),billsBeforeDeadline);
+  // The extended preview contains only aggregates and keeps the original token.
+  const [missing,disabled,already,foreignMissing]=[uid(2,20),uid(2,21),uid(2,22),uid(2,23)];
+  for(const [tid,aid] of [[team,missing],[team,disabled],[team,already],[other,foreignMissing]])
+    await db.query("insert into public.athletes(team_id,id,name,status) values($1,$2,'架空の選手','active')",[tid,aid]);
+  const disabledCourse=uid(3,30);
+  await db.query("insert into public.fee_courses(id,team_id,name,monthly_fee,active) values($1,$2,'停止コース',1000,false)",[disabledCourse,team]);
+  await db.query("insert into public.athlete_fee_settings(team_id,athlete_id,course_id,payment_method) values($1,$2,$3,'bank')",[team,disabled,disabledCourse]);
+  await db.query("insert into public.monthly_fees(team_id,athlete_id,billing_month,course_name,base_amount,payment_method) values($1,$2,'2096-02-01','発行済み',1000,'bank')",[team,already]);
+  const oldPreview=await preview('2096-02-01');
+  const beforeBreakdown=await snapshotRows();
+  await db.exec(sql('drafts/sibling_fee_preview_breakdown_v1.sql'));
+  const newPreview=await preview('2096-02-01');
+  const {payment_breakdown,coverage,...unchanged}=newPreview;
+  assert.deepEqual(coverage,{unassigned_count:1,inactive_course_count:1});
+  assert.deepEqual((await rpc(otherCoach,'preview_monthly_fees_v1',[other,'2096-02-01'])).coverage,{unassigned_count:1,inactive_course_count:0});
+  assert.deepEqual(unchanged,oldPreview);
+  assert.deepEqual(payment_breakdown,[
+    {payment_method:'bank',due_date:'2096-01-25',count:1,amount:10500},
+    {payment_method:'cash',due_date:null,count:1,amount:15000}
+  ]);
+  assert.deepEqual(await snapshotRows(),beforeBreakdown);
+  for(const who of [null,parent,athlete,otherCoach,removed])await reject(rpc(who,'preview_monthly_fees_v1',[team,'2096-02-01']),'42501');
+  const receipt=await rpc(coach,'confirm_monthly_fee_issuance_v1',[team,'2096-02-01',oldPreview.snapshot,uid(4,5)]);
+  assert.equal(receipt.amount,25500);
+  const afterIssue=await preview('2096-02-01');
+  assert.deepEqual(afterIssue.payment_breakdown,[]);
+  assert.equal(afterIssue.new_count,0);
+  assert.equal(afterIssue.existing_count,3);
+  assert.deepEqual(afterIssue.coverage,{unassigned_count:1,inactive_course_count:1});
+  // Assigning a free course is not a missing setting: it is a legitimate zero-yen invoice.
+  await assign(missing,zero,'bank',null);
+  const freePreview=await preview('2096-02-01');
+  assert.equal(freePreview.new_count,1);
+  assert.equal(freePreview.amount,0);
+  assert.deepEqual(freePreview.coverage,{unassigned_count:0,inactive_course_count:1});
+  await reject(rpc(coach,'confirm_monthly_fee_issuance_v1',[team,'2096-02-01',afterIssue.snapshot,uid(4,6)]),'PT409');
+  assert.deepEqual(await bills(parent,first),before);
+  // Full course->discount->deadline->preview->issue->receipt->guardian path.
+  // The expected-value receipt RPC rejects status/amount/timestamp changes inside the row lock.
+  const beforeReceiptMigration=await snapshotRows();
+  await db.exec(sql('drafts/fee_receipt_expected_v1.sql'));
+  assert.deepEqual(await snapshotRows(),beforeReceiptMigration);
+  assert.deepEqual((await extendedCheck()).map(x=>x.result),['ok','ok','ok','ok']);
+  const getReceipt=async()=>as(coach,async tx=>(await read(tx,`
+    select id,athlete_id,billing_month::text,course_name,amount,payment_method,payment_status,paid_at::text
+    from public.monthly_fees where team_id=$1 and athlete_id=$2 and billing_month='2096-02-01'`,[team,a]))[0]);
+  const updateReceipt=(who,tid,id,expected)=>rpc(who,'set_fee_receipt_expected_v1',[tid,id,JSON.stringify(expected)]);
+  const {id:newBill,...expected}=await getReceipt();
+  for(const who of [null,parent,athlete,otherCoach,removed])await reject(updateReceipt(who,team,newBill,expected),'42501');
+  await reject(updateReceipt(coach,team,newBill,{...expected,amount:1}),'PT409');
+  await reject(updateReceipt(coach,team,newBill,{...expected,course_name:'別コース'}),'PT409');
+  await reject(updateReceipt(coach,team,newBill,{...expected,billing_month:'2096-03-01'}),'PT409');
+  await reject(updateReceipt(coach,team,newBill,{...expected,payment_status:'waived'}),'22023');
+  assert.equal(await updateReceipt(coach,team,newBill,expected),true);
+  assert.equal((await bills(parent,'2096-02-01'))[0].payment_status,'paid');
+  assert.equal((await bills(parent,'2096-02-01'))[1].payment_status,'unpaid');
+  await reject(updateReceipt(coach,team,newBill,expected),'PT409');
+  const {id:_,...paid}=await getReceipt();
+  // Simulate an intervening cancellation and confirmation by another coach.
+  await db.query("update public.monthly_fees set paid_at=paid_at+interval '1 second' where id=$1",[newBill]);
+  await reject(updateReceipt(coach,team,newBill,paid),'PT409');
+  const {id:__,...latestPaid}=await getReceipt();
+  assert.equal(await updateReceipt(coach,team,newBill,latestPaid),true);
+  assert.equal((await bills(parent,'2096-02-01'))[0].payment_status,'unpaid');
+  assert.deepEqual(await bills(parent,first),before);
+  assert.deepEqual(await bills(parent,last),oldPaid);
+  // Same-method pair confirmation: both issued rows must be untouched on any mismatch.
+  const pairMonth='2096-03-01';
+  await db.query(`insert into public.monthly_fees
+   (team_id,athlete_id,billing_month,course_name,base_amount,discount_amount,payment_method)
+   values($1,$2,$3,'週1',12000,1000,'cash'),($1,$4,$3,'フリー',16000,1500,'cash')`,[team,a,pairMonth,b]);
+  const readPair=async()=>as(coach,async tx=>(await read(tx,`select id,athlete_id,billing_month::text,course_name,amount,payment_method,payment_status,paid_at::text
+   from public.monthly_fees where team_id=$1 and billing_month=$2 order by id`,[team,pairMonth])).map(({id,...expected})=>({id,expected})));
+  const batch=(who,entries,tid=team)=>rpc(who,'confirm_sibling_fee_receipts_v1',[tid,JSON.stringify(entries)]);
+  const initialPair=await readPair();
+  for(const who of [null,parent,athlete,otherCoach,removed]) await reject(batch(who,initialPair),'42501');
+  await reject(batch(coach,[initialPair[0]]),'22023');
+  await reject(batch(coach,[initialPair[0],initialPair[0]]),'22023');
+  await reject(batch(coach,[...initialPair,initialPair[0]]),'22023');
+  await reject(batch(coach,[initialPair[0],{id:initialPair[1].id,expected:{...initialPair[1].expected,amount:1}}]),'PT409');
+  assert.deepEqual(await readPair(),initialPair,'stale second receipt must roll back the first');
+  await reject(batch(coach,[initialPair[0],{...initialPair[1],id:paidBill}]),'PT409');
+  await db.query("update public.monthly_fees set payment_method='bank' where id=$1",[initialPair[1].id]);
+  await reject(batch(coach,await readPair()),'PT409');
+  await db.query("update public.monthly_fees set payment_method='cash',payment_status='waived' where id=$1",[initialPair[1].id]);
+  await reject(batch(coach,initialPair),'PT409');
+  await db.query("update public.monthly_fees set payment_status='unpaid' where id=$1",[initialPair[1].id]);
+  const settings=await rpc(coach,'get_sibling_fee_settings_v1',[team]);
+  await rpc(coach,'set_sibling_fee_settings_v1',[team,settings.revision,settings.enabled,JSON.stringify(settings.rules),'[]']);
+  await reject(batch(coach,initialPair),'PT409');
+  assert.deepEqual(await readPair(),initialPair);
+  await rpc(coach,'set_sibling_fee_settings_v1',[team,settings.revision+1,settings.enabled,JSON.stringify(settings.rules),JSON.stringify(settings.pairs)]);
+  assert.equal(await batch(coach,initialPair),true);
+  const both=await readPair();
+  assert.ok(both.every(r=>r.expected.payment_status==='paid'&&r.expected.paid_at));
+  assert.equal(both[0].expected.paid_at,both[1].expected.paid_at);
+  assert.ok((await bills(parent,pairMonth)).every(r=>r.payment_status==='paid'));
+  await reject(batch(coach,initialPair),'PT409');
+  assert.deepEqual(await readPair(),both);
+  assert.deepEqual(await bills(parent,last),oldPaid);
+  console.log('PASS: explicit sibling pair same-method atomic confirmation; denial, stale second rollback, pair removal, waived, duplicate, and guardian readback');
+  console.log('PASS: full fee setup to guardian receipt, atomic stale status/amount/course/timestamp rejection and cancellation, roles, history');
+  console.log('PASS: payment breakdown matches exact preview token, method, due date and total; excludes existing bills; checks role isolation');
+  console.log('PASS: independent cash/bank deadlines, prior month, short/leap month, no deadline, stale plan, history and tenant isolation');
+  console.log('PASS: team-specific four courses, mixed sibling discounts, course price edits, stale conflicts, old invoice preservation');
   console.log('PASS: coach creates and assigns courses; retries, lost/stale settings, subscription status, isolation, issuance and parent billing');
 } finally {
   await db.close();

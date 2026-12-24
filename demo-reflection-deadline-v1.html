@@ -1,0 +1,30 @@
+<!doctype html><html lang="ja">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 振り返りの提出期限デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}main{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.5rem}h5{font-size:1.12rem;margin:.3rem 0}section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}button,input,select{font:inherit;min-height:44px;max-width:100%}input[type=checkbox]{min-height:0}button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}button:disabled{opacity:.55}label{display:block}label input[type=date]{display:block;margin:.25rem 0}:focus-visible{outline:2px solid #781344}
+</style><main><h1>振り返りの提出期限</h1><p>架空チームのデモ。期日や通知を選び、選手側の表示も確認できます。外部データは変更されません。</p>
+<label>次の保存結果<select id="outcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option><option value="conflict">別画面で更新</option></select></label>
+<section id="coach"></section><section><h2>選手に見える期限</h2><div id="athlete"></div></section></main>
+<script type="module">
+import {mountCoachDeadline,showAthleteDeadline} from './reflection-app-052.mjs';
+let row=null;
+const outcome=document.getElementById('outcome'),team='fixture',period='monthly',key='2026-12';
+const flags={p_team:team,p_athlete:'athlete',p_period:period,p_target:key};
+const display=()=>showAthleteDeadline(document.getElementById('athlete'),call,flags,()=>true);
+async function call(path,opts){
+ const data=JSON.parse(opts.body);
+ if(path.endsWith('/reflection_template_current_052'))return {period,version:1,enabled:true,submissionMode:'submission'};
+ if(path.endsWith('/reflection_deadline_load_052'))return row;
+ if(path.endsWith('/reflection_deadline_save_052')){
+  if(outcome.value==='missing')throw Error('Offline');
+  if(outcome.value==='conflict'){row={dueOn:'2026-12-30',remind:false,overdue:false};void display();throw Error('Conflict');}
+  row=data.p_due?{dueOn:data.p_due,remind:data.p_remind,overdue:data.p_due<'2026-12-24'}:null;void display();
+  if(outcome.value==='lost')throw Error('Offline');return true;
+ }
+ throw Error('Demo only');
+}
+void mountCoachDeadline(document.getElementById('coach'),{team,call,deadlinePending:new Map()},period,key,()=>true);
+void display();
+</script></html>

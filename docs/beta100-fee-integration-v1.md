@@ -1,0 +1,2 @@
+# β100 月謝統合候補（隔離のみ）
+旧β75 月謝限定パッチ不変。scripts/prepare_beta100_fee_integration_v1.py は実β100 index 20c36da24d1ca5ae4d9761a911a8d110a9dc03aff1ad1d0a9769109428019efb の照合後のみ適用、結果 d9ce3c179b87ca6354c45d7ef47d0ad2d3e7e6be4e3f3ef694dc36b55806bb46。実DB未適用、実請求・コース登録なし。

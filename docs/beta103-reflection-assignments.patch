@@ -1,0 +1,217 @@
+diff --git a/dist/demo-reflection-assignments-v1.html b/dist/demo-reflection-assignments-v1.html
+new file mode 100644
+index 0000000..3645bf0
+--- /dev/null
++++ b/dist/demo-reflection-assignments-v1.html
+@@ -0,0 +1,25 @@
++<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
++<title>SAKURA ONE | 担当コーチの設定デモ</title><style>
++*{box-sizing:border-box}body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}main{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.5rem}.item,section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}button,input,select{font:inherit;min-height:44px;max-width:100%}button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .6rem;margin:.2rem 0}button:disabled{opacity:.55}label{display:block}label select,label input{display:block;width:100%}:focus-visible{outline:2px solid #781344}
++</style><main><h1>担当コーチの設定</h1><p>架空データのみ。選手を選び、コーチの追加・解除を試せます。実データやサーバーには接続しません。</p>
++<label>次の保存結果<select id="outcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option></select></label><section id="assign"></section></main>
++<script type="module">
++import {mountCoachAssignments} from './reflection-app-052.mjs';
++const athletes=[{id:'21000000-0000-0000-0000-000000000001',name:'架空選手A'},{id:'21000000-0000-0000-0000-000000000002',name:'架空選手A'}];
++const coaches=[1,2,3].map(x=>({id:'22000000-0000-0000-0000-00000000000'+x,name:'架空コーチ'+(x===3?'B':'A')+'（ID: 0000000'+x+'）'}));
++const states=new Set(),outcome=document.getElementById('outcome');let offline=false;
++async function call(path,opts){
++ const d=JSON.parse(opts.body);
++ if(path.endsWith('/reflection_assignment_roster_052')){
++  if(offline){offline=false;throw Error('Offline');}
++  return {items:(d.p_athlete?coaches.map(c=>({...c,assigned:states.has(d.p_athlete+c.id)})):athletes).filter(x=>x.name.includes(d.p_search)),more:false};
++ }
++ if(path.endsWith('/reflection_assignment_save_052')){
++  if(outcome.value!=='missing'){const k=d.p_athlete+d.p_coach;if(d.p_assigned)states.add(k);else states.delete(k);}
++  if(outcome.value!=='ok'){offline=true;throw Error('Offline');}
++  return true;
++ }
++ throw Error('Demo only');
++}
++void mountCoachAssignments(document.getElementById('assign'),{team:'fixture',call,assignmentPending:new Map()},()=>true,()=>{});
++</script></html>
+diff --git a/dist/index.html b/dist/index.html
+index 9c38229..79b9f32 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新102）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新103）</footer>
+@@ -1284 +1284 @@ function signedIn31(active){
+-function reset(){reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+@@ -2446 +2446 @@ function updateMemberTab035(panel,tab){
+-let reflectionFeedbackPending052=new Map(),reflectionSavePending052=new Map(),reflectionSettingsPending052=new Map(),reflectionPrivacyPending052=new Map(),reflectionDeadlinePending052=new Map();
++let reflectionFeedbackPending052=new Map(),reflectionSavePending052=new Map(),reflectionSettingsPending052=new Map(),reflectionPrivacyPending052=new Map(),reflectionDeadlinePending052=new Map(),reflectionAssignmentPending052=new Map();
+@@ -2457 +2457 @@ function bindReflection052(detail,root,session,scope){
+-   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,savePending:reflectionSavePending052,settingsPending:reflectionSettingsPending052,privacyPending:reflectionPrivacyPending052,deadlinePending:reflectionDeadlinePending052,isCurrent:()=>isCurrent()&&token===currentSession});
++   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,savePending:reflectionSavePending052,settingsPending:reflectionSettingsPending052,privacyPending:reflectionPrivacyPending052,deadlinePending:reflectionDeadlinePending052,assignmentPending:reflectionAssignmentPending052,isCurrent:()=>isCurrent()&&token===currentSession});
+diff --git a/dist/reflection-app-052.mjs b/dist/reflection-app-052.mjs
+index 1f4dd5a..2a43ac6 100644
+--- a/dist/reflection-app-052.mjs
++++ b/dist/reflection-app-052.mjs
+@@ -637,4 +637,14 @@ function renderCoachStatus(root,ctx,valid,rows){
+-async function mountCoachAssignments(root,ctx,valid,reload){
+- const doc=root.ownerDocument;
+- const roster=(id,search='')=>rpc(ctx.call,'assignment_roster',{p_team:ctx.team,p_athlete:id,p_search:search});
+- // Existing deployments and coaches without the explicit capability retain the normal view.
++export async function mountCoachAssignments(root,ctx,valid,reload){
++ const doc=root.ownerDocument,pending=ctx.assignmentPending??new Map();
++ const roster=async(id,search='')=>{
++  const data=await rpc(ctx.call,'assignment_roster',{p_team:ctx.team,p_athlete:id,p_search:search});
++  if(data===null)return null;
++  if(!data||!Array.isArray(data.items)||data.items.length>50||typeof data.more!=='boolean'||(data.more&&data.items.length!==50)||
++    (Object.hasOwn(data,'team_id')&&data.team_id!==ctx.team)||(Object.hasOwn(data,'athlete_id')&&data.athlete_id!==id))throw Error('Invalid roster');
++  const seen=new Set();
++  for(const row of data.items){
++   if(!row||!uuid.test(row.id)||seen.has(row.id)||typeof row.name!=='string'||!row.name.trim()||(id&&typeof row.assigned!=='boolean'))throw Error('Invalid roster item');
++   seen.add(row.id);
++  }
++  return data;
++ };
+@@ -651 +661,3 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+- let athleteSeq=0, coachSeq=0, saving=false;
++ let athleteSeq=0,coachSeq=0,saving=false,athletes=new Map();
++ const labelId=row=>row.name.includes('（ID: '+row.id.slice(-8)+'）')?row.name:row.name+'（ID: '+row.id.slice(-8)+'）';
++ const large=b=>{b.style.minHeight='44px';b.style.maxWidth='100%';return b;};
+@@ -652,0 +665 @@ async function mountCoachAssignments(root,ctx,valid,reload){
++  athletes=new Map();
+@@ -654,2 +667,5 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-  for(const row of result.items)choose.append(option(doc,row.id,row.name));
+-  athleteMsg.textContent=result.more?'最初の50名です。選手名で絞り込めます。':result.items.length?'':'該当する在籍選手はいません。';
++  if(!result){athleteMsg.textContent='担当を設定する権限を確認できません。';choose.disabled=true;return;}
++  athletes=new Map(result.items.map(row=>[row.id,row]));
++  for(const row of result.items)choose.append(option(doc,row.id,labelId(row)));
++  athleteMsg.textContent=result.more?'50名を表示しています。選手名で絞り込んでください。':result.items.length?result.items.length+'名の在籍選手を表示しています。':'該当する在籍選手はいません。';
++  choose.disabled=!result.items.length;
+@@ -659 +675 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-  const seq=++athleteSeq;coachSeq++;choose.disabled=true;coachPanel.replaceChildren();
++  const seq=++athleteSeq;coachSeq++;choose.disabled=true;choose.replaceChildren(option(doc,'','選手を選択'));athletes.clear();coachPanel.replaceChildren();
+@@ -661,5 +677,2 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-  try{
+-   const result=await roster(null,athleteSearch.value);
+-   if(valid()&&seq===athleteSeq)fillAthletes(result);
+-  }catch(e){if(valid()&&seq===athleteSeq)athleteMsg.textContent=statusError(e);}
+-  finally{if(seq===athleteSeq)choose.disabled=false;}
++  try{const result=await roster(null,athleteSearch.value);if(valid()&&seq===athleteSeq)fillAthletes(result);}
++  catch(e){if(valid()&&seq===athleteSeq)athleteMsg.textContent=statusError(e)+' 選手を再検索してください。';}
+@@ -667 +680 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+- const findAthletesButton=button(doc,'選手を検索',findAthletes);
++ const findAthletesButton=large(button(doc,'選手を検索',findAthletes));
+@@ -670,3 +683,3 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-  const id=choose.value, generation=++coachSeq;coachPanel.replaceChildren();
+-  if(!id)return;
+-  const search=el(doc,'input'), list=el(doc,'div'), msg=note(doc), saveMsg=note(doc);
++  const id=choose.value,athlete=athletes.get(id),generation=++coachSeq;coachPanel.replaceChildren();
++  if(!athlete)return;
++  const search=el(doc,'input'),list=el(doc,'div'),msg=note(doc),saveMsg=note(doc),recovery=el(doc,'div');
+@@ -676,3 +689,45 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-  const findCoaches=async({afterSave=false}={})=>{
+-   if(!active()||saving&&!afterSave)return;
+-   const seq=++request;msg.textContent='コーチを取得中…';list.replaceChildren();
++  const key=row=>JSON.stringify([ctx.team,id,row.id]);
++  const exact=async coachId=>{
++   const data=await roster(id,coachId.slice(-8));
++   if(!data)throw Error('No permission');
++   const row=data.items.find(x=>x.id===coachId);
++   if(!row)throw Error('Coach unavailable');
++   return row;
++  };
++  const lock=busy=>{
++   saving=busy;choose.disabled=busy;findAthletesButton.disabled=busy;search.disabled=busy;findButton.disabled=busy;
++   for(const b of coachPanel.querySelectorAll('button'))b.disabled=busy;
++  };
++  function abandon(s){
++   if(!active()||pending.get(key(s))!==s||s.busy)return;
++   if(!doc.defaultView.confirm('未確認の操作を破棄しますか？ 現在の担当設定は変更しません。'))return;
++   pending.delete(key(s));void findCoaches();
++  }
++  async function checkPending(s){
++   if(!active()||saving||s.busy)return;
++   lock(true);saveMsg.textContent='現在の担当を確認中…';list.replaceChildren();recovery.replaceChildren();
++   try{
++    const row=await exact(s.id);
++    if(!active()||pending.get(key(s))!==s)return;
++    if(row.assigned===s.desired){
++     pending.delete(key(s));saveMsg.textContent='現在の担当設定が選択内容と一致することを確認しました。';void reload();
++    }else{
++     pending.delete(key(s));saveMsg.textContent='現在の担当設定は変更前と一致しています。必要な場合は改めて操作してください。';
++    }
++   }catch(e){if(active())saveMsg.textContent='担当設定を確認できませんでした。再送せず、もう一度読み直してください。';}
++   finally{lock(false);if(active())await findCoaches();}
++  }
++  function renderPending(){
++   recovery.replaceChildren();
++   for(const s of pending.values()){
++    if(s.team!==ctx.team||s.athlete!==id)continue;
++    const box=el(doc,'section');box.className='item';
++    // Do not display stale names if current roster permission is unavailable.
++    box.append(el(doc,'p',s.busy?'担当設定の応答を待っています。':'担当設定に未確認の操作があります。'),large(button(doc,'担当設定を読み直す',()=>checkPending(s))),large(button(doc,'未確認の操作を破棄',()=>abandon(s))));
++    for(const b of box.querySelectorAll('button'))b.disabled=!!s.busy;
++    recovery.append(box);
++   }
++  }
++  const findCoaches=async()=>{
++   if(!active()||saving)return;
++   const seq=++request;msg.textContent='コーチを取得中…';list.replaceChildren();recovery.replaceChildren();
+@@ -682 +737,3 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-    msg.textContent=data.more?'最初の50名です。氏名またはIDで絞り込めます。':data.items.length?'':'該当する在籍コーチはいません。';
++    if(!data){msg.textContent='担当を設定する権限を確認できません。';saveMsg.textContent='';return;}
++    msg.textContent=data.more?'50名を表示しています。氏名またはID末尾8桁で絞り込んでください。':data.items.length?data.items.length+'名を表示 ／ この一覧の担当中 '+data.items.filter(x=>x.assigned).length+'名':'該当する在籍コーチはいません。';
++    renderPending();
+@@ -685,6 +742,5 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-     item.append(el(doc,'p',row.name+'：'+(row.assigned?'担当中':'未割当')));
+-     const act=button(doc,row.assigned?'担当から外す':'担当に追加',async()=>{
+-      if(saving||!active()||seq!==request)return;
+-      saving=true;saveMsg.textContent='保存中…';choose.disabled=true;findAthletesButton.disabled=true;
+-      for(const b of list.querySelectorAll('button'))b.disabled=true;
+-      let confirmed=false;
++     item.append(el(doc,'p',labelId(row)+'：'+(row.assigned?'担当中':'未割当')));
++     const act=large(button(doc,row.assigned?'担当から外す':'担当に追加',async()=>{
++      if(saving||!active()||seq!==request||pending.has(key(row)))return;
++      lock(true);saveMsg.textContent='現在の担当を確認中…';
++      const s={team:ctx.team,athlete:id,id:row.id,desired:!row.assigned,busy:true};
+@@ -692,13 +748,17 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-       if(await rpc(ctx.call,'assignment_save',{p_team:ctx.team,p_athlete:id,p_coach:row.id,p_assigned:!row.assigned})!==true)throw Error('Not confirmed');
+-       confirmed=true;
+-       if(active()){
+-        saveMsg.textContent=row.assigned?'担当から外しました。':'担当に追加しました。';
+-        void reload();
+-        await findCoaches({afterSave:true});
+-       }
+-      }catch(e){if(active())saveMsg.textContent=statusError(e);}
+-      finally{
+-       saving=false;choose.disabled=false;findAthletesButton.disabled=false;
+-       if(!confirmed&&active())for(const b of list.querySelectorAll('button'))b.disabled=false;
+-      }
+-     });
++       const before=await exact(row.id);
++       if(!active())return;
++       if(before.assigned!==row.assigned){saveMsg.textContent='担当設定が変わっています。最新の状態を表示します。';return;}
++       pending.set(key(row),s);saveMsg.textContent='保存中…';
++       let acknowledged=false;
++       try{acknowledged=await rpc(ctx.call,'assignment_save',{p_team:ctx.team,p_athlete:id,p_coach:row.id,p_assigned:s.desired})===true;}catch{/* read only below */}
++       if(!active())return;
++       const after=await exact(row.id);
++       if(!active()||pending.get(key(row))!==s)return;
++       if(after.assigned!==s.desired)throw Error('Unconfirmed');
++       pending.delete(key(row));
++       saveMsg.textContent=acknowledged?(s.desired?'担当に追加しました。':'担当から外しました。'):'現在の担当設定が選択内容と一致することを確認しました。';
++       void reload();
++      }catch(e){if(active())saveMsg.textContent=pending.has(key(row))?'担当設定の保存結果を確認できません。自動で再送しません。':'現在の担当設定を確認できません。保存せずに読み直します。';}
++      finally{s.busy=false;lock(false);if(active())await findCoaches();}
++     }));
++     act.disabled=pending.has(key(row));
+@@ -707 +767 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-   }catch(e){if(active()&&seq===request)msg.textContent=statusError(e);}
++   }catch(e){if(active()&&seq===request){list.replaceChildren();recovery.replaceChildren();msg.textContent=statusError(e)+' コーチを再検索してください。';saveMsg.textContent='';}}
+@@ -708,0 +769 @@ async function mountCoachAssignments(root,ctx,valid,reload){
++  const findButton=large(button(doc,'コーチを検索',findCoaches));
+@@ -710 +771 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+-  coachPanel.append(labelled(doc,'コーチ名またはID',search),button(doc,'コーチを検索',()=>findCoaches()),msg,list,saveMsg);
++  coachPanel.append(el(doc,'h4','割当対象：'+labelId(athlete)),labelled(doc,'コーチ名またはID',search),findButton,msg,list,recovery,saveMsg);
+@@ -716 +777 @@ async function mountCoachAssignments(root,ctx,valid,reload){
+- root.replaceChildren(toggle,panel);
++ root.replaceChildren(large(toggle),panel);
+@@ -823 +884 @@ export function mountReflectionApp(root,ctx){
+- ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map(),savePending:ctx.savePending??new Map(),settingsPending:ctx.settingsPending??new Map(),privacyPending:ctx.privacyPending??new Map(),deadlinePending:ctx.deadlinePending??new Map()};
++ ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map(),savePending:ctx.savePending??new Map(),settingsPending:ctx.settingsPending??new Map(),privacyPending:ctx.privacyPending??new Map(),deadlinePending:ctx.deadlinePending??new Map(),assignmentPending:ctx.assignmentPending??new Map()};
