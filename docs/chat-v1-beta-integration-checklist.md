@@ -45,3 +45,8 @@ Status: draft modules exist; actual beta integration and server verification rem
 - Combined candidate also passed real local HTTP image upload/retry/read/dispose, strict note audience and 3 roles with both scoped and old room panels mounted. Existing beta107 UI and candidate modules outside this change are unchanged.
 - Public beta108 only adds the login-free in-memory demo-scoped-chat-v1.html (CSP default-src none, inline script hash, connect-src none, no storage, mock role selector); real login code remains beta107 except visible version/SW offline cache. The demo shows seven targets, role-specific inbox, lost ACK and one read-only receipt. Do not mistake its fake role switching for actual login. https://sakura-one-beta.sproutingchicory65.chatgpt.site/demo-scoped-chat-v1?v=108
 - Release remains blocked until verified schema-only catalog, PC-owned backup/restorable isolation, real Auth/RLS on all roles/legacy clients, cost and operator readiness; no live team was switched. The new SQL is a draft for a not-yet-installed scoped API; if a real project already has an older definition, compare its exact catalog and use a reviewed incremental migration rather than re-running the draft blindly.
+
+## β119 実β段階移行
+- 現行実βの200 component catalog（68339515d7cef68f72ea260d74b7a312）は独立native再現と一致。chat_receipt_guarded_betaは適用済み、再実行禁止。従来候補のSQLをまとめて再適用しない。
+- 既存web版の新チャットは実βの固定origin/backendに限定し、member receiptのread-only probeを通してからフォームと一覧を表示する。旧全体チャットは履歴として読む。旧クライアント向けサーバーguardのチームごとの有効化はまだしていない。旧APIからの新規書込みの完全停止は未完了。
+- 保存済み旧履歴、withdraw、ノート・画像、投票・月謝は維持。新API送受信の実利用者確認は未実施。実メッセージはテストに作成しない。実βのscoped count/旧履歴count、実Auth CI、固定新clientの確認を経て、旧clientの安全な移行を次に検討。

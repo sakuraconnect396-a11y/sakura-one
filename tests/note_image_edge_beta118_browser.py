@@ -56,6 +56,8 @@ class API(DiaryCalendarAPI):
    rows=[x for x in rows if t==team and x['audience'] in allowed and (self.role=='coach' or x['audience'] in ('all',self.role))]
    return r.fulfill(json=sorted(rows,key=lambda x:(x['pinned'],x['updated_at'],x['id']),reverse=True))
   if path=='/rest/v1/rpc/team_poll_list_052':return r.fulfill(json=[])
+  if path=='/rest/v1/rpc/get_chat_dispatch_receipt_v1':
+   assert r.request.method=='POST';return r.fulfill(json=False)
   if path=='/rest/v1/rpc/list_chat_dispatch_v1':
    assert r.request.method=='POST';return r.fulfill(json=[])
   if path=='/rest/v1/rpc/list_legacy_team_chat_v1':return r.fulfill(json={'read_only':True,'messages':[]})

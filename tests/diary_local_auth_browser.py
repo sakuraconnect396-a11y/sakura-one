@@ -823,7 +823,10 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     logout()
 
     login(1)
+    # Coaches have a single dashboard under 管理; delegated staff retain it under 記録.
     page.locator("#recordsTab49").click()
+    expect(dashboard).to_be_hidden()
+    page.locator("#adminTab51").click()
     dashboard.locator(":scope > summary").tap()
     threads = dashboard.locator("details").filter(has=page.get_by_text("担当選手の指導・相談", exact=True))
     threads.locator("summary").tap()
