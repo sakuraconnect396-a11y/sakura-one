@@ -8,6 +8,7 @@ from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import INVITE_CODE,TEST_TIME
 ROOT=Path(sys.argv[1]).resolve()
 candidate='id="inviteURL196Style"' in (ROOT/'index.html').read_text()
+card197='id="inviteCard197Style"' in (ROOT/'index.html').read_text()
 PARENT_CODE='a0000000-0000-0000-0000-000000000001'
 def url(code):return ORIGIN+'/#invite='+code
 class Recipient(InviteAPI):
@@ -119,13 +120,13 @@ def coach(b):
  card=p.locator('#list21 .rosterCard158, #list21 > section > div > .item').filter(has_text='架空 Ａ')
  expect(card).to_be_visible();tools=card.locator('details.rosterTools158')
  if tools.count() and tools.get_attribute('open') is None:tools.locator(':scope>summary').click()
- card.get_by_role('button',name='選手用招待コード',exact=True).click()
+ card.get_by_role('button',name='選手用招待を発行' if card197 else '選手用招待コード',exact=True).click()
  expect(card.get_by_label('選手用招待コード（7日間・1回限り）')).to_have_value(INVITE_CODE)
  if not candidate:
   expect(card.get_by_role('button',name='選手用招待URLをコピー')).to_have_count(0);p.close();print('PASS baseline code only',flush=True);return
  card.get_by_role('button',name='選手用招待URLをコピー',exact=True).click()
  assert p.evaluate('window.copied196')==[url(INVITE_CODE)]
- card.get_by_role('button',name='保護者用招待コード',exact=True).click();expect(card.get_by_label('保護者用招待コード（7日間・1回限り）')).to_have_value(PARENT_CODE)
+ card.get_by_role('button',name='保護者用招待を発行' if card197 else '保護者用招待コード',exact=True).click();expect(card.get_by_label('保護者用招待コード（7日間・1回限り）')).to_have_value(PARENT_CODE)
  p.evaluate('window.failClipboard196=true');card.get_by_role('button',name='保護者用招待URLをコピー',exact=True).click()
  fallback=card.get_by_label('保護者用招待URL',exact=True)
  expect(fallback).to_be_visible();expect(fallback).to_have_value(url(PARENT_CODE))

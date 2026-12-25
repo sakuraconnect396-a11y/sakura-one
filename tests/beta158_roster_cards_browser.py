@@ -51,8 +51,9 @@ def run(b,role):
  group.select_option('list');expect(root.locator('[data-roster-group158]')).to_have_count(0);expect(A).to_be_visible()
  # Existing invite issuance and uncertain revoke remain inside disclosure.
  if not A.locator('.rosterTools158').evaluate('d=>d.open'):A.locator('.rosterTools158 > summary').click()
- issue=A.get_by_role('button',name='選手用招待コード',exact=True);issue.click()
+ issue=A.get_by_role('button',name='選手用招待を発行' if p.locator('#inviteCard197Style').count() else '選手用招待コード',exact=True);issue.click()
  code=A.get_by_label('選手用招待コード（7日間・1回限り）');expect(code).to_have_value(INVITE_CODE)
+ if p.locator('#inviteCard197Style').count():A.locator('.invite-backup197 summary').click()
  group.select_option('both');expect(code).to_be_visible();expect(code).to_have_value(INVITE_CODE)
  A.get_by_role('button',name='招待を取消').click();expect(A.get_by_text('招待を取り消せませんでした。',exact=False)).to_be_visible();expect(code).to_have_count(0)
  a.revoke_denied=False;A.get_by_role('button',name='招待を取消').click();expect(A.get_by_text('招待コードを取り消しました。',exact=True)).to_be_visible()

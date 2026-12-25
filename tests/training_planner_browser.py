@@ -863,7 +863,7 @@ def check_large_competition_picker(page, api):
 def check_invites(page, api):
     invite = page.get_by_label("選手用招待コード（7日間・1回限り）")
     card = page.locator("#list21 .rosterCard158, #list21 > section > div > .item").filter(has_text="架空 Ａ")
-    issue = card.get_by_role("button", name="選手用招待コード")
+    issue = card.get_by_role("button", name="選手用招待を発行" if page.locator("#inviteCard197Style").count() else "選手用招待コード", exact=True)
     def open_tools():
         expect(card).to_be_visible(timeout=10000)
         tools=card.locator("details.rosterTools158")
