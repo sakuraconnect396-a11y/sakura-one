@@ -862,9 +862,13 @@ def check_large_competition_picker(page, api):
 
 def check_invites(page, api):
     invite = page.get_by_label("選手用招待コード（7日間・1回限り）")
-    issue = page.locator("#list21 > section > div > .item").filter(has_text="架空 Ａ").get_by_role(
-        "button", name="選手用招待コード"
-    )
+    card = page.locator("#list21 .rosterCard158, #list21 > section > div > .item").filter(has_text="架空 Ａ")
+    issue = card.get_by_role("button", name="選手用招待コード")
+    def open_tools():
+        expect(card).to_be_visible(timeout=10000)
+        tools=card.locator("details.rosterTools158")
+        if tools.count() and tools.get_attribute("open") is None:tools.locator(":scope>summary").click()
+    open_tools()
     issue.click()
     expect(invite).to_have_value(INVITE_CODE)
     page.locator("#refresh21").click()
@@ -874,6 +878,7 @@ def check_invites(page, api):
     expect(invite).to_have_count(0)
     page.locator("#team21").select_option("fixture-team")
     expect(invite).to_have_value(INVITE_CODE)
+    open_tools()
     page.get_by_role("button", name="招待を取消").click()
     expect(page.get_by_text("招待を取り消せませんでした。", exact=False)).to_be_visible()
     # 取消の結果が未確認の間は、再読み込みしてもコードを再表示しない（取り違えを防ぐ安全側の挙動）。
@@ -881,6 +886,7 @@ def check_invites(page, api):
     page.locator("#refresh21").click()
     expect(invite).to_have_count(0)
     api.revoke_denied = False
+    open_tools()
     page.get_by_role("button", name="招待を取消").click()
     expect(page.get_by_text("招待コードを取り消しました。", exact=True)).to_be_visible()
     expect(invite).to_have_count(0)

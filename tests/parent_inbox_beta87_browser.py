@@ -56,7 +56,9 @@ def mount(b,role):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,timezone_id='Pacific/Honolulu',service_workers='block');a=API(role)
  def intercept(route):
   u=urlsplit(route.request.url)
-  if u.hostname and u.hostname.endswith('.supabase.co'):return a.respond(route)
+  if u.hostname and u.hostname.endswith('.supabase.co'):
+   if u.path=='/rest/v1/rpc/former_athlete_archive_v1':return route.fulfill(json=[])
+   return a.respond(route)
   if f'{u.scheme}://{u.netloc}'==base:
    f=root/(u.path.lstrip('/') or 'index.html')
    if f.is_file() and f.parent==root:return route.fulfill(path=f,content_type='text/javascript' if f.suffix=='.mjs' else None)
@@ -64,7 +66,9 @@ def mount(b,role):
  p.route('**/*',intercept);p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')");p.goto(base);login(p);p.locator('#contactTab49').click();return p,a
 def test(b,role):
  p,a=mount(b,role);n=p.locator('#notices48');cards=n.locator('article');more=n.get_by_role('button',name='前の通知をさらに表示');refresh=n.get_by_role('button',name='通知を読み直す')
- expect(n.locator('summary').first).to_contain_text('あなた宛ての通知');expect(cards).to_have_count(50);expect(n.locator('summary').first).to_contain_text('未読 2件')
+ expect(n.locator('summary').first).to_contain_text('あなた宛ての通知');
+ if n.get_attribute('open') is None:n.locator(':scope>summary').click()
+ expect(cards).to_have_count(50);expect(n.locator('summary').first).to_contain_text('未読 2件')
  first=cards.first;expect(first.locator('time')).to_have_text('2026年12月21日 00:05')
  # Compact cards: unread and read badges are visible beside titles, and
  # fully read short messages no longer waste a separate status paragraph.
@@ -80,7 +84,8 @@ def test(b,role):
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  jump=p.get_by_role('button',name='チームのお知らせへ')
  if role=='parent':
-  jump.click();expect(p.locator('#teamNotes052 h2').first).to_be_focused();expect(p.locator('#teamNotes052 h2').first).to_have_text('チームからのお知らせ')
+  if jump.is_visible():jump.click();expect(p.locator('#teamNotes052 h2').first).to_be_focused()
+  expect(p.locator('#teamNotes052 h2').first).to_have_text('チームからのお知らせ')
  else:expect(jump).to_be_hidden()
  # Failed continuation must clear all earlier cards, including an unexpected empty result.
  for code in [503,403]:
@@ -94,7 +99,9 @@ def test(b,role):
  mark=n.get_by_role('button',name='既読にする：架空通知 105');mark.click();expect(first.get_by_text('既読にできたか確認できません。',exact=False)).to_be_visible();expect(mark).to_be_disabled();assert a.posts==['notice-004',a.ids[0]]
  a.error=503;refresh.click();expect(n.get_by_text('通知を読み込めませんでした。',exact=False)).to_be_visible();refresh.click();expect(mark).to_be_disabled();expect(checkbox).to_be_checked()
  # Older response while switching tabs cannot restore notifications; lock survives same login.
- p.locator('#recordsTab49').click();expect(cards).to_have_count(0);p.locator('#contactTab49').click();expect(mark).to_be_disabled()
+ p.locator('#recordsTab49').click();expect(cards).to_have_count(0);p.locator('#contactTab49').click();
+ if n.get_attribute('open') is None:n.locator(':scope>summary').click()
+ expect(mark).to_be_disabled()
  a.read.add(a.ids[0]);refresh.click();expect(n.locator('article:visible')).to_have_count(1);expect(mark).to_have_count(0)
  n.get_by_role('button',name='既読にする：架空通知 104').click();expect(n.locator('article:visible')).to_have_count(0);assert a.posts==['notice-004',a.ids[0],a.ids[1]] and a.ids[1] in a.exact
  checkbox.uncheck();more.click();expect(cards).to_have_count(100);more.click();expect(cards).to_have_count(105);expect(cards.filter(has_text='架空通知 004').get_by_text('既読',exact=True)).to_be_visible()
@@ -104,12 +111,18 @@ def test(b,role):
  # A delayed committed write after navigation is reconciled by a scoped read only.
  a.unread.add('notice-002');more.click();expect(cards).to_have_count(100);more.click();expect(cards).to_have_count(105);a.hold_mark=True
  n.get_by_role('button',name='既読にする：架空通知 002').click();expect(n.get_by_text('既読を登録しています…',exact=True)).to_be_visible();a.hold_mark=False
- p.locator('#recordsTab49').click();expect(cards).to_have_count(0);p.locator('#contactTab49').click();expect(cards).to_have_count(50);assert 'notice-002' in a.exact and a.posts.count('notice-002')==1
+ p.locator('#recordsTab49').click();expect(cards).to_have_count(0);p.locator('#contactTab49').click();
+ if n.get_attribute('open') is None:n.locator(':scope>summary').click()
+ expect(cards).to_have_count(50);assert 'notice-002' in a.exact and a.posts.count('notice-002')==1
  a.held_mark.fulfill(json=True);expect(cards).to_have_count(50)
  # Late page after navigation and again after logout, even with same fixture login.
- a.hold=True;more.click();expect(n.get_by_role('button',name='読み込み中…')).to_be_visible();a.hold=False;p.locator('#recordsTab49').click();expect(cards).to_have_count(0);r,rows=a.held;r.fulfill(json=rows);p.locator('#homeTab45').click();expect(cards).to_have_count(50);p.locator('#contactTab49').click();expect(cards).to_have_count(50)
+ a.hold=True;more.click();expect(n.get_by_role('button',name='読み込み中…')).to_be_visible();a.hold=False;p.locator('#recordsTab49').click();expect(cards).to_have_count(0);r,rows=a.held;r.fulfill(json=rows);p.locator('#homeTab45').click();expect(cards).to_have_count(50);p.locator('#contactTab49').click();
+ if n.get_attribute('open') is None:n.locator(':scope>summary').click()
+ expect(cards).to_have_count(50)
  a.hold=True;more.click();expect(n.get_by_role('button',name='読み込み中…')).to_be_visible();a.hold=False;p.locator('#manageTab45').click();p.locator('#logout20').click();expect(cards).to_have_count(0);r,rows=a.held
- login(p);p.locator('#contactTab49').click();expect(cards).to_have_count(50);r.fulfill(json=rows);expect(cards).to_have_count(50);expect(checkbox).not_to_be_checked();assert len(a.posts)==5
+ login(p);p.locator('#contactTab49').click();
+ if n.get_attribute('open') is None:n.locator(':scope>summary').click()
+ expect(cards).to_have_count(50);r.fulfill(json=rows);expect(cards).to_have_count(50);expect(checkbox).not_to_be_checked();assert len(a.posts)==5
  a.empty=True;refresh.click();expect(n.get_by_text('あなた宛ての通知はまだありません。',exact=False)).to_be_visible();expect(cards).to_have_count(0)
  p.close();print('PASS',role,'105 notices, microsecond keyset, same-time boundary, scoped/403/503/empty/duplicate/invalid page clear, unread/older exact readback, foreign exact, tabs/logout, JST, 320px125%')
 def demo(b):

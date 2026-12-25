@@ -51,6 +51,9 @@ def main():
                                 route.fulfill(status=503, json={})
                             else:
                                 route.fulfill(json=[])
+                        elif url.path == "/rest/v1/rpc/former_athlete_archive_v1":
+                            assert route.request.method == "POST" and route.request.post_data_json.get("p_kind") == "profiles"
+                            route.fulfill(json=[])
                         elif url.path == "/rest/v1/rpc/accept_invite":
                             assert route.request.method == "POST" and state in ("unlinked", "module unavailable")
                             code = route.request.post_data_json["p_code"]
