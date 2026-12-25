@@ -59,7 +59,10 @@ def run(b,role):
  else:
   assert not quick.get_by_role('button',name='月謝の確認',exact=True).count()
   quick.get_by_role('button',name='出欠管理',exact=True).click();expect(page.locator('#events46')).to_be_visible()
-  page.locator('#homeTab45').click();quick.get_by_role('button',name='自己ベストを入力',exact=True).click();expect(page.locator('#development038')).to_have_attribute('open','')
+  page.locator('#homeTab45').click();quick.get_by_role('button',name='自己ベストを入力',exact=True).click()
+  if page.locator('#developmentUnify166').count():
+   expect(page.locator('#competition56')).to_have_attribute('open','');expect(page.locator('#development038')).not_to_have_attribute('open','')
+  else:expect(page.locator('#development038')).to_have_attribute('open','')
  page.locator('#homeTab45').click();quick.get_by_role('button',name='チームからの連絡',exact=True).click();expect(page.locator('#contactTab49')).to_have_attribute('aria-pressed','true')
  page.locator('#logout20').click();expect(page.locator('#login20')).to_be_visible()
  expect(quick.locator('button')).to_have_count(0);expect(quick).to_be_hidden()

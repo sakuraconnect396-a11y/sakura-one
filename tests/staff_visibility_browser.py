@@ -13,6 +13,9 @@ class StaffApi(DiaryCalendarAPI):
         req=route.request;u=urlsplit(req.url)
         if u.path=='/rest/v1/team_members' and self.role in ('staff','unknown','former','failure'):
             return route.fulfill(json=[{'role':'athlete','teams':None}] if self.role=='former' else [])
+        if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+            assert req.method=='POST' and req.post_data_json['p_kind']=='profiles'
+            return route.fulfill(json=[])
         if u.path=='/rest/v1/staff_permissions_040':
             assert req.method=='GET' and parse_qs(u.query).get('user_id')==['eq.fixture-user']
             self.staff_reads.append('permissions')
