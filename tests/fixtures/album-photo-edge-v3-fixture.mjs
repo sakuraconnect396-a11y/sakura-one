@@ -10,7 +10,7 @@ const photo=new Uint8Array(jpeg.encode({width:3,height:2,data:new Uint8Array(24)
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const js=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 export function fixture(){
- const f={puts:0,deletes:0,gets:0,requests:[],active:true,parent:true,gate:true,rate:true,version:'DISABLED',lostPut:false,lostDelete:false,denyAfterGet:false,tamper:false,changeVersion:false,changeMetadata:false,rows:new Map(),objects:new Map(),created:[],n:301};
+ const f={puts:0,deletes:0,gets:0,requests:[],active:true,parent:true,gate:true,rate:true,version:'DISABLED',lostPut:false,lostDelete:false,denyAfterGet:false,tamper:false,changeVersion:false,changeMetadata:false,rows:new Map(),objects:new Map(),created:[],createRequests:new Map(),createCalls:[],lostCreate:false,n:301};
  function lookup(mid,t,al){const x=f.rows.get(mid);return x&&x.team===t&&x.album===al?x:null}
  function metadata(m){const o=f.objects.get(m.path);return o&&o.version===m.version&&o.bytes.length===m.size?{id:m.id,team:m.team,album:m.album,path:m.path,object_version:o.version,byte_size:m.size,sha256:m.sha}:null}
  async function mock(url,opt){
@@ -28,7 +28,12 @@ export function fixture(){
    if(op==='ready')return js({available:true,canManage:manage});
    if(op==='rate')return js(f.rate);
    if(op==='albums')return js(f.created);
-   if(op==='create'){const x={id:album,team_id:team,title:args.title,created_at:'2026-12-25T00:00:00Z'};if(!f.created.length)f.created.push(x);return js(x)}
+   if(op==='create'){
+    f.createCalls.push({requestId:args.requestId,title:args.title});let x=f.createRequests.get(args.requestId);
+    if(x&&x.title!==args.title)return js({},403);
+    if(!x){x={id:f.created.length?id(701+f.created.length):album,team_id:team,title:args.title,created_at:'2026-12-25T00:00:00Z'};f.createRequests.set(args.requestId,x);f.created.push(x)}
+    if(f.lostCreate)throw Error('create ACK lost');return js(x)
+   }
    if(al!==album)return js({},403);
    if(op==='capacity')return js({remaining:26214400});
    if(op==='list')return js({rows:[...f.rows.values()].filter(x=>x.state==='ready').map(x=>({id:x.id,team_id:team,album_id:album,media_type:'photo',file_size:x.size,created_at:'2026-12-25T00:00:00Z'})),next:null});

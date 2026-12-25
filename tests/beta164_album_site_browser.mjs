@@ -1,20 +1,22 @@
 // Exact authenticated site entrypoint -> reviewed candidate Edge -> mock provider.
 // All network intercepted. No real account, team, photo or Storage operation.
-import {chromium} from './reflection-052/node_modules/playwright/index.mjs';
+import {chromium,webkit} from './reflection-052/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {fixture,posted,APP as mockApp,API as mockAPI,PUBLIC,team,coach,athlete,parent,id,token} from './fixtures/album-photo-edge-v3-fixture.mjs';
 const root=resolve(process.argv[2]),origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site',api='https://ueyiqauadzsghsvwchhj.supabase.co',other=id(995);
 const html=await readFile(join(root,'index.html'),'utf8'),key=html.match(/const key='([^']+)'/)[1];
-const browser=await chromium.launch({executablePath:process.env.SAKURA_TEST_CHROMIUM});
+const engine=process.env.SAKURA_TEST_BROWSER==='webkit'?'webkit':'chromium',ack=process.env.SAKURA_ALBUM_CREATE_ACK||'';
+const browser=await (engine==='webkit'?webkit:chromium).launch(engine==='chromium'?{executablePath:process.env.SAKURA_TEST_CHROMIUM}:{});
 try{
- for(const role of ['coach','athlete','parent']){
-  const f=fixture(),actor={coach,athlete,parent}[role],auth=token(actor),calls=[];
+ for(const role of ack==='baseline'?['coach']:['coach','athlete','parent']){
+  const f=fixture(),actor={coach,athlete,parent}[role],auth=token(actor),calls=[];let membershipRevoked=false,inviteHeld=null,holdInvite=false;
   if(role!=='coach'){await f.call('create',{team,title:'架空大会',requestId:id(500)});await posted(f)}
   const p=await browser.newPage({viewport:{width:320,height:780},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.log('page error',e.message));
   await p.addInitScript(()=>{document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%');let hidden=false;Object.defineProperty(document,'hidden',{get:()=>hidden,configurable:true});window.setFixtureHidden=v=>{hidden=v;document.dispatchEvent(new Event('visibilitychange'))}});
+  if(engine==='webkit')await p.addInitScript(`const original=fetch.bind(window);window.fetch=async(url,opt)=>{if(typeof url==='string'&&url.startsWith('${api}/functions/v1/album-photos-v3/upload')&&opt?.body instanceof Blob)opt={...opt,body:await opt.body.arrayBuffer()};return original(url,opt)}`);
   await p.route('**/*',async r=>{
    const req=r.request(),u=new URL(req.url());
    if(u.protocol==='blob:')return r.continue();
@@ -34,7 +36,8 @@ try{
    let data=[];
    if(u.pathname==='/auth/v1/token')data={access_token:auth,user:{id:actor,email:'fixture@example.invalid'}};
    else if(u.pathname==='/auth/v1/logout')return r.fulfill({status:204});
-   else if(u.pathname==='/rest/v1/team_members')data=[{role,teams:{id:team,name:'架空チーム'}},...(role==='coach'?[{role,teams:{id:other,name:'別の架空チーム'}}]:[])];
+   else if(u.pathname.endsWith('/accept_invite')&&holdInvite){inviteHeld=r;return;}
+   else if(u.pathname==='/rest/v1/team_members')data=membershipRevoked?[]:[{role,teams:{id:team,name:'架空チーム'}},...(role==='coach'?[{role,teams:{id:other,name:'別の架空チーム'}}]:[])];
    else if(u.pathname==='/rest/v1/teams'&&u.searchParams.get('select')==='id,direct_chat_enabled')data=[{id:u.searchParams.get('id').slice(3),direct_chat_enabled:true}];
    else if(u.pathname.endsWith('/get_chat_dispatch_receipt_v1'))data=false;
    else if(u.pathname.endsWith('/get_chat_unread_total_v1'))data=0;
@@ -59,7 +62,25 @@ try{
   if(role==='coach'){
    await body.getByText('アルバムはまだありません。',{exact:true}).waitFor().catch(async e=>{console.log('body',await body.innerText(),'calls',calls,'fixture',f.requests);throw e});
    await body.getByText('新しいアルバムを作る',{exact:true}).click();await body.getByLabel('アルバム名（大会・合宿など）').fill('架空大会');
-   await body.getByRole('button',{name:'アルバムを作成',exact:true}).click();await body.getByText('写真はまだありません。',{exact:true}).waitFor();
+   if(ack)f.lostCreate=true;
+   await body.getByRole('button',{name:'アルバムを作成',exact:true}).click();
+   if(ack){
+    await body.getByText('作成結果を確認できません。再作成せず、更新してください。',{exact:true}).waitFor();
+    assert.equal(f.created.length,1);assert.equal(f.createCalls.length,1);f.lostCreate=false;
+    await p.locator('#recordsTab49').click();await p.locator('#contactTab49').click();await details.waitFor();
+    await details.locator(':scope > summary').click();
+    if(ack==='baseline'){
+     await body.getByText('新しいアルバムを作る',{exact:true}).click();await body.getByLabel('アルバム名（大会・合宿など）').fill('架空大会');
+     await body.getByRole('button',{name:'アルバムを作成',exact:true}).click();await p.waitForFunction(()=>document.querySelector('#albumPhoto162Body select[aria-label="アルバム"]')?.options.length===2);
+     assert.equal(f.created.length,2);assert.notEqual(f.createCalls[0].requestId,f.createCalls[1].requestId);console.log('BASELINE reproduced two albums after lost ACK + tab navigation');await p.close();continue;
+    }
+    await body.getByRole('button',{name:'同じ内容で再試行',exact:true}).waitFor();
+    assert.equal(await body.getByText('新しいアルバムを作る',{exact:true}).isVisible(),false);
+    await body.getByRole('button',{name:'同じ内容で再試行',exact:true}).click();
+    await body.getByText('写真はまだありません。',{exact:true}).waitFor();assert.deepEqual(f.createCalls[0],f.createCalls[1]);assert.equal(f.created.length,1);
+    await body.getByText('新しいアルバムを作る',{exact:true}).waitFor();console.log('PASS lost create ACK, same request after tab navigation, one album');
+   }
+   await body.getByText('写真はまだありません。',{exact:true}).waitFor();
    // Generate a real synthetic PNG through browser canvas rather than use actual photo.
    const bytes=Buffer.from(await p.evaluate(()=>{const c=document.createElement('canvas');c.width=100;c.height=80;const x=c.getContext('2d');x.fillStyle='#a82558';x.fillRect(0,0,100,80);return c.toDataURL('image/png').split(',')[1]}),'base64');
    await body.locator('input[type=file]').setInputFiles([{name:'synthetic1.png',mimeType:'image/png',buffer:bytes},{name:'synthetic2.png',mimeType:'image/png',buffer:bytes}]);
@@ -85,6 +106,19 @@ try{
   await details.waitFor();assert.equal(await details.evaluate(x=>x.open),false);assert.equal(calls.length,count);
   await details.locator(':scope > summary').click();await body.getByText('1〜1枚目',{exact:true}).waitFor();
   assert(await p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'));
+  if(ack==='fixed'){
+   await p.locator('#manageTab45').click();holdInvite=true;
+   await p.locator('#code22').fill(id(999));await p.locator('#join22 button').click();
+   for(let i=0;i<50&&!inviteHeld;i++)await p.waitForTimeout(50);assert(inviteHeld);
+   await p.locator('#contactTab49').click();await details.waitFor();await details.locator(':scope > summary').click();await body.getByText('1〜1枚目',{exact:true}).waitFor();
+   membershipRevoked=true;f.active=false;const oldCount=calls.length;
+   await inviteHeld.fulfill({json:true});
+   await p.waitForFunction(()=>document.querySelector('#albumPhoto162Body').childElementCount===0);
+   await p.locator('#status20[data-auth-ready=true]').waitFor({state:'attached'});
+   assert.equal(await details.isVisible(),false);assert.equal(await body.locator('img').count(),0);
+   await p.locator('#contactTab49').click();assert.equal(await details.isVisible(),false);assert.equal(calls.length,oldCount);
+   console.log('PASS membership refresh clears photos and prevents reopening',role);
+  }
   await p.locator('#manageTab45').click();await p.locator('#logout20').click();assert.equal(await body.innerHTML(),'');
   if(role!=='coach')assert(!calls.some(x=>['create','upload','remove'].includes(x)));
   console.log('PASS exact beta site album candidate',role);await p.close();
