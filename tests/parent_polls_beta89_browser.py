@@ -135,7 +135,8 @@ def demo(b):
   n.get_by_role('button',name='続きの投票を表示').click();expect(n.locator('article')).to_have_count(60)
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  p.close()
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
-  test(b);role(b,'athlete');role(b,'coach');demo(b)
-print('PASS nonparent and demo')
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
+   test(b);role(b,'athlete');role(b,'coach');demo(b)
+ print('PASS nonparent and demo')
