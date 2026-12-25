@@ -15,7 +15,7 @@ const origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site';
 try{
  await cp(source,out,{recursive:true});
  const p=join(out,'index.html');let html=await readFile(p,'utf8');
- const whiteChat=html.includes('id="recordsChatFix162"');const compactChat=html.includes('id="chatReadability161"');const contactCandidate=html.includes('id="contactQuickV1"');const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
+ const pinkTheme=html.includes('id="pinkTheme163"');const whiteChat=html.includes('id="recordsChatFix162"');const compactChat=html.includes('id="chatReadability161"');const contactCandidate=html.includes('id="contactQuickV1"');const rosterCandidate=html.includes('chat-recipient-roster-v1');const senderCandidate=html.includes('chat-push-sender-setup-v1');
  assert.ok(html.includes("location.origin==='https://sakura-one-beta.sproutingchicory65.chatgpt.site'&&base==='https://ueyiqauadzsghsvwchhj.supabase.co'"));
  // All external HTTP is intercepted;
  // no session, user account, receipt or real message is sent to any backend.
@@ -196,7 +196,7 @@ try{
      for(const selector of ['.chatTitle161','.chatHistoryTop161']){
       const node=panel.locator(selector);await node.waitFor();
       const style=await node.evaluate(x=>({bg:getComputedStyle(x).backgroundColor,position:getComputedStyle(x).position,tag:x.tagName}));
-      assert.equal(style.bg,'rgba(0, 0, 0, 0)');assert.equal(style.position,'static');assert.equal(style.tag,'DIV');
+      assert.equal(style.bg,pinkTheme?'rgb(250, 233, 241)':'rgba(0, 0, 0, 0)');assert.equal(style.position,'static');assert.equal(style.tag,'DIV');
      }
     }
     const compact=panel.locator('details.chatSetting161');if(compactChat&&await compact.count())await compact.locator('.chatSettingBadge161').getByText(on?'ON':'OFF',{exact:true}).waitFor();

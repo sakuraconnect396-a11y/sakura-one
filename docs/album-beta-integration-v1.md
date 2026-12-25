@@ -76,3 +76,8 @@ The isolated session adapter accepts an authenticated Supabase client and a trus
 
 ### 09:01 実βの初期OFF migration適用済み（再適用禁止）
 専用βプロジェクト ueyiqauadzsghsvwchhj で fresh before 43/371/0一致を再読取後に `album_photo_guarded_beta_v3` を適用成功。事後catalog **43:fbb8b98d12e9d9db87035a6a8a0a3340 / 371:30da79c1292ff48991ebb5f1d2350668 / 72:8a55b09e0e00f2150bca3823918b5afe** 完全一致。bucket2（既存ノート＋新private album）、album_objects=0、enabled=false、albums/media/months/actors全0、実ロール負sentinel同一transaction成功。実ユーザー、旧データ、通常公開版、課金を変えていない。写真アルバムはまだ実使用OFF、次はβ162を起点とした安全なUIと実Storage/Authのテスト、ONの権限範囲確認。実PCバックアップ未確認で、既存の実Authや実写真未テスト。既存ローカル試作を削除しない。**このmigrationを再実行しない**。
+
+### 09:13 β163配色上のβ164アルバムUI候補・隔離実入口合格
+- `scripts/prepare_beta164_album_hub_v1.py` β163 exactから連絡タブに「チームアルバム（写真）」折畳候補。実βorigin/project固定・権限集合/uid/token/revision/tab/team/hidden check、明示open時だけdynamic import、close/leave/team switch/logout/pagehide/visibilityで破棄・旧画像を見せない。4 reviewed modules、端末画像正規化、1回5枚・2列、コーチだけ作成/複数アップロード/削除、選手と保護者読み取り、既存ローカル試作/ノート/SWは維持。候補index SHA 44614d9b1554b5c9f550388f2a67c1666f4cf3e2520bcae05c6691b4b87ab658。
+- `tests/beta164_album_site_browser.mjs`：実βHTML login→連絡→album、全HTTP route interception。actual Edge候補呼出→mock Auth/Storage/SQL fixture。gate OFF時書込不可、coach架空アルバム作成/ブラウザCanvas由来PNG2枚→実candidate JPEG normalize→一覧/拡大/削除、別チーム拒否、親/選手閲覧のみ、非表示/再表示/閉鎖/別tab/logout、320px125%横はみ出しなし3role PASS。実環境に一切fixtureを送っていない。
+- 実β163は配色UIのみ公開、album UI候補β164未公開・gate OFF。実β専用DB/Edge接続済、実PC backup/実Storage・実Authの指定架空テスト範囲、実機/利用開始確認が残る。保留せず可能な検証を進めるが、実選手・保護者データを使った自動試験をしない。
