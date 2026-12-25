@@ -82,6 +82,7 @@ def run(b,role):
  p.locator('#contactTab49').click();expect(cards).to_have_count(3 if role=='coach' else 2)
  if role=='coach':expect(compose).not_to_have_attribute('open','')
  p.locator('#logout20').click();expect(n).to_have_count(0);p.close();print('PASS',role,'collapsed compose, scoped history, received/sent, exact unread and no live sends, 320px125%',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for r in ['coach','athlete','parent']:run(b,r)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for r in ['coach','athlete','parent']:run(b,r)
