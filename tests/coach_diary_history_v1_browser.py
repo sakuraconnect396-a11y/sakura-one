@@ -88,7 +88,7 @@ def mount(b,role='coach'):
  p.route('**/*',route);p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')")
  p.goto(base);login(p);return p,a
 def panel(p,name):
- card=p.locator('#list21 > section > div > .item').filter(has_text=name)
+ card=p.locator('#list21 .rosterCard158, #list21 > section > div > .item').filter(has_text=name)
  card.get_by_text('個別練習・記録',exact=True).click();return card.locator('[data-coach-individual-v1]')
 def coach(b):
  p,a=mount(b);p.locator('#adminTab51').click();n=panel(p,'架空 Ａ');cards=n.locator('.coach-diary-history-card-v1');more=n.get_by_role('button',name='以前の日誌を30件表示');refresh=n.get_by_role('button',name='日誌を再取得')
