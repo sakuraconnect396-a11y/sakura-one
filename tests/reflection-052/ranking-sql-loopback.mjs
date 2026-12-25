@@ -10,6 +10,7 @@ const teams={'fixture-team':u(1),'fixture-other-team':u(2)};
 const persons={a:u(11),sibling:u(12),c:u(13),d:u(14)};
 const actors={coach:u(3),athlete:u(21),parent:u(4),outside:u(5),sibling:u(22),c:u(23),d:u(24),anonymous:null};
 const team=teams['fixture-team'],metric=u(31);
+const aliasMode=process.env.SAKURA_RANK_ALIAS192??'';
 await db.exec(src('tests/ranking_fixture.sql'));
 await db.exec(`alter table athletes add column competition_category text;
 alter table competition_records add column wind numeric;
@@ -34,10 +35,12 @@ for(const [i,k] of Object.keys(persons).entries()){
  await db.query("insert into team_members values($1,$2,'athlete')",[team,actor]);
  await db.query("insert into training_logs(team_id,athlete_id,log_date,distance_km,id) values($1,$2,'2026-12-02',$3,$4)",[team,a,8+i,log]);
  await db.query('insert into training_metric_values values($1,$2,$3,$4,$5)',[team,a,log,metric,15+i]);
- await db.query("insert into competition_records(team_id,athlete_id,event,result_value,result_unit,competition_date,approval_status,official,wind) values($1,$2,'1500m',$3,'seconds','2026-12-02','approved',true,0)",[team,a,240+i]);
+ await db.query("insert into competition_records(team_id,athlete_id,event,result_value,result_unit,competition_date,approval_status,official,wind) values($1,$2,$3,$4,'seconds','2026-12-02','approved',true,0)",[team,a,aliasMode?['１５００Ｍ','1500','1500m','1500.'][i]:'1500m',240+i]);
+ if(aliasMode&&i===0)await db.query("insert into competition_records(team_id,athlete_id,event,result_value,result_unit,competition_date,approval_status,official,wind) values($1,$2,'1500',$3,'seconds','2026-12-03','approved',true,0)",[team,a,239]);
 }
 await db.query('insert into parent_links values($1,$2,$3),($1,$4,$3)',[team,persons.a,actors.parent,persons.sibling]);
 await db.exec(src('drafts/team_ranking_visibility_v1.sql'));
+if(aliasMode==='candidate')await db.exec(src('drafts/ranking_event_alias_192_review.sql'));
 const funcs={
  ranking_read_settings_v1:['t'],
  ranking_set_visibility_v1:['t','k','v'],
