@@ -40,8 +40,12 @@ class API(DiaryCalendarAPI):
    return r.fulfill(json=len(ids))
   if u.path=='/rest/v1/event_attendance' and m=='GET':
    if 'event_id' in q and q['event_id'][0][3:] in s.events:
-    id=q['event_id'][0][3:];assert self.role=='coach' and q['team_id']==['eq.fixture-team']
-    rows=[dict(team_id='fixture-team',event_id=id,athlete_id=a,status='attending',reason=None,athletes=dict(name='架空'+a,status='active')) for a in sorted(s.rosters[id])]
+    id=q['event_id'][0][3:];assert q['team_id']==['eq.fixture-team']
+    if self.role=='coach':assert 'athlete_id' not in q;who=None
+    else:
+     assert q.get('select')==['team_id,event_id,athlete_id,status']
+     who=q['athlete_id'][0][3:];assert who in ('a','sibling')
+    rows=[dict(team_id='fixture-team',event_id=id,athlete_id=a,status='attending',reason=None,athletes=dict(name='架空'+a,status='active')) for a in sorted(s.rosters[id]) if who is None or a==who]
     return r.fulfill(json=rows)
    if self.role in ('athlete','parent') and q.get('team_events.attendance_required')==['eq.true']:
     who=q['athlete_id'][0][3:];return r.fulfill(json=[dict(event_id=i,athlete_id=who,team_id='fixture-team',status='attending',reason=None,updated_at='2026-12-11T00:00:00Z',team_events=e) for i,e in s.events.items() if who in s.rosters[i]])

@@ -44,6 +44,12 @@ class DiaryCalendarAPI(TrainingApi):
             return route.fulfill(json=[{'id':'jog','field':'diary_fatigue','numeric_value':6},{'id':'jog','field':'diary_sleep','numeric_value':7},
                 {'id':'jog','field':'diary_condition','numeric_value':0},{'id':'jog','field':'weight','numeric_value':49},
                 {'id':'cross','field':'diary_fatigue','numeric_value':10}])
+        if u.path=='/rest/v1/event_attendance' and parse_qs(u.query).get('select')==['team_id,event_id,athlete_id,status']:
+            q=parse_qs(u.query);assert req.method=='GET' and q.get('event_id') and q.get('team_id')==['eq.fixture-team']
+            if self.role=='coach':assert 'athlete_id' not in q
+            else:assert q.get('athlete_id') in (['eq.a'],['eq.sibling'])
+            id=q['event_id'][0][3:]
+            return route.fulfill(json=[dict(team_id='fixture-team',event_id=id,athlete_id='a',status='attending')] if id=='competition' and q.get('athlete_id')!=['eq.sibling'] else [])
         if u.path=='/rest/v1/team_events' and req.method=='GET':
             q=parse_qs(u.query)
             if 'calendar_discipline' in q.get('select',[''])[0] and q.get('team_id')==['eq.fixture-team']:
