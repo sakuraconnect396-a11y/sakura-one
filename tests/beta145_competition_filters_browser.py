@@ -41,6 +41,12 @@ def run(b,role):
  expect(panel.locator('.pb145-card')).to_have_count(2)
  expect(panel.locator('.pb145-card').filter(has_text='800m')).to_contain_text('2:00.00')
  expect(panel.locator('.pb145-card').filter(has_text='走幅跳')).to_contain_text('4.80 m')
+ growth=panel.locator('.competitionGrowth165')
+ if growth.count():
+  expect(growth).to_have_js_property('open',False);expect(growth.locator('svg')).to_be_hidden()
+  growth.locator(':scope>summary').click();expect(growth.locator('svg')).to_be_visible()
+  growth.get_by_label('成長推移の種目').select_option(index=1);expect(growth.locator('svg')).to_be_visible()
+  growth.locator(':scope>summary').click();expect(growth.locator('svg')).to_be_hidden()
  before=len(a.reads);event=panel.get_by_label('記録の種目');status=panel.get_by_label('承認状況で絞り込む')
  status.select_option('pending');expect(vis).to_have_count(1);expect(vis.first).to_have_attribute('data-competition-record','pending')
  assert len(a.reads)==before

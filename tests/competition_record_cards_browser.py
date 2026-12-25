@@ -79,13 +79,15 @@ def check(b,role):
   expect(panel.locator('[data-competition-record="pending"]').get_by_role('button',name='承認',exact=True)).to_be_visible()
   # Ranking uses the same candidate eligibility: the invalid/too-windy/
   # pending/bad-date/withdrawn fixture records must not win.
+  menu=page.locator('#rankingMenuV1')
+  if menu.count() and not menu.evaluate('el=>el.open'):menu.locator(':scope > summary').click()
   rank=page.locator('#teamRanking68');rank.locator(':scope > summary').click()
   card=rank.locator('[data-ranking-card]').filter(has_text='架空ランキングA');expect(card).to_be_visible();expect(card.get_by_text('1位',exact=True)).to_be_visible();expect(card.get_by_text('12.33秒',exact=True)).to_be_visible()
   expect(rank.get_by_text('退会ランキング対象外',exact=False)).to_have_count(0)
  else:
   expect(panel.get_by_role('button',name='承認',exact=True)).to_have_count(0)
  if role=='parent':
-  expect(panel.get_by_role('heading',name='競技記録を登録')).to_have_count(0)
+  expect(panel.get_by_role('heading',name='競技記録を登録')).to_have_count(0);expect(panel.locator('.competitionEntry165')).to_have_count(0)
   page.locator('#member22 select[data-child-team="fixture-team"]').select_option('sibling')
   expect(page.locator('[data-competition-record="good"]')).to_have_count(0)
   child=page.locator('#member22 details').filter(has=page.locator('summary').filter(has_text='架空のとても長いお子さんの名前').filter(has_text='競技記録'))
@@ -93,7 +95,12 @@ def check(b,role):
   expect(child.get_by_text('別の架空選手の大会',exact=True)).to_be_visible()
   expect(child.get_by_text(long_name,exact=False)).to_have_count(0)
  elif role=='athlete':
-  expect(panel.get_by_role('heading',name='競技記録を登録')).to_be_visible()
+  compact=panel.locator('.competitionEntry165')
+  if compact.count():
+   expect(compact.locator(':scope>summary')).to_be_visible()
+   expect(compact.locator('form')).to_be_hidden()
+   compact.locator(':scope>summary').click();expect(compact.locator('form')).to_be_visible()
+  else:expect(panel.get_by_role('heading',name='競技記録を登録')).to_be_visible()
   panel.locator(':scope > summary').click();api.fail_history=True;panel.locator(':scope > summary').click()
   expect(panel.get_by_role('button',name='競技記録を読み直す')).to_be_visible()
   expect(panel.locator('[data-competition-record]')).to_have_count(0)

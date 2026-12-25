@@ -1,7 +1,7 @@
 """Synthetic 1003-person coach picker; no live data or mutations."""
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
-import os,sys
+import os,sys,re
 from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI,fixture
 root=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
@@ -40,7 +40,7 @@ def check(b,role):
  expect(panel.get_by_text('選手一覧をすべて取得できませんでした。')).to_be_visible()
  expect(search).to_be_disabled();expect(select).to_be_disabled();expect(select.locator('option')).to_have_count(0)
  panel.get_by_role('button',name='選手一覧を再取得').click()
- expect(panel.locator('#competitionAthleteCount56')).to_have_text('1,003名が一致（全1,003名）')
+ expect(panel.locator('#competitionAthleteCount56')).to_have_text(re.compile(r'1,003名(?:が一致|を表示)（全1,003名）'))
  expect(select.locator('option')).to_have_count(1004)
  search.fill('架空 a');expect(select.locator('option')).to_have_count(3);expect(select).to_have_value('')
  expect(select.locator('option')).to_have_text(['選手を選択','架空 Ａ（中1・800m）［同姓同名 1/2］','架空A（高2・1500m）［同姓同名 2/2］'])
@@ -51,7 +51,7 @@ def check(b,role):
  expect(panel.get_by_text('架空結果 eq.dup2',exact=True)).to_be_visible()
  count=len(api.hist)
  search.fill('ありません');expect(select).to_have_value('dup2');expect(select.locator('option')).to_have_count(2)
- expect(panel.locator('#competitionAthleteCount56')).to_contain_text('0名が一致')
+ expect(panel.locator('#competitionAthleteCount56')).to_contain_text(re.compile(r'0名(?:が一致|を表示)'))
  expect(panel.locator('#competitionAthleteCurrent56')).to_contain_text('選択は維持')
  expect(panel.get_by_text('架空結果 eq.dup2',exact=True)).to_be_visible();assert len(api.hist)==count
  search.fill('０００１');expect(select.locator('option')).to_have_count(3);expect(select).to_have_value('dup2')

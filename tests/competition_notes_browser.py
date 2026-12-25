@@ -60,11 +60,22 @@ def check(b,role,baseline=False):
   assert card.locator('[data-competition-note]').evaluate("e=>getComputedStyle(e).whiteSpace")== 'pre-wrap'
   expect(card.locator('img')).to_have_count(0);assert not p.evaluate('window.noteAttack')
   expect(panel.locator('[data-competition-record="blank"] [data-competition-note]')).to_have_count(0)
-  form=panel.locator('form').filter(has=p.get_by_role('heading',name='競技記録を登録'));expect(form).to_be_visible()
+  compact=panel.locator('.competitionEntry165')
+  if compact.count():
+   expect(compact).to_have_js_property('open',False);expect(compact.locator('form')).to_be_hidden()
+   compact.locator(':scope>summary').click();form=compact.locator('form')
+  else:form=panel.locator('form').filter(has=p.get_by_role('heading',name='競技記録を登録'))
+  expect(form).to_be_visible()
   form.locator('[name=name]').fill('新しい架空大会');form.locator('[name=event]').fill('800m');form.locator('[name=result]').fill('2:02.10')
   note=form.locator('[name=notes]');expect(note).to_have_attribute('maxlength','500');assert note.evaluate("e=>e.tagName")=='TEXTAREA';note.fill(NEW)
+  if compact.count():
+   compact.locator(':scope>summary').click();expect(form).to_be_hidden()
+   compact.locator(':scope>summary').click();expect(note).to_have_value(NEW)
   form.locator('button[type=submit]').click()
   verify=form.get_by_role('button',name='登録状況を確認する');expect(verify).to_be_visible();expect(note).to_have_value(NEW)
+  if compact.count():
+   compact.locator(':scope>summary').click();expect(compact.locator(':scope>summary')).to_contain_text('登録状況を確認')
+   compact.locator(':scope>summary').click();expect(note).to_have_value(NEW);expect(verify).to_be_visible()
   verify.click();expect(panel.get_by_text('新しい架空大会',exact=True)).to_be_visible()
   expect(panel.locator('[data-competition-record="'+api.writes[0]['id']+'"] [data-competition-note]')).to_have_text(NEW)
   assert len(api.writes)==1
