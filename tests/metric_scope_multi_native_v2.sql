@@ -1,0 +1,42 @@
+begin;
+create function pg_temp.id(n int) returns uuid language sql immutable as $$select ('77777777-7777-4777-8777-'||lpad(n::text,12,'0'))::uuid$$;
+create function pg_temp.ok(v boolean,why text) returns void language plpgsql as $$begin if v is distinct from true then raise exception 'FAIL %',why;end if;end$$;
+insert into auth.users(id) select pg_temp.id(n) from generate_series(1,4)n;
+insert into public.teams(id,name) values(pg_temp.id(101),'架空A'),(pg_temp.id(102),'架空B');
+insert into public.team_members(team_id,user_id,role) values(pg_temp.id(101),pg_temp.id(1),'coach'),(pg_temp.id(101),pg_temp.id(2),'athlete'),(pg_temp.id(101),pg_temp.id(3),'parent'),(pg_temp.id(102),pg_temp.id(4),'coach');
+insert into public.athletes(id,team_id,user_id,status,name,event) values(pg_temp.id(201),pg_temp.id(101),pg_temp.id(2),'active','架空A','800m.1500.');
+insert into public.parent_links(team_id,athlete_id,parent_user_id) values(pg_temp.id(101),pg_temp.id(201),pg_temp.id(3));
+insert into public.training_metric_definitions(id,team_id,label,unit,event_scope) values(pg_temp.id(301),pg_temp.id(101),'架空1500','回',array['1500m']), (pg_temp.id(302),pg_temp.id(101),'架空100','回',array['100m']), (pg_temp.id(303),pg_temp.id(101),'架空全体','回',array[]::text[]), (pg_temp.id(304),pg_temp.id(102),'別チーム','回',array['1500m']);
+insert into public.training_logs(id,team_id,athlete_id,log_date,detail) values(pg_temp.id(401),pg_temp.id(101),pg_temp.id(201),'2026-12-25','架空日誌');
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.id(2)::text,true);
+select pg_temp.ok(row_security_active('public.training_metric_values'),'native RLS active');
+insert into public.training_metric_values(team_id,athlete_id,log_id,metric_id,value) values(pg_temp.id(101),pg_temp.id(201),pg_temp.id(401),pg_temp.id(301),5),(pg_temp.id(101),pg_temp.id(201),pg_temp.id(401),pg_temp.id(303),2);
+do $$begin
+ begin insert into public.training_metric_values(team_id,athlete_id,log_id,metric_id,value) values(pg_temp.id(101),pg_temp.id(201),pg_temp.id(401),pg_temp.id(302),1);raise exception 'Unexpected scope' using errcode='XX000';
+ exception when raise_exception then if SQLERRM<>'Metric is not available for this athlete event' then raise;end if;end;
+end$$;
+reset role;
+-- Historical corrections retain UPDATE path even after scope changes, no INSERT rule expansion.
+update public.training_metric_definitions set event_scope=array['100m'] where id=pg_temp.id(301);
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.id(2)::text,true);
+update public.training_metric_values set value=6 where metric_id=pg_temp.id(301);
+select pg_temp.ok((select value from public.training_metric_values where metric_id=pg_temp.id(301))=6,'historical correction');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.id(3)::text,true);
+do $$begin
+ begin insert into public.training_metric_values(team_id,athlete_id,log_id,metric_id,value) values(pg_temp.id(101),pg_temp.id(201),pg_temp.id(401),pg_temp.id(302),1);raise exception 'Parent write succeeded' using errcode='XX000';
+ exception when insufficient_privilege or raise_exception then null;end;
+end$$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.id(4)::text,true);
+select pg_temp.ok(not exists(select 1 from public.training_metric_values),'cross-team values hidden');
+reset role;
+set local role anon;
+select pg_temp.ok(not has_function_privilege(current_user,'public.training_metric_scope_matches_v2(text,text[])','execute'),'anon helper denied');
+reset role;
+rollback;
+select 'PASS native active athlete matching, unmatched scope rejection, historical correction, parent/foreign/anon boundaries';

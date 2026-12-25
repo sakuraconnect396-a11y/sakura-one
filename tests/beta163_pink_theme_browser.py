@@ -16,7 +16,7 @@ with sync_playwright() as pw:
    for tab in ['homeTab45','scheduleTab49','recordsTab49','contactTab49','manageTab45']+(['adminTab51'] if role=='coach' else []):
     p.locator('#'+tab).click();expect(p.locator('#'+tab)).to_have_attribute('aria-pressed','true')
     pink(p.locator('#cloudNav49'))
-    targets={'homeTab45':['#notices48'],'scheduleTab49':['#seasonSchedule037'],'recordsTab49':['#development038'],'contactTab49':['#scopedChatV1','#chatPushPanelV1','#teamNotes052 .contactCard156'],'manageTab45':['#manage45>.item'],'adminTab51':['#locationAdmin58','#locationAdmin58>h2','#staffDashboard040 > summary','#list21 .rosterCard158']}
+    targets={'homeTab45':['#notices48'],'scheduleTab49':['#seasonSchedule037'],'recordsTab49':['#development038'],'contactTab49':['#scopedChatV1','#chatPushPanelV1','#teamNotes052 .contactCard156'],'manageTab45':['#manage45>.item'],'adminTab51':['#locationAdmin58','#locationAdmin58>:is(h2,summary)','#staffDashboard040 > summary','#list21 .rosterCard158']}
     for sel in targets[tab]:
      el=p.locator(sel+':visible').first;expect(el).to_be_visible();pink(el)
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(role,tab)

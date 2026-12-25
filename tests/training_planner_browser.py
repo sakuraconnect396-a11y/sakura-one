@@ -442,10 +442,10 @@ class TrainingApi:
                 return
             assert request.method == "GET"
             names = self.sites if parse_qs(url.query)["team_id"]==["eq.fixture-team"] else ["別チーム拠点"]
-            if parse_qs(url.query).get("select")==["team_id,id,name,is_active"]:
+            if parse_qs(url.query).get("select") in (["team_id,id,name,is_active"],["team_id,id,name,is_active,practice_days"]):
                 assert self.role=="coach"
                 team=parse_qs(url.query)["team_id"][0][3:]
-                route.fulfill(json=[dict(team_id=team,id=n,name=n,is_active=True) for n in names]);return
+                route.fulfill(json=[dict(team_id=team,id=n,name=n,is_active=True,practice_days=getattr(self,"weekdays",{}).get(n)) for n in names]);return
             route.fulfill(json=[dict(id=name, name=name, is_active=True,practice_days=getattr(self,"weekdays",{}).get(name)) for name in names])
         elif url.path == "/rest/v1/competition_records":
             filters = parse_qs(url.query)
