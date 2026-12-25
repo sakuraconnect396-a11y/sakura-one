@@ -81,3 +81,10 @@ The isolated session adapter accepts an authenticated Supabase client and a trus
 - `scripts/prepare_beta164_album_hub_v1.py` β163 exactから連絡タブに「チームアルバム（写真）」折畳候補。実βorigin/project固定・権限集合/uid/token/revision/tab/team/hidden check、明示open時だけdynamic import、close/leave/team switch/logout/pagehide/visibilityで破棄・旧画像を見せない。4 reviewed modules、端末画像正規化、1回5枚・2列、コーチだけ作成/複数アップロード/削除、選手と保護者読み取り、既存ローカル試作/ノート/SWは維持。候補index SHA 44614d9b1554b5c9f550388f2a67c1666f4cf3e2520bcae05c6691b4b87ab658。
 - `tests/beta164_album_site_browser.mjs`：実βHTML login→連絡→album、全HTTP route interception。actual Edge候補呼出→mock Auth/Storage/SQL fixture。gate OFF時書込不可、coach架空アルバム作成/ブラウザCanvas由来PNG2枚→実candidate JPEG normalize→一覧/拡大/削除、別チーム拒否、親/選手閲覧のみ、非表示/再表示/閉鎖/別tab/logout、320px125%横はみ出しなし3role PASS。実環境に一切fixtureを送っていない。
 - 実β163は配色UIのみ公開、album UI候補β164未公開・gate OFF。実β専用DB/Edge接続済、実PC backup/実Storage・実Authの指定架空テスト範囲、実機/利用開始確認が残る。保留せず可能な検証を進めるが、実選手・保護者データを使った自動試験をしない。
+
+### 09:16 初期利用開始/緊急停止の候補作成と隔離合格
+- 実β専用private bucketに匿名/公開anonでbucket metadataと架空存在しないobject pathのGETのみ（全400、実パス/画像/書込/一覧を使わず）。SQL実権限と4restrictive policyは既にguard確認済み。これは実ログイン書込の成功ではない。
+- `scripts/generate_album_photo_enable_v3.py` 初回利用だけのON SQL `drafts/album_photo_initial_enable_beta_20261225.sql` SHA d680fcc1ec07657274096ca8771ca68326fbc299e8271ca3776f7bb3e7a19021。緊急停止SQL `drafts/album_photo_emergency_disable_beta_20261225.sql` SHA d76d5cc8a091ffab829bc846312886d90a4ef5d687ad64a5b1a2b6ad4c3c2070。43/371/72 exact前後、初回空/OFFのみON、sessionless actor拒否、ACL確認、重複初期ON拒否。OFFは新しいgateのみ、画像や予約や履歴は消さない。コーチ・選手・親の実行権限は既存dispatcherで毎回再確認。実DBにはまだ両方未適用。
+- Native PG17.12 guarded full fictional pg_dump/restore、initial ON→duplicate拒否→OFF→既存架空album行があるとON拒否・OFFで保全→元dumpへのrestore、43/371/72の同一性/既存データhash、実効role/lifecycle/include previous rollback tests PASS。実PCバックアップの証明ではない。
+- 本人09:15「つぎいこう！」、09:16に最新PCバックアップの有無を一度だけ質問。確認待ちでも他の改善・リリース準備を継続する。実Auth・実Storageへの安全な投稿/削除検証は、本人が選ぶテスト範囲と新規の架空素材のみ。実選手や保護者の情報を勝手に試験に使用しない。β163公開中、β164 album UI候補合格・未公開、実gate OFF。
+- 09:17 本人バックアップ有無の回答「わからない」。現行の初期OFFを維持し、利用開始SQL/β164画面未公開、本人がPC確認できるまで再質問や催促を繰り返さない。ほかのβ改善・テストはそのまま続行。実β163の既存機能・画像データに変更なし。
