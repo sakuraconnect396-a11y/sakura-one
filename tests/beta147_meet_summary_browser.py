@@ -67,7 +67,7 @@ def run(b,role):
   expect(event.get_by_role('button',name='編集',exact=True)).to_have_count(0)
  summary('today').click();expect(event).not_to_have_attribute('open','')
  assert a.reads_meets==count
- expect(cal.locator('[data-log-date="2026-12-12"] i[data-kind=meet]')).to_have_count(0)
+ expect(cal.locator('[data-log-date="2026-12-12"] i[data-kind=meet]')).to_have_count(2)
  # Existing individual selection clears prior athlete rows, parent never sees personal rows.
  if role=='coach':
   cal.get_by_label('選手の表示').select_option('c')

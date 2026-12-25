@@ -179,11 +179,11 @@ def check_athlete(b,root,beta):
     expect(listing.locator('[data-day="2026-12-31"]')).to_contain_text('—')
     panel.get_by_role('button',name='日別一覧の今日へ').click()
     assert listing.evaluate("x=>[...x.children].find(y=>y.getBoundingClientRect().bottom>x.getBoundingClientRect().top+1)?.dataset.day")=='2026-12-11'
-    # Scheduled races are separated from the training grid, not removed from the account.
+    # The race overview stays separate, with the same events also marked on the calendar.
     meets=cal.locator('.athlete-meets-v1')
     expect(meets.get_by_role('heading',name='大会予定（3件）')).to_be_visible()
-    expect(cal.locator('[data-log-date="2026-12-12"] i[data-kind=meet]')).to_have_count(0)
-    expect(cal.locator('[data-log-date="2026-12-01"] i[data-kind=meet]')).to_have_count(0)
+    expect(cal.locator('[data-log-date="2026-12-12"] i[data-kind=meet]')).to_have_count(1)
+    expect(cal.locator('[data-log-date="2026-12-01"] i[data-kind=meet]')).to_have_count(1)
     expect(meets.locator('[data-meet-event="cross-month"] summary')).to_contain_text('月をまたぐ架空大会')
     expect(meets.locator('[data-meet-event="cancelled-race"] summary')).to_contain_text('中止')
     race=meets.locator('[data-meet-event="competition"]')
