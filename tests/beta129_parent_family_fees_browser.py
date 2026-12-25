@@ -57,7 +57,9 @@ def run(browser,role):
  api.mode='ok';api.hold=True
  with page.expect_request(lambda req: '/monthly_fees?' in req.url and parse_qs(urlsplit(req.url).query).get('athlete_id',[''])[0].startswith('in.')):
   detail.get_by_role('button',name='月謝の状況を更新',exact=True).click()
- expect(detail.get_by_text('月謝を読み込んでいます…')).to_be_visible()
+ if page.locator('style#parentFeePriority173').count():
+  expect(overview.get_by_text('家族の月謝を確認中…')).to_be_visible();expect(detail.locator('[data-fee-month]')).to_contain_text('19,000円')
+ else:expect(detail.get_by_text('月謝を読み込んでいます…')).to_be_visible()
  for _ in range(20):
   if api.family_held:break
   page.wait_for_timeout(50)
