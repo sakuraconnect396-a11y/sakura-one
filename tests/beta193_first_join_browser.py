@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 from beta177_invite_readback_browser import API,ORIGIN
 from training_planner_browser import INVITE_CODE,TEST_TIME,login
-ROOT=Path(sys.argv[1]).resolve();candidate='（更新193）' in (ROOT/'index.html').read_text()
+ROOT=Path(sys.argv[1]).resolve();candidate='id="joinFirst193Style"' in (ROOT/'index.html').read_text()
 class FirstAPI(API):
  def __init__(self,role,staff=False):
   super().__init__(role,'ack_hidden');self.visible=False;self.staff=staff;self.feature_reads=[]
