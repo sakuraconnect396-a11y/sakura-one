@@ -33,6 +33,7 @@ def run(b,role):
  a.mode='error';refresh.click();expect(current).to_contain_text('10,000円');expect(family.get_by_text('ご家族分の合計を確認できませんでした。',exact=False)).to_be_visible()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  p.locator('#logout20').click();expect(family).to_have_count(0);expect(current).to_have_count(0);p.close();print('PASS parent individual-first/family late or failure, JST today/past/paid/waived/no deadline, stale child, read only, 320px125%',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for role in ['parent','athlete','coach']:run(b,role)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for role in ['parent','athlete','coach']:run(b,role)

@@ -76,5 +76,6 @@ def test(b):
  p.locator('#contactTab49').click();expect(n.get_by_text('別チームのお知らせ')).to_be_visible();p.locator('#manageTab45').click();p.locator('#logout20').click();expect(cards).to_have_count(0);p.close()
  print('PASS parent 105 notes, JST, expanded text, pagination focus, 403 and duplicate clear/retry, team switch, tab/logout, 320px/125%')
 
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:test(b)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:test(b)

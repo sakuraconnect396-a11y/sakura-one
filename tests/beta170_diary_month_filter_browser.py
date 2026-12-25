@@ -60,6 +60,7 @@ def run(b,role):
  bar.get_by_role('button',name='全期間').click();expect(cards).to_have_count(30);expect(bar).to_contain_text('表示：全期間');assert not month.input_value()
  assert not getattr(a,'posts',[]) and not getattr(a,'edits',[]) and not getattr(a,'deletes',[])
  p.locator('#logout20').click();expect(cards).to_have_count(0);p.close();print('PASS',role,'month boundary, 39/26/0, exact scope rejection, unchanged write auth, 320px125%',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for role in ['coach','athlete','parent']:run(b,role)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for role in ['coach','athlete','parent']:run(b,role)

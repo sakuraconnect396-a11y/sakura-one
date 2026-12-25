@@ -52,6 +52,7 @@ def run(b,role):
  if role=='parent':
   p.locator('#member22 select[data-child-team="fixture-team"]').select_option('sibling');expect(cal.get_by_text('架空の夕練',exact=False)).to_have_count(0)
  p.locator('#logout20').click();expect(up).to_have_count(0);p.close();print('PASS',role,'5 statuses, ongoing, chronological times, exact filter and unknown fail-closed, role/sibling/logout, 320px125%',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for role in ['athlete','parent','coach']:run(b,role)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for role in ['athlete','parent','coach']:run(b,role)

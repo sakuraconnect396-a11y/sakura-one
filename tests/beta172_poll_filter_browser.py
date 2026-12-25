@@ -32,6 +32,7 @@ def test(b,role):
  p.locator('#recordsTab49').click();expect(cards).to_have_count(0);p.locator('#contactTab49').click();expect(cards).to_have_count(30);expect(filter).to_have_value('all')
  assert len(a.posts)==1 and not a.closes and not a.creates
  p.locator('#logout20').click();expect(cards).to_have_count(0);p.close();print('PASS',role,'loaded counts, unanswered/answered/closed, draft/unknown write preserved, page focus, scope fail closed, logout, 320px125%',flush=True)
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
-  for role in ['coach','athlete','parent']:test(b,role)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+   for role in ['coach','athlete','parent']:test(b,role)
