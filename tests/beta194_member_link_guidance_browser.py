@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import TEST_TIME,login
 ROOT=Path(sys.argv[1]).resolve();ORIGIN='https://sakura-one-beta.sproutingchicory65.chatgpt.site'
-candidate='（更新194）' in (ROOT/'index.html').read_text()
+candidate='function appendAthleteAccessHelp194(' in (ROOT/'index.html').read_text()
 class API(DiaryCalendarAPI):
  def __init__(self,mode):
   super().__init__('parent' if mode.startswith('parent') or mode=='mixed' else 'athlete')
