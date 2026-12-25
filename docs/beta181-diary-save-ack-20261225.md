@@ -1,0 +1,5 @@
+# β181 新規練習日誌の保存結果確認（2026-12-25）
+- 公開β180 source 465cbba310ae073bd8a965c0ae79ec7e7147d159 / HTML SHA256 bb91b7c276c8849661e5065dff3253fa5312d57f31feb0cfb622f814135d53ce で、日誌の保存は確定したが応答が503となった後に本文を変更・再保存すると異なるリクエストIDになり、架空日誌が二重登録されることを再現。
+- β181では同じセッション中、選手・チーム単位に未確定のリクエストIDと元のpayloadを1つだけ保持。応答が不明なら既存のRLS付きtraining_logsでID・team・athlete・日付を限定した4列のGETのみ。確定済みなら保存完了、照合不成立/通信エラーなら保存状況確認ボタン。正常な0件の場合に限り同じID・同じ元payloadの明示的再試行を提供。確認前に異なる内容や新IDの送信を禁止し、重複・意図しない追加入力消去を防止。元の保存内容と違う編集中入力は保持する。初回の明確なPostgreSQL検証/権限拒否は再入力可能。ログアウトで一時データ消去。ページ再読み込み・端末をまたぐ復旧は対象外。既存RPC・RLS・日誌編集・記録共有・他ロールの権限に変更なし。
+- 再現/修正後テスト: `tests/beta181_diary_ack_browser.py <dist> [--baseline]`、Chromium 131 / Linux WPE WebKit 26.5、320px, 125%。架空の保存確定後503、読取で確定、次の日誌の別ID、未確定の変更入力遮断、異team応答拒否、0件後の同一ID同一payload再試行・変更下書き保持、タブ移動後の読取確定、明示拒否後の再入力、logout中の遅い応答、保護者read-only。β170月切替／ページ／編集3role、β168時間帯新規／過去／保護者のChromium回帰合格。実利用者・実iPhone・実DB書込なし。
+- 準備スクリプト `python scripts/prepare_beta181_diary_ack_v1.py /path/to/copied/dist/index.html` はexact base hashだけ受理。候補HTML SHA256 572fa0da3319d238194eb7593f4e4e7938cc01916129570bc89584df8b81ba57。実DB・通常版・アプリ化や課金・album/metric候補の状態は変更しない。
