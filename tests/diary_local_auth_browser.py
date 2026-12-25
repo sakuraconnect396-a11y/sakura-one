@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -78,7 +80,27 @@ REGISTRATION_RPC = "/rest/v1/rpc/register_event_athletes"
 REGISTRATION_TITLE = "隔離ブラウザーの参加対象登録"
 
 
+def absence_fixture_dates(now=None):
+    """Future Friday/Monday for the unmodified DB's real JST date policy.
+
+    Other fixture dates intentionally remain frozen at TEST_TIME. Leave a
+    seven-day margin over actual DB time and avoid the fixed holiday/event
+    fixtures ending in early January; never weaken date authorization.
+    """
+    today = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Asia/Tokyo")).date()
+    earliest = max(today + timedelta(days=7), date(2027, 1, 8))
+    friday = earliest + timedelta(days=(4 - earliest.weekday()) % 7)
+    return friday, friday + timedelta(days=3)
+
+
+def move_fixture_calendar_today(page, calendar, day):
+    page.clock.set_fixed_time(datetime.combine(day, TEST_TIME.time(), tzinfo=timezone.utc))
+    calendar.locator("[data-today-schedule-jump-v1]").click()
+    expect(calendar.locator(f'[data-log-date="{day.isoformat()}"]')).to_be_visible()
+
+
 def run_browser(browser, base, *, exit_only=False, registration_only=False):
+    absence_friday, absence_monday = absence_fixture_dates()
     page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo", service_workers="block")
     if not exit_only:
         page.clock.set_fixed_time(TEST_TIME)
@@ -670,13 +692,17 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     calendar.get_by_label("金曜",exact=True).check()
     calendar.get_by_role("button",name="曜日を保存").click()
     expect(calendar).to_contain_text("曜日を保存しました")
+    # Real DB RLS compares against the actual Japanese date, not Playwright's
+    # fixed December 11 clock. Exercise the same real policy on a future date.
+    move_fixture_calendar_today(page, calendar, absence_friday)
     calendar.locator(".upcoming97 summary").tap()
-    calendar.locator(".upcoming97").get_by_role("button",name="12/25").first.tap()
+    calendar.locator(".upcoming97").get_by_role("button",name=absence_friday.strftime("%m/%d"),exact=False).first.tap()
     calendar.get_by_role("button",name="欠席を連絡する").click()
     expect(calendar).to_contain_text("欠席理由を入力してください")
     calendar.get_by_label("欠席理由（必須）").fill("架空の帰省")
     calendar.get_by_role("button",name="欠席を連絡する").click()
     expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
+    move_fixture_calendar_today(page, calendar, TEST_TIME.date())
     calendar.get_by_role("button",name="2026-12-12 ").tap()
     if calendar.locator(".actions99").count():
         calendar.locator(".actions99").get_by_text("練習日誌を書く").tap()
@@ -920,7 +946,8 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             expect(calendar.locator(".diary-calendar-month-v1 [data-diary-calendar-entry]")).to_have_count(0)
             expect(calendar.get_by_role("button",name="日誌を削除")).to_have_count(0)
             expect(calendar.locator(".logs92")).not_to_contain_text("ブラウザから保存した架空日誌")
-            calendar.get_by_role("button",name="2026-12-25 ").tap()
+            move_fixture_calendar_today(page, calendar, absence_friday)
+            calendar.locator(f'[data-log-date="{absence_friday.isoformat()}"]').tap()
             expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
             calendar.get_by_role("button",name="欠席を取り消す").click()
             expect(calendar).to_contain_text("欠席を取り消しました")
@@ -930,13 +957,17 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             calendar.get_by_label("月曜",exact=True).check()
             calendar.get_by_role("button",name="曜日を保存").click()
             expect(calendar).to_contain_text("フリー・月・金")
-            calendar.get_by_role("button",name="2026-12-28 ").tap()
+            move_fixture_calendar_today(page, calendar, absence_monday)
+            calendar.locator(f'[data-log-date="{absence_monday.isoformat()}"]').tap()
             calendar.get_by_label("欠席理由（必須）").fill("保護者の架空連絡")
             calendar.get_by_role("button",name="欠席を連絡する").click()
             expect(calendar).to_contain_text("欠席連絡済み：保護者の架空連絡")
+            move_fixture_calendar_today(page, calendar, TEST_TIME.date())
         else:
             expect(calendar.locator(".week90 summary")).to_contain_text(name)
+            move_fixture_calendar_today(page, calendar, absence_monday)
             expect(calendar).not_to_contain_text("保護者の架空連絡")
+            move_fixture_calendar_today(page, calendar, TEST_TIME.date())
         attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習メニュー・出欠", exact=True))
         attendance.locator("summary").click()
         attendance.get_by_role("button",name="今後",exact=True).click()
