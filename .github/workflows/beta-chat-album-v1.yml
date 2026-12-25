@@ -6,6 +6,9 @@ on:
       - 'drafts/beta_chat_album*'
       - 'drafts/beta_album*'
       - 'drafts/album-*.mjs'
+      - 'drafts/album_photo_*'
+      - 'scripts/*album_photo*'
+      - 'supabase/functions/album-photos-v3/**'
       - 'drafts/beta-promotion-manifest-v1.mjs'
       - 'scripts/check_album_team_photo_v3.sh'
       - 'scripts/promotion_*_v1.mjs'
@@ -26,6 +29,9 @@ jobs:
 
       - name: Verify team-only photo access in disposable database
         run: bash scripts/check_album_team_photo_v3.sh "$(pg_config --bindir)"
+
+      - name: Verify exact guarded album migration generator
+        run: python scripts/generate_album_photo_guard_v3.py /tmp/album-guarded-v3.sql && cmp /tmp/album-guarded-v3.sql drafts/album_photo_guarded_beta_20261225.sql
 
       - name: Verify offline catalog comparison
         run: bash tests/test_v1_catalog_compare.sh
