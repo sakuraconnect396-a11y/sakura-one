@@ -279,7 +279,7 @@ class TrainingApi:
             assert query["updated_at"]==["eq.2026-12-09T09:00:00Z"]
             assert request.post_data_json==dict(status="absent",reason="学校行事")
             self.makeup_saved = True
-            route.fulfill(json=[dict(event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
+            route.fulfill(json=[dict(team_id="fixture-team",event_id="practice",athlete_id="a",updated_at="2026-12-11T00:00:00Z",**request.post_data_json)])
         elif url.path == "/rest/v1/team_events" and request.method=="POST" and request.post_data_json.get("calendar_closure"):
             data=request.post_data_json
             assert self.role=="coach" and data["event_type"]=="other" and not data["attendance_required"]
