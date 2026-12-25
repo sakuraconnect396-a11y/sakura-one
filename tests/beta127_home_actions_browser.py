@@ -49,13 +49,15 @@ def run(b,role):
   page.locator('#homeTab45').click();quick.get_by_role('button',name='大会予定を登録',exact=True).click()
   editor=page.locator('#seasonSchedule037 .schedule-editor037');expect(editor.get_by_role('heading',name='大会予定を登録')).to_be_visible()
   editor.get_by_role('button',name='閉じる',exact=True).click()
-  page.locator('#homeTab45').click();quick.get_by_role('button',name='自己ベストを入力',exact=True).click();expect(page.locator('#manage45')).to_have_attribute('data-entry95','best')
+  page.locator('#homeTab45').click();quick.get_by_role('button',name='自己ベストを入力',exact=True).click();expect(page.locator('#manage45')).to_have_attribute('data-entry95','member-best' if page.locator('#memberCompetitionUnify169').count() else 'best')
  elif role=='parent':
   expect(quick.locator('[data-home-status=diary]')).to_have_text('共有された日誌を確認')
   quick.get_by_role('button',name='月謝の確認',exact=True).click();expect(page.locator('[data-team-fee039]').first).to_have_attribute('open','')
   assert not quick.get_by_role('button',name='大会予定を登録',exact=True).count()
   page.locator('#homeTab45').click();quick.get_by_role('button',name='お子さんの練習日誌',exact=True).click();expect(page.locator('[data-parent-athlete] .family-diary-v1').first).to_have_attribute('open','')
-  page.locator('#homeTab45').click();quick.get_by_role('button',name='お子さんの自己ベストを確認',exact=True).click();expect(page.locator('#development038')).to_have_attribute('open','')
+  page.locator('#homeTab45').click();quick.get_by_role('button',name='お子さんの自己ベストを確認',exact=True).click()
+  if page.locator('#memberCompetitionUnify169').count():expect(page.locator('#manage45')).to_have_attribute('data-entry95','member-best')
+  else:expect(page.locator('#development038')).to_have_attribute('open','')
  else:
   assert not quick.get_by_role('button',name='月謝の確認',exact=True).count()
   quick.get_by_role('button',name='出欠管理',exact=True).click();expect(page.locator('#events46')).to_be_visible()

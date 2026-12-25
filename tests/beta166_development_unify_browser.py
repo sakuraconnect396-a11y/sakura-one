@@ -46,10 +46,15 @@ def run(browser,mixed=False):
  nav.get_by_role('button',name='怪我・体調').click();expect(dev.get_by_role('button',name='架空Cの競技記録・自己ベストへ')).to_be_visible()
  if mixed:
   dev.get_by_label('育成記録のチーム').select_option('fixture-other-team')
-  expect(nav.get_by_role('button',name='自己ベスト',exact=True)).to_be_visible()
-  nav.get_by_role('button',name='自己ベスト',exact=True).click()
-  expect(dev.locator('.competitionEntry165')).to_be_visible()
-  expect(dev.get_by_role('button',name='別チーム選手の競技記録・自己ベストへ')).to_have_count(0)
+  if p.locator('#memberCompetitionUnify169').count():
+   expect(nav.get_by_role('button',name='自己ベスト',exact=True)).to_have_count(0)
+   expect(dev.locator('.competitionEntry165')).to_have_count(0)
+   expect(dev.get_by_role('button',name='別チーム選手の競技記録・自己ベストへ')).to_be_visible()
+  else:
+   expect(nav.get_by_role('button',name='自己ベスト',exact=True)).to_be_visible()
+   nav.get_by_role('button',name='自己ベスト',exact=True).click()
+   expect(dev.locator('.competitionEntry165')).to_be_visible()
+   expect(dev.get_by_role('button',name='別チーム選手の競技記録・自己ベストへ')).to_have_count(0)
   dev.get_by_label('育成記録のチーム').select_option('fixture-team')
   expect(nav.get_by_role('button',name='自己ベスト',exact=True)).to_have_count(0)
   expect(dev.locator('.competitionEntry165')).to_have_count(0)
