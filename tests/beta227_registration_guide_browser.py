@@ -7,6 +7,7 @@ source=Path(__file__).with_name('beta196_invite_url_browser.py')
 ns={'__file__':str(source),'__name__':'fixture'}
 exec(compile(source.read_text().split('with sync_playwright() as pw:')[0],str(source),'exec'),ns)
 root=Path(sys.argv[1]);candidate='id="registrationGuide227"' in (root/'index.html').read_text()
+simplified='<p id="registrationGuide227" class="muted">ブラウザでそのまま利用できます。</p>' in (root/'index.html').read_text()
 class Member(ns['Recipient']):
  def __init__(self,role):
   super().__init__(role);self.block_login=True;self.login_calls=0
@@ -19,7 +20,10 @@ def run(b,role):
  a=Member(role);p=ns['page'](b,a,ns['url'](ns['INVITE_CODE']))
  if candidate:
   expect(p.locator('#registrationGuide227')).to_be_visible()
-  expect(p.locator('#registrationGuide227')).to_contain_text('Googleアカウント・アプリのインストールは不要')
+  if simplified:
+   expect(p.locator('#registrationGuide227')).to_have_text('ブラウザでそのまま利用できます。')
+   expect(p.get_by_text('Googleアカウント・アプリのインストールは不要です。',exact=True)).to_have_count(0)
+  else:expect(p.locator('#registrationGuide227')).to_contain_text('Googleアカウント・アプリのインストールは不要')
   expect(p.locator('#registrationGuide227')).to_contain_text('ブラウザでそのまま利用')
   expect(p.locator('#install84 summary')).to_contain_text('任意')
   p.locator('#install84 summary').click()
