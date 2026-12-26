@@ -30,6 +30,9 @@ class API(DiaryCalendarAPI):
    if sel=='eq.a':return route.fulfill(json=[a])
    return route.fulfill(json=[] if self.mode=='missing' else [dict(b,payment_status='waived')] if self.mode=='waived' else [b])
   return super().respond(route)
+def choose_default_child_if_offered(page):
+ chooser=page.locator('[data-parent-home-picker201] [data-parent-choice201]')
+ if chooser.count():chooser.first.click()
 def run(browser,role):
  page=browser.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,service_workers='block')
  page.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')")
@@ -39,7 +42,7 @@ def run(browser,role):
   assert not quick.get_by_role('button',name='月謝の確認',exact=True).count()
   page.locator('#recordsTab49').click();assert not page.locator('[data-team-fee039]').count();assert not api.fee_reads;page.close();print('PASS no fee read or display',role);return
  assert not api.fee_reads
- quick.get_by_role('button',name='月謝の確認',exact=True).click();detail=page.locator('[data-team-fee039]:visible')
+ quick.get_by_role('button',name='月謝の確認',exact=True).click();choose_default_child_if_offered(page);detail=page.locator('[data-team-fee039]:visible')
  overview=detail.locator('[data-family-fee-v1]');expect(overview).to_be_visible()
  totals=overview.locator('.fee-family-totals-v1');expect(totals).to_contain_text('29,000円');expect(totals).to_contain_text('19,000円');expect(totals).to_contain_text('10,000円');expect(totals).to_contain_text('3,000円')
  expect(overview.get_by_text('架空フリー',exact=True)).to_be_visible();expect(overview.get_by_text('架空週1',exact=True)).to_be_visible()

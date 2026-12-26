@@ -8,6 +8,7 @@ from training_planner_browser import TEST_TIME,login
 ROOT=Path(sys.argv[1]).resolve()
 ORIGIN='https://sakura-one-beta.sproutingchicory65.chatgpt.site'
 CANDIDATE='function openParentHome201(' in (ROOT/'index.html').read_text()
+ALL_CHILDREN='content.parentHomeChildren236=' in (ROOT/'index.html').read_text()
 TEAM_A='fixture-team';TEAM_B='fixture-other-team';TEAM_C='fixture-unlinked'
 class API(DiaryCalendarAPI):
  def __init__(self,mode='both',role='parent'):
@@ -82,7 +83,7 @@ def run(b):
  # Identical team and child names still form distinct explicit targets.
  click('fees');picker=quick.locator('[data-parent-home-picker201]')
  labels=picker.locator('button[data-parent-choice201]').all_text_contents()
- assert len(labels)==2 and len(set(labels))==2
+ assert len(labels)==(3 if ALL_CHILDREN else 2) and len(set(labels))==len(labels)
  # Simulate a linked child selection change while chooser is open; a stale
  # captured control cannot open the old or silently substitute another child.
  members.locator('[data-child-team=fixture-team]').evaluate("el=>{el.value='sibling';el.dispatchEvent(new Event('change'))}")
@@ -96,8 +97,8 @@ def run(b):
  for action,kind in [('fees','fee'),('diary','diary'),('best','best')]:
   click(action);picker=quick.locator('[data-parent-home-picker201]')
   expect(picker).to_be_visible();expect(p.locator('#homeTab45')).to_have_attribute('aria-pressed','true')
-  expect(picker.locator('button[data-parent-choice201]')).to_have_count(2)
-  expect(picker.locator('button[data-parent-choice201]').first).to_contain_text('架空きょうだい')
+  expect(picker.locator('button[data-parent-choice201]')).to_have_count(3 if ALL_CHILDREN else 2)
+  expect(picker.locator('button[data-parent-choice201]').filter(has_text='架空きょうだい')).to_have_count(1)
   expect(picker.locator('button[data-parent-choice201]').last).to_contain_text('架空 Ａ')
   assert '未連携チーム' not in picker.inner_text() and '表示禁止の選手' not in picker.inner_text()
   assert all(r[0]!=kind for r in a.reads201)
@@ -116,7 +117,7 @@ def run(b):
  click('diary');click('best');expect(picker).to_have_count(1);expect(picker).to_contain_text('競技記録')
  picker.get_by_role('button',name='閉じる',exact=True).click();expect(picker).to_have_count(0)
  # Explicit sibling choice opens existing selected child, not another child.
- click('diary');picker.locator('button[data-parent-choice201]').first.click();expect(details('diary').first).to_contain_text('架空日誌 sibling')
+ click('diary');picker.locator('button[data-parent-choice201]').filter(has_text='架空きょうだい').click();expect(details('diary').first).to_contain_text('架空日誌 sibling')
  home();a.deny=True;click('fees');picker.locator('button[data-parent-choice201]').last.click()
  expect(details('fees').last).to_contain_text('月謝を読み込めませんでした',use_inner_text=True)
  expect(details('fees').first).to_have_js_property('open',False);a.deny=False
@@ -131,7 +132,10 @@ def run(b):
 def filtered(b,mode):
  a=API(mode);p=start(b,a);q=p.locator('#familyQuickV1')
  q.locator('[data-home-action=fees]').click()
- expect(p.locator('[data-parent-home-picker201]')).to_have_count(0)
+ picker=p.locator('[data-parent-home-picker201]')
+ if ALL_CHILDREN:
+  expect(picker.locator('[data-parent-choice201]')).to_have_count(2);picker.locator('[data-parent-choice201]').first.click()
+ else:expect(picker).to_have_count(0)
  expect(p.locator('[data-team-fee039]').first).to_contain_text('12,000円')
  assert all(t==TEAM_A for kind,t,id in a.reads201 if kind=='fee')
  p.close();print('PASS one eligible fee team',mode,flush=True)

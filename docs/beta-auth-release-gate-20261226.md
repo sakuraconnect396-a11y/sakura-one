@@ -22,3 +22,4 @@
 - 2026-12-26 Chromium131 / Linux WPE WebKit26.5 の10テストファイル各エンジン全成功。実際のβ235 source 735ae03718c6b15baf8832995c4a52884172a17f のHTML SHA256 5ebfd567b8a7b5872b6b2ebbb87ecbaee4bc61112f686c1023eb9cbeafa608d1、全dist artifact SHA256 291a52d1146dcf5a87a1c4adab2be8abd3d06b90d9018a88747f4e0b84df2f84。
 - 実際の旧β232 HTMLからの再現は6桁 maxlength でゲートが失敗。8桁UIのテストを必ず実行するフラグを採用し、歴史的検証の旧版分岐で合格することを禁止。
 - Codex #117のフル登録/回復/招待架空試験を再利用。同一の独立GoTrue/Mailpit SQL検証はCIで6/8桁に分けて実行。CI完了を別途確認する。
+- CI run 51919886429 at head e2951755bd52bbfce14d69b68b7997c9b3dd0dd1: isolated auth (6) job 160524403308 and auth (8) job 160524403633 both completed successfully. This proves the fixture GoTrue/Mailpit and same-ID registration/confirmation/recovery/invite/record-preservation/replay path for both lengths (not live external mail delivery).
