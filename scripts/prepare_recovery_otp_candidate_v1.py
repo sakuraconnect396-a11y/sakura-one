@@ -5,7 +5,10 @@ Only run on isolated dist. Does NOT change auth template, actual Auth, DB or sit
 from pathlib import Path
 import hashlib,sys
 p=Path(sys.argv[1])/'index.html'
-assert hashlib.sha256(p.read_bytes()).hexdigest()=='ce7d213eb6ad679c84b0aaf7ac503234b336bc5e77aa1bfdb3f66938d29b1915'
+if hashlib.sha256(p.read_bytes()).hexdigest() not in {
+ 'ce7d213eb6ad679c84b0aaf7ac503234b336bc5e77aa1bfdb3f66938d29b1915',
+ '45a5f50c79bfb2f91dd06e8582d2b11b9a977b6df2865ee5e334aaa4f21d0790',
+}: raise SystemExit('unknown beta source')
 s=p.read_text()
 def rep(a,b):
  global s

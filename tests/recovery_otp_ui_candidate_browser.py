@@ -17,7 +17,7 @@ class OtpFixture(Fixture):
    assert set(d)=={'email','token','type'} and d['type']=='recovery' and 'authorization' not in req.headers
    self.verifies.append((d['email'],d['token']))
    headers={'Access-Control-Allow-Origin':ORIGIN}
-   if d['email']!=A or d['token']!=CODE or self.used:return r.fulfill(status=403,json={'error_code':'otp_expired'},headers=headers)
+   if d['email']!=A or d['token']!=getattr(self,'expected_code',CODE) or self.used:return r.fulfill(status=403,json={'error_code':'otp_expired'},headers=headers)
    self.used=True
    result={'access_token':'fixture-recovery-first','user':{'email':B if self.wrongIdentity else A}}
    if self.holdOtp:self.heldOtp.append((r,result));return
@@ -47,6 +47,18 @@ def success(b):
  assert a.updates==['Bearer fixture-recovery-first'];expect(p.locator('#account20')).to_be_hidden()
  open_form(p);submit(p);expect(p.locator('#message84')).to_contain_text('認証コードを確認できません')
  assert len(a.updates)==1;no_secrets(p);c.close();print('PASS independent-browser OTP, invalid and used code, password-only update',flush=True)
+def eight_digits(b):
+ c=context(b);a=OtpFixture(c);a.expected_code='00123456';p=a.page();open_form(p)
+ field=p.locator('#otpCode230')
+ field.fill('0012345')
+ assert not field.evaluate('e=>e.checkValidity()')
+ assert not a.verifies
+ submit(p,a.expected_code)
+ expect(p.locator('#newPassword84')).to_be_visible()
+ assert a.verifies==[(A,a.expected_code)]
+ no_secrets(p);complete(p)
+ assert len(a.updates)==1
+ c.close();print('PASS eight digits including leading zeroes, seven rejected',flush=True)
 def wrong_identity(b):
  c=context(b);a=OtpFixture(c);a.wrongIdentity=True;p=a.page();open_form(p);submit(p)
  expect(p.locator('#message84')).to_contain_text('認証コードを確認できません')
@@ -76,4 +88,5 @@ def cancel(b):
 with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
  with getattr(pw,engine).launch(**opts) as b:
+  if '8桁または6桁' in (root/'index.html').read_text():eight_digits(b)
   success(b);wrong_identity(b);stale(b);cancel(b)
