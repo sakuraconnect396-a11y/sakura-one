@@ -1,5 +1,5 @@
 """Recovery OTP vs legacy PKCE link using isolated real GoTrue and captured Mailpit mail."""
-import base64, hashlib, json, re, time
+import base64, hashlib, json, os, re, time
 from html.parser import HTMLParser
 from urllib.parse import urlencode,urlsplit,parse_qs
 from urllib.request import Request,build_opener,HTTPRedirectHandler,ProxyHandler
@@ -7,6 +7,7 @@ from urllib.error import HTTPError,URLError
 AUTH='http://127.0.0.1:9999';MAIL='http://127.0.0.1:8025';SITE='http://127.0.0.1:18766/'
 A='otp-fixture-1@example.invalid';B='otp-fixture-2@example.invalid'
 OLD='isolated-recovery-old';NEW='isolated-recovery-new'
+OTP_LENGTH=int(os.environ.get('SAKURA_FIXTURE_OTP_LENGTH','6'));assert OTP_LENGTH in (6,8)
 class NoRedirect(HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
 opener=build_opener(ProxyHandler({}),NoRedirect())
@@ -29,15 +30,22 @@ class Links(HTMLParser):
  def handle_starttag(self,t,attrs):
   h=dict(attrs).get('href','')
   if t=='a' and h.startswith(AUTH+'/verify?'):self.links.append(h)
-def get_mail(email):
+def get_mail(email,signup=False):
  for _ in range(20):
   try:
    box=req(MAIL+'/api/v1/messages')
    matches=[r for r in box.get('messages',[]) if any(x['Address']==email for x in r.get('To',[]))]
    if matches:
+    if not signup:
+     matches=[x for x in matches if x["Subject"]=="Reset Password"]
+     if not matches:time.sleep(.5);continue
     assert len(matches)==1
     msg=req(MAIL+'/api/v1/message/'+matches[0]['ID'])
-    html=msg['HTML'];m=re.search(r'SAKURA_FIXTURE_CODE:([0-9]{6})',html);assert m,'numeric code not in fixture template'
+    html=msg['HTML']
+    if signup:
+     links=Links();links.feed(html);assert len(links.links)==1
+     return links.links[0]
+    m=re.search(r'<strong>([0-9]{'+str(OTP_LENGTH)+r'})</strong>',html);assert m,'full numeric code not in fixture template'
     links=Links();links.feed(html);assert len(links.links)==1,'legacy link absent'
     return m.group(1),links.links[0]
   except URLError:pass
@@ -51,7 +59,7 @@ def main():
  va='fixture-pkce-a-'+'a'*40;vb='fixture-pkce-b-'+'b'*40
  ua=login(A,OLD)['user']['id'];ub=login(B,OLD)['user']['id'];assert ua!=ub
  recover(A,va);ca,la=get_mail(A)
- bad='000000' if ca!='000000' else '111111'
+ bad='0'*OTP_LENGTH if ca!='0'*OTP_LENGTH else '1'*OTP_LENGTH
  verify(A,bad,(400,403));verify(B,ca,(400,403))
  # Direct POST of email OTP from PKCE-generated recovery must not require a
  # browser verifier. It is still an email-possession proof (not an admin token).
@@ -70,5 +78,32 @@ def main():
  assert got['user']['email']==B and got['user']['id']==ub and got.get('access_token')
  verify(B,cb,(400,403))
  assert login(B,OLD)['user']['id']==ub
- print('PASS isolated real recovery code, wrong code/email, replay, password change, unrelated user, independent PKCE email link')
-if __name__=='__main__':main()
+ print(f'PASS isolated real {OTP_LENGTH}-digit recovery code, wrong code/email, replay, password change, unrelated user, independent PKCE email link')
+C='otp-new-athlete@example.invalid'
+def journey():
+ created=req(AUTH+'/signup?'+urlencode({'redirect_to':SITE}),{'email':C,'password':OLD})
+ assert not created.get('access_token')
+ login(C,OLD,(400,401,403))
+ link=get_mail(C,signup=True)
+ destination=req(link,expected=(302,303))
+ assert destination.startswith(SITE) and 'error' not in destination
+ original=login(C,OLD)
+ assert original['user']['id']==created['id']
+ time.sleep(1.1)
+ recover(C,'isolated-new-athlete-verifier-'+'x'*40)
+ code,_=get_mail(C)
+ session=verify(C,code)
+ assert session['user']['id']==created['id']
+ req(AUTH+'/user',{'password':NEW},bearer=session['access_token'],method='PUT')
+ verify(C,code,(400,403))
+ login(C,OLD,(400,401,403))
+ logged=login(C,NEW)
+ user=req(AUTH+'/user',bearer=logged['access_token'])
+ assert user['id']==created['id'] and user['email_confirmed_at']
+ from uuid import UUID
+ print(UUID(user['id']))
+
+if __name__=='__main__':
+ import sys
+ if sys.argv[1:]==['journey']:journey()
+ else:main()

@@ -1,4 +1,6 @@
-<!doctype html><html><body>
-<h2>Isolated recovery fixture</h2><p>SAKURA_FIXTURE_CODE:{{ .Token }}</p>
-<a href="{{ .ConfirmationURL }}">Fixture legacy PKCE link</a>
-</body></html>
+<h2>SAKURA ONE パスワード再設定</h2>
+<p>再設定画面に登録メールアドレスと次のコードを入力してください。</p>
+<p><strong>{{ .Token }}</strong></p>
+<p>コードは誰にも教えないでください。心当たりがない場合は操作不要です。</p>
+<p>リンクを使う場合は再設定を依頼したブラウザで開いてください。どちらか一方のみ使用できます。</p>
+<a href="{{ .ConfirmationURL }}">パスワードを再設定する</a>
