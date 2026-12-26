@@ -8,6 +8,7 @@ assert hashlib.sha256(raw).hexdigest() in {
  'c84a5bc34efd02c5f01a120ab10846b76970d650bf980250d2b187c5ed3c83b1', # Sites232
  'c779b00a2733e466310799306154ad1b7c9b4b3224003dab480139e9cd55806c', # Sites233
  '2cb0dea9c46e372f9b17bc8a606c899ad4c61150794fad5ad70c89dda6fb16cd', # exact Sites233 with diary deletion candidate
+ 'ed023b8ae7b4b512860570b23696e257dc5ebf2eee74d42bf756a700b6fbd3c3', # exact Sites234 with diary deletion candidate
 },'Exact allowlisted source required; rebase newer sources explicitly.'
 s=raw.decode()
 def replace(old,new):
