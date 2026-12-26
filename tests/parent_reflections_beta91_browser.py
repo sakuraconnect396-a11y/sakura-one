@@ -8,12 +8,12 @@ from training_planner_browser import login
 root=Path(sys.argv[1]).resolve()
 base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'sakura-one-beta.sproutingchicory65.chatgpt.site' in (root/'index.html').read_text() else 'https://example.invalid'
 event_id='51000000-0000-0000-0000-000000000001'
-paged='reflection-app-241.mjs' in (root/'index.html').read_text()
+paged=any(name in (root/'index.html').read_text() for name in ('reflection-app-241.mjs','reflection-app-242.mjs'))
 def item(i,athlete='a',status='submitted',period='monthly',target=None):
  return dict(id=f'52000000-0000-0000-0000-{i:012}',team_id='fixture-team',athlete_id=athlete,period=period,target_key=target or f'{2009+(i-1)//12:04}-{(i-1)%12+1:02}',status=status,submitted_at='2026-12-19T16:30:00Z',updated_at='2026-12-19T16:30:00Z')
 class API(DiaryCalendarAPI):
  def __init__(self):
-  super().__init__('parent');self.linked_sibling=True;self.page_fail=503;self.list_fail=0;self.wrong_list=False;self.body_mode='fail';self.hold_event=False;self.held_event=None;self.held_body=None;self.shared=True;self.reads=[]
+  super().__init__('parent');self.linked_sibling=True;self.page_fail=503;self.list_fail=0;self.wrong_list=False;self.body_mode='fail';self.hold_event=False;self.held_event=None;self.held_body=None;self.shared=True;self.sibling_shared=True;self.reads=[]
   self.reflection_rows=[item(i) for i in range(1,204)]+[item(204,period='competition',target=event_id),item(205,status='memo',period='camp',target='51000000-0000-0000-0000-000000000002'),item(206,status='draft')]
   self.sibling=item(300,athlete='sibling',target='2026-12')
  def respond(self,route):
@@ -26,7 +26,7 @@ class API(DiaryCalendarAPI):
     status=self.list_fail;self.list_fail=0;return route.fulfill(status=status,json={'code':'42501' if status==403 else '503'})
    if 'id' in q and self.page_fail:
     status=self.page_fail;self.page_fail=0;return route.fulfill(status=status,json={})
-   rows=self.reflection_rows if athlete=='a' and self.shared else [self.sibling] if athlete=='sibling' else []
+   rows=self.reflection_rows if athlete=='a' and self.shared else [self.sibling] if athlete=='sibling' and self.sibling_shared else []
    if self.wrong_list:
     self.wrong_list=False;rows=[dict(item(1),team_id='other-team')]
    after=q.get('id',['gt.'])[0][3:];return route.fulfill(json=[row for row in rows if row['id']>after][:200])
