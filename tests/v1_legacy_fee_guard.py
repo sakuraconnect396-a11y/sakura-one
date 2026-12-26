@@ -61,7 +61,31 @@ def verify(directory):
             db.execute('update public.team_members set role=%s where team_id=%s and user_id=%s',
                        (value, team, '10000000-0000-0000-0000-000000000003'))
 
+        # Minimal legacy consent table, distinct from the beta album model.
+        media = (ROOT / 'drafts/v1_legacy_media_role_guard.sql').read_text()
+        db.execute('''create table public.media_consents(
+                       team_id uuid, athlete_id uuid, parent_user_id uuid,
+                       internal_photo boolean, internal_video boolean,
+                       external_photo boolean, external_video boolean, updated_at timestamptz,
+                       primary key(team_id,athlete_id,parent_user_id))''')
+        db.execute(media.split('$before$')[1])
+        db.execute('revoke all on function public.set_media_consent from public')
+        db.execute('grant execute on function public.set_media_consent to authenticated')
+
+        def consent(actor, child=1):
+            begin_as(db, f'10000000-0000-0000-0000-{actor:012}')
+            try:
+                return db.execute('select public.set_media_consent(%s,%s,true,false,false,false)',
+                                  (team, f'20000000-0000-0000-0000-{child:012}')).fetchone()[0]
+            finally:
+                db.execute('rollback')
+
         role('athlete')
+        check.assertTrue(consent(3))
+        db.execute(media)
+        for actor in (1, 2, 3, 5):
+            with check.assertRaisesRegex(psycopg.errors.RaiseException, 'Access denied'):
+                consent(actor)
         check.assertEqual(linked(3), [1,1,1])  # stale link before the candidate
         check.assertEqual(counts(3), [0]*5)
         check.assertTrue(attendance(3))
@@ -83,6 +107,10 @@ def verify(directory):
         check.assertEqual(linked(1), [1,2,1])
         check.assertEqual(linked(5), [0,0,0])
         role('parent')
+        check.assertTrue(consent(3))
+        with check.assertRaisesRegex(psycopg.errors.RaiseException, 'Access denied'):
+            consent(3, 2)
+        print('PASS legacy consent rejects stale role and unrelated child')
         check.assertTrue(attendance(3))
         check.assertEqual(linked(3), [1,1,1])
         check.assertEqual(counts(3), [1]*5)
