@@ -2,6 +2,8 @@
 # Dedicated disposable Auth+Mailpit fixture. No production URL, tokens or network.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+otp_length="${SAKURA_FIXTURE_OTP_LENGTH:-6}"
+[[ "$otp_length" == 6 || "$otp_length" == 8 ]] || { echo "Only fixture OTP lengths 6 and 8 allowed" >&2; exit 2; }
 db='' auth='' mail='' template=''
 cleanup() { for c in "$auth" "$mail" "$template" "$db"; do if [[ -n "$c" ]]; then docker stop "$c" >/dev/null 2>&1 || true; fi; done; }
 trap cleanup EXIT
@@ -20,7 +22,7 @@ auth=$(docker run -d --rm --network "container:$db" \
  -e GOTRUE_JWT_SECRET="$key" -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
  -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_MAILER_AUTOCONFIRM=false \
  -e GOTRUE_SMTP_HOST=127.0.0.1 -e GOTRUE_SMTP_PORT=1025 -e GOTRUE_SMTP_ADMIN_EMAIL=fixture@example.invalid \
- -e GOTRUE_RATE_LIMIT_EMAIL_SENT=10 -e GOTRUE_MAILER_SUBJECTS_RECOVERY="Reset Password" -e GOTRUE_SMTP_MAX_FREQUENCY=1s -e GOTRUE_MAILER_OTP_LENGTH=6 \
+ -e GOTRUE_RATE_LIMIT_EMAIL_SENT=10 -e GOTRUE_MAILER_SUBJECTS_RECOVERY="Reset Password" -e GOTRUE_SMTP_MAX_FREQUENCY=1s -e GOTRUE_MAILER_OTP_LENGTH="$otp_length" \
  -e GOTRUE_MAILER_TEMPLATES_RECOVERY=http://127.0.0.1:18767/recovery.html \
  supabase/gotrue:v2.177.0)
 for i in {1..30}; do if docker exec "$db" wget -Y off -qO /dev/null http://127.0.0.1:9999/health 2>/dev/null; then break; fi; sleep 1; done
@@ -35,12 +37,12 @@ insert into auth.identities (provider_id,user_id,identity_data,provider,created_
 select id::text,id,jsonb_build_object('sub',id,'email',email,'email_verified',true),'email',now(),now()
 from auth.users where email like 'otp-fixture-%@example.invalid';
 SQL
-docker run --rm -i --network "container:$db" python:3.12-alpine python - < tests/recovery_otp_real_auth_candidate_v1.py
+docker run --rm -i --network "container:$db" -e SAKURA_FIXTURE_OTP_LENGTH="$otp_length" python:3.12-alpine python - < tests/recovery_otp_real_auth_candidate_v1.py
 
 # Only the fresh user's UUID returned by GoTrue /user is passed to isolated psql.
-athlete_uid=$(docker run --rm -i --network "container:$db" python:3.12-alpine python - journey < tests/recovery_otp_real_auth_candidate_v1.py)
+athlete_uid=$(docker run --rm -i --network "container:$db" -e SAKURA_FIXTURE_OTP_LENGTH="$otp_length" python:3.12-alpine python - journey < tests/recovery_otp_real_auth_candidate_v1.py)
 [[ "$athlete_uid" =~ ^[a-f0-9-]{36}$ ]]
-echo 'PASS signup, confirmation SMTP link, password login, six-digit recovery, replay rejection, same identity'
+echo "PASS signup, confirmation SMTP link, password login, ${otp_length}-digit recovery, replay rejection, same identity"
 {
  cat <<'SQL'
 begin;

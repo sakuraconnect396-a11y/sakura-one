@@ -5,6 +5,7 @@ on:
       - 'tests/run_recovery_otp_candidate_v1.sh'
       - 'tests/recovery_otp_real_auth_candidate_v1.py'
       - 'tests/fixtures/recovery_otp_candidate.html'
+      - 'drafts/reviewed_exit_guarded_beta_20261224.sql'
       - '.github/workflows/recovery-otp-candidate-v1.yml'
   workflow_dispatch:
 permissions:
@@ -13,6 +14,12 @@ jobs:
   auth:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        otp_length: [6, 8]
+    env:
+      SAKURA_FIXTURE_OTP_LENGTH: ${{ matrix.otp_length }}
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/run_recovery_otp_candidate_v1.sh

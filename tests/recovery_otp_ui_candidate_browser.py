@@ -52,6 +52,7 @@ def eight_digits(b):
  field=p.locator('#otpCode230')
  field.fill('0012345')
  assert not field.evaluate('e=>e.checkValidity()')
+ p.locator('#recoveryOtpForm230 button').click()
  assert not a.verifies
  submit(p,a.expected_code)
  expect(p.locator('#newPassword84')).to_be_visible()
@@ -88,5 +89,5 @@ def cancel(b):
 with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
  with getattr(pw,engine).launch(**opts) as b:
-  if '8桁または6桁' in (root/'index.html').read_text():eight_digits(b)
+  if '--require-eight' in sys.argv or '8桁または6桁' in (root/'index.html').read_text():eight_digits(b)
   success(b);wrong_identity(b);stale(b);cancel(b)
