@@ -1,6 +1,9 @@
 """Owner workstation only. Read-only logical export, never restore or apply SQL."""
 import argparse
 import hashlib
+import getpass
+import warnings
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -20,6 +23,24 @@ def connection(host, cert):
         raise ValueError("Use the beta direct or session pooler hostname only")
     return dict(PGHOST=host, PGPORT="5432", PGUSER=user, PGDATABASE="postgres",
                 PGSSLMODE="verify-full", PGSSLROOTCERT=cert, PGCONNECT_TIMEOUT="15")
+
+
+@contextmanager
+def prompt_credentials(env):
+    """Linux owner terminal only. Refuse echo fallback and disk passfiles."""
+    if not hasattr(os, "memfd_create") or not Path("/proc/self/fd").is_dir():
+        raise RuntimeError("Linux memfd and procfs required")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        secret = getpass.getpass("Beta DB password (hidden): ")
+    if not secret or any(c in secret for c in ("\n","\r","\0")):
+        raise ValueError("Invalid password input")
+    escaped = secret.replace("\\","\\\\").replace(":","\\:")
+    with os.fdopen(os.memfd_create("pgpass"),"wb") as handle:
+        os.fchmod(handle.fileno(),0o600)
+        handle.write(f"{env['PGHOST']}:5432:*:{env['PGUSER']}:{escaped}\n".encode())
+        handle.flush()
+        yield dict(env, PGPASSFILE=f"/proc/{os.getpid()}/fd/{handle.fileno()}")
 
 
 def export(root, env):
@@ -58,6 +79,7 @@ if __name__ == "__main__":
     parser.add_argument("private_directory", type=Path)
     parser.add_argument("--host", default=DIRECT)
     parser.add_argument("--ca", required=True)
+    parser.add_argument("--prompt", action="store_true", help="Linux hidden input via anonymous memory file")
     args = parser.parse_args()
     os.umask(0o077)
     root = args.private_directory.resolve(strict=True)
@@ -67,7 +89,11 @@ if __name__ == "__main__":
     env.update(connection(args.host,args.ca))
     env["PGOPTIONS"] = "-c default_transaction_read_only=on"
     try:
-        export(root,env)
+        if args.prompt:
+            with prompt_credentials(env) as private_env:
+                export(root,private_env)
+        else:
+            export(root,env)
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"Export stopped at {error.cmd[0]}. Keep partial files private. Do not apply SQL.")
     print("Database export only. Storage, Auth settings and isolated restore still required.")
