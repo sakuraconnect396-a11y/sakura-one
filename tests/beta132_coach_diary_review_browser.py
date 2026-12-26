@@ -46,9 +46,12 @@ def mount(b,api):
   r.abort()
  p.route('**/*',route);p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')")
  p.goto(base);login(p);p.locator('#recordsTab49').click();return p
+def open_diary(p):
+ d=p.locator('#diary39')
+ if not d.evaluate('x=>x.open'):d.locator(':scope > summary').click()
 def coach(b):
  a=Coach();p=mount(b,a)
- p.locator('[data-record-quick-action=diary]').click()
+ open_diary(p)
  d=p.locator('#diary39');picker=d.get_by_label('日誌を確認する選手')
  expect(picker.locator('option')).to_have_count(3)
  assert not a.history_reads
@@ -71,8 +74,8 @@ def coach(b):
  expect(picker).to_be_enabled();picker.select_option('c');expect(cards).to_have_count(1);expect(cards.first).to_contain_text('別選手だけの架空日誌')
  picker.select_option('a');expect(cards).to_have_count(30);d.get_by_role('button',name='以前の日誌を30件表示').click();expect(cards).to_have_count(60)
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
- p.locator('#homeTab45').click();expect(d).to_be_hidden();p.locator('#recordsTab49').click();p.locator('[data-record-quick-action=diary]').click();expect(picker.locator('option')).to_have_count(3);expect(cards).to_have_count(0)
- p.locator('#team21').select_option('fixture-other-team');p.locator('[data-record-quick-action=diary]').click();expect(picker.locator('option')).to_have_count(2);picker.select_option('d');expect(cards).to_have_count(1);expect(cards.first).not_to_contain_text('訂正した架空内容')
+ p.locator('#homeTab45').click();expect(d).to_be_hidden();p.locator('#recordsTab49').click();open_diary(p);expect(picker.locator('option')).to_have_count(3);expect(cards).to_have_count(0)
+ p.locator('#team21').select_option('fixture-other-team');open_diary(p);expect(picker.locator('option')).to_have_count(2);picker.select_option('d');expect(cards).to_have_count(1);expect(cards.first).not_to_contain_text('訂正した架空内容')
  p.locator('#logout20').click();expect(d.locator('.coach-diary-history-card-v1')).to_have_count(0);p.close()
  print('PASS coach records review no creation, optional comment, correction exact ID, fatigue, scope, team and logout',flush=True)
 def member(b,role):
