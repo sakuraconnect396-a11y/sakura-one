@@ -5,7 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import login
-root=Path(sys.argv[1]).resolve();base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'beta' in str(root) else 'https://example.invalid'
+root=Path(sys.argv[1]).resolve();base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if "const base='https://ueyiqauadzsghsvwchhj.supabase.co'" in (root/'index.html').read_text() else 'https://example.invalid'
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__(role);self.posts=[];self.read=set();self.error=0;self.invalid=None;self.empty=False;self.hold=False;self.held=None;self.hold_mark=False;self.held_mark=None;self.foreign_exact=False;self.exact=[];self.ids=[f'notice-{i:03}' for i in range(105,0,-1)]

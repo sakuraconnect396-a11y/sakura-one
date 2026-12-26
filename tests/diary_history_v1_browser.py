@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import login,TEST_TIME
 root=Path(sys.argv[1]).resolve()
-base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'beta' in str(root) else 'https://example.invalid'
+base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if "const base='https://ueyiqauadzsghsvwchhj.supabase.co'" in (root/'index.html').read_text() else 'https://example.invalid'
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__(role);self.linked_sibling=role=='parent';self.read_error=0;self.invalid=None;self.held=None;self.hold_history=False;self.history_calls=[];self.edits=[];self.deletes=[];self.delete_held=None
