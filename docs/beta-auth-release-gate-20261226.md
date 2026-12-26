@@ -23,3 +23,4 @@
 - 実際の旧β232 HTMLからの再現は6桁 maxlength でゲートが失敗。8桁UIのテストを必ず実行するフラグを採用し、歴史的検証の旧版分岐で合格することを禁止。
 - Codex #117のフル登録/回復/招待架空試験を再利用。同一の独立GoTrue/Mailpit SQL検証はCIで6/8桁に分けて実行。CI完了を別途確認する。
 - CI run 51919886429 at head e2951755bd52bbfce14d69b68b7997c9b3dd0dd1: isolated auth (6) job 160524403308 and auth (8) job 160524403633 both completed successfully. This proves the fixture GoTrue/Mailpit and same-ID registration/confirmation/recovery/invite/record-preservation/replay path for both lengths (not live external mail delivery).
+- All 13 workflows on e2951755bd52bbfce14d69b68b7997c9b3dd0dd1 completed success. The new guardian-only β236 candidate also passed the exact-dist full auth gate independently; no real app writes.
