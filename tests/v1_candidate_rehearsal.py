@@ -10,7 +10,7 @@ from v1_candidate_journey import journey
 from v1_revocation_replay import CATALOG, PINS, render, restore
 
 check = TestCase()
-TABLES = ('teams','team_members','athletes','parent_links','team_invites','event_attendance',
+TABLES = ('auth.users','teams','team_members','athletes','parent_links','team_invites','event_attendance',
           'training_logs','diary_parent_grants','competition_records','monthly_fees','notifications',
           'team_ranking_consent_v1','private.chat_dispatch_v1','private.chat_dispatch_recipients_v1')
 
@@ -66,6 +66,7 @@ def rehearse(bin_dir, root):
         run('createdb',*conn,'-T','template0','restored_candidate')
         run('pg_restore',*conn,'--single-transaction','--exit-on-error','-d','restored_candidate',archive)
         with connect('restored_candidate') as restored:
+            check.assertEqual(fingerprint(restored),before)
             verify(restored,initial)
             print('PASS backup restored to separate database; matching rows and fresh role journey')
     finally:

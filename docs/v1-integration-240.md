@@ -29,3 +29,18 @@ bash tests/verify_v1_rc240.sh "$SNAPSHOT" "$PG17_BIN"
 4. **P0 別承認後のみ**。対象環境で再照合し単一トランザクションでDBを先行。適用後指紋を保存し、RPC・ビュー・RLS・Storage・既発行URL・配信直前の権限を再確認してからワーカー、画面の順で切り替える。選手から月謝取得、解除済み親の参照、誤配信、データ差異は再開不可。
 5. **障害時**。確定前はロールバック。確定後は停止を維持し旧画面・ワーカーへの切替可否を判断。記録済み適用後指紋で生成した逆移行を隔離先で先に確認する。失効前の広い権限に戻したまま公開しない。逆移行不能なら別の復元先でデータ差分と配信済み記録を突合し、二重送信を防いでから承認を得て切り替える。
 6. **P1 公開前**。実機 Safari・LINE内・Android、別受信箱の認証メール、通知許可取消・到達・再試行、オフライン復帰、旧クライアントを確認する。#113 が動いたら必ず差分を再照合し再試験する。
+
+## β241差分の隔離確認
+
+#113 8c57fe8 の保護者履歴を取り込んだ。公開β240の検証を維持し、別の出力先で次を実行する。β241の公開を前提にしない。
+
+```sh
+python3 scripts/stage_v1_rc240.py "$SNAPSHOT" "$NEW_DIR" --beta241
+export SAKURA_BETA_DIST="$NEW_DIR"
+python3 scripts/check_beta_auth_release_v1.py "$NEW_DIR" --chromium "$SAKURA_TEST_CHROMIUM"
+for engine in chromium webkit; do
+  SAKURA_TEST_ENGINE="$engine" python3 tests/beta241_parent_reflection_paging_browser.py "$NEW_DIR" || exit 1
+done
+```
+
+新モジュールと招待対策後のHTMLのハッシュを検証する。公開直前に配信物と再照合すること。移行試験は合成auth.usersも照合対象とし、復元先のカタログも比較する。実際のログイン資格情報・Storageオブジェクト・別クラスタへの移行は別途検証が必要。
