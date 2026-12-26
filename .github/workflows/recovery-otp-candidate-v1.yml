@@ -1,0 +1,18 @@
+name: Recovery OTP candidate isolated Auth
+on:
+  pull_request:
+    paths:
+      - 'tests/run_recovery_otp_candidate_v1.sh'
+      - 'tests/recovery_otp_real_auth_candidate_v1.py'
+      - 'tests/fixtures/recovery_otp_candidate.html'
+      - '.github/workflows/recovery-otp-candidate-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/run_recovery_otp_candidate_v1.sh
