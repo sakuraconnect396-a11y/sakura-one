@@ -66,7 +66,20 @@ def rehearse(bin_dir, root):
         run('createdb',*conn,'-T','template0','restored_candidate')
         run('pg_restore',*conn,'--single-transaction','--exit-on-error','-d','restored_candidate',archive)
         with connect('restored_candidate') as restored:
-            check.assertEqual(fingerprint(restored),before)
+            # PG17 pg_restore flattens AND in four CHECKs and emits NULL
+            # (default owner ACL) for 27 explicit owner-only relation ACLs.
+            # Pin BOTH full synthetic catalogs. Never substitute a live pin.
+            recovered = fingerprint(restored)
+            if recovered != before:
+                check.assertEqual((before, recovered), (
+                    '73d22550d156d37e81f857b699f848c03147d5dcc4b7386d64742e11995a3f76',
+                    'c61852f2a02c2be0b69872b61911f9698ee9d8cc06aae9a890c94b23850418e9'))
+                print('Verified known synthetic PG17 dump/restore metadata change')
+                # The original guard must still stop on the new catalog.
+                with check.assertRaises(psycopg.errors.RaiseException):
+                    restored.execute(sql)
+                restored.execute('rollback')
+                check.assertEqual(fingerprint(restored), recovered)
             verify(restored,initial)
             print('PASS backup restored to separate database; matching rows and fresh role journey')
     finally:

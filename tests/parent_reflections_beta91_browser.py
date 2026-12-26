@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import login
 root=Path(sys.argv[1]).resolve()
-base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'beta' in str(root) else 'https://example.invalid'
+base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'sakura-one-beta.sproutingchicory65.chatgpt.site' in (root/'index.html').read_text() else 'https://example.invalid'
 event_id='51000000-0000-0000-0000-000000000001'
 paged='reflection-app-241.mjs' in (root/'index.html').read_text()
 def item(i,athlete='a',status='submitted',period='monthly',target=None):
@@ -116,5 +116,7 @@ if __name__=='__main__':
  with sync_playwright() as pw:
   engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
   with getattr(pw,engine).launch(**opts) as b:
-   test(b);demo(b)
- print('PASS demo')
+   test(b)
+   if '--app-only' not in sys.argv:
+    demo(b)
+    print('PASS demo')

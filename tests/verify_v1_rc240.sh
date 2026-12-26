@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only against local static test fixtures and disposable PG17 databases.
 set -euo pipefail
-snapshot=$(realpath "${1:?provide the local beta240 static snapshot}")
+snapshot=$(realpath "${1:?provide the local beta240 or beta241 static snapshot}")
 pgbin=$(realpath "${2:?provide PostgreSQL 17 bin directory}")
 cd "$(dirname "$0")/.."
 export PATH="$pgbin:$PATH" PYTHONDONTWRITEBYTECODE=1
@@ -10,7 +10,17 @@ export SAKURA_TEST_ENGINE=chromium
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SAKURA_BETA_DIST="$work/beta240"
-python3 scripts/stage_v1_rc240.py "$snapshot" "$SAKURA_BETA_DIST"
+if [[ ${3:-} == --beta241 ]]; then
+  export SAKURA_BETA_DIST="$work/beta241"
+  python3 scripts/stage_v1_rc240.py "$snapshot" "$SAKURA_BETA_DIST" --beta241
+  for engine in chromium webkit; do
+    for test in tests/beta241_parent_reflection_paging_browser.py tests/parent_reflections_beta91_browser.py tests/reflection_history_beta98_browser.py; do
+      SAKURA_TEST_ENGINE="$engine" python3 "$test" "$SAKURA_BETA_DIST" --app-only
+    done
+  done
+else
+  python3 scripts/stage_v1_rc240.py "$snapshot" "$SAKURA_BETA_DIST"
+fi
 python3 scripts/check_beta_auth_release_v1.py "$SAKURA_BETA_DIST" --chromium "$SAKURA_TEST_CHROMIUM"
 node --test tests/beta225_missing_fee.test.mjs
 python3 tests/v1_candidate_rehearsal.py "$pgbin"
