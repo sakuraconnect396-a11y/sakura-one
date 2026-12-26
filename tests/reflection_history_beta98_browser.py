@@ -117,7 +117,8 @@ def demo(b):
   elif role=='parent':expect(n.get_by_role('button',name='コメントを読み直す')).to_have_count(0)
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  p.close();print('PASS demo 3 roles')
-with sync_playwright() as pw:
- engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
- with getattr(pw,engine).launch(**opts) as b:
-  run(b,'athlete');run(b,'coach');demo(b)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+  with getattr(pw,engine).launch(**opts) as b:
+   run(b,'athlete');run(b,'coach');demo(b)
