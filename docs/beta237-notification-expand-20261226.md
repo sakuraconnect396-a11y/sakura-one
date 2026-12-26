@@ -10,3 +10,6 @@
 `python scripts/prepare_beta237_notification_expand_v1.py <beta236-dist-copy>`。旧モジュール・デモを保持、indexと新規 `parent-inbox-237.mjs` のみ。候補 index SHA `479d065a1322ae80cd5a60f9f51dca886726f0bc9cfd60de33bc6cf45146ddd7`、module SHA `5ec836c7f8848e54a9e51d79affaac6f7ce141c8285a1c462f8198e687554fe1`、全dist artifact SHA `c89f7b051923e467154875a2cd0a8b77e477bd777121c44048c623920231be32`。
 `tests/beta237_notification_expand_browser.py` 旧版でコーチ/選手/保護者の重複・ページ追加時閉じる問題再現。新候補 Chromium/WPE WebKit 26.5 (320px/125%) で全3役割、重複なし・ページ追加/別行既読・開閉・色・再読込・403・ログアウト・既読書込み1回・横幅成功確認。実Auth/DB/実ユーザー/通知送信なし。
 公開前に必須認証ゲートの最終結果を確認する。#118 β235統合候補はレビュー専用。次回統合時にβ236/237差分を確認し、実DB/本番を変更しない。
+
+## 公開結果
+18:51 JST Chromium/WebKit mandatory auth gate 10×2 files PASS、既存通知β212両エンジン全3role・β87 Chromium全3role/デモ/105件/keyset/権限・異常応答/既読再送防止回帰成功。ユーザーの「進めよう！」を受けて通常β反映の範囲で公開。source `0a72b3ee10e1c662903d52b24655e3a36ff555c3`、saved version `appgprj_6b2380ffc6188191a9feb6bcc3224176~appgver_8e260503ae8c8191b618a793a8e372b7`、deployment `appgdep_6b2f8e5176b8819191ca24511c572432` succeeded。公開HTMLと新moduleが検証済みのバイトと完全一致。実DB/実Auth設定/実通知/通常本番/費用変更なし。
