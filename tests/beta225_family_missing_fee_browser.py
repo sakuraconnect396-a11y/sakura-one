@@ -14,7 +14,7 @@ def run(b,role):
   expect(quick.get_by_role('button',name='月謝の確認')).to_have_count(0)
   p.locator('#recordsTab49').click();expect(p.locator('[data-team-fee039]')).to_have_count(0);assert not a.fee_reads
   p.close();print('PASS no fee reads/display',role,flush=True);return
- a.mode='missing';quick.get_by_role('button',name='月謝の確認',exact=True).click()
+ a.mode='missing';quick.get_by_role('button',name='月謝の確認',exact=True).click();fixture.choose_default_child_if_offered(p)
  detail=p.locator('[data-team-fee039]:visible');family=detail.locator('[data-family-fee-v1]')
  expect(family.get_by_text('1人分の今月の月謝が表示されていない',exact=False)).to_be_visible()
  picker=p.locator('[data-child-team="fixture-team"]')

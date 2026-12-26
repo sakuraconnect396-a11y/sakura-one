@@ -42,7 +42,10 @@ def single(b):
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  ack.logout(p);print('PASS single athlete', 'candidate' if candidate else 'baseline',flush=True)
 def parent(b):
- p,a,n,f=ack.mount(b,'parent');home(p,'parent');expect(n).to_have_attribute('open','');expect(f).to_have_count(0)
+ p,a,n,f=ack.mount(b,'parent');home(p,'parent')
+ picker=p.locator('[data-parent-home-picker201] [data-parent-choice201]')
+ if picker.count():picker.first.click()
+ expect(n).to_have_attribute('open','');expect(f).to_have_count(0)
  expect(n.get_by_role('button',name='日誌を保存')).to_have_count(0);assert not a.creates
  ack.logout(p);print('PASS guardian read-only',flush=True)
 class MultiAPI(DiaryCalendarAPI):

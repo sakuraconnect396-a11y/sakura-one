@@ -9,7 +9,7 @@ def run(b,role):
  if role!='parent':
   expect(quick.get_by_role('button',name='月謝の確認',exact=True)).to_have_count(0);p.locator('#recordsTab49').click();expect(p.locator('[data-team-fee039]')).to_have_count(0);assert not a.fee_reads;p.close();print('PASS no parent fee display/read',role,flush=True);return
  fixture.b['due_date']='2026-12-11';fixture.a['due_date']='2026-12-10'
- quick.get_by_role('button',name='月謝の確認',exact=True).click();detail=p.locator('[data-team-fee039]:visible');current=detail.locator('[data-fee-month="2026-12-01"]')
+ quick.get_by_role('button',name='月謝の確認',exact=True).click();fixture.choose_default_child_if_offered(p);detail=p.locator('[data-team-fee039]:visible');current=detail.locator('[data-fee-month="2026-12-01"]')
  family=detail.locator('[data-family-fee-v1]');expect(current).to_contain_text('19,000円');expect(family.get_by_text('家族の月謝を確認中…')).to_be_visible()
  expect(current.locator('.feeDeadline173')).to_have_count(0) # paid, even though due date has passed
  assert current.bounding_box()['y']<family.bounding_box()['y']
