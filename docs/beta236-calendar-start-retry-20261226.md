@@ -18,3 +18,7 @@
 
 ## Codex統合候補への引継ぎ
 #118（head `72f7d21071d489a22725365eedfe061a262bf4a4`）はβ235、#116、#117のレビュー専用候補。CI 11ワークフロー成功確認。次の統合では本差分を照合・再試験する。元ブランチを上書きせず、DB適用・本番公開・バックアップ・実機試験は別途。
+
+## 公開結果（18:23 JST）
+18:15以降、同一artifactを再構成し必要な認証リリースゲートを最初から実行。Chromium + WPE WebKit 10ファイルずつ全成功。6桁/8桁・先頭0・7桁拒否、429保護、本人照合、招待、ログイン・ログアウトを確認。最終 index `73e59b521cbfd194343ae27a897b8c900dbb51f065b58cf9be52616c75cfefa8` / artifact `ac7f059bb805e7d9b8553301cfe6cbc3eb82fd31506faae99108fae1cb1841e0`。
+本人の17:18:49の通常β反映判断委任に基づいて、単独候補ではなく子選択＋三画面共通改善をまとめてβ236に反映した。最新β235と#118のhead不変を確認。Sites source `63c577dd2766cefd3856b20bb33dfa0fe2e9e369`、saved version `appgprj_6b2380ffc6188191a9feb6bcc3224176~appgver_450ffaa201ec8191bc9c4fe30c23f38e`、deployment `appgdep_6b2f87ac45fc819188b8a5873abf46d6` succeeded、公開HTMLのbyte exact一致確認。元の通常本番・DB・Auth設定・通知・費用は無変更。今後の#118統合には今回の差分を取り込み改めてテストする。
