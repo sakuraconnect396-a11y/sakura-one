@@ -28,8 +28,8 @@ export async function runChatWebPushBatch({rpc,generateRequestDetails,fetchImpl=
  let claimed;
  try{claimed=await call('claim_chat_push_v1',{p_limit:limit});}
  catch{return {...counts,unresolved:1};}
- if(!Array.isArray(claimed)||claimed.length>limit||claimed.some(row=>!UUID.test(row?.ticket_id??''))||
-  new Set(claimed.map(row=>row.ticket_id)).size!==claimed.length)return {...counts,unresolved:1};
+ if(!Array.isArray(claimed)||claimed.length>limit||claimed.some(row=>typeof row?.ticket_id!=='string'||!UUID.test(row.ticket_id))||
+  new Set(claimed.map(row=>row.ticket_id.toLowerCase())).size!==claimed.length)return {...counts,unresolved:1};
  for(const {ticket_id:p_ticket} of claimed){
   let sub;
   try{sub=await call('authorize_chat_push_v1',{p_ticket});}
@@ -46,7 +46,7 @@ export async function runChatWebPushBatch({rpc,generateRequestDetails,fetchImpl=
    if(detail?.endpoint!==sub.endpoint||detail?.method!=='POST'||!detail?.body||detail.headers?.['Content-Encoding']!=='aes128gcm')
     throw Error('Invalid encrypted push request');
    const reply=await bounded(signal=>fetchImpl(detail.endpoint,{method:'POST',headers:detail.headers,body:detail.body,redirect:'error',signal}),timeout);
-   accepted=reply?.status>=200&&reply?.status<300;expired=[404,410].includes(reply?.status);
+   accepted=Number.isInteger(reply?.status)&&reply.status>=200&&reply?.status<300;expired=[404,410].includes(reply?.status);
    // Never inspect provider response bodies (may echo private endpoint data).
   }catch{/* One authorization, one send at most. Unknown outcomes never retry. */}
   try{if(await call('finish_chat_push_v1',{p_ticket,p_sent:accepted,p_expired:expired})!==true)counts.unresolved++;

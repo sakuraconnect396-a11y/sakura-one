@@ -26,6 +26,21 @@ auth=$(docker run -d --rm --network "container:$db" \
  -e GOTRUE_MAILER_TEMPLATES_RECOVERY=http://127.0.0.1:18767/recovery.html \
  supabase/gotrue:v2.177.0)
 for i in {1..30}; do if docker exec "$db" wget -Y off -qO /dev/null http://127.0.0.1:9999/health 2>/dev/null; then break; fi; sleep 1; done
+if [[ ${1:-} == --family ]]; then
+  ids=$(docker run --pull=never --rm --network "container:$db" \
+    -v "$PWD/tests/family_auth_fixture.py:/case.py:ro" \
+    -v "$PWD/tests/recovery_otp_real_auth_candidate_v1.py:/recovery_otp_real_auth_candidate_v1.py:ro" \
+    python:3.12-alpine python -B /case.py)
+  read -r coach athlete parent <<<"$ids"
+  for id in "$coach" "$athlete" "$parent"; do [[ $id =~ ^[a-f0-9-]{36}$ ]]; done
+  {
+    cat tests/family_auth_invites.sql
+    sed -n '/^CREATE OR REPLACE FUNCTION public.accept_invite(p_code uuid)$/,/^\$function\$;$/p' drafts/reviewed_exit_guarded_beta_20261224.sql
+    cat tests/family_auth_checks.sql
+  } | psql_fixture -v coach="$coach" -v athlete="$athlete" -v parent="$parent"
+  echo 'PASS three verified identities, re-login, seeded coach, athlete and parent invites on one team'
+  exit 0
+fi
 psql_fixture <<'SQL'
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data,
  confirmation_token, recovery_token, email_change_token_new, email_change, created_at, updated_at)

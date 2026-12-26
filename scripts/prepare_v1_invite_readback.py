@@ -1,0 +1,37 @@
+"""Apply only to a local copy of the reviewed beta220, beta222, beta223, beta224, beta226, beta235, beta239, beta240, beta241 or beta242 bundle."""
+from hashlib import sha256
+from pathlib import Path
+import sys
+
+page = Path(sys.argv[1]) / 'index.html'
+source = page.read_bytes()
+if sha256(source).hexdigest() not in {
+    '61391ec8ed2be96e97d4abbad6633a49caa14b0fb6f5b6a1c8a85b32576a430b',
+    '0c445d60dcc9a7f132ac2c27aa3ef4d76372cdca82d91a3d3ebd63d3e4551ffc',
+    '5d55319154d4b54a180429a51479202b3a7b20b33b36d95472ea7a1f31a1ebd7',
+    '7c01b38f62250259a7da011b51203ac723934b38fde27cd95ba285cd9c8fd701',
+    '37f174fcac6adf7141c37cc96842720e29cd19fd2da719bf0efc151cb98276e5',
+    '5ebfd567b8a7b5872b6b2ebbb87ecbaee4bc61112f686c1023eb9cbeafa608d1',
+    'ecfe667b5f5b3d9bcf25d555753a612801aa3df3320acc5d95e9494c734c9e9a',
+    '39ffa936cb55dc59475ceae35ce35f4395204c43c4204cc59fc7532769f3994d',
+    'c95d7a5fa529208f89883b41adebb42d4e1c9e4ec1b5f8c4faf8da9444abee6b',
+    'b5fb6e3146dba15422ecf0d0ce05b3689b640775e9703dff44b8eed8557081b1',
+}:
+    raise SystemExit('Expected beta220, beta222, beta223, beta224, beta226, beta235, beta239, beta240, beta241 or beta242 HTML. Review newer changes before applying.')
+html = source.decode()
+# Offer reset only after a successful empty read, never during the first POST.
+for old, new in [
+    ("action.dataset.mode!=='home'||action.dataset.lock", "action.dataset.lock"),
+    ("""   }else{
+    $('joinStatus22').textContent='参加中のチームはまだありません。""",
+     """   }else if(!joinRejected214){
+    $('joinStatus22').textContent='参加中のチームはまだありません。受付結果は未確認です。時間をおいて参加状況を再確認してください。コーチに確認済みの場合はコードを入力し直せます。';
+    showJoinReadback177('check',true);
+    $('joinReset214').hidden=false;
+   }else{
+    $('joinStatus22').textContent='参加中のチームはまだありません。"""),
+]:
+    if html.count(old) != 1:
+        raise SystemExit('Unexpected invite handler')
+    html = html.replace(old, new)
+page.write_text(html)

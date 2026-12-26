@@ -125,6 +125,15 @@ run '配信物・アイコン・Service Worker の整合性' python3 tests/check
 # --- 隔離PostgreSQL（PGlite）でのシナリオ ---
 run 'PGlite 隔離DBシナリオ' npm test --prefix tests/reflection-052
 run '通知配信キューDB' node tests/reflection-052/push-worker-db.mjs
+run 'チャット送信Edgeの失敗・重複・権限失効' node tests/reflection-052/chat-push-sender-edge.mjs
+run '旧月謝・保護者権限の変更候補' python3 -B tests/v1_legacy_fee_guard.py
+if postgres --version | grep -q 'PostgreSQL) 17[.]'; then
+  run '親子権限の取消・競合・復旧' python3 -B tests/v1_revocation_native.py
+else
+  skip_stage '親子権限の取消・競合・復旧' '対象カタログと同じPostgreSQL 17が必要'
+fi
+run 'チャット通知ワーカー' node tests/reflection-052/chat-web-push-worker.mjs
+run 'チャット通知ワーカーの配布用ファイル照合' cmp drafts/chat-web-push-worker-v1.mjs supabase/functions/chat-push-v1/chat-web-push-worker-v1.mjs
 
 # --- 実PostgreSQLでの競合・権限テスト ---
 run '月謝の競合・取消・復元' python3 -B tests/fee_concurrency_v1.py
