@@ -10,6 +10,11 @@ class DiaryCalendarAPI(TrainingApi):
         super().__init__();self.role=role;self.reads=[];self.fail=False;self.hold=None;self.held=[];self.parent_shared=False;self.parent_health=False;self.health_fail=False
     def respond(self,route):
         req=route.request;u=urlsplit(req.url)
+        # The current app checks archived profiles when the authenticated
+        # record view is entered. These fixtures have no former athletes.
+        if u.path=='/rest/v1/rpc/former_athlete_archive_v1':
+            assert req.method=='POST' and req.post_data_json==dict(p_kind='profiles',p_team=None,p_athlete=None,p_before_date=None,p_before_id=None)
+            return route.fulfill(json=[])
         if u.path=='/rest/v1/training_logs':
             q=parse_qs(u.query)
             assert req.method=='GET'
