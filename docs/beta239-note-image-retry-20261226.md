@@ -10,3 +10,6 @@
 `python scripts/prepare_beta239_note_image_retry_v1.py <beta238-dist-copy>`。index SHA `ecfe667b5f5b3d9bcf25d555753a612801aa3df3320acc5d95e9494c734c9e9a`、module team-notes-239.js SHA `e568214c2cd2e4683ae31c0e26544bf4a059fd31dffc1d92479b3f6a5b80fb70`、全dist SHA `aa8ba4737f6c7d5f6d28cbc9a3c86eb12cac0dbf176b9b992e47d509dd65f447`。JS構文合格。旧モジュールを保持。
 `tests/beta239_note_image_retry_browser.py`：旧版三役割で画像接続503の復旧が全体更新に限られることを再現。新候補 Chromium/WPE WebKit 26.5、320px/125%で三役割の画像のみ再試行、50件以上追加後の画像ボタン復帰・開いた本文/一覧保持・元の本文取得GET再送なし、公開先検証失敗時の非表示、ログアウト後の遅い結果破棄、保護者/選手の書込UI不可・画像投稿なし成功。実アカウント/実ストレージを用いない。
 既存画像/ノート/投票の回帰とmandatory auth gateの最終結果を確認してから公開する。#118独立統合レビュー候補はβ235基点、次の統合にβ236–239差分を照合する。実DB/Auth/RLS/本番/実通知/費用変更なし。
+
+## 公開結果 19:23 JST
+Chromium/WebKit mandatory auth gate 20/20 全成功。既存β121/153実際の隔離HTTP fixture 15枚画像・5/10/15表示・通信切れ・権限失効・三役割ギャラリー、β176/238/205回帰成功（β153初回はローカルfixture終了後に接続不可、再起動して全成功）。本人が通常β反映判断を委任した範囲で反映。サイトsource `5fad90ff4b98a3091d4fb46fc3ac026a66228f4d`、saved `appgprj_6b2380ffc6188191a9feb6bcc3224176~appgver_7537ee69289c8191b091a480cc95c355`、deployment `appgdep_6b2f95a5c9ac819181d9cc02695a231f` succeeded。公開HTMLと `team-notes-239.js` が検証済みファイルとbyte exact一致。実ユーザー、実ストレージ、DB/Auth、通知、通常本番/費用変更なし。
