@@ -1,9 +1,9 @@
-"""Patch exact verified Beta231 or Codex Beta232 HTML (unpublished candidate) for safe read-only diary deletion reconciliation."""
+"""Patch exact verified Beta231 or Codex Beta232/233 HTML (unpublished candidate) for safe read-only diary deletion reconciliation."""
 from pathlib import Path
 import hashlib,sys
 src,dst=map(Path,sys.argv[1:3])
 b=src.read_bytes()
-assert hashlib.sha256(b).hexdigest() in {'45a5f50c79bfb2f91dd06e8582d2b11b9a977b6df2865ee5e334aaa4f21d0790','c84a5bc34efd02c5f01a120ab10846b76970d650bf980250d2b187c5ed3c83b1'}
+assert hashlib.sha256(b).hexdigest() in {'45a5f50c79bfb2f91dd06e8582d2b11b9a977b6df2865ee5e334aaa4f21d0790','c84a5bc34efd02c5f01a120ab10846b76970d650bf980250d2b187c5ed3c83b1','c779b00a2733e466310799306154ad1b7c9b4b3224003dab480139e9cd55806c'}
 s=b.decode()
 def replace(old,new):
  global s
