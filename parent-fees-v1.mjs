@@ -17,7 +17,7 @@ export async function readParentFees(request,{team,athleteId,active}){
   team_id:'eq.'+team,athlete_id:'eq.'+athleteId,select,order:'billing_month.desc',limit:'24'
  }));
  // Unmigrated databases continue to serve the original list. Never retry access or network failures.
- try{return await read(commonColumns+',base_amount,discount_amount,sibling_discount_amount');}
+ try{return await read(commonColumns+',course_name,base_amount,discount_amount,sibling_discount_amount');}
  catch(error){
   if(!error?.missingSiblingDiscountColumn||error.isAccessError||!active())throw error;
   return read(commonColumns);
@@ -31,9 +31,10 @@ const statuses = new Map([['paid','支払い確認済み'],['waived','支払い�
 export function classifyParentFees(rows,today) {
  if(!Array.isArray(rows)||!calendarDay(today))throw Error('Invalid fee list');
  const thisMonth = today.slice(0,7)+'-01';
- const groups = {current:[],waiting:[],history:[],upcoming:[]};
+ const groups = {current:[],waiting:[],history:[],upcoming:[]},seenMonths=new Set();
  for(const row of [...rows].sort((a,b)=>String(b?.billing_month).localeCompare(String(a?.billing_month)))){
-  if(!row||typeof row.billing_month!=='string'||!MONTH.test(row.billing_month))throw Error('Invalid billing month');
+  if(!row||typeof row.billing_month!=='string'||!MONTH.test(row.billing_month)||seenMonths.has(row.billing_month))throw Error('Invalid or duplicate billing month');
+  seenMonths.add(row.billing_month);
   const amount = amountOf(row.amount);
   const base = amountOf(row.base_amount), totalDiscount = amountOf(row.discount_amount);
   const sibling = amountOf(row.sibling_discount_amount);
@@ -46,6 +47,7 @@ export function classifyParentFees(rows,today) {
   const unpaid = row.payment_status==='unpaid';
   const fee = {
    month:row.billing_month, monthLabel:labelMonth(row.billing_month),
+   course:typeof row.course_name==='string'&&row.course_name.trim()?row.course_name:'',
    isFutureMonth:row.billing_month>thisMonth,
    showWaivedAmountLabel:row.payment_status==='waived'&&validYen(amount)&&amount>0,
    amount:validYen(amount) ? formatYen(amount) : '金額を確認できません',breakdown,
@@ -65,12 +67,94 @@ export function classifyParentFees(rows,today) {
  return groups;
 }
 
+// Only the exact current month for server-authorized linked children of
+// one team. Never derive a charge from editable course settings or assume
+// a missing/waived invoice is an unpaid bill.
+const scopeId = id => typeof id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(id);
+function familyScope(children,team,today){
+ if(!scopeId(team)||!calendarDay(today)||!Array.isArray(children)||children.length<2||children.length>50||
+    children.some(c=>!c||!scopeId(c.id)||typeof c.name!=='string'||!c.name.trim())||
+    new Set(children.map(c=>c.id)).size!==children.length)throw Error('Invalid family scope');
+ return today.slice(0,7)+'-01';
+}
+export async function readFamilyFees(request,{team,children,today,active}){
+ const month=familyScope(children,team,today);
+ if(!active())throw Error('Inactive family scope');
+ return request('/rest/v1/monthly_fees?'+new URLSearchParams({
+  team_id:'eq.'+team,athlete_id:'in.('+children.map(c=>c.id).join(',')+')',
+  billing_month:'eq.'+month,select:'team_id,athlete_id,billing_month,course_name,amount,payment_status,base_amount,discount_amount,sibling_discount_amount',
+  order:'athlete_id.asc',limit:String(children.length+1)
+ }));
+}
+export function classifyFamilyFees(rows,{team,children,today,selectedId,selectedRows}){
+ const month=familyScope(children,team,today),names=new Map(children.map(c=>[c.id,c.name]));
+ if(!Array.isArray(rows)||rows.length>children.length||!Array.isArray(selectedRows)||!names.has(selectedId))throw Error('Invalid family invoice list');
+ const seen=new Set();let valid=true,discountKnown=true,total=0,paid=0,waiting=0,sibling=0,other=0;
+ const selected=selectedRows.filter(r=>r?.billing_month===month);
+ const summary=rows.map(row=>{
+  if(!row||row.team_id!==team||row.billing_month!==month||!names.has(row.athlete_id)||seen.has(row.athlete_id))throw Error('Family invoice scope mismatch');
+  seen.add(row.athlete_id);
+  const amount=amountOf(row.amount),status=row.payment_status,validStatus=statuses.has(status);
+  const good=validYen(amount)&&validStatus;
+  if(!good)valid=false;
+  if(good&&status!=='waived'){
+   total+=amount;if(status==='paid')paid+=amount;else waiting+=amount;
+   const b=amountOf(row.base_amount),d=amountOf(row.discount_amount),s=amountOf(row.sibling_discount_amount);
+   if([b,d,s].every(validYen)&&s<=d&&b-d===amount){sibling+=s;other+=d-s;}else discountKnown=false;
+  }
+  return {name:names.get(row.athlete_id),course:typeof row.course_name==='string'?row.course_name:'',
+   amount:good?formatYen(amount):'金額を確認できません',status:validStatus?statuses.get(status):'確認状況不明',
+   waived:status==='waived',tone:status==='paid'?'paid':status==='unpaid'?'waiting':'other'};
+ });
+ // Separate requests can straddle a receipt/revision change. Do not show
+ // a contradictory family total: the selected child's current row must match.
+ const familySelected=rows.filter(r=>r.athlete_id===selectedId);
+ if(selected.length!==familySelected.length||selected.length>1||
+   selected.length===1&&(amountOf(selected[0].amount)!==amountOf(familySelected[0].amount)||
+     selected[0].payment_status!==familySelected[0].payment_status||
+     ['base_amount','discount_amount','sibling_discount_amount'].some(f=>Object.hasOwn(selected[0],f)&&amountOf(selected[0][f])!==amountOf(familySelected[0][f]))||
+     Object.hasOwn(selected[0],'course_name')&&selected[0].course_name!==familySelected[0].course_name))throw Error('Invoice changed during read');
+ const complete=valid&&seen.size===children.length&&[total,paid,waiting].every(validYen);
+ return {month:labelMonth(month),rows:summary,missing:children.length-seen.size,complete,
+   total:complete?formatYen(total):null,paid:complete?formatYen(paid):null,waiting:complete?formatYen(waiting):null,
+   sibling:complete&&discountKnown&&validYen(sibling)?formatYen(sibling):null,
+   other:complete&&discountKnown&&validYen(other)?formatYen(other):null};
+}
+
 function el(parent,tag,value,cls){
  const node = parent.ownerDocument.createElement(tag);
  if(value)node.textContent=value;
  if(cls)node.className=cls;
  parent.append(node);
  return node;
+}
+
+function renderFamilyOverview(root,family){
+ if(!family)return;
+ const panel=el(root,'section',null,'fee-family-v1');panel.dataset.familyFeeV1='';
+ el(panel,'h3','ご家族の今月の月謝（同じチーム）');
+ if(family.kind==='error'){el(panel,'p','ご家族分の合計を確認できませんでした。個別の明細を確認するか、月謝の状況を更新してください。','fee-guide-v1');return;}
+ const value=family.value;
+ el(panel,'p',value.month,'fee-guide-v1');
+ if(value.complete){
+  const totals=el(panel,'dl',null,'fee-family-totals-v1');
+  for(const [label,amount] of [['月謝の合計（免除分を除く）',value.total],['支払い確認済み',value.paid],['コーチ確認待ち',value.waiting]]){
+   el(totals,'dt',label);el(totals,'dd',amount);
+  }
+  if(value.sibling!==null){el(totals,'dt','兄弟割の合計');el(totals,'dd',value.sibling);}
+  if(value.other!==null&&value.other!=='0円'){el(totals,'dt','その他の割引の合計');el(totals,'dd',value.other);}
+ }else{
+  el(panel,'p',value.missing?value.missing+'人分の今月の月謝が表示されていないため、家族の合計はまだ確認できません。':'金額・確認状況に不明な項目があるため、家族の合計は表示しません。','fee-guide-v1');
+ }
+ const list=el(panel,'div',null,'fee-family-children-v1');
+ for(const child of value.rows){
+  const row=el(list,'div',null,'fee-family-child-v1');
+  const name=el(row,'strong',child.name);name.className='fee-family-name-v1';
+  if(child.course)el(row,'p',child.course,'fee-guide-v1');
+  el(row,'span',child.waived?'免除（支払い不要）':child.amount,'fee-family-amount-v1');
+  el(row,'small',child.status,'fee-state-v1').dataset.tone=child.tone;
+ }
+ el(panel,'p','コーチ確認待ちは未払いと同じではありません。すでに支払っている場合は払い直さず、確認をお待ちください。','fee-guide-v1');
 }
 
 export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,expandedGroups=[]}={}) {
@@ -98,6 +182,7 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   button.focus();
   if(state.rows.length)el(root,'p','月謝の表示を更新しました。','fee-guide-v1').setAttribute('role','status');
  }
+ renderFamilyOverview(root,state.family);
  if(!state.rows.length)return;
  function card(panel,fee){
   const article=el(panel,'article',null,'fee-card-v1');
@@ -109,6 +194,7 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
   if(fee.showWaivedAmountLabel)amountLine.append('免除になった月謝：');
   el(amountLine,'span',fee.amount);
   const dl=el(article,'dl');
+  if(fee.course){el(dl,'dt','コース');el(dl,'dd',fee.course);}
   if(fee.breakdown){
    const {base,sibling,other}=fee.breakdown;
    el(dl,'dt','割引前の月謝');el(dl,'dd',base);

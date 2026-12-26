@@ -1,0 +1,2 @@
+# β98 月謝隔離統合候補
+β98 index SHA256 5510cee64c73df2dac69eb633143a768c6e9bdb55cbb100bc70836279fc73ab8 → 旧β75月謝限定差分（SHA256 19d995facf6cac09cbb82a08d0820536cf174dd271523e7db47e1f6f811e6b40）適用後 2f48aa5a1e7292610b32b1256c62cd20b1b35df83b330baf821c41855df08f1e。scripts/prepare_beta98_fee_integration_v1.py で再現可。月謝7操作、振り返り3役割履歴の架空Auth/REST回帰合格。その他ファイル不変、新RPC実DB接続、実βへの月謝候補統合・実バックアップ/実Auth/RLS未実施。旧版を上書きしない。

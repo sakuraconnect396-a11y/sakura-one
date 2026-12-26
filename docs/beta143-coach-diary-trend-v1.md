@@ -1,0 +1,5 @@
+# β143 コーチ選手別日誌集計（2026-12-25 00:09 JST）
+本人「やろう！」で既存選手日誌の活用性改善。記録→選手の練習日誌で選手を選択すると週間/月間の走行距離・記録日数・共有済み練習前疲労度の日平均と日別の横棒を表示。月曜開始、JST、当期は今日まで、前週/前月/今期。複数セッションは距離合算、疲労は日内平均→日平均の平均、未記入と0を区別、部分記入は明示。月間31行はスクロール。
+- 既存の training_logs 最小5列、期間と選手/teamで限定200件ずつ最大1000件、完全/厳密scope/ID/日付順検証。開始時・表示前のcoach所属+在籍選手の再確認、切替/閉じる/logout/権限失効でクリア。疲労度は既存read_health_040 RPCのrequested=['diary_fatigue'] だけを要求、帰ってきた本人の当該日誌ID/日付一致値のみ、未共有・記録なしは—、通信失敗は取得できないと表示。直接健康列/親・選手権限変更/永続保存なし。既存RPCに閲覧履歴は残る。選手親にコーチ専用グラフなし。
+- Node単体JST/閏月/同日2/0/空/範囲/不正/duplicate。架空320px125% browser role3、週月・前月、2選手、未共有/健康失敗・他ID/role失効・tab/logout、既存コーチ日誌コメント・訂正・30/60件ページ・親選手、β142 reviewed exit、β138 worker回帰合格。実ログイン・実選手データでの検証なし。DB変更/通常本番変更/追加費用なし。
+- 実β143 source 1dd088c52580535aabef05e63d3f434f126c1a16 version appgprj_6b2380ffc6188191a9feb6bcc3224176~appgver_7de69dfa9cd481919ad33e7cd1853a42 deployment appgdep_6b2d35a64b9481919b4b525a2d827a37 succeeded, live root更新143, module/SW byte一致。index d7d5cc421c0164967e04858b10b992e8815c848c0fc41e07a3905d83dcbc3abb, module 8be72c30d5f14ffdf18127288962a102ec3b1b1f31409a8e29e4bccae4bf76aa, SW unchanged。PRに再現scriptと合成テスト保存。

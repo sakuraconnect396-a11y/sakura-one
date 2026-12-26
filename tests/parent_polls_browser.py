@@ -3,7 +3,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import expect, sync_playwright
 from parent_contact_fixture import attach, open_home
 from training_planner_browser import ROOT, TrainingApi
@@ -23,6 +23,7 @@ class PollApi(TrainingApi):
         request = route.request
         path = urlsplit(request.url).path
         if path == "/rest/v1/team_notes_052":
+            if parse_qs(urlsplit(request.url).query).get("select")==["audience"]:return route.fulfill(status=400,json={"code":"42703"})
             route.fulfill(json=[])
         elif path == "/rest/v1/rpc/team_poll_list_052":
             assert request.post_data_json == {"p_team": "fixture-team"}
@@ -34,9 +35,9 @@ class PollApi(TrainingApi):
                 route.fulfill(status=503, json={})
                 return
             route.fulfill(json=[
-                dict(id="next", title="希望の曜日", deadline="2026-12-23T15:00:00Z",
+                dict(id="next", createdAt="2026-12-20T00:00:00Z", title="希望の曜日", deadline="2026-12-23T15:00:00Z",
                      closed=False, multiple=False, myChoices=self.choices, options=["土曜日", "日曜日"]),
-                dict(id="old", title="前回の投票", deadline="2026-12-18T15:00:00Z", closed=True,
+                dict(id="old", createdAt="2026-12-18T00:00:00Z", title="前回の投票", deadline="2026-12-18T15:00:00Z", closed=True,
                      multiple=False, myChoices=[1], options=["午前", "午後"], totals=None),
             ])
         elif path == "/rest/v1/rpc/team_poll_vote_052":
@@ -101,7 +102,7 @@ def check_parent(page, base):
     assert api.posts == 3
     api.access_denied = True
     polls.get_by_role("button", name="投票の状況を確認する").click()
-    expect(polls.get_by_text("投票を読み込めませんでした。", exact=False)).to_be_visible()
+    expect(polls.get_by_text("投票を見る権限を確認できません。", exact=False)).to_be_visible()
     expect(polls.locator("article")).to_have_count(0)
     assert api.posts == 3
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -110,8 +111,8 @@ def check_parent(page, base):
 def check_athlete(page, base):
     polls = open_polls(page, base, PollApi(role="athlete"))
     expect(polls.get_by_role("heading", name="チーム投票")).to_be_visible()
-    expect(polls.get_by_role("button", name="回答を保存")).to_be_visible()
-    expect(polls.get_by_text("まだ回答していません")).to_have_count(0)
+    expect(polls.get_by_role("button", name="回答を送信する")).to_be_visible()
+    expect(polls.get_by_text("まだ回答していません")).to_be_visible()
 
 
 def check_demo(page, base):

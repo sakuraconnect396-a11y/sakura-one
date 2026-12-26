@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {trendPeriod143,aggregateTrend143} from '../../coach-diary-trend-v143.mjs';
+const p=trendPeriod143('2026-12-25','week');
+assert.deepEqual(p.days,['2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-25']);
+assert.deepEqual(trendPeriod143('2027-01-01','week').days,['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01']);
+assert.equal(trendPeriod143('2026-03-01','month',-1).days.length,28);
+assert.equal(trendPeriod143('2028-03-01','month',-1).days.length,29);
+assert.throws(()=>trendPeriod143('2026-02-30','week'));assert.throws(()=>trendPeriod143('2026-12-25','week',1));
+const logs=[{id:'a',log_date:'2026-12-21',distance_km:0},{id:'b',log_date:'2026-12-21',distance_km:'4.25'},{id:'c',log_date:'2026-12-22',distance_km:null},{id:'d',log_date:'2026-12-24',distance_km:8},{id:'e',log_date:'2026-12-25',distance_km:''}];
+const health=[{id:'a',day:'2026-12-21',field:'diary_fatigue',numeric_value:0},{id:'b',day:'2026-12-21',field:'diary_fatigue',numeric_value:8},{id:'d',day:'2026-12-24',field:'diary_fatigue',numeric_value:6},{id:'other',day:'2026-12-21',field:'diary_fatigue',numeric_value:10},{id:'c',day:'2026-12-24',field:'diary_fatigue',numeric_value:10},{id:'e',day:'2026-12-25',field:'weight',numeric_value:50}];
+const a=aggregateTrend143(p,logs,health);
+assert.equal(a.distance,12.25);assert.equal(a.distanceCount,3);assert.equal(a.loggedDays,4);assert.equal(a.fatigue,5);assert.equal(a.fatigueDays,2);
+assert.equal(a.days[0].distance,4.25);assert.equal(a.days[0].fatigue,4);assert.equal(a.days[1].distance,null);assert.equal(a.days[1].fatigue,null);
+assert.equal(a.days[2].count,0);assert.equal(a.days[4].distance,null);
+assert.equal(aggregateTrend143(p,[logs[0]],[]).distance,0);assert.equal(aggregateTrend143(p,[],[]).distance,null);
+assert.equal(aggregateTrend143(p,logs,null).fatigueUnavailable,true);assert.equal(aggregateTrend143(p,logs,[]).fatigueUnavailable,false);
+assert.throws(()=>aggregateTrend143(p,[...logs,logs[0]],[]));assert.throws(()=>aggregateTrend143(p,[{id:'z',log_date:'2026-12-20',distance_km:6}],[]));assert.throws(()=>aggregateTrend143(p,logs,[health[0],health[0]]));
+console.log('PASS JST calendar weeks/months, leap month, real 0/missing, multiple sessions, shared fatigue daily average, no cross-id/day, failure and duplicates');

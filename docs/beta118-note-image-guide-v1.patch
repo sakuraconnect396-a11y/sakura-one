@@ -1,0 +1,96 @@
+diff --git a/dist/index.html b/dist/index.html
+index 89609fb..7f812a9 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -767 +767 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新117）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新118）</footer>
+@@ -1977,0 +1978 @@ function renderFamilyQuickV1(coach,tab){
++ best.setAttribute('aria-label',best.textContent);
+@@ -2007 +2008 @@ function renderFamilyQuickV1(coach,tab){
+-  const button=document.createElement('button');button.type='button';button.className=athlete&&view==='records'?'primary':'soft';button.textContent=label;
++  const button=document.createElement('button');button.type='button';button.className=athlete&&view==='records'?'primary':'soft';button.textContent=label;button.setAttribute('aria-label',label);
+diff --git a/dist/note-image-edge-client-v1.js b/dist/note-image-edge-client-v1.js
+index 1f7138e..795243e 100644
+--- a/dist/note-image-edge-client-v1.js
++++ b/dist/note-image-edge-client-v1.js
+@@ -28 +28 @@ function createNoteImageEdgeClientV1({origin,getSession,fetcher=fetch,edge=null}
+-    const response=await fetcher(url,{method:'POST',headers,body:blob??JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
++    const response=await fetcher(url,{method:'POST',headers,body:blob??JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(action==='upload'?45000:12000)});
+diff --git a/dist/note-images-edge-v1.js b/dist/note-images-edge-v1.js
+index 284ce3d..e50e8cb 100644
+--- a/dist/note-images-edge-v1.js
++++ b/dist/note-images-edge-v1.js
+@@ -33 +33 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-  const status=el('p'), list=el('div'), toggle=el('button','画像を表示');
++  const status=el('p'), list=el('div'), toggle=el('button',coach?'画像を追加・確認':'画像を表示');
+diff --git a/dist/sw.js b/dist/sw.js
+index 99cf6b0..5b18956 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui117", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui118", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index 2ca3e98..0230440 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -119 +119 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
+-    let imageReady=false, audienceReady = false, audienceChecked = false, audienceView = audienceFilters.get(team) || 'any';
++    let imageReady=null, imageAttempt=0, imagePanels=[], audienceReady = false, audienceChecked = false, audienceView = audienceFilters.get(team) || 'any';
+@@ -308 +308,7 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
+-        try{const done=await operation;if(done&&notesValid())rerender();}
++        try{const done=await operation;if(done&&notesValid()){
++          if(!row&&imageService&&op.id){
++            // The newly verified note may not match the current filter.
++            // Only after exact server read-back, reveal it and focus its title.
++            audienceFilters.set(team,'any');rerender('note:'+op.id);
++          }else rerender();
++        }}
+@@ -368,0 +375,19 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
++    const imageStatus=el('p');imageStatus.setAttribute('role','status');imageStatus.className='muted';imageStatus.hidden=true;
++    root.insertBefore(imageStatus,shown);
++    function mountImagePanel(entry){
++      if(!notesValid()||!entry.card.isConnected||entry.mounted||imageReady!==true||typeof mountNoteImagesV1!=='function')return;
++      entry.mounted=true;imageDisposals.push(mountNoteImagesV1(entry.area,{service:imageService,team,note:entry.row,coach,valid:()=>notesValid()&&entry.card.isConnected}));
++    }
++    function startImageReadiness(){
++      const attempt=++imageAttempt;imageStatus.hidden=false;imageStatus.textContent='画像添付の接続を確認中…（本文は先に表示します）';
++      // Never wait for the image API to show text. All later image mounts
++      // are bound to this precise team/session and still-visible card.
++      Promise.resolve().then(()=>typeof imageService.ready==='function'?imageService.ready():!requireAudience)
++        .then(ready=>ready===true&&typeof mountNoteImagesV1==='function',()=>false)
++        .then(ready=>{
++          if(!notesValid()||attempt!==imageAttempt)return;
++          imageReady=ready;imageStatus.hidden=ready;
++          imageStatus.textContent=ready?'':'画像添付を確認できません。本文は表示できます。「ノートを更新」で再確認してください。';
++          if(ready)for(const entry of imagePanels)mountImagePanel(entry);
++        });
++    }
+@@ -396,4 +421,4 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
+-        imageReady=false;
+-        if(audienceReady&&imageService){
+-          try{imageReady=typeof imageService.ready==='function'?await imageService.ready()===true:!requireAudience;}catch{imageReady=false;}
+-        }
++        if(!notesValid())return;
++        imagePanels=[];imageReady=null;
++        if(audienceReady&&imageService)startImageReadiness();
++        else imageReady=false;
+@@ -446,0 +472 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
++        if(audienceReady&&imageService){const tip=el('p','画像を添付するには、ノートを掲載し、そのノートの「画像を追加・確認」を押してください。1つのノートに最大3枚。');tip.className='muted';create.insertBefore(tip,create.querySelector('form'));}
+@@ -504 +530,2 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
+-        if (audienceReady && imageReady && imageService && typeof mountNoteImagesV1==='function') {
++        let imageEntry=null;
++        if (audienceReady && imageService && imageReady!==false) {
+@@ -506 +533 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
+-          imageDisposals.push(mountNoteImagesV1(imageArea,{service:imageService,team,note:row,coach,valid:()=>notesValid()&&card.isConnected}));
++          imageEntry={card,area:imageArea,row,mounted:false};imagePanels.push(imageEntry);
+@@ -515,0 +543,2 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
++        if(imageEntry)mountImagePanel(imageEntry);
++        if(!after&&focus==='note:'+row.id){title.focus({preventScroll:true});title.scrollIntoView({block:'start'});}
+@@ -543,0 +573,5 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
++      if(!after&&focus.startsWith('note:')){
++        const id=focus.slice(5);
++        if(!rows.slice(0,50).some(r=>r.id===id))status.textContent='掲載しました。画像を追加するには、続きの一覧から掲載したノートを開いてください。';
++        else status.textContent='掲載したノートを確認しました。画像はノート内のボタンから追加できます。';
++      }

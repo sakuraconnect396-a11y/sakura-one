@@ -24,12 +24,13 @@ class NoticesApi(TrainingApi):
         if url.path == "/rest/v1/notifications" and self.role == "parent":
             assert route.request.method == "GET"
             route.fulfill(json=[
-                dict(id=f"notice-{i}", title=f"架空の個別通知 {i}", body="集合時間のお知らせです。",
+                dict(id=f"notice-{i:02}", user_id="fixture-user", title=f"架空の個別通知 {i}", body="集合時間のお知らせです。",
                      read_at="2026-12-19T15:20:00Z", created_at="2026-12-19T15:20:00Z")
-                for i in range(50)
+                for i in range(49,-1,-1)
             ])
         elif url.path == "/rest/v1/team_notes_052":
             q = parse_qs(url.query)
+            if q.get("select")==["audience"]:return route.fulfill(status=400,json={"code":"42703"})
             assert route.request.method == "GET"
             assert q["team_id"] == ["eq.fixture-team"] and q["archived"] == ["eq.false"]
             assert route.request.headers["authorization"] == "Bearer fixture-token"
@@ -39,14 +40,14 @@ class NoticesApi(TrainingApi):
             elif self.hold:
                 self.held.append(route)
             else:
-                row = dict(id="fixture", pinned=True, title="集合場所が変わります",
+                row = dict(id="fixture",team_id="fixture-team",archived=False, pinned=True, title="集合場所が変わります",
                            updated_at="2026-12-19T15:20:00Z", revision=1,
                            body="正門前で集合。" + "LongUnbrokenText" * 24)
                 if self.paginate and "or" in q:
-                    assert "id.lt.fixture-49" in q["or"][0]
-                    route.fulfill(json=[dict(row, id="fixture-50", title="51件目のお知らせ", pinned=False)])
+                    assert "id.lt.fixture-01" in q["or"][0]
+                    route.fulfill(json=[dict(row, id="fixture-00", title="51件目のお知らせ", pinned=True)])
                 elif self.paginate:
-                    route.fulfill(json=[dict(row, id=f"fixture-{i}", title=f"お知らせ {i + 1}") for i in range(51)])
+                    route.fulfill(json=[dict(row, id=f"fixture-{i:02}", title="51件目のお知らせ" if i==0 else f"お知らせ {i + 1}") for i in range(50,-1,-1)])
                 else:
                     route.fulfill(json=[row])
         elif url.path == "/rest/v1/rpc/team_poll_list_052":
@@ -130,10 +131,10 @@ def verify_athlete(page, base):
     expect(page.get_by_role("button", name="チームのお知らせへ", exact=True)).to_have_count(0)
     expect(notes.get_by_text("チームノートを取得できません。", exact=False)).to_be_visible()
     notes.get_by_role("button", name="ノートを更新").click()
-    expect(notes.get_by_role("heading", name="【固定】集合場所が変わります")).to_be_visible()
+    expect(notes.get_by_role("heading", name="集合場所が変わります")).to_be_visible()
     expect(notes.get_by_role("heading", name="チームからのお知らせ")).to_have_count(0)
-    expect(notes.get_by_label("本文を読む：集合場所が変わります", exact=True)).to_have_count(0)
-    expect(notes.get_by_text("正門前で集合。", exact=False)).to_be_visible()
+    expect(notes.get_by_label("本文を読む：集合場所が変わります", exact=True)).to_be_visible()
+    expect(notes.get_by_text("正門前で集合。", exact=False).first).to_be_visible()
 
 
 def verify_demo(page, base):

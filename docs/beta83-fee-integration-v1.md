@@ -1,0 +1,2 @@
+# β83の隔離月謝候補
+β75の既存限定差分（SHA256 19d995facf6cac09cbb82a08d0820536cf174dd271523e7db47e1f6f811e6b40）をβ83へ適用。source ac963a62a3f703825e5b8bcb188257895f365329。元index SHA256 b67e32b9310570a79733e88b8c98f4174721a08d377a16559abaee5a128f1dd6 → 隔離候補 4760dea085af9523ffef69f5a2f60f92d4a6c15fc83d7e3a0a8f95961897ca02。scripts/prepare_beta83_fee_integration_v1.py は元ソース/5モジュールSHA、異版拒否、限定差分適用、その他ファイル同一性を確認。月謝7操作、コーチ振替205件＋1003名/予定、通信断/権限/デモ合格。実月謝API有効化なし。

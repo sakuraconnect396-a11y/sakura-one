@@ -1,0 +1,139 @@
+diff --git a/dist/index.html b/dist/index.html
+index 1c2fc28..580b156 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -145,0 +146,9 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
++#cloud20 .attendance-chips135{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0;min-width:0}
++#cloud20 .attendance-chips135 button{min-height:44px;width:100%;margin:0;padding:7px 4px;white-space:normal;overflow-wrap:anywhere;font-size:.85rem}
++#cloud20 .attendance-roster-row135{padding:7px 9px;border-bottom:1px solid #eadce3;overflow-wrap:anywhere}
++#cloud20 .attendance-roster-row135 p{margin:4px 0}
++#cloud20 .attendance-badge135{display:inline-block;padding:5px 10px;border-radius:6px;background:#f0e7ec;color:#654358;margin:3px 0;font-size:.85rem}
++#cloud20 .attendance-badge135[data-status135=attending]{background:#e2f2e9;color:#185c3b}
++#cloud20 .attendance-badge135[data-status135=absent]{background:#fce8e9;color:#a22535}
++#cloud20 .attendance-badge135[data-status135=unknown]{background:#fff0ce;color:#765000}
++
+@@ -704 +713 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-<section id="events46"><h2>大会・練習の出欠管理</h2><p>出欠の確認は、対象月と予定を選びます。</p><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>予定の種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option><option value="joint">合同練習</option></select></label><label><span id="eventTitleLabel47">予定名</span><input name="title" required maxlength="100"></label><label>開始日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label><span id="classLabel47">登録済み拠点（任意）</span><select name="calendar_location_id" id="eventLocation47"><option value="">指定なし</option></select></label><label id="eventMenuLabel47" hidden>練習メニュー（任意）<textarea name="practice_menu" rows="4" maxlength="1000" placeholder="例：アップ 10分&#10;400m × 5本&#10;ダウン 10分"></textarea></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" hidden id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div><details id="makeupCoach50"><summary>振替申請の確認</summary><button type="button" id="makeupRefresh50">申請を更新</button><div id="makeupList50" role="status"></div></details></section>
++<section id="events46"><h2>大会・練習の出欠管理</h2><p>出欠の確認は、対象月と予定を選びます。</p><button type="button" class="soft" id="makeupJump135" style="min-height:44px;width:100%">振替申請の確認へ</button><details id="eventCreate47"><summary>大会・練習予定を登録</summary><form id="eventForm47"><label>予定の種類<select name="kind"><option value="competition">大会</option><option value="practice">練習</option><option value="camp">合宿</option><option value="joint">合同練習</option></select></label><label><span id="eventTitleLabel47">予定名</span><input name="title" required maxlength="100"></label><label>開始日<input name="date" type="date" required></label><label>終了日（任意）<input name="end" type="date"></label><label>開始時刻<input name="time" type="time"></label><label>会場<input name="location" maxlength="200"></label><label><span id="classLabel47">登録済み拠点（任意）</span><select name="calendar_location_id" id="eventLocation47"><option value="">指定なし</option></select></label><label id="eventMenuLabel47" hidden>練習メニュー（任意）<textarea name="practice_menu" rows="4" maxlength="1000" placeholder="例：アップ 10分&#10;400m × 5本&#10;ダウン 10分"></textarea></label><label>備考<textarea name="notes" maxlength="1000"></textarea></label><button class="primary" type="submit">予定を登録</button><p id="eventStatus47" role="status"></p></form></details><button type="button" class="soft" hidden id="eventsRefresh46">予定一覧を更新</button><div id="eventsList46" role="status"></div><details id="makeupCoach50"><summary>振替申請の確認</summary><button type="button" id="makeupRefresh50">申請を更新</button><div id="makeupList50" role="status"></div></details></section>
+@@ -882 +891 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新134）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新135）</footer>
+@@ -1568,0 +1578,15 @@ async function practiceScope111(team,id,current){
++function attendanceChips135(label){
++ const group=scheduleElement037('div');group.className='attendance-chips135';group.setAttribute('role','group');group.setAttribute('aria-label',label);
++ return {group,paint(selected,items,choose){
++  const focused=group.contains(document.activeElement)?document.activeElement.dataset.choice135:null;
++  group.replaceChildren();
++  for(const [value,title,count] of items){
++   const b=scheduleButton037(title+' '+count,()=>choose(value));b.dataset.choice135=value;b.setAttribute('aria-pressed',String(selected===value));b.className=selected===value?'primary':'soft';group.append(b);
++  }
++  if(focused)Array.from(group.children).find(b=>b.dataset.choice135===focused)?.focus({preventScroll:true});
++ }};
++}
++function attendanceBadge135(status){
++ const badge=scheduleElement037('strong',({attending:'参加予定',absent:'欠席',undecided:'未定',unknown:'確認が必要'})[status]||'確認が必要');
++ badge.className='attendance-badge135';badge.dataset.status135=status;return badge;
++}
+@@ -1577 +1601 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+- let generation=0, venueFilter='', period='month', anchor=trainingToday039(), selectedDay='';
++ let generation=0, venueFilter='', period='month', anchor=trainingToday039(), selectedDay='', answerFilter135='all';
+@@ -1657,0 +1682,3 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
++   const answers=attendanceChips135('出欠状況で絞り込む');
++   const answerStatus=scheduleElement037('p');answerStatus.setAttribute('role','status');
++   root.append(scheduleElement037('h4','出欠の回答状況'),answers.group,answerStatus);
+@@ -1671,0 +1699,4 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
++    const inRange=forms.filter(([,id,event])=>matchesVenue(id)&&(!range||familyEventOverlapsV1(event,selectedDay||range[0],selectedDay?dayEnd:range[1])));
++    const count=value=>inRange.filter(([form])=>form.dataset.savedStatus135===value).length;
++    const options=[['all','すべて',inRange.length+'件'],['attending','参加予定',count('attending')+'件'],['absent','欠席',count('absent')+'件'],['undecided','未定',count('undecided')+'件'],['unknown','確認が必要',count('unknown')+'件']];
++    answers.paint(answerFilter135,options,v=>{answerFilter135=v;filter();});
+@@ -1673,4 +1704,2 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-    for(const [form,id,event] of forms){
+-     form.hidden=!matchesVenue(id)||(!!range&&!familyEventOverlapsV1(event,selectedDay||range[0],selectedDay?dayEnd:range[1]));
+-     if(!form.hidden)remaining++;
+-    }
++    for(const f of forms){const form=f[0];form.hidden=!inRange.includes(f)||(answerFilter135!=='all'&&answerFilter135!==form.dataset.savedStatus135);if(!form.hidden)remaining++;}
++    answerStatus.textContent='表示 '+remaining+'件 ／ 対象 '+inRange.length+'件。未定は欠席とは別です。保存された回答を表示しています。';
+@@ -1678 +1707 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-    noEvents.textContent=selectedDay?'この日に出欠対象の予定はありません。':range?'選んだ期間・拠点に出欠対象の予定はありません。':venueFilter?'この拠点の出欠対象予定はありません。':'今後の出欠対象予定はありません。';
++    noEvents.textContent=inRange.length?'選んだ回答状況の予定はありません。':selectedDay?'この日に出欠対象の予定はありません。':range?'選んだ期間・拠点に出欠対象の予定はありません。':venueFilter?'この拠点の出欠対象予定はありません。':'今後の出欠対象予定はありません。';
+@@ -1697,0 +1727 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
++    const badge=attendanceBadge135(['attending','absent','undecided'].includes(row.status)?row.status:'unknown');form.dataset.savedStatus135=['attending','absent','undecided'].includes(row.status)?row.status:'unknown';
+@@ -1711 +1741 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-    form.append(title);const practice=eventParts47(event.event_type,event.notes).menu;
++    form.append(title,badge);const practice=eventParts47(event.event_type,event.notes).menu;
+@@ -1745 +1775 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-       savedAt=saved.updated_at;savedStatus=saved.status;restore?.remove();msg.textContent='保存しました。';$('seasonSchedule037').querySelector('[data-practice-schedule]')?.dispatchEvent(new Event('attendance90'));
++       savedAt=saved.updated_at;savedStatus=saved.status;form.dataset.savedStatus135=savedStatus;badge.textContent=attendanceBadge135(savedStatus).textContent;badge.dataset.status135=savedStatus;restore?.remove();msg.textContent='保存しました。';$('seasonSchedule037').querySelector('[data-practice-schedule]')?.dispatchEvent(new Event('attendance90'));
+@@ -1747 +1777 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-       stale=true;restore?.remove();reload.hidden=false;
++       stale=true;form.dataset.savedStatus135='unknown';badge.textContent='確認が必要';badge.dataset.status135='unknown';restore?.remove();reload.hidden=false;
+@@ -1750 +1780 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-     }catch{if(current()&&form.isConnected){savedStatus='';msg.textContent='保存結果を確認できませんでした。通信状態を確認し、もう一度お試しください。';}}
++     }catch{if(current()&&form.isConnected){stale=true;savedStatus='';form.dataset.savedStatus135='unknown';badge.textContent='確認が必要';badge.dataset.status135='unknown';msg.textContent='保存結果を確認できませんでした。最新の回答を読み直してください。';reload.hidden=false;}}
+@@ -1753 +1783 @@ function appendAttendance44(panel,team,athlete,session,openMakeup,writeDiary){
+-      if(current()&&form.isConnected){controls.forEach(el=>el.disabled=false);save.disabled=stale;savingRow=false;syncMakeup();}
++      if(current()&&form.isConnected){controls.forEach(el=>el.disabled=false);save.disabled=stale;savingRow=false;syncMakeup();filter();}
+@@ -1789 +1819 @@ function appendMakeup50(panel,team,athlete,session){
+- let generation=0, requestedSource='',requestedTarget='';
++ let generation=0, requestedSource='',requestedTarget='',historyFilter135='all';
+@@ -1827 +1857,2 @@ function appendMakeup50(panel,team,athlete,session){
+- let shown=0;
++ let shown=0,filteredHistory=history;
++ const historyChips=attendanceChips135('振替の状況で絞り込む'),historyList=scheduleElement037('div'),historyCount=scheduleElement037('p');historyCount.setAttribute('role','status');
+@@ -1829,2 +1860,6 @@ function appendMakeup50(panel,team,athlete,session){
+- const appendHistory=()=>{const end=Math.min(shown+50,history.length);for(;shown<end;shown++)historyArea.insertBefore(makeupHistoryCard82(history[shown],eventsById,label),more);more.hidden=shown>=history.length;};
+- historyArea.append(more);more.onclick=appendHistory;appendHistory();
++ const appendHistory=()=>{const end=Math.min(shown+50,filteredHistory.length);for(;shown<end;shown++)historyList.append(makeupHistoryCard82(filteredHistory[shown],eventsById,label));more.hidden=shown>=filteredHistory.length;};
++ function filterHistory(value){historyFilter135=value;filteredHistory=value==='all'?history:history.filter(h=>h.status===value);shown=0;historyList.replaceChildren();
++  historyChips.paint(value,[['all','すべて',history.length+'件'],...['pending','approved','rejected'].map(k=>[k,({pending:'確認待ち',approved:'承認済み',rejected:'見送り'})[k],history.filter(h=>h.status===k).length+'件'])],filterHistory);
++  historyCount.textContent=filteredHistory.length?'対象 '+filteredHistory.length+'件':'この状況の申請はありません。';appendHistory();
++ }
++ historyArea.append(historyChips.group,historyCount,historyList,more);more.onclick=appendHistory;filterHistory(historyFilter135);
+@@ -1964 +1999,4 @@ async function loadMakeup50(){
+-  const display=[...offList.map(a=>a.row),...pending];let shown=0;
++  const display=[...offList.map(a=>a.row),...pending];let shown=0,filteredDisplay=display;
++  const search=scheduleElement037('input');search.type='search';search.placeholder='選手名・日付・拠点';search.setAttribute('aria-label','振替申請を検索');
++  const searchCount=scheduleElement037('p');searchCount.setAttribute('role','status');root.insertBefore(search,list);root.insertBefore(searchCount,list);
++  const normalize=text=>String(text??'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+@@ -1999,2 +2037,6 @@ async function loadMakeup50(){
+-  function append(){if(!current())return;const end=Math.min(shown+50,display.length);for(;shown<end;shown++)list.append(render(display[shown]));more.hidden=shown===display.length;}
+-  more.onclick=append;append();
++  function append(){if(!current())return;const end=Math.min(shown+50,filteredDisplay.length);for(;shown<end;shown++)list.append(render(filteredDisplay[shown]));more.hidden=shown===filteredDisplay.length;}
++  function filterSearch(){const q=normalize(search.value);filteredDisplay=display.filter(r=>{
++   const source=byId.get(r.source_event_id),target=byId.get(r.target_event_id);
++   return normalize([names.get(r.athlete_id),source?makeupCoachEventLabel83(source,sites):'',target?makeupCoachEventLabel83(target,sites):''].join(' ')).includes(q);
++  });shown=0;list.replaceChildren();searchCount.textContent='表示対象 '+filteredDisplay.length+'件 ／ 全'+display.length+'件';append();}
++  search.oninput=filterSearch;more.onclick=append;filterSearch();
+@@ -2002,0 +2045 @@ async function loadMakeup50(){
++$('makeupJump135').onclick=()=>{if(!token||!$('team21').value||$('events46').hidden)return;const panel=$('makeupCoach50');panel.open=true;panel.querySelector('summary').focus({preventScroll:true});panel.scrollIntoView({block:'start'});};
+@@ -7062,0 +7106 @@ async function loadEvents46(keepMakeup=false){
++     if(rows.some(row=>!row.athlete_id)||new Set(rows.map(row=>row.athlete_id)).size!==rows.length)throw Error('出欠一覧が重複しています。');
+@@ -7064,0 +7109,13 @@ async function loadEvents46(keepMakeup=false){
++     const rosterChips=attendanceChips135('選手の出欠状況で絞り込む'),rosterList=scheduleElement037('div'),rosterCount=scheduleElement037('p');rosterCount.setAttribute('role','status');
++     const rosterEntries=[];body.append(rosterChips.group,rosterCount,rosterList);
++     let rosterChoice='all';
++     function applyRoster(value){
++      rosterChoice=value;
++      const eligible=(row,k)=>k==='all'||k==='former'&&row.athletes?.status!=='active'||row.athletes?.status==='active'&&(row.status===k||k==='unknown'&&!['attending','absent','undecided'].includes(row.status));
++      const opts=[['all','すべて',rows.length+'名'],['attending','参加予定',active.filter(r=>r.status==='attending').length+'名'],['absent','欠席',active.filter(r=>r.status==='absent').length+'名'],['undecided','未定',active.filter(r=>r.status==='undecided').length+'名']];
++      const unknown=active.filter(r=>!['attending','absent','undecided'].includes(r.status)).length;if(unknown)opts.push(['unknown','確認が必要',unknown+'名']);
++      if(rows.length!==active.length)opts.push(['former','現在は在籍外',rows.length-active.length+'名']);
++      rosterChips.paint(value,opts,applyRoster);
++      let count=0;for(const [row,entry] of rosterEntries){entry.hidden=!eligible(row,value);if(!entry.hidden)count++;}
++      rosterCount.textContent='表示 '+count+'名。未定と欠席は別です。現在在籍の登録済み選手だけを集計しています。';
++     }
+@@ -7066 +7123 @@ async function loadEvents46(keepMakeup=false){
+-      const entry=document.createElement('div'),line=document.createElement('p');
++      const entry=document.createElement('div'),line=document.createElement('p');entry.className='attendance-roster-row135';
+@@ -7069 +7126 @@ async function loadEvents46(keepMakeup=false){
+-      entry.append(line);body.append(entry);
++      entry.append(line);rosterList.append(entry);rosterEntries.push([row,entry]);
+@@ -7071,0 +7129 @@ async function loadEvents46(keepMakeup=false){
++     applyRoster(rosterChoice);
+diff --git a/dist/sw.js b/dist/sw.js
+index 1c5bef6..b1e31e8 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui134", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui135", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";

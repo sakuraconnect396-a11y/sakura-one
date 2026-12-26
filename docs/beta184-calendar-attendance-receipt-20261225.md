@@ -1,0 +1,6 @@
+# β184 カレンダー出欠の保存確認
+- Exact公開β183 source 04ded77ee6c342e22cf1fae2cfd6650f23780dff / SHA256 ab5d4996697990130bd247ca69184e25c581c070ad2a83d1188c8e56eccbcf07。架空同日2練習に対するPATCHで、同じ選手IDだが別イベントIDの応答を返すと、旧カレンダーが「欠席を連絡しました」と誤表示し、別イベントIDを行へ代入してしまうことを再現。
+- カレンダーのイベント出欠は選手・team・event ID・要求したstatus/reason・時刻を検証して初めて確認済み表示。通常曜日の欠席追加/取消も選手/team・日付・理由・revision（取消時の旧revision一致）を検証。現在回答の誤上書きを避け、確認できない際は該当する予定だけ「確認が必要」とし、送信前の理由を表示、再送や振替を止め、明示の読み取り再確認のみ。別の同日予定の状態は維持、画面描画し直しでも未知状態を保持。子供/チーム切替・logoutは既存generationを維持、遅延応答破棄。既存日付、PATCHのupdated_at条件、欠席取消revision条件、履歴・振替・親/選手/コーチ権限は変更なし。
+- 実βcatalog read-onlyでevent_attendanceの6列（team_id/athlete_id/event_id/status/reason/updated_at）、practice_absence_090の5列（team_id/athlete_id/practice_date/reason/revision）についてauthenticated SELECT権限があること確認。RLS/API/SQL実変更なし、実選手行取得・作成・変更なし。
+- `tests/beta184_calendar_attendance_receipt_browser.py <dist> [--baseline]`。架空同日朝夕、間違いevent/team/reason/時刻、ACK喪失確定後のGET復旧、欠席取消、曜日欠席の別日/別revision拒否・正常往復、保護者兄弟切替、ログアウト遅延応答、Chromium 131 / Linux WPE WebKit 26.5 双方320px/125%合格。β174日程・出欠5状態3role、β135出欠/振替3role、既存makeup履歴・権限失効回帰Chrome pass。既存のmock PATCHは実APIのteam_idも含む応答に修正。
+- exact base hash限定 `python scripts/prepare_beta184_calendar_attendance_receipt_v1.py /path/to/dist/index.html`。候補HTML SHA256 f636f605589513f0f388c1a54adb474884d40459605accd965b093189b9fc6c1。実Auth・実iPhone・実利用者の出欠操作は未検証。通常版および実DB変更なし。

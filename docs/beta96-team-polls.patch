@@ -1,0 +1,498 @@
+diff --git a/dist/demo-parent-polls-v1.html b/dist/demo-parent-polls-v1.html
+index 89c153d..babd879 100644
+--- a/dist/demo-parent-polls-v1.html
++++ b/dist/demo-parent-polls-v1.html
+@@ -42 +42 @@ const list=()=>[
+-  {id:'next',title:'来月の親子練習会の希望日',deadline:'2026-12-23T15:00:00Z',closed:false,
++  {id:'next',createdAt:'2026-12-20T00:00:00Z',title:'来月の親子練習会の希望日',deadline:'2026-12-23T15:00:00Z',closed:false,
+@@ -44 +44 @@ const list=()=>[
+-  {id:'old',title:'前回の練習会の希望時間',deadline:'2026-12-18T15:00:00Z',closed:true,
++  {id:'old',createdAt:'2026-12-18T00:00:00Z',title:'前回の練習会の希望時間',deadline:'2026-12-18T15:00:00Z',closed:true,
+diff --git a/dist/demo-team-polls-v1.html b/dist/demo-team-polls-v1.html
+new file mode 100644
+index 0000000..f6d697a
+--- /dev/null
++++ b/dist/demo-team-polls-v1.html
+@@ -0,0 +1,44 @@
++<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none';form-action 'none';object-src 'none'"><title>チーム投票｜SAKURA ONE</title><style>
++*{box-sizing:border-box}
++body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
++main{max-width:40rem;margin:auto;padding:18px}
++h1{font-size:1.5rem} h2{font-size:1.25rem} h3{font-size:1.08rem;margin:4px 0}
++label,select{display:block;width:100%}
++.toggle{margin:1em 0;min-height:44px;display:flex;gap:.55em;align-items:center}
++button,select,summary{font:inherit;min-height:44px;max-width:100%;margin:.3rem 0 .6rem}
++button,select{border:1px solid #bd7398;background:white;color:#741e48;border-radius:9px;padding:5px 12px}
++button{cursor:pointer;white-space:normal}
++button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #842b58}
++#start{width:100%;color:white;background:#842b58;font-weight:bold}
++.item{border:1px solid #e5cfd9;border-radius:12px;background:white;padding:12px;margin:8px 0}
++.item p{margin:6px 0}
++.item strong{color:#741e48}
++.muted{color:#5a4654}
++aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
++</style>
++<main><h1>チーム投票</h1><p>架空のデモです。ログイン・実際の送信や保存はありません。</p>
++<label>確認する役割<select id="role"><option value="coach">コーチ</option><option value="athlete">選手</option><option value="parent">保護者</option></select></label><section id="notes"></section></main>
++<script src="team-notes-052.js"></script><script>
++const role=document.querySelector('#role'),root=document.querySelector('#notes');
++let rows=Array.from({length:65},(_,i)=>({id:'p-'+String(65-i).padStart(3,'0'),title:i===0?'次回の合同練習の希望日':'架空投票 '+(65-i),createdAt:'2026-12-23T01:00:00.000001Z',deadline:'2099-01-01T15:00:00Z',closed:i===1||i===2,multiple:i===0,options:['土曜日','日曜日'],totals:i===2?[3,2]:null}));
++const answers=new Map();
++const request=async(path,opts)=>{
++ const url=new URL(path,'https://fixture.invalid');
++ if(url.pathname==='/rest/v1/team_notes_052'){if(url.searchParams.get('select')==='audience')throw {code:'42703'};return [];}
++ if(!url.pathname.startsWith('/rest/v1/rpc/team_poll_'))return [];
++ const d=JSON.parse(opts.body),action=url.pathname;
++ if(action.endsWith('list_052')){
++  let list=[...rows].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
++  if(d.p_cursor)list=list.slice(list.findIndex(r=>r.id===d.p_cursor)+1);
++  return list.slice(0,31).map(r=>({...r,myChoices:answers.get(role.value+'|'+r.id)||[]}));
++ }
++ if(action.endsWith('vote_052')){const row=rows.find(r=>r.id===d.p_poll);if(!row||row.closed)throw {code:'22023'};answers.set(role.value+'|'+row.id,d.p_choices);return true;}
++ if(role.value!=='coach')throw {code:'42501'};
++ if(action.endsWith('create_052')){const id='new-'+String(rows.length).padStart(3,'0');rows.push({id,title:d.p_title,options:d.p_options,multiple:d.p_multi,deadline:d.p_deadline,createdAt:new Date().toISOString(),closed:false,totals:null});return id;}
++ if(action.endsWith('close_052')){const row=rows.find(r=>r.id===d.p_poll);if(!row)return false;row.closed=true;row.totals=null;return true;}
++ throw Error('No external requests');
++};
++const view=createTeamNotes052(root,request);
++function open(){view.clear(true);view.open([{role:role.value,teams:{id:'fiction',name:'見本 桜陸上クラブ'}}],()=>true)}
++role.onchange=open;open();
++</script></html>
+\ No newline at end of file
+diff --git a/dist/index.html b/dist/index.html
+index 0c3d83c..3a9bbd5 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新95）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新96）</footer>
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index 2e9b66a..4e61dbc 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -411,0 +412 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
++  const touch=node=>{node.style.minHeight='44px';return node;};
+@@ -413,5 +414,2 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    const wrapper = el('label', label);
+-    const node = el(type);
+-    Object.assign(node, input);
+-    wrapper.append(node);
+-    return [wrapper,node];
++    const wrapper = el('label', label), node = el(type);
++    Object.assign(node, input);wrapper.append(node);return [wrapper,node];
+@@ -419,15 +417,21 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-  const status = el('p'), shown=el('p'), results = el('div');
+-    shown.className='muted';
+-  status.setAttribute('role','status');
+-  const refresh = button(parent ? '投票の状況を確認する' : '投票を更新');
+-  if(parent) refresh.style.minHeight='44px';
+-  root.append(el('h2',parent ? 'チームからの投票' : 'チーム投票'),refresh,status,results);
+-  let loadVersion = 0;
+-  // Shared for this login, not this particular rendering of the tab.
+-  // An uncertain vote remains locked until a read confirms the same answer.
+-  const key = id => JSON.stringify([team,id]);
+-  let reading = false, parentWritePending = false;
+-  const seen = new Set();
+-  const syncParentActions = () => {
+-    if (!parent) return;
+-    refresh.disabled = parentWritePending || reading;
++  const status=el('p'), count=el('p'), results=el('div');
++  status.setAttribute('role','status');count.className='muted';
++  const refresh=touch(button(parent?'投票の状況を確認する':'投票を更新'));
++  const dateFormat=new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tokyo'});
++  root.append(el('h2',parent?'チームからの投票':'チーム投票'),refresh,status,count,results);
++  let loadVersion=0,reading=false,writing=false,lookahead=null;
++  const key=id=>JSON.stringify([team,id]);
++  const seen=new Set();
++  const stamp=value=>{
++    const m=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/);
++    return m?Date.parse(m[1]+m[3])*1000+Number((m[2]||'').padEnd(6,'0')):NaN;
++  };
++  const older=(a,b)=>stamp(a.createdAt)<stamp(b.createdAt)||stamp(a.createdAt)===stamp(b.createdAt)&&a.id<b.id;
++  const sameChoices=(a,b)=>a.length===b.length&&a.every(n=>b.includes(n));
++  const denied=error=>error?.isAccessError||error?.code==='42501';
++  const resetResults=()=>{results.replaceChildren();count.textContent='';};
++  const pendingText=entry=>!entry?'':entry.action==='close'
++    ? entry.phase==='sending'?'投票を締め切っています…':entry.phase==='rejected'?'締切を受け付けられませんでした。状況を確認してください。':'締切の状態を確認できません。一覧を更新して確認してください。再送はできません。'
++    : entry.phase==='sending'?'回答を送信しています…':entry.phase==='rejected'?'回答を受け付けられませんでした。状況を確認してください。':'回答が反映されたか確認できません。一覧を更新して確認してください。再送はできません。';
++  function syncActions(){
++    refresh.disabled=writing||reading;
+@@ -435,2 +439,2 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      const card = node.closest('[data-poll-id]');
+-      node.disabled = parentWritePending || reading || !!(card && pollWrites.has(key(card.dataset.pollId)));
++      const card=node.closest('[data-poll-id]');
++      node.disabled=writing||reading||!!(card&&pollWrites.has(key(card.dataset.pollId)));
+@@ -438,8 +442,3 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    results.querySelectorAll('[data-poll-id]').forEach(card => {
+-      const pending = pollWrites.get(key(card.dataset.pollId));
+-      const message = card.querySelector('[data-poll-pending]');
+-      if(message) message.textContent = pending
+-        ? (pending.phase === 'sending' ? '回答を送信しています…'
+-          : pending.phase === 'rejected' ? '回答を受け付けられませんでした。状況を確認してください。'
+-          : '回答が反映されたか確認できません。「投票の状況を確認する」で確認してください。再送はできません。')
+-        : '';
++    results.querySelectorAll('[data-poll-id]').forEach(card=>{
++      const msg=card.querySelector('[data-poll-pending]');
++      if(msg)msg.textContent=pendingText(pollWrites.get(key(card.dataset.pollId)));
+@@ -447,31 +446,7 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-  };
+-  refresh.onclick = () => { if (valid()&&!parentWritePending&&!reading) load(); };
+-  const write = async (action, payload, buttons, message) => {
+-    if (!valid() || buttons[0].disabled || parent&&(parentWritePending||reading||pollWrites.has(key(payload.p_poll)))) return;
+-    if (parent) {
+-      const entry = {phase:'sending', choices:[...payload.p_choices].sort((a,b)=>a-b)};
+-      pollWrites.set(key(payload.p_poll),entry);
+-      ++loadVersion;
+-      parentWritePending=true;
+-      status.textContent='';
+-      syncParentActions();
+-      let reload=false;
+-      try {
+-        const result=await rpc(action,payload);
+-        if(result!==true) throw Error('Unexpected result');
+-        entry.phase='acknowledged';reload=true;
+-      } catch(error) {
+-        entry.phase = error?.isAccessError || error?.code==='42501' || error?.code==='22023' ? 'rejected' : 'unknown';
+-        if(valid()&&(error?.isAccessError||error?.code==='42501')){
+-          ++loadVersion;
+-          results.replaceChildren();
+-          status.textContent='投票を表示できません。チームへの参加状況をご確認ください。';
+-        }
+-      } finally {
+-        parentWritePending=false;
+-        if(valid()) {
+-          syncParentActions();
+-          if(reload) await load();
+-        }
+-      }
+-      return;
++    const create=results.querySelector('[data-poll-create]');
++    if(create){
++      const entry=publishing.get(team);
++      const locked=entry&&entry.phase!=='draft';
++      create.querySelectorAll('input,textarea,button[type=submit]').forEach(node=>node.disabled=writing||reading||!!locked);
++      const release=create.querySelector('[data-poll-discard]');
++      if(release)release.disabled=writing||reading||!!(locked&&!entry.reviewed);
+@@ -479,20 +454,19 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    buttons.forEach(b=>b.disabled=true);
+-    message.textContent = '送信中…';
+-    try {
+-      const result = await rpc(action,payload);
+-      if (!valid()) return;
+-      if (result!==true) throw Error('Unexpected result');
+-      await load();
+-    } catch (error) {
+-      if (!valid()) return;
+-      if (error?.isAccessError || error?.code==='42501') {
+-        ++loadVersion;
+-        results.replaceChildren();
+-        status.textContent='投票の権限を確認できません。「投票を更新」で再確認してください。';
+-        return;
+-      }
+-      message.textContent = error?.code==='22023'&&action==='vote'
+-        ? '締切済み、または回答内容を受け付けられません。更新してご確認ください。'
+-        : '操作結果を確認できません。投票一覧を更新してご確認ください。';
+-    } finally {
+-      buttons.forEach(b=>b.disabled=false);
++  }
++  refresh.onclick=()=>{if(valid()&&!writing&&!reading)load();};
++  async function write(action,payload,buttons,message){
++    if(!valid()||buttons[0].disabled||writing||reading||pollWrites.has(key(payload.p_poll)))return;
++    const entry={action,phase:'sending',choices:action==='vote'?[...payload.p_choices].sort((a,b)=>a-b):[]};
++    pollWrites.set(key(payload.p_poll),entry);++loadVersion;writing=true;status.textContent='';syncActions();
++    let reload=false;
++    try{
++      const result=await rpc(action,payload);
++      if(result!==true)throw Error('Unexpected result');
++      entry.phase='acknowledged';reload=true;
++    }catch(error){
++      entry.phase=denied(error)||error?.code==='22023'?'rejected':'unknown';
++      if(valid()&&denied(error)){
++        ++loadVersion;resetResults();status.textContent='投票を表示できません。チームへの参加状況をご確認ください。';
++      }else if(valid()&&entry.phase==='rejected')message.textContent='操作を受け付けられませんでした。投票の状態を確認してください。';
++    }finally{
++      writing=false;
++      if(valid()){syncActions();if(reload)await load();}
+@@ -500,2 +474,2 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-  };
+-  function createForm() {
++  }
++  function createForm(){
+@@ -503 +477 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    msg.setAttribute('role','status');
++    box.dataset.pollCreate='';msg.setAttribute('role','status');
+@@ -508,4 +482,22 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    const submit=button('匿名投票を掲載');submit.type='submit';
+-    box.append(el('summary','新しい投票を作る'),el('p','チーム全員への匿名投票です。締切後、3人以上の回答がある場合に合計だけを表示します。'),form);
+-    form.append(lt,lo,ld,lm,submit,msg);
+-    form.onsubmit = e => {
++    const submit=touch(button('匿名投票を掲載'));submit.type='submit';
++    const discard=touch(button('未保存の入力を破棄'));discard.dataset.pollDiscard='';
++    box.append(touch(el('summary','新しい投票を作る')),el('p','チーム全員への匿名投票です。締切後、3人以上の回答がある場合に合計だけを表示します。'),form);
++    form.append(lt,lo,ld,lm,submit,discard,msg);
++    for(const input of [title,options,due]){input.style.maxWidth='100%';input.style.boxSizing='border-box';}
++    const restored=publishing.get(team);
++    const values=()=>({title:title.value,options:options.value,due:due.value,multi:multi.checked});
++    if(restored?.draft){
++      Object.assign(title,{value:restored.draft.title});options.value=restored.draft.options;due.value=restored.draft.due;multi.checked=restored.draft.multi;box.open=true;
++      if(restored.phase!=='draft'){
++        msg.textContent='掲載結果を確認できません。一覧の掲載内容を確認してください。自動で再送しません。';
++        discard.textContent='一覧を確認したので入力を破棄';
++      }
++    }
++    discard.hidden=!restored;
++    const saveDraft=()=>{if(!valid()||publishing.has(team)&&publishing.get(team).phase!=='draft')return;publishing.set(team,{phase:'draft',draft:values()});discard.hidden=false;};
++    form.addEventListener('input',saveDraft);form.addEventListener('change',saveDraft);
++    discard.onclick=()=>{
++      if(!valid()||discard.disabled||!confirm('未保存の入力を破棄しますか？'))return;
++      publishing.delete(team);form.reset();discard.hidden=true;discard.textContent='未保存の入力を破棄';msg.textContent='入力を破棄しました。';syncActions();
++    };
++    form.onsubmit=e=>{
+@@ -512,0 +505 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
++      if(!valid()||submit.disabled||writing||reading||(publishing.has(team)&&publishing.get(team).phase!=='draft'))return;
+@@ -514,2 +507 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      if (!title.value.trim()||list.length<2||list.length>10||list.some(x=>x.length>120)||
+-          new Set(list.map(x=>x.toLowerCase())).size!==list.length) {
++      if(!title.value.trim()||list.length<2||list.length>10||list.some(x=>x.length>120)||new Set(list.map(x=>x.toLowerCase())).size!==list.length){
+@@ -519,12 +511,13 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      if (!Number.isFinite(deadline.getTime())||deadline.getTime()+86400000<=Date.now()) {
+-        msg.textContent='今日以降の締切日を選んでください。';return;
+-      }
+-      if (valid() && confirm('選手・保護者が回答できる匿名投票を掲載しますか？')) {
+-        if (publishing.has(team)) return;
+-        const publication=rpc('create',{p_title:title.value.trim(),p_options:list,p_multi:multi.checked,
+-          p_deadline:new Date(deadline.getTime()+86400000).toISOString()})
+-          .then(id=>{if (typeof id!=='string'||!id) throw Error('Unexpected poll ID');})
+-          .finally(()=>publishing.delete(team));
+-        publishing.set(team,publication);
+-        load();
+-      }
++      if(!Number.isFinite(deadline.getTime())||deadline.getTime()+86400000<=Date.now()){msg.textContent='今日以降の締切日を選んでください。';return;}
++      if(!confirm('選手・保護者が回答できる匿名投票を掲載しますか？'))return;
++      const payload={p_title:title.value.trim(),p_options:list,p_multi:multi.checked,p_deadline:new Date(deadline.getTime()+86400000).toISOString()};
++      const entry={phase:'sending',draft:values(),payload,reviewed:false};
++      publishing.set(team,entry);syncActions();
++      entry.promise=(async()=>{
++        try{
++          const id=await rpc('create',payload);
++          if(typeof id!=='string'||! /^[A-Za-z0-9_-]+$/.test(id))throw Error('Unexpected poll ID');
++          entry.id=id;entry.phase='acknowledged';
++        }catch(error){entry.phase=denied(error)||error?.code==='22023'?'rejected':'unknown';}
++      })();
++      load();
+@@ -534,24 +527,12 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-  function cardFor(row) {
+-    const card=el('article'), form=el('form'), group=el('fieldset'), msg=el('p');
+-    card.className='item';msg.setAttribute('role','status');
+-    const deadline=new Date(new Date(row.deadline).getTime()-1)
+-      .toLocaleDateString('ja-JP',parent
+-        ? {year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tokyo'}
+-        : {timeZone:'Asia/Tokyo'});
+-    card.append(el('h3',row.title));
+-    if(parent) {
+-      card.dataset.pollId=row.id;
+-      card.style.overflowWrap='anywhere';
+-      const state=el('strong',row.closed?'締め切りました':row.myChoices.length?'回答済み':'まだ回答していません');
+-      card.append(state,el('p','回答期限：'+deadline+'（日本時間） ／ 匿名'));
+-      if(row.myChoices.length) card.append(el('p','送信済みの回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+-      const pending=el('p');pending.dataset.pollPending='';pending.setAttribute('role','status');card.append(pending);
+-    } else card.append(el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
+-    if(row.closed) {
+-      if(!parent&&row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+-      if(!Array.isArray(row.totals)) card.append(el('p','回答が3人未満のため、結果は表示されません。'));
+-      else {
+-        const list=el('ul');
+-        row.options.forEach((name,i)=>list.append(el('li',name+'：'+row.totals[i]+'票')));
+-        card.append(list);
+-      }
++  function cardFor(row){
++    const card=el('article'),form=el('form'),group=el('fieldset'),msg=el('p');
++    card.className='item';card.dataset.pollId=row.id;card.style.overflowWrap='anywhere';msg.setAttribute('role','status');
++    const heading=el('h3',row.title);heading.tabIndex=-1;card.append(heading);
++    card.append(el('strong',row.closed?'締め切りました':row.myChoices.length?'回答済み':'まだ回答していません'),
++      el('p','回答期限：'+dateFormat.format(new Date(Date.parse(row.deadline)-1))+'（日本時間） ／ 匿名'),
++      el('p','掲載：'+dateFormat.format(new Date(row.createdAt))));
++    if(row.myChoices.length)card.append(el('p','送信済みの回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
++    const pending=el('p');pending.dataset.pollPending='';pending.setAttribute('role','status');card.append(pending);
++    if(row.closed){
++      if(!Array.isArray(row.totals))card.append(el('p','回答が3人未満のため、結果は表示されません。'));
++      else{const list=el('ul');row.options.forEach((name,i)=>list.append(el('li',name+'：'+row.totals[i]+'票')));card.append(list);}
+@@ -560,4 +541 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    group.append(el('legend',parent
+-      ? (row.multiple?'当てはまるものを選んでください（複数選べます）':'1つ選んでください')
+-      : (row.multiple?'複数回答可':'1つ選択')));
+-    if(parent)group.style.minWidth='0';
++    group.append(el('legend',row.multiple?'当てはまるものを選んでください（複数選べます）':'1つ選んでください'));group.style.minWidth='0';
+@@ -565,8 +543,3 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      const label=el('label'), input=el('input');
+-      input.type=row.multiple?'checkbox':'radio';input.name='poll-'+row.id;
+-      input.checked=row.myChoices.includes(i+1);
+-      if(parent){
+-        Object.assign(label.style,{display:'flex',alignItems:'center',gap:'.5em',minHeight:'44px'});
+-        Object.assign(input.style,{width:'auto',margin:'0',flexShrink:'0'});
+-        input.dataset.parentPollAction='';
+-      }
++      const label=el('label'), input=el('input');input.type=row.multiple?'checkbox':'radio';input.name='poll-'+row.id;input.checked=row.myChoices.includes(i+1);
++      Object.assign(label.style,{display:'flex',alignItems:'center',gap:'.5em',minHeight:'44px'});
++      Object.assign(input.style,{width:'auto',margin:'0',flexShrink:'0'});input.dataset.parentPollAction='';
+@@ -575,16 +548,5 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    const save=button(parent ? (row.myChoices.length?'回答の変更を送信する':'回答を送信する') : '回答を保存');
+-    save.type='submit';
+-    const clear=button('回答を取り消す'),close=button('投票を締め切る');
+-    form.append(group);
+-    if(parent){
+-      save.style.minHeight=clear.style.minHeight='44px';
+-      save.dataset.parentPollAction=clear.dataset.parentPollAction='';
+-      const draft=el('p');draft.setAttribute('role','status');
+-      form.append(draft);
+-      group.onchange=()=>{
+-        const chosen=options.flatMap((node,i)=>node.checked?[i+1]:[]);
+-        draft.textContent=chosen.length!==row.myChoices.length||chosen.some(n=>!row.myChoices.includes(n))
+-          ? 'この選択はまだ送信されていません。' : '';
+-      };
+-    }
+-    form.append(save);
++    const save=touch(button(row.myChoices.length?'回答の変更を送信する':'回答を送信する'));save.type='submit';
++    const clear=touch(button('回答を取り消す')),close=touch(button('投票を締め切る'));
++    save.dataset.parentPollAction=clear.dataset.parentPollAction=close.dataset.parentPollAction='';
++    const draft=el('p');draft.setAttribute('role','status');form.append(group,draft,save);
++    group.onchange=()=>{const chosen=options.flatMap((node,i)=>node.checked?[i+1]:[]);draft.textContent=sameChoices(chosen,row.myChoices)?'':'この選択はまだ送信されていません。';};
+@@ -593,12 +555,4 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-    card.append(form,msg);
+-    const actions=[save,clear,close];
+-    form.onsubmit=e=>{
+-      e.preventDefault();
+-      const choices=options.flatMap((node,i)=>node.checked?[i+1]:[]);
+-      if(!choices.length){msg.textContent='選択肢を選んでください。';return;}
+-      write('vote',{p_poll:row.id,p_choices:choices},actions,msg);
+-    };
+-    clear.onclick=()=>{if(valid()&&confirm('この投票の自分の回答を取り消しますか？'))
+-      write('vote',{p_poll:row.id,p_choices:[]},actions,msg);};
+-    close.onclick=()=>{if(valid()&&confirm('回答の受け付けを終了しますか？'))
+-      write('close',{p_poll:row.id},actions,msg);};
++    card.append(form,msg);const actions=[save,clear,close];
++    form.onsubmit=e=>{e.preventDefault();const choices=options.flatMap((node,i)=>node.checked?[i+1]:[]);if(!choices.length){msg.textContent='選択肢を選んでください。';return;}write('vote',{p_poll:row.id,p_choices:choices},actions,msg);};
++    clear.onclick=()=>{if(valid()&&confirm('この投票の自分の回答を取り消しますか？'))write('vote',{p_poll:row.id,p_choices:[]},actions,msg);};
++    close.onclick=()=>{if(coach&&valid()&&confirm('回答の受け付けを終了しますか？'))write('close',{p_poll:row.id},actions,msg);};
+@@ -607,12 +561,10 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-  async function load(after=null, previous=null) {
+-    if(parent && (reading||parentWritePending)) return;
+-    const step=++loadVersion;
+-    if(parent){reading=true;syncParentActions();}
+-    const pending=publishing.get(team);
+-    if (pending) {
+-      results.replaceChildren();
+-      status.textContent='投票を掲載中…';
+-      try { await pending; } catch {
+-        if (valid() && step===loadVersion)
+-          status.textContent='掲載結果を確認できません。「投票を更新」で確認してください。';
+-        return;
++  async function load(after=null,previous=null){
++    if(reading||writing)return;
++    const hadFocus=previous&&document.activeElement===previous;
++    const step=++loadVersion;reading=true;syncActions();
++    try{
++      const pending=publishing.get(team);
++      if(pending?.phase==='sending'){
++        resetResults();status.textContent='投票を掲載中…';
++        await pending.promise;
++        if(!valid()||step!==loadVersion)return;
+@@ -620,4 +572 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      if (!valid() || step!==loadVersion) return;
+-    }
+-    status.textContent=parent?'投票を読み込んでいます…':'投票を取得中…';
+-    try {
++      status.textContent='投票を読み込んでいます…';
+@@ -625,25 +574,22 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      if (!valid()||step!==loadVersion) return;
+-      if (!Array.isArray(rows)) throw Error('Unexpected result');
+-      if(parent){
+-        if(!after) seen.clear();
+-        const ids=new Set();
+-        if(rows.length>31 || rows.some(row=>!row || typeof row.id!=='string' || !/^[A-Za-z0-9_-]+$/.test(row.id)
+-          || typeof row.title!=='string' || !Number.isFinite(Date.parse(row.deadline)) || typeof row.closed!=='boolean'
+-          || typeof row.multiple!=='boolean' || !Array.isArray(row.options)||row.options.length<2||row.options.length>10
+-          || row.options.some(x=>typeof x!=='string') || !Array.isArray(row.myChoices)
+-          || row.myChoices.some(n=>!Number.isInteger(n)||n<1||n>row.options.length)
+-          || new Set(row.myChoices).size!==row.myChoices.length || (!row.multiple&&row.myChoices.length>1)
+-          || (row.closed&&row.totals!=null&&(!Array.isArray(row.totals)||row.totals.length!==row.options.length||row.totals.some(n=>!Number.isInteger(n)||n<0)))
+-          || seen.has(row.id)||ids.has(row.id)||(ids.add(row.id),false))
+-          || (rows.length>30&&!Number.isFinite(Date.parse(rows[29].createdAt)))) throw Error('Unexpected poll page');
+-        for(const row of rows.slice(0,30)){
+-          seen.add(row.id);
+-          const entry=pollWrites.get(key(row.id));
+-          if(entry&&entry.phase!=='sending'&&(entry.phase==='rejected'
+-            || (row.myChoices.length===entry.choices.length&&entry.choices.every(n=>row.myChoices.includes(n))))) pollWrites.delete(key(row.id));
+-        }
+-      }
+-      if (after && !rows.length) {
+-        results.replaceChildren();
+-        if(parent)reading=false;
+-        return load();
++      if(!valid()||step!==loadVersion)return;
++      if(!Array.isArray(rows))throw Error('Unexpected result');
++      if(!after){seen.clear();lookahead=null;}
++      const ids=new Set();let prev=after;
++      if(rows.length>31||rows.some(row=>{
++        if(!row||typeof row.id!=='string'||! /^[A-Za-z0-9_-]+$/.test(row.id)||
++          ('team_id' in row&&row.team_id!==team)||typeof row.title!=='string'||!row.title.trim()||
++          !Number.isSafeInteger(stamp(row.deadline))||!Number.isSafeInteger(stamp(row.createdAt))||
++          typeof row.closed!=='boolean'||typeof row.multiple!=='boolean'||!Array.isArray(row.options)||row.options.length<2||row.options.length>10||
++          row.options.some(x=>typeof x!=='string'||!x.trim())||!Array.isArray(row.myChoices)||
++          row.myChoices.some(n=>!Number.isInteger(n)||n<1||n>row.options.length)||
++          new Set(row.myChoices).size!==row.myChoices.length||(!row.multiple&&row.myChoices.length>1)||
++          (!row.closed&&row.totals!=null)||(row.closed&&row.totals!=null&&(!Array.isArray(row.totals)||row.totals.length!==row.options.length||row.totals.some(n=>!Number.isSafeInteger(n)||n<0)||row.totals.reduce((a,b)=>a+b,0)<3))||
++          ids.has(row.id)||seen.has(row.id)||(prev&&!older(row,prev)))return true;
++        ids.add(row.id);prev=row;return false;
++      }))throw Error('Unexpected poll page');
++      if(after&&rows.length&&(!lookahead||lookahead.id!==rows[0].id||stamp(lookahead.createdAt)!==stamp(rows[0].createdAt)))throw Error('Unexpected continuation');
++      if(after&&!rows.length){resetResults();reading=false;return load();}
++      for(const row of rows.slice(0,30)){
++        seen.add(row.id);
++        const entry=pollWrites.get(key(row.id));
++        if(entry&&entry.phase!=='sending'&&(entry.phase==='rejected'||(entry.action==='close'?row.closed:sameChoices(row.myChoices,entry.choices))))pollWrites.delete(key(row.id));
+@@ -651,3 +597,8 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      if (!after) {
+-        results.replaceChildren();
+-        if (coach) results.append(createForm());
++      lookahead=rows[30]??null;
++      if(coach&&pending&&pending.phase!=='draft'&&pending.phase!=='sending'){
++        const match=rows.find(row=>row.id===pending.id);
++        if(pending.phase==='acknowledged'&&match&&match.title===pending.payload.p_title&&match.multiple===pending.payload.p_multi&&stamp(match.deadline)===stamp(pending.payload.p_deadline)&&JSON.stringify(match.options)===JSON.stringify(pending.payload.p_options)){
++          publishing.delete(team);
++          if(after)results.querySelector('[data-poll-create]')?.replaceWith(createForm());
++        }
++        else pending.reviewed=true;
+@@ -654,0 +606 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
++      if(!after){resetResults();if(coach)results.append(createForm());}
+@@ -656,6 +608,5 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      rows.slice(0,30).forEach(row=>results.append(cardFor(row)));
+-      if(rows.length>30){
+-        const more=button('続きの投票を表示');
+-        more.onclick=()=>{if(!valid()||more.disabled||parentWritePending||reading)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
+-        if(parent) more.dataset.parentPollAction='';
+-        results.append(more);
++      let firstHeading;
++      rows.slice(0,30).forEach(row=>{const card=cardFor(row);firstHeading??=card.querySelector('h3');results.append(card);});
++      if(lookahead){
++        const more=touch(button('続きの投票を表示'));more.dataset.parentPollAction='';
++        more.onclick=()=>{if(valid()&&!more.disabled&&!reading&&!writing)load(rows[29],more);};results.append(more);
+@@ -662,0 +614,2 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
++      if(hadFocus)firstHeading?.focus();
++      count.textContent=seen.size+'件の投票を表示中'+(lookahead?'（続きあり）':'');
+@@ -664,11 +617,4 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-      if(parent && [...pollWrites.keys()].some(k=>JSON.parse(k)[0]===team)) status.textContent='確認できていない回答があります。投票の状況を確認してください。';
+-    } catch(error) {
+-      if(valid()&&step===loadVersion){
+-        // A failed refresh may reflect revoked membership, even on later pages.
+-        results.replaceChildren();
+-        status.textContent=parent?(error?.isAccessError||error?.code==='42501'?'投票を見る権限を確認できません。所属をコーチにご確認ください。':'投票を読み込めませんでした。「投票の状況を確認する」からやり直せます。')
+-          : '投票を取得できません。「投票を更新」で再確認してください。';
+-      }
+-    } finally {
+-      if(parent&&step===loadVersion){reading=false;if(valid())syncParentActions();}
+-    }
++      if([...pollWrites.keys()].some(k=>JSON.parse(k)[0]===team))status.textContent='確認できていない操作があります。投票の状態を確認してください。';
++    }catch(error){
++      if(valid()&&step===loadVersion){resetResults();status.textContent=denied(error)?'投票を見る権限を確認できません。所属をコーチにご確認ください。':'投票を読み込めませんでした。もう一度更新してご確認ください。';}
++    }finally{if(step===loadVersion){reading=false;if(valid())syncActions();}}

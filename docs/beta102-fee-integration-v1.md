@@ -1,0 +1,2 @@
+# β102 月謝統合候補（隔離のみ）
+旧β75 月謝限定パッチ不変。scripts/prepare_beta102_fee_integration_v1.py は実β102 index 8e93dec358da31bf88888c6803e55eda9750a0145702be3ee78143289716f296 を照合して適用、結果 703911956c229d5a53eefdabe54c8af281627ecbd338e36f5cc9e98da69ee5fa。実DB未適用、実請求・コース登録なし。

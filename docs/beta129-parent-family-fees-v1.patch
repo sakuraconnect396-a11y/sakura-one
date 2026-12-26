@@ -1,0 +1,153 @@
+diff --git a/dist/index.html b/dist/index.html
+index ad39834..78dd0ab 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -55,0 +56,10 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px sol
++.fee-family-v1{background:#fff5f9;border:1px solid #ecc8d8;border-radius:12px;margin:12px 0;padding:12px;min-width:0;overflow-wrap:anywhere}
++.fee-family-v1 h3{margin:0 0 5px;color:#8d1649;font-size:1rem}
++.fee-family-totals-v1{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:8px 0;align-items:start}
++.fee-family-totals-v1 dt{font-size:.85rem;min-width:0;line-height:1.4}
++.fee-family-totals-v1 dd{margin:0;text-align:right;font-weight:750;font-variant-numeric:tabular-nums}
++.fee-family-totals-v1 dt:first-child,.fee-family-totals-v1 dd:nth-child(2){font-weight:800;color:#8d1649}
++.fee-family-child-v1{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;padding:9px;margin:6px 0;background:#fff;border:1px solid #efd8e3;border-radius:10px;align-items:center}
++.fee-family-name-v1,.fee-family-child-v1>p{grid-column:1/-1;overflow-wrap:anywhere;margin:0}
++.fee-family-amount-v1{font-weight:750;overflow-wrap:anywhere}
++.fee-family-child-v1 .fee-state-v1{font-size:.72rem;max-width:125px;line-height:1.35;overflow-wrap:anywhere;text-align:center}
+@@ -813 +823 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新128）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新129）</footer>
+@@ -2757 +2767 @@ function appendParentAthletes035(panel,team,athletes,session){
+-  const fee=appendParentFees035(content,team,athlete,session);
++  const fee=appendParentFees035(content,team,athlete,session,athletes.map(a=>({id:a.id,name:a.name})));
+@@ -2770 +2780 @@ function appendParentAthletes035(panel,team,athletes,session){
+-function appendParentFees035(panel,team,athlete,session){
++function appendParentFees035(panel,team,athlete,session,children=[]){
+@@ -2775 +2785,2 @@ function appendParentFees035(panel,team,athlete,session){
+-  $('manage45').dataset.cloudTab==='records'&&teamSettings039.get(team)?.show_fees!==false;
++  $('manage45').dataset.cloudTab==='records'&&teamSettings039.get(team)?.show_fees!==false&&
++  teamNotesMembership052.some(m=>m.role==='parent'&&m.teams?.id===team);
+@@ -2797,0 +2809,4 @@ function appendParentFees035(panel,team,athlete,session){
++   const today=trainingToday039();
++   // Both reads remain authorized, scoped, and independent. A failed family
++   // overview never removes an otherwise valid individual fee statement.
++   const familyRead=children.length>1?fees.readFamilyFees(request,{team,children,today,active}).then(rows=>({kind:'ready',rows})).catch(()=>({kind:'error'})):Promise.resolve(null);
+@@ -2799 +2814,7 @@ function appendParentFees035(panel,team,athlete,session){
+-   if(active())render(root,{kind:'ready',rows,today:trainingToday039()},{refresh:load,restoreFocus:document.activeElement===status,expandedGroups});
++   const familyResult=await familyRead;if(!active())return;
++   let family=null;
++   if(familyResult){
++    try{if(familyResult.kind!=='ready')throw Error('Family unavailable');family={kind:'ready',value:fees.classifyFamilyFees(familyResult.rows,{team,children,today,selectedId:athlete.id,selectedRows:rows})};}
++    catch{family={kind:'error'};}
++   }
++   if(active())render(root,{kind:'ready',rows,today,family},{refresh:load,restoreFocus:document.activeElement===status,expandedGroups});
+diff --git a/dist/parent-fees-v1.mjs b/dist/parent-fees-v1.mjs
+index 1eac55f..ad28dc6 100644
+--- a/dist/parent-fees-v1.mjs
++++ b/dist/parent-fees-v1.mjs
+@@ -20 +20 @@ export async function readParentFees(request,{team,athleteId,active}){
+- try{return await read(commonColumns+',base_amount,discount_amount,sibling_discount_amount');}
++ try{return await read(commonColumns+',course_name,base_amount,discount_amount,sibling_discount_amount');}
+@@ -34 +34 @@ export function classifyParentFees(rows,today) {
+- const groups = {current:[],waiting:[],history:[],upcoming:[]};
++ const groups = {current:[],waiting:[],history:[],upcoming:[]},seenMonths=new Set();
+@@ -36 +36,2 @@ export function classifyParentFees(rows,today) {
+-  if(!row||typeof row.billing_month!=='string'||!MONTH.test(row.billing_month))throw Error('Invalid billing month');
++  if(!row||typeof row.billing_month!=='string'||!MONTH.test(row.billing_month)||seenMonths.has(row.billing_month))throw Error('Invalid or duplicate billing month');
++  seenMonths.add(row.billing_month);
+@@ -48,0 +50 @@ export function classifyParentFees(rows,today) {
++   course:typeof row.course_name==='string'&&row.course_name.trim()?row.course_name:'',
+@@ -67,0 +70,54 @@ export function classifyParentFees(rows,today) {
++// Only the exact current month for server-authorized linked children of
++// one team. Never derive a charge from editable course settings or assume
++// a missing/waived invoice is an unpaid bill.
++const scopeId = id => typeof id==='string'&&/^[a-zA-Z0-9-]{1,80}$/.test(id);
++function familyScope(children,team,today){
++ if(!scopeId(team)||!calendarDay(today)||!Array.isArray(children)||children.length<2||children.length>50||
++    children.some(c=>!c||!scopeId(c.id)||typeof c.name!=='string'||!c.name.trim())||
++    new Set(children.map(c=>c.id)).size!==children.length)throw Error('Invalid family scope');
++ return today.slice(0,7)+'-01';
++}
++export async function readFamilyFees(request,{team,children,today,active}){
++ const month=familyScope(children,team,today);
++ if(!active())throw Error('Inactive family scope');
++ return request('/rest/v1/monthly_fees?'+new URLSearchParams({
++  team_id:'eq.'+team,athlete_id:'in.('+children.map(c=>c.id).join(',')+')',
++  billing_month:'eq.'+month,select:'team_id,athlete_id,billing_month,course_name,amount,payment_status,base_amount,discount_amount,sibling_discount_amount',
++  order:'athlete_id.asc',limit:String(children.length+1)
++ }));
++}
++export function classifyFamilyFees(rows,{team,children,today,selectedId,selectedRows}){
++ const month=familyScope(children,team,today),names=new Map(children.map(c=>[c.id,c.name]));
++ if(!Array.isArray(rows)||rows.length>children.length||!Array.isArray(selectedRows)||!names.has(selectedId))throw Error('Invalid family invoice list');
++ const seen=new Set();let valid=true,discountKnown=true,total=0,paid=0,waiting=0,sibling=0,other=0;
++ const selected=selectedRows.filter(r=>r?.billing_month===month);
++ const summary=rows.map(row=>{
++  if(!row||row.team_id!==team||row.billing_month!==month||!names.has(row.athlete_id)||seen.has(row.athlete_id))throw Error('Family invoice scope mismatch');
++  seen.add(row.athlete_id);
++  const amount=amountOf(row.amount),status=row.payment_status,validStatus=statuses.has(status);
++  const good=validYen(amount)&&validStatus;
++  if(!good)valid=false;
++  if(good&&status!=='waived'){
++   total+=amount;if(status==='paid')paid+=amount;else waiting+=amount;
++   const b=amountOf(row.base_amount),d=amountOf(row.discount_amount),s=amountOf(row.sibling_discount_amount);
++   if([b,d,s].every(validYen)&&s<=d&&b-d===amount){sibling+=s;other+=d-s;}else discountKnown=false;
++  }
++  return {name:names.get(row.athlete_id),course:typeof row.course_name==='string'?row.course_name:'',
++   amount:good?formatYen(amount):'金額を確認できません',status:validStatus?statuses.get(status):'確認状況不明',
++   waived:status==='waived',tone:status==='paid'?'paid':status==='unpaid'?'waiting':'other'};
++ });
++ // Separate requests can straddle a receipt/revision change. Do not show
++ // a contradictory family total: the selected child's current row must match.
++ const familySelected=rows.filter(r=>r.athlete_id===selectedId);
++ if(selected.length!==familySelected.length||selected.length>1||
++   selected.length===1&&(amountOf(selected[0].amount)!==amountOf(familySelected[0].amount)||
++     selected[0].payment_status!==familySelected[0].payment_status||
++     ['base_amount','discount_amount','sibling_discount_amount'].some(f=>Object.hasOwn(selected[0],f)&&amountOf(selected[0][f])!==amountOf(familySelected[0][f]))||
++     Object.hasOwn(selected[0],'course_name')&&selected[0].course_name!==familySelected[0].course_name))throw Error('Invoice changed during read');
++ const complete=valid&&seen.size===children.length&&[total,paid,waiting].every(validYen);
++ return {month:labelMonth(month),rows:summary,missing:children.length-seen.size,complete,
++   total:complete?formatYen(total):null,paid:complete?formatYen(paid):null,waiting:complete?formatYen(waiting):null,
++   sibling:complete&&discountKnown&&validYen(sibling)?formatYen(sibling):null,
++   other:complete&&discountKnown&&validYen(other)?formatYen(other):null};
++}
++
+@@ -75,0 +132,28 @@ function el(parent,tag,value,cls){
++function renderFamilyOverview(root,family){
++ if(!family)return;
++ const panel=el(root,'section',null,'fee-family-v1');panel.dataset.familyFeeV1='';
++ el(panel,'h3','ご家族の今月の月謝（同じチーム）');
++ if(family.kind==='error'){el(panel,'p','ご家族分の合計を確認できませんでした。個別の明細を確認するか、月謝の状況を更新してください。','fee-guide-v1');return;}
++ const value=family.value;
++ el(panel,'p',value.month,'fee-guide-v1');
++ if(value.complete){
++  const totals=el(panel,'dl',null,'fee-family-totals-v1');
++  for(const [label,amount] of [['月謝の合計（免除分を除く）',value.total],['支払い確認済み',value.paid],['コーチ確認待ち',value.waiting]]){
++   el(totals,'dt',label);el(totals,'dd',amount);
++  }
++  if(value.sibling!==null){el(totals,'dt','兄弟割の合計');el(totals,'dd',value.sibling);}
++  if(value.other!==null&&value.other!=='0円'){el(totals,'dt','その他の割引の合計');el(totals,'dd',value.other);}
++ }else{
++  el(panel,'p',value.missing?value.missing+'人分の今月の月謝が表示されていないため、家族の合計はまだ確認できません。':'金額・確認状況に不明な項目があるため、家族の合計は表示しません。','fee-guide-v1');
++ }
++ const list=el(panel,'div',null,'fee-family-children-v1');
++ for(const child of value.rows){
++  const row=el(list,'div',null,'fee-family-child-v1');
++  const name=el(row,'strong',child.name);name.className='fee-family-name-v1';
++  if(child.course)el(row,'p',child.course,'fee-guide-v1');
++  el(row,'span',child.waived?'免除（支払い不要）':child.amount,'fee-family-amount-v1');
++  el(row,'small',child.status,'fee-state-v1').dataset.tone=child.tone;
++ }
++ el(panel,'p','コーチ確認待ちは未払いと同じではありません。すでに支払っている場合は払い直さず、確認をお待ちください。','fee-guide-v1');
++}
++
+@@ -100,0 +185 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
++ renderFamilyOverview(root,state.family);
+@@ -111,0 +197 @@ export function renderParentFeeStatus(root,state,{refresh,restoreFocus=false,exp
++  if(fee.course){el(dl,'dt','コース');el(dl,'dd',fee.course);}
+diff --git a/dist/sw.js b/dist/sw.js
+index f1d7f67..7665e84 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui128", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui129", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";

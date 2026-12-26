@@ -8,11 +8,18 @@ on:
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
       - 'drafts/sibling_fee_*_v1.sql'
+      - 'drafts/family_course_age_v1.sql'
+      - 'scripts/check_beta_family_course_age_v1.sql'
       - 'scripts/check_beta_fee_enrollment_v1.sql'
+      - 'scripts/check_beta_fee_settings_extended_v1.sql'
       - 'tests/fixtures/legacy_catalog_platform.sql'
       - 'tests/fixtures/legacy_catalog_schema.sql'
       - 'drafts/push-worker-v1.mjs'
       - 'drafts/legacy_push_guard_v1.sql'
+      - 'drafts/chat_push_devices_v1.sql'
+      - 'drafts/chat-web-push-worker-v1.mjs'
+      - 'drafts/chat-push-settings-v1.mjs'
+      - 'drafts/historical_team_records_v1.sql'
       - 'drafts/former_athlete_archive_v1.sql'
       - 'drafts/former_athlete_exit_preview_v1.sql'
       - 'tests/push-worker-v1.test.mjs'
@@ -21,6 +28,9 @@ on:
       - 'sw.js'
       - 'team-notes-052.js'
       - 'chat-scoped-rehearsal-v1.mjs'
+      - 'drafts/chat_*_v1.sql'
+      - 'scripts/prepare_beta107_scoped_chat_v1.py'
+      - 'demo-scoped-chat-v1.html'
       - 'demo-contact-v1.*'
       - 'demo-attendance-v1.mjs'
       - 'competition-decision-v1.mjs'
@@ -49,6 +59,14 @@ jobs:
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
       - run: npm test --prefix tests/reflection-052
+      - run: npm run test:note-images --prefix tests/reflection-052
+      - run: node tests/reflection-052/scoped-chat-legacy-room.mjs
+      - run: node tests/reflection-052/historical-team-records.mjs
+      - run: node tests/reflection-052/chat-push-devices.mjs
+      - run: SAKURA_PUSH_SENDER_FIXTURE=1 node tests/reflection-052/chat-push-devices.mjs
+      - run: node tests/reflection-052/chat-push-sender-edge.mjs
+      - run: node tests/reflection-052/chat-push-sender-trigger.mjs
+      - run: node tests/reflection-052/chat-web-push-worker.mjs
       - run: node tests/push-worker-v1.test.mjs
       - run: node tests/reflection-052/push-worker-db.mjs
   reflection-browser:
@@ -66,6 +84,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
+      - run: node tests/reflection-052/chat-push-settings.mjs
+      - run: node tests/reflection-052/chat-push-sender-browser.mjs
+      - run: node tests/reflection-052/historical-records-browser.mjs
       - run: node tests/reflection-052/invite-identity.mjs
       - run: node tests/reflection-052/invite-revoke.mjs
       - run: node tests/reflection-052/membership-race.mjs

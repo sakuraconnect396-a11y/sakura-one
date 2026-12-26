@@ -1,0 +1,175 @@
+diff --git a/dist/index.html b/dist/index.html
+index 86e01a9..f138b29 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -777 +777 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新120）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新121）</footer>
+diff --git a/dist/note-image-edge-client-v1.js b/dist/note-image-edge-client-v1.js
+index 795243e..41b419a 100644
+--- a/dist/note-image-edge-client-v1.js
++++ b/dist/note-image-edge-client-v1.js
+@@ -45,2 +45,2 @@ function createNoteImageEdgeClientV1({origin,getSession,fetcher=fetch,edge=null}
+-    async list(args){const s=scope(args),rows=await send('list',s);if(!Array.isArray(rows)||rows.length>3||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||!uuid.test(r.id)||r.team!==s.team||r.note!==s.note||!Number.isSafeInteger(r.size)||r.size<1||r.size>MAX))throw Error('Invalid image list');return rows;},
+-    async capacity(args){const r=await send('capacity',scope(args));if(!r||!Number.isSafeInteger(r.remaining)||r.remaining<0||r.remaining>26214400||!Number.isSafeInteger(r.slots)||r.slots<0||r.slots>3||!Number.isSafeInteger(r.expiredHeld)||r.expiredHeld<0)throw Error('Invalid capacity');return r;},
++    async list(args){const s=scope(args),rows=await send('list',s);if(!Array.isArray(rows)||rows.length>15||new Set(rows.map(r=>r?.id)).size!==rows.length||rows.some(r=>!r||!uuid.test(r.id)||r.team!==s.team||r.note!==s.note||!Number.isSafeInteger(r.size)||r.size<1||r.size>MAX))throw Error('Invalid image list');return rows;},
++    async capacity(args){const r=await send('capacity',scope(args));if(!r||!Number.isSafeInteger(r.remaining)||r.remaining<0||r.remaining>26214400||!Number.isSafeInteger(r.slots)||r.slots<0||r.slots>15||!Number.isSafeInteger(r.expiredHeld)||r.expiredHeld<0)throw Error('Invalid capacity');return r;},
+diff --git a/dist/note-images-edge-v1.js b/dist/note-images-edge-v1.js
+index e50e8cb..e7b7d92 100644
+--- a/dist/note-images-edge-v1.js
++++ b/dist/note-images-edge-v1.js
+@@ -3 +3 @@
+-const NOTE_IMAGE_MAX=1048576, NOTE_IMAGE_COUNT=3;
++const NOTE_IMAGE_MAX=1048576, NOTE_IMAGE_COUNT=15;
+@@ -22 +22,2 @@ async function normalizeNoteImageV1(file){
+-    for(const quality of [.85,.7,.5,.35]){
++    let fallback=null;
++    for(const quality of [.78,.65,.5,.35]){
+@@ -24 +25 @@ async function normalizeNoteImageV1(file){
+-      if(blob?.type==='image/jpeg'&&blob.size>0&&blob.size<=NOTE_IMAGE_MAX)return blob;
++      if(blob?.type==='image/jpeg'&&blob.size>0&&blob.size<=NOTE_IMAGE_MAX){fallback=blob;if(blob.size<=512*1024)return blob;}
+@@ -26 +27 @@ async function normalizeNoteImageV1(file){
+-    throw Error('画像を1MB以下にできませんでした。');
++    if(fallback)return fallback;throw Error('画像を1MB以下にできませんでした。');
+@@ -49 +50 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-          !Number.isSafeInteger(info.slots)||info.slots<0||info.slots>3||!Number.isSafeInteger(info.expiredHeld)||info.expiredHeld<0)
++          !Number.isSafeInteger(info.slots)||info.slots<0||info.slots>15||!Number.isSafeInteger(info.expiredHeld)||info.expiredHeld<0)
+@@ -53,15 +54,26 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-      const fragments=[];
+-      for(const row of data){
+-        const blob=await service.download({team,note:note.id,id:row.id});
+-        if(!ok())return;
+-        if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size!==row.size)throw Error('Invalid image response');
+-        const url=URL.createObjectURL(blob);urls.add(url);
+-        const img=el('img');img.src=url;img.alt=note.title+'の添付画像 '+(fragments.length+1);
+-        img.style.cssText='display:block;max-width:100%;height:auto;border-radius:8px;margin:.5rem 0';
+-        const figure=el('figure');figure.style.margin='0';figure.append(img);
+-        if(coach&&typeof service.withdraw==='function'){
+-          const remove=el('button','この画像を取り下げる');remove.type='button';remove.className='soft';remove.style.minHeight='44px';
+-          remove.setAttribute('aria-label','添付画像 '+(fragments.length+1)+' を取り下げる');
+-          remove.onclick=()=>withdraw(row);figure.append(remove);
+-        }
+-        fragments.push(figure);
++      const gallery=el('div'),more=el('button','次の画像を表示'),galleryStatus=el('p');more.type='button';more.className='soft';more.style.minHeight='44px';galleryStatus.setAttribute('role','status');
++      list.append(gallery,galleryStatus,more);let displayed=0;
++      async function nextImages(){
++        if(!ok()||working||more.disabled)return;
++        more.disabled=true;const end=Math.min(displayed+5,data.length);
++        try{
++          for(;displayed<end;displayed++){
++            const row=data[displayed],blob=await service.download({team,note:note.id,id:row.id});
++            if(!ok())return;
++            if(!(blob instanceof Blob)||blob.type!=='image/jpeg'||blob.size!==row.size)throw Error('Invalid image response');
++            const url=URL.createObjectURL(blob);urls.add(url);
++            const img=el('img');img.src=url;img.alt=note.title+'の添付画像 '+(displayed+1);
++            img.style.cssText='display:block;max-width:100%;height:auto;border-radius:8px;margin:.5rem 0';img.loading='lazy';
++            const figure=el('figure');figure.style.margin='0';figure.append(img);
++            if(coach&&typeof service.withdraw==='function'){
++              const remove=el('button','この画像を取り下げる');remove.type='button';remove.className='soft';remove.style.minHeight='44px';
++              remove.setAttribute('aria-label','添付画像 '+(displayed+1)+' を取り下げる');remove.onclick=()=>withdraw(row);figure.append(remove);
++            }
++            gallery.append(figure);
++          }
++          more.hidden=displayed===data.length;more.textContent='次の'+Math.min(5,data.length-displayed)+'枚を表示';
++          galleryStatus.textContent=data.length>5?displayed+' / '+data.length+'枚表示':'';
++        }catch(e){
++          if(ok()){revoke();list.replaceChildren();loaded=false;status.textContent='画像を確認できません。通信や公開先を確認してから更新してください。';}
++          throw e;
++        }finally{if(ok())more.disabled=false;}
+@@ -69 +81,3 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-      list.append(...fragments);rows=data;loaded=true;
++      more.onclick=()=>nextImages().catch(()=>{});
++      await nextImages();if(!ok())return;
++      rows=data;loaded=true;
+@@ -74,0 +89,5 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
++      if(reconcile?.kind==='batch'){
++        const confirmed=reconcile.ids.filter(id=>data.some(x=>x.id===id)).length;
++        const extra=data.filter(x=>!reconcile.before.includes(x.id)&&!reconcile.ids.includes(x.id)).length;
++        status.textContent=confirmed+' / '+reconcile.total+'枚の追加を確認しました。'+(reconcile.uncertain?' '+(confirmed+1)+'枚目の結果は未確定です。新しい画像 '+extra+' 枚を確認してから、必要な画像だけ選び直してください。未送信：'+Math.max(0,reconcile.total-reconcile.ids.length-1)+'枚。自動再送はしません。':'');
++      }
+@@ -103,2 +122,2 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-    const label=el('label','画像を追加（最大3枚・1枚1MBに圧縮）'), input=el('input');
+-    input.type='file';input.accept='image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';input.style.maxWidth='100%';
++    const label=el('label','画像を追加（最大15枚・1枚1MBに圧縮）'), input=el('input');
++    input.type='file';input.multiple=true;input.accept='image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';input.style.maxWidth='100%';
+@@ -106 +125 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-    let blob,previewURL,choice=0;
++    let blobs=[],previewURLs=[],choice=0;
+@@ -107,0 +127 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
++    function clearPreview(){for(const u of previewURLs){URL.revokeObjectURL(u);urls.delete(u);}previewURLs=[];preview.replaceChildren();}
+@@ -109,4 +129,5 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-      const seq=++choice;blob=null;send.disabled=true;preview.replaceChildren();
+-      if(previewURL){URL.revokeObjectURL(previewURL);urls.delete(previewURL);previewURL=null;}
+-      if(!input.files?.[0]||!valid()||closed)return;
+-      const turn=epoch;status.textContent='画像を確認・圧縮しています…';
++      const seq=++choice;blobs=[];send.disabled=true;clearPreview();
++      const files=Array.from(input.files??[]);if(!files.length||!valid()||closed)return;
++      const slots=Math.min(NOTE_IMAGE_COUNT-rows.length,capacity?.slots??NOTE_IMAGE_COUNT);
++      if(files.length>slots){status.textContent='あと'+slots+'枚まで選べます。画像を選び直してください。';return;}
++      const turn=epoch,prepared=[];let total=0;
+@@ -114,7 +135,17 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-        const prepared=await normalizeNoteImageV1(input.files[0]);
+-        if(closed||!valid()||turn!==epoch||seq!==choice)return;
+-        if(capacity&&prepared.size>capacity.remaining)throw Error('画像を追加できる容量を超えています。');
+-        blob=prepared;previewURL=URL.createObjectURL(blob);urls.add(previewURL);
+-        const img=el('img');img.src=previewURL;img.alt='添付する画像の確認';img.style.cssText='max-width:100%;height:auto';preview.append(img);
+-        status.textContent='画像を確認してください。位置情報などの元画像の付加情報は送信しません。';send.disabled=false;
+-      }catch(e){if(!closed&&valid()&&turn===epoch&&seq===choice)status.textContent=e.message||'画像を読み込めませんでした。';}
++        for(const [i,file] of files.entries()){
++          if(closed||!valid()||turn!==epoch||seq!==choice)return;
++          status.textContent=(i+1)+' / '+files.length+'枚を確認・圧縮しています…';
++          const blob=await normalizeNoteImageV1(file);
++          if(closed||!valid()||turn!==epoch||seq!==choice)return;
++          total+=blob.size;if(capacity&&total>capacity.remaining)throw Error('画像を追加できる容量を超えています。枚数を減らして選んでください。');
++          prepared.push(blob);
++        }
++        blobs=prepared;
++        for(const [i,blob] of blobs.entries()){
++          const url=URL.createObjectURL(blob);previewURLs.push(url);urls.add(url);
++          const img=el('img');img.src=url;img.alt=blobs.length===1?'添付する画像の確認':'添付する画像 '+(i+1)+' の確認';img.style.cssText='width:30%;min-width:64px;max-width:120px;height:auto;margin:3px;vertical-align:top';
++          preview.append(img);
++        }
++        status.textContent=blobs.length+'枚（約'+Math.ceil(total/1024)+'KB）を確認してください。位置情報などの元画像の付加情報は送信しません。';
++        send.textContent=blobs.length===1?'この画像を追加':'選んだ'+blobs.length+'枚を追加';send.disabled=false;
++      }catch(e){if(!closed&&valid()&&turn===epoch&&seq===choice){blobs=[];clearPreview();status.textContent=e.message||'画像を読み込めませんでした。';}}
+@@ -123,2 +154,2 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-      if(closed||!valid()||working||!blob||send.disabled)return;
+-      if(!confirm('このノートの公開先に画像を共有しますか？'))return;
++      if(closed||!valid()||working||!blobs.length||send.disabled)return;
++      if(!confirm('このノートの公開先に'+blobs.length+'枚の画像を共有しますか？'))return;
+@@ -126 +157 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-      const turn=epoch;status.textContent='画像を追加しています…';
++      const turn=epoch,selected=blobs.slice(),before=rows.map(x=>x.id),ids=[];let uncertain=false;
+@@ -128,3 +159,10 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-        const result=await service.upload({team,note:note.id,revision:note.revision,blob});
+-        if(!closed&&valid()&&turn===epoch){working=false;await load(result&&typeof result.id==='string'&&result.id?{kind:'upload',id:result.id}:null);}
+-      }catch{
++        for(const [i,blob] of selected.entries()){
++          if(closed||!valid()||turn!==epoch)return;
++          status.textContent=(i+1)+' / '+selected.length+'枚を追加しています…';
++          try{
++            const result=await service.upload({team,note:note.id,revision:note.revision,blob});
++            if(closed||!valid()||turn!==epoch)return;
++            if(!result||typeof result.id!=='string'||!result.id||before.includes(result.id)||ids.includes(result.id))throw Error('Invalid upload result');
++            ids.push(result.id);
++          }catch{uncertain=true;break;}
++        }
+@@ -132 +170,3 @@ function mountNoteImagesV1(root,{service,team,note,coach,valid}){
+-          status.textContent='追加結果が確認できません。重複を防ぐため、画像を更新して結果を確認してください。';toggle.disabled=false;
++          working=false;
++          if(selected.length===1&&uncertain){status.textContent='追加結果が確認できません。重複を防ぐため、画像を更新して結果を確認してください。';toggle.disabled=false;return;}
++          await load(selected.length===1?{kind:'upload',id:ids[0]}:{kind:'batch',ids,before,total:selected.length,uncertain});
+diff --git a/dist/sw.js b/dist/sw.js
+index fd7778a..38f1f9c 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui120", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui121", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index 9f13afe..5bf8303 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -472 +472 @@ function createTeamNotes052(root, request, imageService = null, {requireAudience
+-        if(audienceReady&&imageService){const tip=el('p','画像を添付するには、ノートを掲載し、そのノートの「画像を追加・確認」を押してください。1つのノートに最大3枚。');tip.className='muted';create.insertBefore(tip,create.querySelector('form'));}
++        if(audienceReady&&imageService){const tip=el('p','画像を添付するには、ノートを掲載し、そのノートの「画像を追加・確認」を押してください。1つのノートに最大15枚。一度に複数選択できます。');tip.className='muted';create.insertBefore(tip,create.querySelector('form'));}

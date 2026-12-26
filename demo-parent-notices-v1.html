@@ -46,11 +46,12 @@ let failOnce = false;
 const view = createTeamNotes052(root, async endpoint => {
   if (endpoint.startsWith('/rest/v1/rpc/')) return [];
   if (!endpoint.startsWith('/rest/v1/team_notes_052?')) throw Error('Unexpected mock endpoint');
+  if(new URL(endpoint,'https://fixture.invalid').searchParams.get('select')==='audience')throw {code:'42703'};
   if (failOnce) { failOnce = false; throw Error('デモの通信エラー'); }
   if (new URLSearchParams(endpoint.split('?')[1]).get('team_id') !== 'eq.a') return [];
   return [
-    {id:'1',pinned:true,title:'集合場所が変わります',body:'次の土曜日は、正門前に集合してください。\n集合時刻：8時30分。\n雨の日は入口横の屋根の下でお待ちください。\n自転車は正門右側の駐輪場をご利用ください。',updated_at:'2026-12-19T15:20:00Z'},
-    {id:'2',pinned:false,title:'練習の持ち物',body:'飲み物とタオルをお持ちください。',updated_at:'2026-12-18T10:00:00Z'},
+    {id:'1',team_id:'a',archived:false,revision:1,pinned:true,title:'集合場所が変わります',body:'次の土曜日は、正門前に集合してください。\n集合時刻：8時30分。\n雨の日は入口横の屋根の下でお待ちください。\n自転車は正門右側の駐輪場をご利用ください。',updated_at:'2026-12-19T15:20:00Z'},
+    {id:'2',team_id:'a',archived:false,revision:1,pinned:false,title:'練習の持ち物',body:'飲み物とタオルをお持ちください。',updated_at:'2026-12-18T10:00:00Z'},
   ];
 });
 const start = document.querySelector('#start');

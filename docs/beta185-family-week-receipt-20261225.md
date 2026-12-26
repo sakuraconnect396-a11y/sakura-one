@@ -1,0 +1,6 @@
+# β185 親子共有の通い方・曜日・対象区分の確定確認
+- Exact公開β184 source 69a6268dfe281d61bbe9c509316090f20c4f6d54、HTML SHA256 f636f605589513f0f388c1a54adb474884d40459605accd965b093189b9fc6c1 で、同じ選手ID・入力値だが別teamのPATCH応答を架空で返すと、保存済み表示になり本来の共有設定は変わっていない問題を再現。旧保存後のカレンダー描画は古いpracticeScope/attendanceも保持していた。
+- 曜日・週1/フリー・対象区分の保存はteam/athlete/内容/新revision厳密照合。初回INSERTにも既存revision列を明示し、更新時は従来の旧revision条件を保持。応答確認後も既存profile+出欠を読取再取得して、現在の共有設定と一致した場合に確定。通信断/別scope/別revision等は入力を示したまま保存ロック、read-only再取得後、他端末が更新した最新の設定を優先表示。必要な場合だけ「送信前の選択に戻す」、現在可能な曜日を再確認のうえ明示的に保存。実DB新規・月謝・コース価格・権限・決済の変更なし。ログアウト/兄弟切替/遅延応答は従来のversion/sessionで遮断。保護者だけ金額APIアクセスを維持、旧age_band未導入環境の互換維持。
+- 実βcatalog read-only: practice_week_090の6列はauthenticated SELECT/INSERT可能、team/athlete UPDATE不可、course/days/revision/age_band既存UPDATE可。既存RLS/SQL/API権限は不変更、実選手行の読み書きなし。
+- `tests/beta185_week_choice_receipt_browser.py <dist> [--baseline]`。架空Auth/RESTのみ、Chromium 131 / Linux WPE WebKit 26.5、320px/125%。両role baseline誤確定再現（選手）・候補別team/revision拒否・最新共有設定と旧入力復元・fresh CAS・ACK喪失後読取確定・選択曜日変更時の出欠再読取・初回INSERT・独立2アカウント相互同期・旧age_schema・選手金額APIなし、兄弟切替後遅延応答拒否。β184出欠2role/β174 3role Chromium回帰pass。
+- exact base限定 `python scripts/prepare_beta185_week_choice_receipt_v1.py /path/to/dist/index.html`。候補HTML SHA256 1cd1d2aec5f7dba733dab4f567f474f57df2f7b2152c503a8561cf7e0c73886f。物理iPhone・実Auth・実保護者の更新は未検証。通常版・実DB・実請求変更なし。

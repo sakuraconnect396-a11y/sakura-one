@@ -6,6 +6,8 @@ import json
 import os
 import re
 import subprocess
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -54,9 +56,10 @@ REST_PATHS = {
     "rpc/save_morning_check_039", "rpc/save_training_session_039", "rpc/my_wellness_assignments_039",
     "athlete_goals", "meet_standards", "standard_reviews", "development_milestones", "injury_entries", "saved_paces",
     "practice_week_090", "practice_absence_090", "event_attendance", "team_events", "rpc/read_attendance_history_v1", "athlete_locations",
+    "rpc/coach_regular_practice_counts_v1",
     "rpc/register_event_athletes",
-    "team_notes_052", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
-    "rpc/list_chat_dispatch_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
+    "team_notes_052", "rpc/team_note_audience_ready_v1", "rpc/team_poll_list_052", "rpc/team_messages_list_052", "rpc/list_legacy_team_chat_v1",
+    "rpc/list_chat_dispatch_v1", "rpc/get_chat_dispatch_receipt_v1", "rpc/preview_chat_dispatch_v1", "rpc/list_chat_targets_v1",
     "rpc/preview_chat_group_v1", "rpc/reply_chat_group_v1", "rpc/withdraw_chat_group_reply_v1",
     "rpc/send_chat_dispatch_v1", "rpc/reply_chat_dispatch_v1", "athlete_schedule_entries", "rpc/create_invite", "rpc/accept_invite",
 }
@@ -77,7 +80,27 @@ REGISTRATION_RPC = "/rest/v1/rpc/register_event_athletes"
 REGISTRATION_TITLE = "隔離ブラウザーの参加対象登録"
 
 
+def absence_fixture_dates(now=None):
+    """Future Friday/Monday for the unmodified DB's real JST date policy.
+
+    Other fixture dates intentionally remain frozen at TEST_TIME. Leave a
+    seven-day margin over actual DB time and avoid the fixed holiday/event
+    fixtures ending in early January; never weaken date authorization.
+    """
+    today = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Asia/Tokyo")).date()
+    earliest = max(today + timedelta(days=7), date(2027, 1, 8))
+    friday = earliest + timedelta(days=(4 - earliest.weekday()) % 7)
+    return friday, friday + timedelta(days=3)
+
+
+def move_fixture_calendar_today(page, calendar, day):
+    page.clock.set_fixed_time(datetime.combine(day, TEST_TIME.time(), tzinfo=timezone.utc))
+    calendar.locator("[data-today-schedule-jump-v1]").click()
+    expect(calendar.locator(f'[data-log-date="{day.isoformat()}"]')).to_be_visible()
+
+
 def run_browser(browser, base, *, exit_only=False, registration_only=False):
+    absence_friday, absence_monday = absence_fixture_dates()
     page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True, timezone_id="Asia/Tokyo", service_workers="block")
     if not exit_only:
         page.clock.set_fixed_time(TEST_TIME)
@@ -99,6 +122,12 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
                 html = (ROOT / "index.html").read_text(encoding="utf-8")
                 html, count = re.subn(r"(?m)^const base='[^']+';$",
                                       "const base='https://ffffffffffffffffffff.supabase.co';", html)
+                assert count == 1
+                # The loopback rehearsal guard requires the explicitly synthetic
+                # key in addition to intercepted API origin. Never reuse the
+                # regular deployment's publishable key in this fixture.
+                html, count = re.subn(r"(?m)^const key='[^']+';$",
+                                     "const key='local.diary.fixture';", html)
                 assert count == 1
                 route.fulfill(content_type="text/html; charset=utf-8", body=html)
             else:
@@ -310,9 +339,29 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             assert not failures, failures
 
         page.locator("#recordsTab49").click()
+        expect(page.locator("#recordsTab49")).to_have_attribute("aria-pressed", "true")
         coach_section = page.locator("#competition56")
-        coach_section.locator("summary").click()
-        coach_section.get_by_label("選手", exact=True).select_option(label="Synthetic A")
+        expect(coach_section).to_be_visible()
+        if not coach_section.evaluate("el => el.open"):
+            coach_section.locator(":scope > summary").click()
+        expect(coach_section).to_have_attribute("open", "")
+        # The wrapping label's accessible name can include the select's
+        # options. Identify the specific control by its stable ID, then verify
+        # the exact known synthetic athlete and visible label separately.
+        expect(page.locator("#team21")).to_have_value("00000000-0000-0000-0000-000000000001")
+        picker = coach_section.locator("#competitionAthlete56")
+        athlete_id = "20000000-0000-0000-0000-000000000001"
+        try:
+            expect(picker.locator(f'option[value="{athlete_id}"]')).to_have_text("Synthetic A", timeout=20000)
+            expect(picker).to_be_enabled()
+        except AssertionError:
+            # Fixtures only: preserve diagnostic state from the failed load.
+            print("Competition picker synthetic diagnostics:", coach_section.inner_text(),
+                  picker.locator("option").all_text_contents(), events[-30:], failures, flush=True)
+            raise
+        picker.select_option(athlete_id)
+        expect(picker).to_have_value(athlete_id)
+        expect(picker.locator("option:checked")).to_have_text("Synthetic A")
         register_competition(coach_section, "隔離コーチの架空マラソン", "登録して承認", "承認済", "2:35:08.125")
         logout()
         login(2)
@@ -533,10 +582,14 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     form.get_by_label("1500m", exact=True).check()
     form.get_by_label("目標記録").fill("4:30")
     form.get_by_role("button", name="予定を保存").tap()
-    expect(calendar.get_by_text("目標記録：4:30")).to_be_visible()
-    expect(calendar.get_by_text("出場種目：800m、1500m")).to_be_visible()
-    calendar.get_by_role("button", name="2026-12-15 1件").tap()
-    expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    # Competition is deliberately separate from the daily diary calendar.
+    meet = calendar.locator("details[data-meet-event]").filter(has_text="3拠点のチーム大会")
+    expect(meet).to_have_count(1)
+    if not meet.evaluate("el=>el.open"):
+        meet.locator(":scope > summary").tap()
+    expect(meet.get_by_text("目標記録：4:30")).to_be_visible()
+    expect(meet.get_by_text("出場種目：800m、1500m")).to_be_visible()
+    expect(meet.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
     calendar.get_by_text("遠征・合宿の案内", exact=True).tap()
     calendar.get_by_label("集合場所").fill("架空の集合場所")
     calendar.get_by_role("button", name="遠征・合宿の案内を保存").tap()
@@ -547,7 +600,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
 
     development = page.locator("#development038")
     page.locator("#homeTab45").click()
-    page.locator("#familyQuickV1 button").first.tap()
+    page.locator("#familyQuickV1").get_by_role("button",name="自己ベストを入力",exact=True).tap()
     expect(development).to_have_attribute("open","")
     expect(development.locator(".pb92").get_by_role("button",name="自己ベストを登録して承認")).to_be_visible()
     development.get_by_role("button",name="育成・大会",exact=True).tap()
@@ -598,7 +651,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     roster.get_by_label("担当者のアカウントID").fill("10000000-0000-0000-0000-000000000001")
     roster.get_by_role("button", name="担当者を登録").tap()
     expect(roster.get_by_text("担当者を登録しました。")).to_be_visible()
-    page.locator("#recordsTab49").click()
+    page.locator("#adminTab51").click()
     dashboard = page.locator("#staffDashboard040")
     dashboard.locator(":scope > summary").tap()
     expect(dashboard.get_by_text("2026-12-13（あと2日）", exact=False)).to_be_visible()
@@ -639,13 +692,17 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     calendar.get_by_label("金曜",exact=True).check()
     calendar.get_by_role("button",name="曜日を保存").click()
     expect(calendar).to_contain_text("曜日を保存しました")
+    # Real DB RLS compares against the actual Japanese date, not Playwright's
+    # fixed December 11 clock. Exercise the same real policy on a future date.
+    move_fixture_calendar_today(page, calendar, absence_friday)
     calendar.locator(".upcoming97 summary").tap()
-    calendar.locator(".upcoming97").get_by_role("button",name="12/25").first.tap()
+    calendar.locator(".upcoming97").get_by_role("button",name=absence_friday.strftime("%m/%d"),exact=False).first.tap()
     calendar.get_by_role("button",name="欠席を連絡する").click()
     expect(calendar).to_contain_text("欠席理由を入力してください")
     calendar.get_by_label("欠席理由（必須）").fill("架空の帰省")
     calendar.get_by_role("button",name="欠席を連絡する").click()
     expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
+    move_fixture_calendar_today(page, calendar, TEST_TIME.date())
     calendar.get_by_role("button",name="2026-12-12 ").tap()
     if calendar.locator(".actions99").count():
         calendar.locator(".actions99").get_by_text("練習日誌を書く").tap()
@@ -725,8 +782,12 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     expect(calendar.locator(".logs92 article")).to_have_count(3)
     expect(calendar.get_by_label("選手の表示")).to_have_count(0)
     calendar.get_by_label("予定の絞り込み").select_option("affiliation")
-    calendar.get_by_role("button", name="2026-12-15 1件").tap()
-    expect(calendar.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    meet = calendar.locator("details[data-meet-event]").filter(has_text="3拠点のチーム大会")
+    expect(meet).to_have_count(1)
+    if not meet.evaluate("el=>el.open"):
+        meet.locator(":scope > summary").tap()
+    expect(meet.get_by_text("3拠点のチーム大会", exact=True)).to_be_visible()
+    expect(meet.get_by_text("目標記録：4:30")).to_be_visible()
     calendar.get_by_label("予定の絞り込み").select_option("all")
     calendar.get_by_role("button", name="予定を追加").tap()
     form.get_by_label("予定名").fill("本人だけの学校行事")
@@ -740,7 +801,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     form.get_by_role("button", name="予定を保存").tap()
     expect(card).to_contain_text("更新した備考", timeout=15000)
     page.locator("#homeTab45").click()
-    page.locator("#familyQuickV1 button").first.tap()
+    page.locator("#familyQuickV1").get_by_role("button",name="自己ベストを入力",exact=True).tap()
     expect(development).to_have_attribute("open","")
     pb=development.locator("#developmentBody038 > div > section:first-child")
     expect(pb.get_by_role("button",name="自己ベストを申請")).to_be_visible()
@@ -814,7 +875,10 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     logout()
 
     login(1)
+    # Coaches have a single dashboard under 管理; delegated staff retain it under 記録.
     page.locator("#recordsTab49").click()
+    expect(dashboard).to_be_hidden()
+    page.locator("#adminTab51").click()
     dashboard.locator(":scope > summary").tap()
     threads = dashboard.locator("details").filter(has=page.get_by_text("担当選手の指導・相談", exact=True))
     threads.locator("summary").tap()
@@ -874,16 +938,16 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             expect(calendar).to_have_attribute("open","")
             expect(calendar.locator(".break100")).to_contain_text("年末年始休み")
             calendar.get_by_role("button",name="2026-12-12 ").tap()
-            expect(calendar.locator(".logs92 article")).to_have_count(3)
-            expect(calendar.locator(".logs92 .tag98")).to_have_text(["ジョグ","合宿"])
-            bars=calendar.locator('[data-log-date="2026-12-12"] .bars98 i')
-            expect(bars).to_have_count(3)
-            assert bars.evaluate_all("bs=>bs.every(b=>b.offsetWidth>0 && b.offsetTop===bs[0].offsetTop)&&new Set(bs.map(b=>getComputedStyle(b).backgroundColor)).size===3")
-            expect(calendar.locator(".logs92 article strong")).to_have_text([re.compile(x) for x in ("1部 ／ 朝練","2部 ／ 午後練習","3部 ／ 夜練習")])
-            expect(calendar.locator(".logs92")).to_contain_text("ブラウザから保存した架空日誌")
-            expect(calendar.locator(".logs92")).not_to_contain_text("誤入力の架空日誌")
+            # General-release/loopback calendar deliberately fails closed for a
+            # parent until its deployment DB consent is verified; exact beta
+            # consent and revocation are covered by diary_calendar_browser.py.
+            expect(calendar.locator(".logs92 article")).to_have_count(0)
+            expect(calendar.locator('[data-log-date="2026-12-12"] .bars98 i')).to_have_count(0)
+            expect(calendar.locator(".diary-calendar-month-v1 [data-diary-calendar-entry]")).to_have_count(0)
             expect(calendar.get_by_role("button",name="日誌を削除")).to_have_count(0)
-            calendar.get_by_role("button",name="2026-12-25 ").tap()
+            expect(calendar.locator(".logs92")).not_to_contain_text("ブラウザから保存した架空日誌")
+            move_fixture_calendar_today(page, calendar, absence_friday)
+            calendar.locator(f'[data-log-date="{absence_friday.isoformat()}"]').tap()
             expect(calendar).to_contain_text("欠席連絡済み：架空の帰省")
             calendar.get_by_role("button",name="欠席を取り消す").click()
             expect(calendar).to_contain_text("欠席を取り消しました")
@@ -893,13 +957,17 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
             calendar.get_by_label("月曜",exact=True).check()
             calendar.get_by_role("button",name="曜日を保存").click()
             expect(calendar).to_contain_text("フリー・月・金")
-            calendar.get_by_role("button",name="2026-12-28 ").tap()
+            move_fixture_calendar_today(page, calendar, absence_monday)
+            calendar.locator(f'[data-log-date="{absence_monday.isoformat()}"]').tap()
             calendar.get_by_label("欠席理由（必須）").fill("保護者の架空連絡")
             calendar.get_by_role("button",name="欠席を連絡する").click()
             expect(calendar).to_contain_text("欠席連絡済み：保護者の架空連絡")
+            move_fixture_calendar_today(page, calendar, TEST_TIME.date())
         else:
             expect(calendar.locator(".week90 summary")).to_contain_text(name)
+            move_fixture_calendar_today(page, calendar, absence_monday)
             expect(calendar).not_to_contain_text("保護者の架空連絡")
+            move_fixture_calendar_today(page, calendar, TEST_TIME.date())
         attendance = page.locator("#member22 details").filter(has=page.get_by_text(name + "：練習メニュー・出欠", exact=True))
         attendance.locator("summary").click()
         attendance.get_by_role("button",name="今後",exact=True).click()
@@ -939,7 +1007,7 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     calendar.get_by_label("選手の表示").select_option(label="全員")
     expect(card).to_be_visible()
     page.locator("#homeTab45").click()
-    page.locator("#familyQuickV1 button").first.tap()
+    page.locator("#familyQuickV1").get_by_role("button",name="お子さんの自己ベストを確認",exact=True).tap()
     expect(development).to_have_attribute("open","")
     child = development.get_by_label("育成記録の選手")
     expect(child).to_be_visible()

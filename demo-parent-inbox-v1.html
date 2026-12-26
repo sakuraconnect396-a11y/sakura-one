@@ -33,18 +33,19 @@ button{min-height:44px;font:inherit;background:#fff0f7;color:#781344;border:1px 
 <script type="module">
 import {renderParentInbox} from './parent-inbox-v1.mjs';
 const $=id=>document.getElementById(id);
-const rows=[{id:'1',title:'振替申請が承認されました',body:'1月の振替先は予定画面から確認できます。',created_at:'2026-12-20T15:05:00Z',teams:{name:'見本クラブ'}},{id:'2',title:'予定が更新されました',body:'集合時刻は予定画面から確認できます。',created_at:'2026-12-18T15:15:00Z',read_at:'demo',teams:{name:'見本クラブ'}}];
-let lose=false,unreadOnly=false;
+const rows=[{id:'1',title:'振替申請が承認されました',body:'1月の振替先は予定画面から確認できます。',created_at:'2026-12-20T15:05:00Z',teams:{name:'見本クラブ'}},{id:'2',title:'予定が更新されました',body:'集合時刻は予定画面から確認できます。'+ '架空の練習予定を確認してください。'.repeat(20),created_at:'2026-12-18T15:15:00Z',read_at:'demo',teams:{name:'見本クラブ'}}];
+let lose=false,unreadOnly=false,hasMore=true;const pendingIds=new Set();
 function draw(focusId){
  $('count').textContent=rows[0].read_at?'':'（未読 1件）';
- renderParentInbox($('inbox'),{kind:'ready',rows,focusId,unreadOnly},{refresh:$('refresh'),setUnreadOnly:value=>{unreadOnly=value;},mark:async id=>{
+ renderParentInbox($('inbox'),{kind:'ready',rows,focusId,unreadOnly,pendingIds,hasMore},{refresh:$('refresh'),setUnreadOnly:value=>{unreadOnly=value;},loadMore:()=>{if(!hasMore)return;hasMore=false;rows.push({id:'3',title:'過去のお知らせ',body:'架空の通知です。',created_at:'2026-12-01T01:00:00Z',read_at:'demo',teams:{name:'見本クラブ'}});draw('3');},mark:async id=>{
+  if(pendingIds.has(id))return false;pendingIds.add(id);
   rows.find(row=>row.id===id).read_at='demo';
   if(lose){lose=false;throw Error('fictional');}
-  draw(id);
+  pendingIds.delete(id);draw(id);
  }});
 }
 $('start').onclick=()=>{$('contact').hidden=false;draw();$('refresh').focus();};
-$('refresh').onclick=()=>draw();
+$('refresh').onclick=()=>{for(const row of rows)if(row.read_at)pendingIds.delete(row.id);draw();};
 $('fail').onclick=()=>renderParentInbox($('inbox'),{kind:'error'});
 $('lost').onclick=()=>{lose=true;delete rows[0].read_at;draw();$('inbox').querySelector('button').focus();};
 </script>

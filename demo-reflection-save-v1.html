@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 振り返り保存デモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem} h2{font-size:1.2rem}
+section,article{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
+details{border-top:1px solid #e3cad8}
+button,summary{min-height:44px;font:inherit;overflow-wrap:anywhere}
+button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
+summary{padding:.5rem 0}
+:focus-visible{outline:2px solid #781344}
+.reflection-text052{white-space:pre-wrap;overflow-wrap:anywhere}
+select,textarea,input{font:inherit;max-width:100%;min-height:44px} label{display:block}
+</style>
+<main><h1>振り返りの保存・通信切れデモ</h1>
+<p>すべて架空の記録。通信切れでも二重送信せず、保存結果を読み直します。</p>
+<label>次の保存結果<select id="outcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option><option value="conflict">別画面で更新</option></select></label>
+<label>運用方法<select id="mode"><option value="submission">提出あり</option><option value="memo">メモのみ</option></select></label>
+<section id="history"></section></main>
+<script type="module">
+import {mountReflectionApp} from './reflection-app-052.mjs';
+const team='fixture-team',athlete='21000000-0000-0000-0000-000000000001',rows=new Map(),savePending=new Map();
+const fields=[{id:'text',label:'振り返り',type:'text',mode:'required'},{id:'rating',label:'自己評価',type:'rating',mode:'optional'}];
+const mode=document.getElementById('mode'),outcome=document.getElementById('outcome');
+let seq=0;
+function open(){
+ const g=++seq;
+ mountReflectionApp(document.getElementById('history'),{team,athlete,role:'athlete',savePending,isCurrent:()=>g===seq,call:async(path,options)=>{
+  const [route,query]=path.split('?'),q=new URLSearchParams(query),d=options?.body?JSON.parse(options.body):{};
+  const key=d.p_period+':'+d.p_target,config={period:d.p_period,enabled:true,fields,version:1,submissionMode:mode.value};
+  if(route.endsWith('/reflection_records_052'))return [...rows.values()].filter(r=>r.status!=='draft'&&r.id>(q.get('id')?.slice(3)??'')).sort((a,b)=>a.id.localeCompare(b.id));
+  if(route.endsWith('/reflection_template_current_052'))return config;
+  if(route.endsWith('/reflection_summary_052'))return {};
+  if(route.endsWith('/reflection_deadline_load_052'))return null;
+  if(route.endsWith('/reflection_load_052'))return rows.get(key)??null;
+  if(route.endsWith('/reflection_feedback_052'))return [];
+  if(route.endsWith('/reflection_save_052')){
+   const old=rows.get(key),snapshot=old?.snapshot??config;
+   const row={id:old?.id??crypto.randomUUID(),team_id:team,athlete_id:athlete,period:d.p_period,target_key:d.p_target,status:snapshot.submissionMode==='memo'?'memo':d.p_submit?'submitted':'draft',revision:(old?.revision??0)+1,answers:d.p_answers,snapshot,updated_at:new Date().toISOString(),submitted_at:d.p_submit?new Date().toISOString():null};
+   if(outcome.value==='conflict'){rows.set(key,{...row,answers:{text:'別画面で入力した架空の記録'}});throw Error('Conflict');}
+   if(outcome.value==='missing')throw Error('Offline');
+   rows.set(key,row);if(outcome.value==='lost')throw Error('Offline');return row;
+  }
+  throw Error('Demo only');
+ }});
+}
+mode.onchange=()=>{rows.clear();savePending.clear();open();};open();
+</script></html>

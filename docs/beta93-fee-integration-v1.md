@@ -1,0 +1,2 @@
+# β93 月謝隔離統合候補
+β93 index SHA256 3d27062cfc6abe024d5cb392846b949e278f1acf5daf0a95d2ac9ba6a89e971c → 旧β75月謝限定差分（SHA256 19d995facf6cac09cbb82a08d0820536cf174dd271523e7db47e1f6f811e6b40）適用後 3f5f2295daa013394501ed645931b54b0a2ac7f6e85cfe54949f05ceb44b51a0。scripts/prepare_beta93_fee_integration_v1.py で再現可。月謝7操作・コーチ日誌履歴の架空Auth/REST回帰合格。その他のファイルは不変。新RPCの実DB接続、実βへの月謝候補統合、実バックアップ/実Auth/RLS検証は未実施。旧版を上書きしない。

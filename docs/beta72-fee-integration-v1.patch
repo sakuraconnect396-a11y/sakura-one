@@ -1,0 +1,132 @@
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -2491,7 +2491,7 @@
+ function familyWeek90(view,team,person,people,coach,current,draw,closed,sites105){
+  const panel=scheduleElement037('details'),summary=scheduleElement037('summary'),status=scheduleElement037('p');
+  panel.className='week90';status.setAttribute('role','status');
+- let version=0,week=null,answers=[],notices=[],ready=false,profile=null;
++ let version=0,week=null,answers=[],notices=[],ready=false,profile=null,ageSupported=false;
+  const matches=date=>week&&!closed(date)&&date>=trainingToday039()&&Boolean(week.days&(1<<new Date(date+'T12:00:00').getDay()));
+  const family=()=>!coach&&people.has(person.value);
+  const notice=(date,id)=>notices.find(n=>n.practice_date===date&&n.athlete_id===id);
+@@ -2499,15 +2499,19 @@
+  function settings(){
+   const id=person.value,turn=version;
+   panel.replaceChildren(summary);panel.hidden=!family();if(panel.hidden)return;
+-  const title=people.get(id)+'の通う曜日を設定';
++  const title=people.get(id)+'の通い方・曜日を設定';
+   const sites=sites105(),allowed=sites.reduce((m,l)=>m|(l.practice_days||127),0)||127;
+   for(const l of sites)panel.append(scheduleElement037('small',siteText105(l)));
+   if(week&&(week.days&~allowed))panel.append(scheduleElement037('p','登録済みの曜日に変更があります。通う曜日を選び直して保存してください。'));
+   const form=scheduleElement037('form'),course=scheduleSelect037('通い方（必須）',[['','選択してください'],['weekly','週1'],['free','フリーコース']]);
+   course.select.required=true;course.select.value=week?.course||'';
++  const age=scheduleSelect037('対象区分',[['','未設定'],['elementary','小学生'],['secondary_plus','中学生以上']]);
++  age.select.value=week?.age_band||'';
++  const ageLabels={elementary:'小学生',secondary_plus:'中学生以上'};
+   const days=scheduleElement037('fieldset'),hint=scheduleElement037('legend'),save=scheduleElement037('button','曜日を保存'),feedback=scheduleElement037('p');
+   const labels=['日','月','火','水','木','金','土'];
+-  summary.textContent=title+(week?' ／ '+(week.course==='weekly'?'週1':'フリー')+'・'+labels.filter((_,i)=>week.days&(1<<i)).join('・'):'（設定必須）');
++  summary.textContent=title+(week?' ／ '+(week.course==='weekly'?'週1':'フリー')+
++   (ageSupported&&ageLabels[week.age_band]?'・'+ageLabels[week.age_band]:'')+'・'+labels.filter((_,i)=>week.days&(1<<i)).join('・'):'（設定必須）');
+   const render=()=>{
+    days.replaceChildren(hint);days.hidden=!course.select.value;
+    save.disabled=days.hidden;
+@@ -2522,18 +2526,23 @@
+    }
+   };
+   course.select.onchange=render;render();save.className='primary';feedback.setAttribute('role','status');
+-  form.append(course.wrap,days,save,feedback);panel.append(form,scheduleButton037('曜日と出欠を再取得',load),scheduleElement037('small','選手・保護者で共有します。月謝の契約は変更されません。'));
++  form.append(course.wrap);
++  if(ageSupported)form.append(age.wrap);
++  form.append(days,save,feedback);
++  panel.append(form,scheduleButton037('曜日と出欠を再取得',load),
++    scheduleElement037('small','通い方・対象区分は選手本人と紐付け済み保護者で共有します。保存後、どちらの画面でも確認できます。月謝の請求・契約はコーチが管理します。'));
++  if(!ageSupported)panel.append(scheduleElement037('small','この環境では対象区分の設定をまだ利用できません。'));
+   form.onsubmit=async e=>{
+    e.preventDefault();if(!current()||turn!==version||save.disabled)return;
+    const mask=[...days.querySelectorAll(':checked')].reduce((m,b)=>m|Number(b.value),0);
+    if(!mask){feedback.textContent='通う曜日を選択してください。';return;}
+-   const fields={days:mask,course:course.select.value};
++   const fields={days:mask,course:course.select.value,...(ageSupported?{age_band:age.select.value||null}:{})};
+    form.inert=true;save.disabled=true;
+    try{
+     const rows=await rowWrite039('practice_week_090',week?{team_id:'eq.'+team,athlete_id:'eq.'+id,revision:'eq.'+week.revision}:{},
+      week?{...fields,revision:crypto.randomUUID()}:{team_id:team,athlete_id:id,...fields},week?'PATCH':'POST');
+     if(!current()||version!==turn)return;
+-    if(rows?.length!==1||rows[0].athlete_id!==id||rows[0].days!==mask)throw Error();
++    if(rows?.length!==1||rows[0].athlete_id!==id||rows[0].days!==mask||rows[0].course!==fields.course||(ageSupported&&rows[0].age_band!==fields.age_band))throw Error();
+     week=rows[0];settings();panel.open=false;status.textContent='曜日を保存しました。';draw();
+    }catch{feedback.textContent='保存を確認できません。再読み込みして確認してください。';}
+    finally{save.disabled=false;form.inert=false;}
+@@ -2542,19 +2551,20 @@
+  async function load(){
+   const turn=++version,id=person.value;
+   const valid=()=>current()&&turn===version;
+-  panel.hidden=true;profile=null;week=null;answers=[];notices=[];ready=false;status.replaceChildren();
++  panel.hidden=true;profile=null;week=null;answers=[];notices=[];ready=false;ageSupported=false;status.replaceChildren();
+   if(!coach&&!family()){status.textContent='選手を選択すると、通う曜日と欠席を確認できます。';return;}
+   const scope={team_id:'eq.'+team,...(coach?{}:{athlete_id:'eq.'+id})};
+   const today=trainingToday039();
+   try{
+-   const [policy,absences,attendance]=await Promise.all([
++   const [policy,absences,attendance,ageAvailable]=await Promise.all([
+     coach?null:practiceScope111(team,id,valid),
+     scheduleRows037('practice_absence_090',{...scope,practice_date:'gte.'+today,select:'*',order:'practice_date,athlete_id'},valid),
+     coach?[]:scheduleRows037('event_attendance',{...scope,select:'event_id,athlete_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,end_date,location,calendar_location_id,start_time,event_type)',order:'event_id',
+-     'team_events.or':attendanceOnOrAfterV1(today),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'},valid)
++     'team_events.or':attendanceOnOrAfterV1(today),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'},valid),
++    coach?false:scheduleRows037('practice_week_090',{...scope,select:'age_band'},valid).then(()=>true).catch(()=>false)
+    ]);
+    if(!valid())return;
+-   profile=policy;week=profile?.plan||null;notices=absences;
++   profile=policy;week=profile?.plan||null;ageSupported=ageAvailable&&(!week||Object.hasOwn(week,'age_band'));notices=absences;
+    answers=attendance.filter(r=>r.athlete_id===id&&r.team_events&&(r.team_events.event_type!=='practice'||profile.allowed(r.team_events,r.event_id)));
+    ready=true;settings();
+    const schedule=$('seasonSchedule037');
+@@ -5283,6 +5293,46 @@
+    });
+    mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
+     api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear});
++   const receipts=document.createElement('details'),receiptTitle=document.createElement('summary');
++   receiptTitle.textContent='月謝の支払い確認';receipts.append(receiptTitle);body.append(receipts);
++   receipts.ontoggle=async()=>{
++    if(!receipts.open){if(receipts.lastElementChild!==receiptTitle)receipts.lastElementChild.remove();return;}
++    if(!active()||receipts.lastElementChild!==receiptTitle)return;
++    const area=document.createElement('section'),user=uid;receipts.append(area);
++    const receiptActive=()=>active()&&receipts.open&&area.isConnected&&uid===user;
++    try{
++     const {coachFeeReceiptsApi,mountCoachFeeReceipts}=await import('./coach-fee-receipts-v1.mjs');
++     if(receiptActive())mountCoachFeeReceipts(area,{active:receiptActive,
++      api:coachFeeReceiptsApi({team,user,request,list:scheduleRows037,rpc,active:receiptActive})});
++    }catch{if(receiptActive())area.textContent='月謝の支払い確認を開けませんでした。閉じてから開き直してください。';}
++   };
++   const setup=document.createElement('details'),heading=document.createElement('summary');
++   heading.textContent='月謝コースと選手の設定';setup.append(heading);body.prepend(setup);
++   setup.ontoggle=async()=>{
++    if(!setup.open){if(setup.lastElementChild!==heading)setup.lastElementChild.remove();return;}
++    if(setup.lastElementChild!==heading)return;
++    const area=document.createElement('section');setup.append(area);
++    const setupActive=()=>active()&&setup.open&&area.isConnected;
++    try{
++     const {coachFeeEnrollmentApi,mountCoachFeeEnrollment}=await import('./coach-fee-enrollment-v1.mjs');
++     if(setupActive())mountCoachFeeEnrollment(area,{active:setupActive,
++      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:clear});
++    }catch{if(setupActive())area.textContent='月謝設定を開けませんでした。閉じてから開き直してください。';}
++   };
++   const deadlineBox=document.createElement('details'),deadlineTitle=document.createElement('summary');
++   deadlineTitle.textContent='支払期限の設定';deadlineBox.append(deadlineTitle);body.prepend(deadlineBox);
++   deadlineBox.ontoggle=async()=>{
++    if(!deadlineBox.open){if(deadlineBox.lastElementChild!==deadlineTitle)deadlineBox.lastElementChild.remove();return;}
++    if(!active()||deadlineBox.lastElementChild!==deadlineTitle)return;
++    const area=document.createElement('section');deadlineBox.append(area);
++    const deadlineActive=()=>active()&&deadlineBox.open&&area.isConnected;
++    try{
++     const {coachFeeDeadlinesApi,mountCoachFeeDeadlines}=await import('./coach-fee-deadlines-v1.mjs');
++     if(deadlineActive())mountCoachFeeDeadlines(area,{active:deadlineActive,
++       api:coachFeeDeadlinesApi({rpc,team,list:scheduleRows037,active:deadlineActive}),onChanged:clear});
++    }catch{if(deadlineActive())area.textContent='支払期限設定を開けませんでした。閉じてから開き直してください。';}
++   };
++
+   }
+  }catch{if(active())root.textContent='設定画面を開けませんでした。通信を確認して、閉じてから開き直してください。';}
+ };

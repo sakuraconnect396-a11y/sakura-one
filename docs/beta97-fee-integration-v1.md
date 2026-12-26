@@ -1,0 +1,2 @@
+# β97 月謝隔離統合候補
+β97 index SHA256 186ec0dde6a8037efa8e762ebd0f59eda300869b42174f80037149d46d2aed2e → 旧β75月謝限定差分（SHA256 19d995facf6cac09cbb82a08d0820536cf174dd271523e7db47e1f6f811e6b40）適用後 95a699e9907ad63597d27fcb78265d10780ac17f00155c775b4cfd9dca153b9f。scripts/prepare_beta97_fee_integration_v1.py で再現可。月謝7操作、新3役割チャットの架空Auth/REST回帰合格。その他ファイル不変、新RPC実DB接続、実βへの月謝候補統合・実バックアップ/実Auth/RLS未実施。旧版を上書きしない。

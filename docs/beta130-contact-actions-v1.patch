@@ -1,0 +1,164 @@
+diff --git a/dist/chat-scoped-foreground-v1.mjs b/dist/chat-scoped-foreground-v1.mjs
+index e9cb710..2cff9f2 100644
+--- a/dist/chat-scoped-foreground-v1.mjs
++++ b/dist/chat-scoped-foreground-v1.mjs
+@@ -14 +14 @@ const timestamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle
+-export function mountScopedChatLive(root,{request,getSession,getMemberships,pending=new Map(),onUnreadChange=()=>{}}){
++export function mountScopedChatLive(root,{request,getSession,getMemberships,pending=new Map(),onUnreadChange=()=>{},initialUnread=false}){
+@@ -28 +28 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+- let generation=0;
++ let generation=0,focusInboxCurrent=null;
+@@ -42 +42 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+- async function open(notice=""){
++ async function open(notice="",focusUnread=false){
+@@ -45 +45 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-  frame.replaceChildren();if(!session||!role){frame.append('利用できる所属がありません。');return;}
++  focusInboxCurrent=null;frame.replaceChildren();if(!session||!role){frame.append('利用できる所属がありません。');return;}
+@@ -54,0 +55 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
++  const historyHeading=el('h4','受信・送信履歴');historyHeading.tabIndex=-1;let jumpPending=focusUnread,jumpBudget=2,loadOlderForUnread=false,lastUnread=null;
+@@ -189,0 +191,21 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
++  function revealUnread(){
++   if(!current())return false;
++   const item=[...readControls.values()].find(entry=>entry.unread&&entry.visible&&entry.card.isConnected);
++   if(!item)return false;
++   item.card.tabIndex=-1;item.card.focus({preventScroll:true});item.card.scrollIntoView({block:'start'});return true;
++  }
++  function revealHistory(){if(current()){historyHeading.focus({preventScroll:true});historyHeading.scrollIntoView({block:'start'});}}
++  focusInboxCurrent=()=>{
++   if(!current())return;
++   if(revealUnread())return;
++   if(inboxLoading){jumpPending=true;return;}
++   revealHistory();
++   if(lastUnread>0&&!older.hidden&&!readBusy){jumpPending=true;jumpBudget=2;loadInbox(true);}
++  };
++  function finishUnreadJump(result){
++   if(!jumpPending)return;
++   if(revealUnread()){jumpPending=false;return;}
++   if(result.count>0&&!older.hidden&&jumpBudget>0){jumpBudget--;loadOlderForUnread=true;return;}
++   jumpPending=false;revealHistory();
++   if(result.count>0)noticeLine.textContent='未読はさらに以前の連絡にある場合があります。「以前の連絡を表示」で確認できます。';
++  }
+@@ -190,0 +213 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
++   lastUnread=result.count;
+@@ -197 +220 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-   updateReadButtons();onUnreadChange();
++   updateReadButtons();onUnreadChange();finishUnreadJump(result);
+@@ -257 +280 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-      readControls.set(row.id,{badge,button:mark,unread:false,visible:false});
++      readControls.set(row.id,{card,badge,button:mark,unread:false,visible:false});
+@@ -347 +370 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-    }catch{if(visible()){unreadStatus.textContent='未読状態を確認できません。チャットを更新してください。';markPage.hidden=true;}}
++    }catch{if(visible()){unreadStatus.textContent='未読状態を確認できません。チャットを更新してください。';markPage.hidden=true;if(jumpPending){jumpPending=false;revealHistory();}}}
+@@ -350,2 +373,2 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-   }catch{if(visible()){inbox.replaceChildren();inboxControls.clear();displayed.clear();readControls.clear();pageIds=[];unreadStatus.textContent='';markPage.hidden=true;cursor=null;lookahead=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';}}
+-   finally{if(visible()){inboxLoading=false;updateReadButtons();refresh.disabled=older.disabled=false;}}
++   }catch{if(visible()){inbox.replaceChildren();inboxControls.clear();displayed.clear();readControls.clear();pageIds=[];unreadStatus.textContent='';markPage.hidden=true;cursor=null;lookahead=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';if(jumpPending){jumpPending=false;revealHistory();}}}
++   finally{if(visible()){inboxLoading=false;updateReadButtons();refresh.disabled=older.disabled=false;if(loadOlderForUnread){loadOlderForUnread=false;queueMicrotask(()=>{if(visible()&&jumpPending&&!older.hidden&&!readBusy)loadInbox(true);});}}}
+@@ -375 +398 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-     rosterInfo.replaceChildren(a,b,explanation);
++     rosterInfo.replaceChildren(a,b,el('span','今回の受信対象 '+recipientCount+'人'),explanation);
+@@ -461 +484,22 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+-  frame.append(el('h4','受信・送信履歴'),refresh,unreadStatus,markPage,checkRead,readStatus,status,inbox,older);paintSetting();await reloadSetting();if(current())loadInbox();
++  frame.append(historyHeading,refresh,unreadStatus,markPage,checkRead,readStatus,status,inbox,older);paintSetting();await reloadSetting();if(current())loadInbox();
++ }
++ teams.onchange=()=>open();
++ async function start(){
++  if(!initialUnread||teams.options.length<=1){open('',initialUnread);return;}
++  // Only an explicit unread jump checks up to eight current membership teams,
++  // using the existing count-only RPC. No bodies, automatic read, or persisted IDs.
++  const turn=generation,items=[...teams.options].slice(0,8);
++  frame.textContent='未読のあるチームを確認中…';
++  const counts=await Promise.all(items.map(async opt=>{
++   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
++   try{
++    const result=await request('/rest/v1/rpc/get_chat_unread_v1',{method:'POST',body:JSON.stringify({p_team:opt.value,p_ids:[]}),signal:controller.signal});
++    if(!Number.isInteger(result?.count)||result.count<0||result.count>1000||!Array.isArray(result.unread_ids)||result.unread_ids.length||!Array.isArray(result.visible_ids)||result.visible_ids.length)throw Error('Invalid count');
++    return {opt,count:result.count};
++   }catch{return {opt,count:null};}finally{clearTimeout(timer);}
++  }));
++  if(turn!==generation||getSession()!==session||!root.isConnected)return;
++  for(const {opt,count} of counts){if(count!==null&&count>0)opt.textContent+='（確認時未読 '+(count===1000?'1,000件以上':count+'件')+'）';}
++  const target=counts.find(r=>r.count>0);
++  if(target&&roleFor(target.opt.value))teams.value=target.opt.value;
++  open(!target&&counts.some(r=>r.count===null)?'未読のチームを確認できませんでした。チームを選択してご確認ください。':'',true);
+@@ -463,2 +507,4 @@ export function mountScopedChatLive(root,{request,getSession,getMemberships,pend
+- teams.onchange=()=>open();open();
+- return ()=>{generation++;teams.onchange=null;root.replaceChildren();};
++ start();
++ const dispose=()=>{generation++;focusInboxCurrent=null;teams.onchange=null;root.replaceChildren();};
++ dispose.focusInbox=()=>focusInboxCurrent?.();
++ return dispose;
+diff --git a/dist/index.html b/dist/index.html
+index 78dd0ab..4fa56d4 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -570,0 +571,9 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
++#contactQuickV1{border:1px solid #edccdb;border-radius:12px;background:#fff5f9;padding:12px;margin:10px 0;min-width:0}
++#contactQuickV1[hidden]{display:none!important}
++#contactQuickV1 h2{margin:0 0 8px;font-size:1.05rem;color:#86204c}
++#contactQuickV1>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
++#cloud20 #contactQuickV1 button{min-height:48px;min-width:0;width:100%;margin:0;padding:8px 5px;font-size:.9rem;font-weight:700;line-height:1.35;background:#fff;color:#84244b;border:1px solid #edc3d4;white-space:normal;overflow-wrap:anywhere}
++#cloud20 #contactQuickV1 button:first-child{grid-column:1/-1;background:#a31957;color:white}
++#cloud20 #contactQuickV1 small{display:block;margin-top:3px;font-size:.78rem;font-weight:500}
++#scopedChatV1 .scoped-chat-card-v1:focus{outline:3px solid #a31957;outline-offset:2px}
++#scopedChatV1 .scoped-chat-card-v1{scroll-margin-top:12px}
+@@ -628 +637 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-<div id="account20" hidden><aside id="chatIncomingAlertV1" hidden aria-label="新着チャット通知"><div role="status" aria-live="polite" id="chatIncomingTextV1"></div><div class="chat-incoming-actions-v1"><button type="button" id="chatIncomingOpenV1">連絡を確認</button><button type="button" id="chatIncomingDismissV1" class="soft">閉じる</button></div></aside><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡<span id="chatUnreadBadgeV1" hidden aria-hidden="true"></span></button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><button type="button" id="parentTeamNoticeJumpV1" class="soft" hidden style="min-height:44px">チームのお知らせへ</button><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">今日・よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><button type="button" id="chatUnreadHomeV1" class="soft" hidden style="min-height:44px;width:100%"></button><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
++<div id="account20" hidden><aside id="chatIncomingAlertV1" hidden aria-label="新着チャット通知"><div role="status" aria-live="polite" id="chatIncomingTextV1"></div><div class="chat-incoming-actions-v1"><button type="button" id="chatIncomingOpenV1">連絡を確認</button><button type="button" id="chatIncomingDismissV1" class="soft">閉じる</button></div></aside><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡<span id="chatUnreadBadgeV1" hidden aria-hidden="true"></span></button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><section id="contactQuickV1" aria-labelledby="contactQuickTitleV1" hidden><h2 id="contactQuickTitleV1">連絡メニュー</h2><div><button type="button" id="contactQuickChatV1">チームチャット<small id="contactQuickChatCountV1">新着の連絡を確認</small></button><button type="button" id="contactQuickNoticeV1">あなた宛ての通知</button><button type="button" id="contactQuickNotesV1">チームのお知らせ・ノート</button></div></section><button type="button" id="parentTeamNoticeJumpV1" class="soft" hidden style="min-height:44px">チームのお知らせへ</button><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">今日・よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><button type="button" id="chatUnreadHomeV1" class="soft" hidden style="min-height:44px;width:100%"></button><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+@@ -823 +832 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新129）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新130）</footer>
+@@ -1370 +1379 @@ function signedIn31(active){
+-function reset(){clearChatUnreadV1();rankingSharePendingV1=new Map();reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();$('familyQuickV1').lastElementChild.replaceChildren();$('familyQuickV1').hidden=true;$('recordQuickV1').hidden=true;$('recordQuickGroupsV1').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){clearChatUnreadV1();rankingSharePendingV1=new Map();reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();$('familyQuickV1').lastElementChild.replaceChildren();$('familyQuickV1').hidden=true;$('contactQuickV1').hidden=true;$('contactQuickChatCountV1').textContent='新着の連絡を確認';$('recordQuickV1').hidden=true;$('recordQuickGroupsV1').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+@@ -1952,0 +1962 @@ function scopedChatLiveEnabledV1(){return location.origin==='https://sakura-one-
++let chatContactIntentV1=null;
+@@ -1969 +1979 @@ function clearChatUnreadV1(){
+- stopChatUnreadPollingV1();hideChatUnreadV1();dismissChatIncomingV1();
++ chatContactIntentV1=null;stopChatUnreadPollingV1();hideChatUnreadV1();dismissChatIncomingV1();
+@@ -2011,2 +2021,21 @@ async function refreshChatUnreadV1(){
+-$('chatUnreadHomeV1').onclick=()=>{dismissChatIncomingV1();chooseCloudTab49('contact');};
+-$('chatIncomingOpenV1').onclick=()=>{dismissChatIncomingV1();chooseCloudTab49('contact');};
++function openChatContactV1(unread=true){
++ if(!token||!uid)return;
++ dismissChatIncomingV1();
++ if($('manage45').dataset.cloudTab==='contact'&&scopedChatDisposeV1?.focusInbox){
++  // Do not remount a live chat or discard an unsent draft just to focus it.
++  scopedChatDisposeV1.focusInbox();return;
++ }
++ chatContactIntentV1={session:token,owner:uid,unread};
++ if($('manage45').dataset.cloudTab!=='contact')chooseCloudTab49('contact');
++}
++$('chatUnreadHomeV1').onclick=()=>openChatContactV1(true);
++$('chatIncomingOpenV1').onclick=()=>openChatContactV1(true);
++$('contactQuickChatV1').onclick=()=>openChatContactV1(true);
++function focusContactSectionV1(section){
++ if(!token||$('manage45').dataset.cloudTab!=='contact'||!section||section.hidden)return;
++ const heading=section.querySelector(':scope > summary,:scope > h2,:scope > h3');
++ if(section.tagName==='DETAILS')section.open=true;
++ if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}
++}
++$('contactQuickNoticeV1').onclick=()=>focusContactSectionV1($('notices48'));
++$('contactQuickNotesV1').onclick=()=>focusContactSectionV1($('teamNotes052'));
+@@ -2028 +2057,3 @@ async function openScopedChatRehearsalV1(){
+- scopedChatDisposeV1=mount(panel,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,pending:scopedChatRetryV1,onUnreadChange:refreshChatUnreadV1});
++ const intent=chatContactIntentV1;chatContactIntentV1=null;
++ scopedChatDisposeV1=mount(panel,{request,getSession:()=>token,getMemberships:()=>teamNotesMembership052,pending:scopedChatRetryV1,onUnreadChange:refreshChatUnreadV1,initialUnread:live&&intent?.session===session&&intent.owner===uid&&intent.unread===true});
++ if(live&&intent?.session===session&&intent.owner===uid&&!intent.unread)requestAnimationFrame(()=>{if(revision===scopedChatRevisionV1&&session===token&&panel.isConnected)focusContactSectionV1(panel);});
+@@ -2088,0 +2120 @@ function updateHomeChatStatusV1(count){
++ const status=$('contactQuickChatCountV1');if(status)status.textContent=Number.isInteger(count)&&count>=0?(count?'未読チャット '+(count>=1000?'1,000件以上':count+'件'):'未読チャットなし'):'新着の連絡を確認';
+@@ -2173 +2205 @@ function renderFamilyQuickV1(coach,tab){
+-  add('contact','チームからの連絡','新着の連絡を確認','✉',()=>{dismissChatIncomingV1();openTab('contact','contactTab49');});
++  add('contact','チームからの連絡','新着の連絡を確認','✉',()=>openChatContactV1(Number.isInteger(chatUnreadBaselineV1)&&chatUnreadBaselineV1>0));
+@@ -2266 +2298,3 @@ function showCloudTab49(tab){
+- if(tab==='contact'){extra.prepend(noticeJump,notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatLiveEnabledV1()?'archive':scopedChatRehearsalEnabledV1());}
++ $('contactQuickV1').hidden=tab!=='contact'||!token;
++ if(tab!=='contact')chatContactIntentV1=null;
++ if(tab==='contact'){extra.prepend($('contactQuickV1'),noticeJump,notices);$('contactQuickNotesV1').hidden=!noticeJump.hidden;if(!noticeJump.hidden)$('contactQuickV1').lastElementChild.append(noticeJump);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatLiveEnabledV1()?'archive':scopedChatRehearsalEnabledV1());}
+diff --git a/dist/sw.js b/dist/sw.js
+index 7665e84..3244ef6 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui129", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui130", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";

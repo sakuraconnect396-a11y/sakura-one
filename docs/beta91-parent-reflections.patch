@@ -1,0 +1,110 @@
+diff --git a/dist/reflection-app-052.mjs b/dist/reflection-app-052.mjs
+index 85c86c3..a186cd6 100644
+--- a/dist/reflection-app-052.mjs
++++ b/dist/reflection-app-052.mjs
+@@ -50 +50 @@ function periodTitle(row,event){
+-async function historyEvents({team,call},ids,valid,add){
++async function historyEvents({team,call,role},ids,valid,add){
+@@ -55 +55 @@ async function historyEvents({team,call},ids,valid,add){
+-    select:'id,title,event_date,event_type'});
++    select:role==='parent'?'id,team_id,title,event_date,event_type':'id,title,event_date,event_type'});
+@@ -57 +57 @@ async function historyEvents({team,call},ids,valid,add){
+-   for(const event of list)if(chunk.has(event.id))add(event);
++   for(const event of list)if(chunk.has(event.id)&&(role!=='parent'||event.team_id===team))add(event);
+@@ -125,2 +125,26 @@ async function feedbackRows(call,team,record){
+-async function renderHistory(root,ctx,valid,{coach=false}={}){
+- const doc=root.ownerDocument, msg=note(doc,'取得中…');root.replaceChildren(msg);
++function parentHistoryControl(node){
++ node.style.minHeight='44px';
++ node.style.boxSizing='border-box';
++ node.style.overflowWrap='anywhere';
++ return node;
++}
++function parentHistoryTarget(row){
++ return row.period==='monthly'?typeof row.target_key==='string'&&/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(row.target_key)
++  :row.period==='annual'?typeof row.target_key==='string'&&/^[1-9]\d{3}$/.test(row.target_key)
++  :eventPeriod(row.period)&&typeof row.target_key==='string'&&uuid.test(row.target_key);
++}
++function parentHistoryTitle(row,event){
++ if(row.period==='monthly'){
++  const [year,month]=row.target_key.split('-');
++  return '月間：'+year+'年'+Number(month)+'月';
++ }
++ return periodTitle(row,event);
++}
++async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
++ const parent=ctx.role==='parent';
++ const doc=root.ownerDocument, msg=note(doc,parent?'お子さんの振り返りを読み込んでいます…':'取得中…');
++ root.replaceChildren(msg);
++ if(parent){
++  root.prepend(el(doc,'p','お子さんが保護者に共有した振り返りを読めます。提出していないメモや下書きは表示されません。'));
++  if(focusStatus){msg.tabIndex=-1;msg.focus();}
++ }
+@@ -129,3 +153,3 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-  const rows=await readPages(query=>table(ctx.call,'reflection_records_052',{
+-   team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,status:'in.(submitted,memo)',
+-   select:'id,period,target_key,status,submitted_at,updated_at',...query
++  const history=await readPages(query=>table(ctx.call,'reflection_records_052',{
++   team_id:'eq.'+ctx.team,athlete_id:'eq.'+ctx.athlete,status:parent?'eq.submitted':'in.(submitted,memo)',
++   select:parent?'id,team_id,athlete_id,period,target_key,status,submitted_at,updated_at':'id,period,target_key,status,submitted_at,updated_at',...query
+@@ -133,0 +158,9 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
++  const rows=parent?history.filter(row=>row.status==='submitted'):history;
++  if(parent){
++   const targets=new Set();
++   for(const row of rows){
++    const target=JSON.stringify([row.period,row.target_key]);
++    if(row.team_id!==ctx.team||row.athlete_id!==ctx.athlete||!parentHistoryTarget(row)||targets.has(target))throw Error('Unexpected history scope');
++    targets.add(target);
++   }
++  }
+@@ -137 +170,6 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-  msg.textContent=rows.length?'':ctx.role==='parent'?'表示できる共有済みの振り返りはありません。':'保存済みのメモや提出済みの振り返りはありません。';
++  msg.textContent=parent?(rows.length?rows.length+'件。項目を押すと内容を読めます。':'お子さんから共有された振り返りはまだありません。'):(rows.length?'':'保存済みのメモや提出済みの振り返りはありません。');
++  if(parent){
++   root.append(parentHistoryControl(button(doc,'共有の状況を更新',()=>{
++    if(viewingHistory())void renderHistory(root,ctx,valid,{focusStatus:true});
++   })));
++  }
+@@ -139 +177,2 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-   const entry=el(doc,'details'),title=el(doc,'summary',periodTitle(row)),body=el(doc,'div');
++   const entry=el(doc,'details'),title=el(doc,'summary',parent?parentHistoryTitle(row):periodTitle(row)),body=el(doc,'div');
++   if(parent)parentHistoryControl(title);
+@@ -146 +185 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-   entry.ontoggle=async()=>{
++   async function readEntry(fromRetry=false){
+@@ -151,2 +190,3 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-    const unavailable=ctx.role==='parent'?'この振り返りは現在共有されていません。':'この振り返りは現在閲覧できません。';
+-    body.append(note(doc,'閲覧できる内容を確認中…'));
++    const unavailable=parent?'この振り返りは現在共有されていません。':'この振り返りは現在閲覧できません。';
++    body.append(note(doc,parent?'振り返りの内容を読み込んでいます…':'閲覧できる内容を確認中…'));
++    if(fromRetry)title.focus();
+@@ -155 +195,8 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-    catch(e){if(entryCurrent())body.replaceChildren(note(doc,e?.code==='42501'?unavailable:statusError(e)));return;}
++    catch(e){
++     if(entryCurrent()){
++      const denied=e?.code==='42501'||(parent&&e?.isAccessError===true);
++      body.replaceChildren(note(doc,denied?unavailable:parent?'内容を読み込めませんでした。通信を確認して、もう一度お試しください。':statusError(e)));
++      if(parent&&!denied)body.append(parentHistoryControl(button(doc,'内容を読み直す',()=>{if(entryCurrent())void readEntry(true);})));
++     }
++     return;
++    }
+@@ -157 +204 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-    if(visible?.id!==row.id||!['memo','submitted'].includes(visible.status)){
++    if(visible?.id!==row.id||(parent?visible.status!=='submitted'||visible.team_id!==ctx.team||visible.athlete_id!==ctx.athlete||visible.period!==row.period||visible.target_key!==row.target_key:!['memo','submitted'].includes(visible.status))){
+@@ -160 +207 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-    const section=card(doc,visible,'振り返りの内容');body.replaceChildren(section);
++    const section=card(doc,visible,'振り返りの内容');if(parent)section.style.overflowWrap='anywhere';body.replaceChildren(section);
+@@ -179 +226,2 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-   };
++   }
++   entry.ontoggle=()=>void readEntry();
+@@ -182 +230 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=periodTitle(row,event);
++   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=parent?parentHistoryTitle(row,event):periodTitle(row,event);
+@@ -185,2 +233,4 @@ async function renderHistory(root,ctx,valid,{coach=false}={}){
+-  msg.textContent=statusError(e);
+-  root.append(button(doc,'履歴を再取得',()=>renderHistory(root,ctx,valid,{coach})));
++  if(parent)root.replaceChildren(el(doc,'p','お子さんが保護者に共有した振り返りを読めます。提出していないメモや下書きは表示されません。'),msg);
++  msg.textContent=parent?(e?.code==='42501'||e?.isAccessError===true?'振り返りを見る権限を確認できません。共有の状況やチームへの参加状況をご確認ください。':'一覧を読み込めませんでした。通信を確認して、もう一度お試しください。'):statusError(e);
++  const retry=button(doc,parent?'一覧を読み直す':'履歴を再取得',()=>{if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:parent});});
++  root.append(parent?parentHistoryControl(retry):retry);

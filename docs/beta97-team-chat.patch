@@ -1,0 +1,295 @@
+diff --git a/dist/demo-team-chat-v1.html b/dist/demo-team-chat-v1.html
+new file mode 100644
+index 0000000..0e1f9f2
+--- /dev/null
++++ b/dist/demo-team-chat-v1.html
+@@ -0,0 +1,54 @@
++<!doctype html>
++<html lang="ja">
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta name="robots" content="noindex,nofollow">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
++<title>SAKURA ONE | 全体チャット デモ</title>
++<style>
++*{box-sizing:border-box}
++body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.55 system-ui,sans-serif}
++main{max-width:40rem;margin:auto;padding:1rem}
++h1{font-size:1.5rem}h2{font-size:1.15rem}
++.item,section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
++.item p{margin:.4rem 0}
++button,summary,select{font:inherit;min-height:44px;max-width:100%}
++button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
++summary{padding:.5rem}
++:focus-visible{outline:2px solid #781344} [hidden]{display:none!important}
++#teamPolls052{display:none}
++</style>
++<main>
++<h1>チームチャットのデモ</h1>
++<label>表示する立場<select id="role"><option value="athlete">選手</option><option value="parent">保護者</option><option value="coach">コーチ</option></select></label>
++<p>架空のチームです。ログイン不要、誰にも送信されません。</p>
++<button id="offline" type="button">次の読み込みで通信切れを試す</button>
++<p role="status" id="fixtureStatus"></p>
++<div id="contact"></div>
++</main>
++<script src="./team-notes-052.js"></script>
++<script>
++const root=document.getElementById('contact');
++const example=i=>({
++  id:'fixture-chat-'+i,role:['coach','athlete','parent'][i%3],label:['架空の担当コーチ','架空の選手','架空の保護者'][i%3],mine:false,revision:i===0?2:1,
++  body:i===0?'今週の集合はいつもの入口です（架空）。':i===30?'前回の集合場所のご案内（架空）。'+('長い架空の連絡。'.repeat(20)):'過去の練習連絡 '+i+'（架空）',
++  sentAt:new Date(Date.UTC(2026,11,19-i,16,30)).toISOString()
++});
++let fail=false;
++document.getElementById('offline').onclick=()=>{
++  fail=true;document.getElementById('fixtureStatus').textContent='「チャットを読み直す」で通信切れの表示を確認できます。';
++};
++const contact=createTeamNotes052(root,async(path,options)=>{
++  if(path==='/rest/v1/rpc/list_legacy_team_chat_v1'){
++    if(fail){fail=false;document.getElementById('fixtureStatus').textContent='';throw Error('Fixture offline');}
++    const args=JSON.parse(options.body),start=args.p_cursor?Number(args.p_cursor.split('-').at(-1))+1:0;
++    return {read_only:true,messages:Array.from({length:Math.min(31,65-start)},(_,i)=>example(start+i))};
++  }
++  if(path.startsWith('/rest/v1/team_notes_052?')&&new URL(path,'https://fixture.invalid').searchParams.get('select')==='audience')throw {code:'42703'};
++  if(path.startsWith('/rest/v1/team_notes_052?')||path==='/rest/v1/rpc/team_poll_list_052')return [];
++  throw Error('No writes in this preview');
++});
++function openRole(){contact.clear(true);contact.open([{role:document.getElementById('role').value,teams:{id:'fixture-team',name:'架空のさくら陸上クラブ'}}],()=>true,true);root.querySelector('#teamChat052').open=true;}
++document.getElementById('role').onchange=openRole;openRole();
++</script>
++</html>
+diff --git a/dist/index.html b/dist/index.html
+index 3a9bbd5..2a173d9 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新96）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新97）</footer>
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index 4e61dbc..c013572 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -16 +16 @@ function createTeamNotes052(root, request) {
+-  let chatWrites = new Map();
++  let chatWrites = new Map(), chatChanges = new Map();
+@@ -33 +33 @@ function createTeamNotes052(root, request) {
+-      chatWrites = new Map();
++      chatWrites = new Map();chatChanges = new Map();
+@@ -81 +81 @@ function createTeamNotes052(root, request) {
+-    if(parent)chatTitle.style.minHeight='44px';
++    chatTitle.style.minHeight='44px';
+@@ -85 +85 @@ function createTeamNotes052(root, request) {
+-      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,parent,valid,el,button,chatWrites,checkChatCutover});
++      if(chat.open && !chatArea.hasChildNodes() && valid()) renderTeamChat052(chatArea,{request,team,coach,parent,valid,el,button,chatWrites,chatChanges,checkChatCutover});
+@@ -625 +625 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-function renderTeamChat052(root, {request, team, coach, parent=false, valid, el, button, chatWrites, checkChatCutover}) {
++function renderTeamChat052(root, {request, team, coach, parent=false, valid, el, button, chatWrites, chatChanges, checkChatCutover}) {
+@@ -633,3 +633,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  const touch = node => {if(parent)node.style.minHeight='44px';return node;};
+-  const status=el('p'), list=el('div'), form=el('form'), refresh=touch(button(parent?'チャットを読み直す':'チャットを更新'));
+-  const dateFormat=parent?new Intl.DateTimeFormat('ja-JP',{
++  const touch = node => {node.style.minHeight='44px';node.style.maxWidth='100%';return node;};
++  const status=el('p'), list=el('div'), form=el('form'), refresh=touch(button('チャットを読み直す'));
++  const dateFormat=new Intl.DateTimeFormat('ja-JP',{
+@@ -637 +637 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  }):null;
++  });
+@@ -646 +646 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  let readOnly=checkChatCutover?null:false;
++  let readOnly=null, reading=false;
+@@ -650 +650 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  if(parent)root.append(el('p','メッセージは新しい順です。下に進むと以前のメッセージを読めます。時刻は日本時間です。'));
++  root.append(el('p','メッセージは新しい順です。下に進むと以前のメッセージを読めます。時刻は日本時間です。'));
+@@ -653,3 +653,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  root.append(refresh,status);
+-  if(parent)root.append(pendingStatus);
+-  root.append(list);
++  const count=el('p'), discard=touch(button('未確認の送信内容を破棄'));
++  count.className='muted';discard.hidden=true;
++  root.append(refresh,status,pendingStatus,discard,count,list);
+@@ -657 +657,7 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  let confirmedPending=null;
++  let lookahead=null, sendConfirmed=false;
++  function syncSend(){
++    const entry=chatWrites.get(team);
++    send.disabled=reading||readOnly!==false||!!entry?.operation;
++    send.textContent=entry&&!entry.operation?'同じメッセージを再送する':'チーム全体に送信';
++    discard.hidden=!entry||!!entry.operation||reading||readOnly!==false;
++  }
+@@ -659 +664,0 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    if(!parent)return;
+@@ -661,5 +666,9 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    if(!entry){pendingStatus.textContent='';confirmedPending=null;return;}
+-    if(rows.some(row=>row.mine===true&&row.id===entry.id&&row.body===entry.message&&(row.label||'')===entry.label))confirmedPending=entry.id;
+-    pendingStatus.textContent=entry.operation?'メッセージを送信しています…'
+-      :confirmedPending===entry.id?'送信したメッセージを履歴で確認しました。'
+-      :'送信結果がまだ確認できません。再送する前に履歴を読み直してください。';
++    if(entry&&!entry.operation&&rows.some(row=>row.mine===true&&row.id===entry.id&&row.body===entry.message&&(row.label||'')===entry.label)){
++      if(body.value.trim()===entry.message&&name.value.trim()===entry.label)body.value='';
++      chatWrites.delete(team);sendConfirmed=true;feedback.textContent='';
++    }
++    const pending=chatWrites.get(team);
++    pendingStatus.textContent=pending?.operation?'メッセージを送信しています…'
++      :pending?'送信結果がまだ確認できません。履歴を読み直し、同じ内容だけ再送できます。'
++      :sendConfirmed?'送信したメッセージを履歴で確認しました。':'';
++    syncSend();
+@@ -667 +676,14 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-
++  discard.onclick=()=>{
++    const entry=chatWrites.get(team);
++    if(!valid()||reading||readOnly!==false||!entry||entry.operation)return;
++    if(!confirm('送信済みかは確認できていません。未確認の内容を破棄しますか？'))return;
++    chatWrites.delete(team);sendConfirmed=false;
++    if(body.value.trim()===entry.message&&name.value.trim()===entry.label)body.value='';
++    feedback.textContent='未確認の内容を破棄しました。履歴に送信済みのメッセージが残っている場合があります。';
++    clarifyPending();
++  };
++  const stamp=value=>{
++    const m=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/);
++    return m?Date.parse(m[1]+m[3])*1000+Number((m[2]||'').padEnd(6,'0')):NaN;
++  };
++  const later=(a,b)=>stamp(a.sentAt)>stamp(b.sentAt)||(stamp(a.sentAt)===stamp(b.sentAt)&&a.id>b.id);
+@@ -671 +693 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    if(parent&&origin?.focused&&valid()&&root.closest('details')?.open&&
++    if(origin?.focused&&valid()&&root.closest('details')?.open&&
+@@ -674 +696,25 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  const changing=new Map();
++  const changing=chatChanges.get(team)||new Map();
++  chatChanges.set(team,changing);
++  const changeStatus=el('div');changeStatus.setAttribute('role','status');root.insertBefore(changeStatus,list);
++  function showChanges(rows=[]){
++    changeStatus.replaceChildren();
++    for(const [id,entry] of changing){
++      if(entry.saving)continue;
++      const row=rows.find(r=>r.id===id);
++      if(entry.args.p_action==='edit'&&row?.mine===true&&row.revision===entry.args.p_revision+1&&row.body===entry.args.p_body){
++        changing.delete(id);changeStatus.append(el('p','編集した内容を履歴で確認しました。'));continue;
++      }
++      if(row)entry.verified=true;
++      const notice=el('p',entry.args.p_action==='archive'
++        ?'取り下げの結果が未確認です。一覧にない場合も結果を確定できません。'
++        :'編集結果が未確認です。読み直した内容を確認してください。');
++      const forget=touch(button('未確認の表示を閉じる'));
++      forget.disabled=reading||readOnly===null;
++      forget.onclick=()=>{
++        if(!valid()||reading||readOnly===null||changing.get(id)!==entry||entry.saving)return;
++        if(!confirm('操作結果は確定していません。未確認の表示を消しますか？'))return;
++        changing.delete(id);load();
++      };
++      changeStatus.append(notice,forget);
++    }
++  }
+@@ -676,3 +722,4 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    const id=args.p_id;
+-    if(!valid()||changing.has(id)||(args.p_action==='edit'&&readOnly!==false))return;
+-    changing.set(id,controls);
++    const id=args.p_id, previous=changing.get(id);
++    if(!valid()||reading||readOnly===null||previous||(args.p_action==='edit'&&readOnly!==false))return;
++    const entry={args,saving:true};
++    changing.set(id,entry);
+@@ -682,0 +730 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
++      if(changing.get(id)===entry)changing.delete(id);
+@@ -684 +731,0 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      changing.delete(id);
+@@ -690,0 +738 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
++      entry.saving=false;
+@@ -692,2 +740,2 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      const current=changing.get(id);
+-      changing.delete(id);
++      ++generation;reading=false;refresh.disabled=false;
++      list.replaceChildren();count.textContent='';readOnly=null;form.hidden=true;archiveNote.hidden=true;syncSend();
+@@ -695,2 +742,0 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-        ++generation;
+-        list.replaceChildren();
+@@ -698,5 +744,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-        status.textContent=parent?'チャットを表示できません。「チャットを読み直す」で確認できます。':'チャットの閲覧権限を確認できません。「チャットを更新」で再確認してください。';
+-        return;
+-      }
+-      current.buttons.forEach(b=>b.disabled=false);
+-      current.msg.textContent='保存結果を確認できません。更新してご確認ください。';
++        status.textContent='チャットを表示できません。チームの登録状況を確認してください。';
++      }else status.textContent='保存結果を確認できません。読み直してメッセージの内容を確認してください。再送はしていません。';
++      showChanges();
+@@ -710 +753,0 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    send.disabled=false;
+@@ -712 +755 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      if(body.value.trim()===entry.message)body.value='';
++      if(body.value.trim()===entry.message&&name.value.trim()===entry.label)body.value='';
+@@ -715 +758 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      feedback.textContent=parent?'送れたか確認できませんでした。もう一度送る前に「チャットを読み直す」で確認してください。':'送信結果を確認できません。チャットを更新してご確認ください。';
++      feedback.textContent='送信結果を確認できません。もう一度送る前に「チャットを読み直す」で確認してください。';
+@@ -724 +767,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    if(!valid()||readOnly!==false||send.disabled||previous?.operation)return;
++    if(!valid()||reading||readOnly!==false||send.disabled||previous?.operation)return;
++    if(previous&&(previous.message!==message||previous.label!==label)){feedback.textContent='先に未確認の送信内容を確認してください。別の内容はまだ送れません。';return;}
++    sendConfirmed=false;
+@@ -733 +778 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-        if(sent)chatWrites.delete(team);
++        if(sent&&chatWrites.get(team)===entry)chatWrites.delete(team);
+@@ -740 +785 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    box.className='item';message.style.whiteSpace='pre-wrap';message.style.overflowWrap='anywhere';
++    box.className='item';box.style.minWidth='0';box.tabIndex=-1;message.style.whiteSpace='pre-wrap';message.style.overflowWrap='anywhere';
+@@ -745 +790 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    if(parent){
++    {
+@@ -753 +798 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    }else head.append(' ／ '+new Date(row.sentAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+(row.revision>1?' ／ 編集済み':''));
++    }
+@@ -758 +803 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:row.body});
++      const [editLabel,edit]=input('textarea','編集するメッセージ',{rows:3,required:true,maxLength:2000,value:changing.get(row.id)?.args.p_action==='edit'&&changing.get(row.id)?.args.p_revision===row.revision?changing.get(row.id).args.p_body:row.body});
+@@ -778 +822,0 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      changing.set(row.id,controls);
+@@ -780 +824 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      msg.textContent='保存中…';
++      msg.textContent=changing.get(row.id).saving?'保存中…':'操作結果が未確認です。先に確認してください。';
+@@ -786,2 +830,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-    if(parent){if(!cursor)confirmedPending=null;clarifyPending();}
+-    status.textContent=parent?'メッセージを読み込んでいます…':'チャットを取得中…';
++    reading=true;clarifyPending();refresh.disabled=true;showChanges();
++    if(!cursor){list.replaceChildren();count.textContent='';}
++    status.textContent='メッセージを読み込んでいます…';
+@@ -798,2 +843,2 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      if(parent){
+-        if(!cursor||changed)seen.clear();
++      {
++        if(!cursor||changed){seen.clear();lookahead=null;}
+@@ -804 +849 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-          ||typeof row.sentAt!=='string'||!Number.isFinite(Date.parse(row.sentAt))
++          ||!Number.isFinite(stamp(row.sentAt))||(row.team_id!=null&&row.team_id!==team)
+@@ -805,0 +851,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
++        if(rows.some((row,i)=>i>0&&!later(rows[i-1],row)))throw Error('Unexpected history order');
++        if(cursor&&!changed&&rows.length&&(!lookahead||lookahead.id!==rows[0].id||stamp(lookahead.sentAt)!==stamp(rows[0].sentAt)||!later(cursor,rows[0])))throw Error('Unexpected continuation');
++        lookahead=rows[30]??null;
+@@ -817,0 +866 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
++      reading=false;showChanges(rows.slice(0,30));
+@@ -820 +869 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-        const more=touch(button(parent?'以前のメッセージを読む':'前のメッセージを表示'));
++        const more=touch(button('以前のメッセージを読む'));
+@@ -828,4 +877,4 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-      clarifyPending(rows.slice(0,30));
+-      status.textContent=parent&&cursor?'以前のメッセージを'+cards.length+'件表示しました。'
+-        :rows.length?(parent?cards.length+'件のメッセージを表示しています。':''):parent?'このチームのチャットには、まだメッセージがありません。':'メッセージはまだありません。';
+-      if(parent&&cursor&&cards[0]){cards[0].tabIndex=-1;focusAfterMore(previous,cards[0]);}
++      reading=false;refresh.disabled=false;clarifyPending(rows.slice(0,30));
++      count.textContent=seen.size+'件のメッセージを表示中'+(lookahead?'（続きあり）':'');
++      status.textContent=cursor?'以前のメッセージを'+cards.length+'件表示しました。':rows.length?'':'このチームのチャットには、まだメッセージがありません。';
++      if(cursor&&cards[0]){cards[0].tabIndex=-1;focusAfterMore(previous,cards[0]);}
+@@ -835,2 +884 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-        if(checkChatCutover||parent){readOnly=null;form.hidden=true;archiveNote.hidden=true;}
+-        if(parent){confirmedPending=null;clarifyPending();}
++        readOnly=null;form.hidden=true;archiveNote.hidden=true;reading=false;refresh.disabled=false;clarifyPending();count.textContent='';showChanges();
+@@ -839,5 +887,3 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-        status.textContent=parent
+-          ?error?.isAccessError||error?.code==='42501'
+-            ?'チャットを表示できません。チームの登録状況を確認してください。'
+-            :'メッセージを読み込めませんでした。「チャットを読み直す」でお試しください。'
+-          :'チャットを取得できません。「チャットを更新」でご確認ください。';
++        status.textContent=error?.isAccessError||error?.code==='42501'
++          ?'チャットを表示できません。チームの登録状況を確認してください。'
++          :'メッセージを読み込めませんでした。「チャットを読み直す」でお試しください。';
+@@ -847,0 +894 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
++  if(pending){body.value=pending.message;name.value=pending.label;}
+@@ -849 +896 @@ function renderTeamChat052(root, {request, team, coach, parent=false, valid, el,
+-  if(pending?.operation)followSend(pending);
++  if(pending?.operation){load();followSend(pending);}

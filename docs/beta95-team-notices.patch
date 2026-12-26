@@ -1,0 +1,311 @@
+diff --git a/dist/demo-parent-notices-v1.html b/dist/demo-parent-notices-v1.html
+index a154b00..d467969 100644
+--- a/dist/demo-parent-notices-v1.html
++++ b/dist/demo-parent-notices-v1.html
+@@ -53,2 +53,2 @@ const view = createTeamNotes052(root, async endpoint => {
+-    {id:'1',pinned:true,title:'集合場所が変わります',body:'次の土曜日は、正門前に集合してください。\n集合時刻：8時30分。\n雨の日は入口横の屋根の下でお待ちください。\n自転車は正門右側の駐輪場をご利用ください。',updated_at:'2026-12-19T15:20:00Z'},
+-    {id:'2',pinned:false,title:'練習の持ち物',body:'飲み物とタオルをお持ちください。',updated_at:'2026-12-18T10:00:00Z'},
++    {id:'1',team_id:'a',archived:false,revision:1,pinned:true,title:'集合場所が変わります',body:'次の土曜日は、正門前に集合してください。\n集合時刻：8時30分。\n雨の日は入口横の屋根の下でお待ちください。\n自転車は正門右側の駐輪場をご利用ください。',updated_at:'2026-12-19T15:20:00Z'},
++    {id:'2',team_id:'a',archived:false,revision:1,pinned:false,title:'練習の持ち物',body:'飲み物とタオルをお持ちください。',updated_at:'2026-12-18T10:00:00Z'},
+diff --git a/dist/demo-team-notices-v1.html b/dist/demo-team-notices-v1.html
+new file mode 100644
+index 0000000..199bfa9
+--- /dev/null
++++ b/dist/demo-team-notices-v1.html
+@@ -0,0 +1,34 @@
++<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none';form-action 'none';object-src 'none'"><title>チームのお知らせ｜SAKURA ONE</title><style>
++*{box-sizing:border-box}
++body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
++main{max-width:40rem;margin:auto;padding:18px}
++h1{font-size:1.5rem} h2{font-size:1.25rem} h3{font-size:1.08rem;margin:4px 0}
++label,select{display:block;width:100%}
++button,select,summary{font:inherit;min-height:44px;max-width:100%;margin:.3rem 0 .6rem}
++button,select{border:1px solid #bd7398;background:white;color:#741e48;border-radius:9px;padding:5px 12px}
++button{cursor:pointer;white-space:normal}
++button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #842b58}
++#start{width:100%;color:white;background:#842b58;font-weight:bold}
++.item{border:1px solid #e5cfd9;border-radius:12px;background:white;padding:12px;margin:8px 0}
++.item p{margin:6px 0}
++.item strong{color:#741e48}
++.muted{color:#5a4654}
++aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
++</style>
++<main><h1>チームのお知らせ</h1><p>架空のデモです。実際の送信・保存は行われません。</p>
++<label>確認する役割<select id="role"><option value="coach">コーチ</option><option value="athlete">選手</option><option value="parent">保護者</option></select></label>
++<section id="notes"></section></main><script src="team-notes-052.js"></script><script>
++const root=document.querySelector('#notes'), role=document.querySelector('#role');
++let rows=Array.from({length:105},(_,i)=>({id:'n-'+String(105-i).padStart(3,'0'),team_id:'fiction',archived:false,revision:1,pinned:i<2,updated_at:'2026-12-23T01:00:00.000001Z',title:i===0?'年末年始の練習について':'架空のお知らせ '+(105-i),body:i===0?'年末年始は練習をお休みします。\n年明けは1月5日からの予定です。\n集合場所は正門前です。\n練習着・飲み物・タオルを忘れずにお持ちください。':'次回も元気に練習しましょう。'}));
++const view=createTeamNotes052(root,async(path,opts)=>{
++ const q=new URL(path,'https://fixture.invalid');
++ if(q.pathname.startsWith('/rest/v1/rpc/'))return [];
++ if(q.pathname!=='/rest/v1/team_notes_052')throw Error('No external requests');
++ if(q.searchParams.get('select')==='audience')throw {code:'42703'};
++ if(opts?.method==='POST'){if(role.value!=='coach')throw {code:'42501'};const data=JSON.parse(opts.body);const row={...data,id:'new-'+String(rows.length).padStart(3,'0'),archived:false,revision:1,updated_at:new Date().toISOString()};rows.push(row);return [row];}
++ if(opts?.method==='PATCH'){if(role.value!=='coach')throw {code:'42501'};const row=rows.find(r=>'eq.'+r.id===q.searchParams.get('id'));if(!row||'eq.'+row.revision!==q.searchParams.get('revision'))return [];Object.assign(row,JSON.parse(opts.body),{revision:row.revision+1,updated_at:new Date().toISOString()});return [row];}
++ let visible=rows.filter(r=>!r.archived).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updated_at.localeCompare(a.updated_at)||b.id.localeCompare(a.id));const cursor=q.searchParams.get('or');if(cursor){const id=cursor.split('id.lt.').at(-1).replace(/\)+$/,'');visible=visible.slice(visible.findIndex(r=>r.id===id)+1)}return visible.slice(0,51);
++});
++function open(){view.clear(true);view.open([{role:role.value,teams:{id:'fiction',name:'見本 桜陸上クラブ'}}],()=>true)}
++role.onchange=open;open();
++</script></html>
+\ No newline at end of file
+diff --git a/dist/index.html b/dist/index.html
+index 04817c8..0c3d83c 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新94）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新95）</footer>
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index a777929..2e9b66a 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -14,0 +15 @@ function createTeamNotes052(root, request) {
++  let noteDrafts = new Map(), uncertainNotes = new Map();
+@@ -30,0 +32 @@ function createTeamNotes052(root, request) {
++      noteDrafts = new Map(); uncertainNotes = new Map();
+@@ -53 +55 @@ function createTeamNotes052(root, request) {
+-    select.onchange = () => rerender(parent ? 'team' : '');
++    select.onchange = () => rerender('team');
+@@ -55 +57,2 @@ function createTeamNotes052(root, request) {
+-    const status = el('p'), results = el('div');
++    const status = el('p'), shown=el('p'), results = el('div');
++    shown.className='muted';
+@@ -59 +62 @@ function createTeamNotes052(root, request) {
+-    if (parent) {
++    {
+@@ -62 +65 @@ function createTeamNotes052(root, request) {
+-      root.append(el('p', 'コーチがチーム全体に伝えたいことをまとめています。'));
++      root.append(el('p', 'コーチがチームに伝えたいことをまとめています。'));
+@@ -64 +67 @@ function createTeamNotes052(root, request) {
+-    root.append(results);
++    root.append(shown,results);
+@@ -68 +71 @@ function createTeamNotes052(root, request) {
+-    const pendingNotes = noteWrites;
++    const pendingNotes = noteWrites, drafts = noteDrafts, uncertain = uncertainNotes;
+@@ -84,0 +88 @@ function createTeamNotes052(root, request) {
++    let pageEpoch=0;
+@@ -88,2 +92,2 @@ function createTeamNotes052(root, request) {
+-      invalidated = true;
+-      results.replaceChildren();
++      invalidated = true;pageEpoch++;
++      results.replaceChildren();shown.textContent='';
+@@ -92 +96 @@ function createTeamNotes052(root, request) {
+-    const dateFormat = parent ? new Intl.DateTimeFormat('ja-JP', {
++    const dateFormat = new Intl.DateTimeFormat('ja-JP', {
+@@ -94 +98 @@ function createTeamNotes052(root, request) {
+-    }) : null;
++    });
+@@ -97,4 +101,4 @@ function createTeamNotes052(root, request) {
+-      status.textContent = error?.isAccessError || error?.code === '42501'
+-        ? 'お知らせを見る権限を確認できません。所属をコーチにご確認ください。'
+-        : failureCopy;
+-      refresh.textContent = 'お知らせをもう一度読み込む';
++      const denied=error?.isAccessError || error?.code==='42501';
++      status.textContent = denied ? 'お知らせを見る権限を確認できません。所属をコーチにご確認ください。'
++        : (parent ? failureCopy : 'チームノートを取得できません。通信を確認してから、もう一度お試しください。');
++      refresh.textContent = parent ? 'お知らせをもう一度読み込む' : 'ノートを更新';
+@@ -103 +107 @@ function createTeamNotes052(root, request) {
+-    const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,title,body,pinned,revision,updated_at'};
++    const params = {team_id: 'eq.' + team, archived:'eq.false', select:'id,team_id,archived,title,body,pinned,revision,updated_at'};
+@@ -125 +129,51 @@ function createTeamNotes052(root, request) {
+-      form.append(feedback);
++      const draftKey=team+'|'+(row ? row.id : 'new');
++      const revision=row?.revision??0;
++      const currentInput=()=>({title:title.value,body:body.value,pinned:pin.checked});
++      const initial=currentInput();
++      const restore=drafts.get(draftKey);
++      if(restore?.revision===revision){
++        title.value=restore.value.title;body.value=restore.value.body;pin.checked=restore.value.pinned;
++
++        form.dataset.restoreDraft='true';
++      }
++      const discard=button('未保存の入力を破棄');discard.style.minHeight='44px';discard.hidden=true;
++      const fields=[title,body,pin];
++      function syncDraft(){
++        if(!notesValid())return;
++        const value=currentInput();
++        if(JSON.stringify(value)===JSON.stringify(initial)){drafts.delete(draftKey);discard.hidden=true;}
++        else{drafts.set(draftKey,{revision,value});discard.hidden=false;}
++      }
++      function syncUnknown(){
++        const waiting=uncertain.has(draftKey);
++        if(waiting){
++          form.dataset.restoreDraft='true';
++          save.disabled=true;if(archive)archive.disabled=true;
++          for(const field of fields)field.disabled=true;
++          feedback.textContent='保存結果を確認できません。ノートを更新し、一覧で掲載・変更の有無を確認してください。自動で再送しません。';
++          discard.textContent='一覧を確認したので入力を破棄';
++          discard.hidden=false;
++          // A fresh read is required before the coach can explicitly release the lock.
++          discard.disabled=!uncertain.get(draftKey).reviewed;
++        }else{
++          save.disabled=false;if(archive)archive.disabled=false;
++          for(const field of fields)field.disabled=false;
++          discard.disabled=false;discard.textContent='未保存の入力を破棄';
++        }
++      }
++      if(restore&&restore.revision!==revision){
++        feedback.textContent='別の端末でノートが更新されたため、以前の未保存入力は反映していません。';
++        discard.hidden=false;
++      }else syncDraft();
++      syncUnknown();
++      form.addEventListener('input',syncDraft);form.addEventListener('change',syncDraft);
++      discard.onclick=()=>{
++        if(!notesValid()||discard.disabled||!confirm('未保存の入力を破棄しますか？'))return;
++        drafts.delete(draftKey);uncertain.delete(draftKey);
++        fields.forEach(field=>field.disabled=false);
++        title.value=initial.title;body.value=initial.body;pin.checked=initial.pinned;
++
++        feedback.textContent='入力を破棄しました。';syncUnknown();syncDraft();
++      };
++      save.style.minHeight='44px';if(archive)archive.style.minHeight='44px';
++      form.append(discard,feedback);
+@@ -127 +181 @@ function createTeamNotes052(root, request) {
+-        if (!notesValid() || save.disabled || (!row && pendingNotes.has(team))) return;
++        if (!notesValid() || save.disabled || uncertain.has(draftKey) || pendingNotes.has(draftKey)) return;
+@@ -130,0 +185 @@ function createTeamNotes052(root, request) {
++        fields.forEach(field=>field.disabled=true); discard.disabled=true;
+@@ -137 +192 @@ function createTeamNotes052(root, request) {
+-          if (!row) pendingNotes.set(team,operation);
++          pendingNotes.set(draftKey,operation);
+@@ -140 +195,3 @@ function createTeamNotes052(root, request) {
+-          finally { if (!row) pendingNotes.delete(team); }
++          finally { pendingNotes.delete(draftKey); }
++          if(Array.isArray(result)&&result.length===1&&typeof result[0]?.id==='string'&&(!row||result[0].id===row.id)&&Number(result[0].revision)===revision+1){drafts.delete(draftKey);uncertain.delete(draftKey);}
++          if(!Array.isArray(result)||(!row&&result.length===0)||(result.length!==0&&(result.length!==1||typeof result[0]?.id!=='string'||(row&&result[0].id!==row.id)||Number(result[0].revision)!==revision+1)))uncertain.set(draftKey,{reviewed:false});
+@@ -142 +199,2 @@ function createTeamNotes052(root, request) {
+-          if (!Array.isArray(result) || result.length !== 1) {
++          if (!Array.isArray(result) || result.length !== 1 || typeof result[0]?.id!=='string' || (row&&result[0].id!==row.id) || Number(result[0].revision)!==revision+1) {
++            if(!Array.isArray(result)||!row||result.length!==0)uncertain.set(draftKey,{reviewed:false});
+@@ -147,0 +206 @@ function createTeamNotes052(root, request) {
++          if(!error?.isAccessError&&error?.code!=='42501')uncertain.set(draftKey,{reviewed:false});
+@@ -153 +212 @@ function createTeamNotes052(root, request) {
+-          feedback.textContent = '保存結果を確認できません。入力を控え、一覧を更新してからやり直してください。';
++          syncUnknown();
+@@ -156,2 +215 @@ function createTeamNotes052(root, request) {
+-          if (row) save.disabled = false;
+-          if (archive) archive.disabled = false;
++          if(notesValid())syncUnknown();
+@@ -174,0 +233 @@ function createTeamNotes052(root, request) {
++    let lookahead=null;
+@@ -175,0 +235 @@ function createTeamNotes052(root, request) {
++      const epoch=pageEpoch;
+@@ -184,2 +244,2 @@ function createTeamNotes052(root, request) {
+-      const pending = pendingNotes.get(team);
+-      if (pending) {
++      const pending = [...pendingNotes].filter(([key])=>key.startsWith(team+'|')).map(([,op])=>op);
++      if (pending.length) {
+@@ -187 +247 @@ function createTeamNotes052(root, request) {
+-        try { await pending; } catch { /* Reconcile by reading the current list. */ }
++        await Promise.allSettled(pending);
+@@ -192 +252 @@ function createTeamNotes052(root, request) {
+-      if (!notesValid()) return;
++      if (!notesValid()||epoch!==pageEpoch) return;
+@@ -194,11 +254,20 @@ function createTeamNotes052(root, request) {
+-      if (parent) {
+-        if (!after) seenParentNotes.clear();
+-        const ids = new Set();
+-        if (rows.length > 51 || rows.some(row => !row || typeof row.title !== 'string' || typeof row.body !== 'string' ||
+-          typeof row.pinned !== 'boolean' || typeof row.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(row.id) ||
+-          typeof row.updated_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(row.updated_at) || !Number.isFinite(Date.parse(row.updated_at)) ||
+-          ids.has(row.id) || seenParentNotes.has(row.id) || (ids.add(row.id), false))) {
+-          throw Error('Unexpected notes page');
+-        }
+-        rows.slice(0,50).forEach(row=>seenParentNotes.add(row.id));
+-      }
++      if(!after){seenParentNotes.clear();lookahead=null;}
++      const ids=new Set();
++      const stamp=value=>{
++        const match=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/);
++        if(!match)return NaN;
++        return Date.parse(match[1]+match[3])*1000+Number((match[2]||'').padEnd(6,'0'));
++      };
++      const older=(a,b)=>Number(a.pinned)<Number(b.pinned)||a.pinned===b.pinned&&(stamp(a.updated_at)<stamp(b.updated_at)||stamp(a.updated_at)===stamp(b.updated_at)&&a.id<b.id);
++      let prev=after;
++      if(rows.length>51||rows.some(row=>{
++        if(!row||row.team_id!==team||row.archived!==false||typeof row.title!=='string'||typeof row.body!=='string'||
++          typeof row.pinned!=='boolean'||typeof row.id!=='string'||! /^[A-Za-z0-9_-]+$/.test(row.id)||
++          !Number.isSafeInteger(row.revision)||row.revision<1||!Number.isSafeInteger(stamp(row.updated_at))||
++          ids.has(row.id)||seenParentNotes.has(row.id)||(prev&&!older(row,prev)))return true;
++        ids.add(row.id);prev=row;return false;
++      }))throw Error('Unexpected notes page');
++      if(after&&rows.length&&(!lookahead||rows[0].id!==lookahead.id||rows[0].pinned!==lookahead.pinned||stamp(rows[0].updated_at)!==stamp(lookahead.updated_at)))throw Error('Unexpected notes continuation');
++      rows.slice(0,50).forEach(row=>seenParentNotes.add(row.id));
++      lookahead=rows[50]??null;
++      shown.textContent=seenParentNotes.size+'件のお知らせを表示中'+(lookahead?'（続きあり）':'');
+@@ -210,0 +280 @@ function createTeamNotes052(root, request) {
++      if(!after){for(const [key,value] of uncertain)if(key.startsWith(team+'|'))value.reviewed=true;}
+@@ -212 +282 @@ function createTeamNotes052(root, request) {
+-        ? (parent && refreshed && !after ? 'お知らせを更新しました。' : '')
++        ? (refreshed && !after ? 'お知らせを更新しました。' : '')
+@@ -215,2 +285,3 @@ function createTeamNotes052(root, request) {
+-        const create = el('details');
+-        create.append(el('summary','新しいノートを書く'),
++        const create = el('details'), createSummary=el('summary','新しいノートを書く');
++        createSummary.style.minHeight='44px';
++        create.append(createSummary,
+@@ -217,0 +289 @@ function createTeamNotes052(root, request) {
++        if(create.querySelector('[data-restore-draft]'))create.open=true;
+@@ -226,2 +298,2 @@ function createTeamNotes052(root, request) {
+-        const title = el('h3', (!parent && row.pinned ? '【固定】' : '') + row.title);
+-        if (parent) {
++        const title = el('h3', row.title);
++        {
+@@ -237 +309 @@ function createTeamNotes052(root, request) {
+-        if (parent && row.updated_at) {
++        if (row.updated_at) {
+@@ -248 +320 @@ function createTeamNotes052(root, request) {
+-        if (parent && typeof row.body === 'string') {
++        if (typeof row.body === 'string') {
+@@ -268,2 +340,4 @@ function createTeamNotes052(root, request) {
+-          const edit = el('details');
+-          edit.append(el('summary','ノートを編集'),formFor(row));
++          const edit = el('details'), editSummary=el('summary','ノートを編集');
++          editSummary.style.minHeight='44px';
++          edit.append(editSummary,formFor(row));
++          if(edit.querySelector('[data-restore-draft]'))edit.open=true;
+@@ -276 +350 @@ function createTeamNotes052(root, request) {
+-        if (parent) more.style.minHeight = '44px';
++        more.style.minHeight = '44px';
+@@ -280 +354 @@ function createTeamNotes052(root, request) {
+-          if (parent) setParentLoading(true);
++          setParentLoading(true);
+@@ -287 +361 @@ function createTeamNotes052(root, request) {
+-            if (parent && hadFocus && (active === more || active === document.body)) next?.focus();
++            if (hadFocus && (active === more || active === document.body)) next?.focus();
+@@ -291,2 +365,2 @@ function createTeamNotes052(root, request) {
+-            results.replaceChildren();
+-            if (parent) {
++            invalidateNotes('');
++            {
+@@ -295 +369 @@ function createTeamNotes052(root, request) {
+-            } else status.textContent = '続きのノートを取得できません。「ノートを更新」で再確認してください。';
++            }
+@@ -297 +371 @@ function createTeamNotes052(root, request) {
+-          finally { more.disabled = false; if (parent) setParentLoading(false); }
++          finally { more.disabled = false; setParentLoading(false); }
+@@ -309,3 +383,2 @@ function createTeamNotes052(root, request) {
+-      results.replaceChildren();
+-      if (parent) retryNotes(error);
+-      else status.textContent = 'チームノートを取得できません。「ノートを更新」で再確認してください。';
++      invalidateNotes('');
++      retryNotes(error);
+@@ -316,2 +389,2 @@ function createTeamNotes052(root, request) {
+-      refresh.textContent = 'お知らせを更新する';
+-      results.replaceChildren();
++      refresh.textContent = parent ? 'お知らせを更新する' : 'ノートを更新';
++      results.replaceChildren();shown.textContent='';
+@@ -320 +393 @@ function createTeamNotes052(root, request) {
+-    if (parent) {
++    {
+@@ -322 +395,2 @@ function createTeamNotes052(root, request) {
+-        if (!notesValid() || parentLoading) return;
++        if (!valid() || parentLoading) return;
++        if(invalidated){invalidated=false; refreshed=true; refresh.focus({preventScroll:true});readParentNotes();return;}
+@@ -328 +402 @@ function createTeamNotes052(root, request) {
+-    } else load().catch(failed);
++    }
+@@ -345 +419,2 @@ function renderTeamPolls052(root, {request, team, coach, parent = false, valid,
+-  const status = el('p'), results = el('div');
++  const status = el('p'), shown=el('p'), results = el('div');
++    shown.className='muted';

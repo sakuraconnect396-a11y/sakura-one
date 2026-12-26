@@ -14,7 +14,7 @@ class GuardianApi(ParentFeeApi):
         if path in ("/rest/v1/rpc/team_messages_list_052", "/rest/v1/rpc/list_legacy_team_chat_v1"):
             assert route.request.post_data_json == {"p_team": "fixture-team"}
             rows = [dict(id="fixture-a", role="coach", body="架空のチャット",
-                         sentAt="2026-12-19T16:30:00Z", revision=1)]
+                         sentAt="2026-12-19T16:30:00Z", revision=1, mine=False)]
             route.fulfill(json={"read_only": True, "messages": rows} if
                           path.endswith("list_legacy_team_chat_v1") else rows)
         else:

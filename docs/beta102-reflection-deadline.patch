@@ -1,0 +1,208 @@
+diff --git a/dist/demo-reflection-deadline-v1.html b/dist/demo-reflection-deadline-v1.html
+new file mode 100644
+index 0000000..12a6866
+--- /dev/null
++++ b/dist/demo-reflection-deadline-v1.html
+@@ -0,0 +1,30 @@
++<!doctype html><html lang="ja">
++<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
++<title>SAKURA ONE | 振り返りの提出期限デモ</title>
++<style>
++*{box-sizing:border-box}body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}main{max-width:40rem;margin:auto;padding:1rem}h1{font-size:1.5rem}h5{font-size:1.12rem;margin:.3rem 0}section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}button,input,select{font:inherit;min-height:44px;max-width:100%}input[type=checkbox]{min-height:0}button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}button:disabled{opacity:.55}label{display:block}label input[type=date]{display:block;margin:.25rem 0}:focus-visible{outline:2px solid #781344}
++</style><main><h1>振り返りの提出期限</h1><p>架空チームのデモ。期日や通知を選び、選手側の表示も確認できます。外部データは変更されません。</p>
++<label>次の保存結果<select id="outcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option><option value="conflict">別画面で更新</option></select></label>
++<section id="coach"></section><section><h2>選手に見える期限</h2><div id="athlete"></div></section></main>
++<script type="module">
++import {mountCoachDeadline,showAthleteDeadline} from './reflection-app-052.mjs';
++let row=null;
++const outcome=document.getElementById('outcome'),team='fixture',period='monthly',key='2026-12';
++const flags={p_team:team,p_athlete:'athlete',p_period:period,p_target:key};
++const display=()=>showAthleteDeadline(document.getElementById('athlete'),call,flags,()=>true);
++async function call(path,opts){
++ const data=JSON.parse(opts.body);
++ if(path.endsWith('/reflection_template_current_052'))return {period,version:1,enabled:true,submissionMode:'submission'};
++ if(path.endsWith('/reflection_deadline_load_052'))return row;
++ if(path.endsWith('/reflection_deadline_save_052')){
++  if(outcome.value==='missing')throw Error('Offline');
++  if(outcome.value==='conflict'){row={dueOn:'2026-12-30',remind:false,overdue:false};void display();throw Error('Conflict');}
++  row=data.p_due?{dueOn:data.p_due,remind:data.p_remind,overdue:data.p_due<'2026-12-24'}:null;void display();
++  if(outcome.value==='lost')throw Error('Offline');return true;
++ }
++ throw Error('Demo only');
++}
++void mountCoachDeadline(document.getElementById('coach'),{team,call,deadlinePending:new Map()},period,key,()=>true);
++void display();
++</script></html>
+diff --git a/dist/index.html b/dist/index.html
+index 60c8db4..9c38229 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新101）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新102）</footer>
+@@ -1284 +1284 @@ function signedIn31(active){
+-function reset(){reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+@@ -2446 +2446 @@ function updateMemberTab035(panel,tab){
+-let reflectionFeedbackPending052=new Map(),reflectionSavePending052=new Map(),reflectionSettingsPending052=new Map(),reflectionPrivacyPending052=new Map();
++let reflectionFeedbackPending052=new Map(),reflectionSavePending052=new Map(),reflectionSettingsPending052=new Map(),reflectionPrivacyPending052=new Map(),reflectionDeadlinePending052=new Map();
+@@ -2457 +2457 @@ function bindReflection052(detail,root,session,scope){
+-   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,savePending:reflectionSavePending052,settingsPending:reflectionSettingsPending052,privacyPending:reflectionPrivacyPending052,isCurrent:()=>isCurrent()&&token===currentSession});
++   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,savePending:reflectionSavePending052,settingsPending:reflectionSettingsPending052,privacyPending:reflectionPrivacyPending052,deadlinePending:reflectionDeadlinePending052,isCurrent:()=>isCurrent()&&token===currentSession});
+diff --git a/dist/reflection-app-052.mjs b/dist/reflection-app-052.mjs
+index 3ed7b77..1f4dd5a 100644
+--- a/dist/reflection-app-052.mjs
++++ b/dist/reflection-app-052.mjs
+@@ -91,5 +91,8 @@ async function showAthleteSummary(root,call,args,active){
+-async function showAthleteDeadline(root,call,args,active){
+- try{
+-  const policy=await rpc(call,'deadline_load',args);
+-  if(active()&&root.isConnected&&policy?.dueOn)root.textContent='提出期限：'+policy.dueOn.replaceAll('-','/')+'（日本時間）'+(policy.overdue?'・期限を過ぎています。':'');
+- }catch{/* Deadline must not prevent opening or saving a reflection. */}
++// Deadline RPC returns null for unset/unavailable; no revision or scope fields
++// are guaranteed. Never treat a missing/malformed read as a successful write.
++const validDeadlineDate=value=>typeof value==='string'&&/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
++function deadlinePolicy(value,args){
++ if(value===null)return {dueOn:null,remind:false,overdue:false};
++ if(!value||typeof value!=='object'||Array.isArray(value)||!validDeadlineDate(value.dueOn)||typeof value.remind!=='boolean'||typeof value.overdue!=='boolean')throw Error('Invalid deadline');
++ for(const [field,expected] of [['team_id',args.p_team],['athlete_id',args.p_athlete],['period',args.p_period],['target_key',args.p_target]])if(Object.hasOwn(value,field)&&value[field]!==expected)throw Error('Invalid deadline scope');
++ return {dueOn:value.dueOn,remind:value.remind,overdue:value.overdue};
+@@ -97,3 +100,6 @@ async function showAthleteDeadline(root,call,args,active){
+-async function mountCoachDeadline(root,ctx,period,key,active){
+- const doc=root.ownerDocument,args={p_team:ctx.team,p_period:period,p_target:key},msg=note(doc,'期限を取得中…');
+- root.replaceChildren(msg);
++const sameDeadline=(a,b)=>a?.dueOn===b?.dueOn&&a?.remind===b?.remind;
++const deadlineText=p=>p.dueOn?p.dueOn.replaceAll('-','/')+'（日本時間・当日中）／ 期限後の未提出通知：'+(p.remind?'あり':'なし'):'期限なし（通知なし）';
++export async function showAthleteDeadline(root,call,args,active){
++ if(!active()||!root.isConnected)return;
++ const doc=root.ownerDocument;
++ root.replaceChildren(note(doc,'提出期限を取得中…'));
+@@ -101,21 +107,100 @@ async function mountCoachDeadline(root,ctx,period,key,active){
+-  const old=await rpc(ctx.call,'deadline_load',{...args,p_athlete:null});
+-  if(!active())return;
+-  const day=el(doc,'input'),notify=el(doc,'input');day.type='date';notify.type='checkbox';
+-  day.value=old?.dueOn??'';notify.checked=old?.remind??false;notify.disabled=!day.value;
+-  day.onchange=()=>{if(!day.value)notify.checked=false;notify.disabled=!day.value;};
+-  const save=button(doc,'期限設定を保存',async()=>{
+-   if(!active()||save.disabled||!day.checkValidity())return;
+-   const due=day.value||null,remind=!!due&&notify.checked;
+-   save.disabled=true;day.disabled=true;notify.disabled=true;
+-   try{
+-    const result=await rpc(ctx.call,'deadline_save',{...args,p_due:due,p_remind:remind});
+-    if(result!==true)throw Error('Not confirmed');
+-    if(active())msg.textContent=due?'期限設定を保存しました。':'期限設定を解除しました。';
+-   }catch(e){if(active())msg.textContent=statusError(e);}
+-   finally{save.disabled=false;day.disabled=false;notify.disabled=!day.value;}
+-  });
+-  msg.textContent='';
+-  root.replaceChildren(el(doc,'h5','期限と通知'),labelled(doc,'提出期限（日本時間・当日中）',day),
+-   labelled(doc,'期限を過ぎた未提出選手にアプリ内通知を1回送る',notify),
+-   el(doc,'p','期限は任意です。期限を過ぎても提出できます。'),save,msg);
+- }catch(e){if(active())msg.textContent=statusError(e);}
++  const policy=deadlinePolicy(await rpc(call,'deadline_load',args),args);
++  if(!active()||!root.isConnected)return;
++  root.replaceChildren(el(doc,'span',policy.dueOn?'提出期限：'+policy.dueOn.replaceAll('-','/')+'（日本時間・当日中）'+(policy.overdue?'。期限を過ぎていますが、提出できます。':''):'現在表示できる提出期限はありません。'));
++  if(policy.dueOn&&policy.remind)root.append(el(doc,'span',' 期限後、未提出の場合はアプリ内通知の対象になります。'));
++ }catch{
++  if(active()&&root.isConnected)root.replaceChildren(note(doc,'提出期限を取得できませんでした。入力・保存は続けられます。'),button(doc,'期限を読み直す',()=>showAthleteDeadline(root,call,args,active)));
++ }
++}
++export async function mountCoachDeadline(root,ctx,period,key,active){
++ const doc=root.ownerDocument,args={p_team:ctx.team,p_period:period,p_target:key},map=ctx.deadlinePending,localKey=JSON.stringify([ctx.team,period,key]);
++ let generation=0;
++ const read=async()=>{
++  const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:period});
++  if(!config||config.period!==period||config.enabled!==true||config.submissionMode==='memo'||!['submission',undefined].includes(config.submissionMode)||!Number.isSafeInteger(config.version)||config.version<1||(Object.hasOwn(config,'team_id')&&config.team_id!==ctx.team))throw Error('Submission not available');
++  if(!active())throw Error('Inactive scope');
++  const policy=deadlinePolicy(await rpc(ctx.call,'deadline_load',{...args,p_athlete:null}),{...args,p_athlete:null});
++  return {...policy,version:config.version};
++ };
++ const sameBase=(a,b)=>sameDeadline(a,b)&&a.version===b.version;
++ const matches=(base,entry)=>base.version===entry.base.version&&sameDeadline(base,entry.draft);
++ const valid=g=>active()&&root.isConnected&&g===generation;
++ async function refresh(message='',confirmed=null){
++  const g=++generation;if(!valid(g))return;
++  root.replaceChildren(note(doc,'期限を取得中…'));
++  try{
++   const base=confirmed??await read();if(!valid(g))return;
++   let entry=map.get(localKey);
++   if(entry?.busy){root.replaceChildren(note(doc,'保存処理中です。完了後に期限を読み直してください。'),button(doc,'期限を読み直す',()=>refresh()));return;}
++   // A non-null persisted policy can be confirmed by read alone; null may also
++   // mean the target or template is no longer available, so do not confirm a lost clear.
++   if(entry&&entry.attempted&&entry.draft.dueOn!==null&&matches(base,entry)){
++    map.delete(localKey);entry=null;message='現在の期限設定が選択内容と一致していることを確認しました。';
++   }
++   if(entry&&!entry.attempted&&matches(base,entry)){map.delete(localKey);entry=null;}
++   const heading=el(doc,'h5','期限と通知');
++   const saved=el(doc,'p','現在取得できる期限設定：'+deadlineText(base));
++   if(entry&&(entry.attempted||!sameBase(base,entry.base))){
++    const unchanged=sameBase(base,entry.base);
++    const clearUnknown=entry.attempted&&entry.draft.dueOn===null&&base.dueOn===null;
++    const message=clearUnknown?'現在取得できる期限はありません。解除処理の結果は確定できません。':
++     unchanged?'期限の設定は変更前と一致しています。保持した入力を確認してから保存できます。':'別の期限設定が見つかりました。保持した入力は自動で保存しません。';
++    root.replaceChildren(heading,saved,note(doc,message),el(doc,'p','保持した入力：'+deadlineText(entry.draft)),
++     button(doc,'期限を読み直す',()=>refresh()));
++    if(unchanged&&!clearUnknown)root.append(button(doc,'保持した期限を戻して編集',()=>{
++     if(!valid(g)||map.get(localKey)!==entry)return;
++     map.set(localKey,{base,draft:entry.draft,attempted:false,busy:false});void refresh();
++    }));
++    root.append(button(doc,'保持した期限を破棄',()=>{
++     if(!valid(g)||map.get(localKey)!==entry)return;
++     map.delete(localKey);void refresh('保持した入力を破棄しました。保存済み設定は変更していません。');
++    }));return;
++   }
++   const day=el(doc,'input'),notify=el(doc,'input'),msg=note(doc,message||(entry?'まだ保存していません。':''));
++   day.type='date';day.min='1000-01-01';day.max='9999-12-31';notify.type='checkbox';
++   day.value=entry?.draft.dueOn??base.dueOn??'';notify.checked=entry?.draft.remind??base.remind;notify.disabled=!day.value;
++   // Preserve an intentional clear rather than falling back to the old date.
++   if(entry&&entry.draft.dueOn===null)day.value='';notify.disabled=!day.value;
++   const draft=()=>({dueOn:day.value||null,remind:!!day.value&&notify.checked});
++   const save=button(doc,'期限設定を保存',async()=>{
++    if(!valid(g)||save.disabled||!day.reportValidity()||map.get(localKey)?.attempted)return;
++    const chosen=draft();if(chosen.dueOn!==null&&!validDeadlineDate(chosen.dueOn))return;
++    const attempt={base,draft:chosen,attempted:true,busy:true};
++    map.set(localKey,attempt);day.disabled=true;notify.disabled=true;clear.disabled=true;save.disabled=true;msg.textContent='最新の期限設定を確認中…';
++    try{
++     const before=await read();
++     if(!valid(g)||map.get(localKey)!==attempt)return;
++     if(!sameBase(before,base))throw Error('Changed before saving');
++     msg.textContent='期限設定を保存中…';let ack=false;
++     try{ack=await rpc(ctx.call,'deadline_save',{...args,p_due:chosen.dueOn,p_remind:chosen.remind})===true;}catch{/* Read only. */}
++     if(!valid(g)||map.get(localKey)!==attempt)return;
++     const after=await read();
++     if(!valid(g)||map.get(localKey)!==attempt||!matches(after,attempt)||(!ack&&chosen.dueOn===null))throw Error('Not confirmed');
++     map.delete(localKey);
++     await refresh(ack?(chosen.dueOn?'期限設定を保存しました。':'期限設定を解除しました。'):'現在の期限設定が選択内容と一致していることを確認しました。',after);
++    }catch{
++     if(valid(g))root.replaceChildren(heading,note(doc,'期限設定の保存結果を確認できません。再送せず、期限を読み直してください。'),button(doc,'期限を読み直す',()=>refresh()));
++    }finally{if(map.get(localKey)===attempt)attempt.busy=false;}
++   });
++   save.style.minHeight='44px';
++   const changed=()=>{
++    if(!valid(g)||map.get(localKey)?.attempted)return;
++    if(!day.value)notify.checked=false;notify.disabled=!day.value;
++    const value=draft(),dirty=!sameDeadline(base,value);
++    if(dirty)map.set(localKey,{base,draft:value,attempted:false,busy:false});else map.delete(localKey);
++    save.disabled=!dirty||!day.checkValidity()||(value.dueOn!==null&&!validDeadlineDate(value.dueOn));clear.disabled=!day.value;
++    msg.textContent=dirty?'まだ保存していません。':'変更はありません。';
++   };
++   const clear=button(doc,'期限なしにする',()=>{if(valid(g)&&!clear.disabled&&!map.get(localKey)?.attempted){day.value='';changed();}});clear.style.minHeight='44px';clear.disabled=!day.value;
++   day.onchange=changed;day.oninput=changed;notify.onchange=changed;save.disabled=sameDeadline(base,draft());
++   const toggle=labelled(doc,'期限を過ぎた未提出選手にアプリ内通知を1回送る',notify);
++   toggle.style.cssText='display:flex;align-items:center;gap:.5rem;min-height:44px;flex-wrap:wrap;';
++   notify.style.cssText='width:1.2em;height:1.2em;flex:0 0 auto;';
++   root.replaceChildren(heading,saved,labelled(doc,'提出期限（日本時間・当日中）',day),clear,toggle,
++    el(doc,'p','期限は任意です。期限を過ぎても提出できます。通知は同じ振り返りにつき1回までです。'),
++    save,button(doc,'期限を読み直す',()=>refresh()),msg);
++  }catch{
++   if(valid(g))root.replaceChildren(note(doc,'期限設定を取得できませんでした。提出の設定や接続を確認してください。'),button(doc,'期限を読み直す',()=>refresh()));
++  }
++ }
++ await refresh();
+@@ -388 +473 @@ function renderAthlete(root,ctx,valid){
+-    const summaryRoot=el(doc,'div'), deadlineRoot=el(doc,'p');
++    const summaryRoot=el(doc,'div'), deadlineRoot=el(doc,'div');
+@@ -738 +823 @@ export function mountReflectionApp(root,ctx){
+- ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map(),savePending:ctx.savePending??new Map(),settingsPending:ctx.settingsPending??new Map(),privacyPending:ctx.privacyPending??new Map()};
++ ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map(),savePending:ctx.savePending??new Map(),settingsPending:ctx.settingsPending??new Map(),privacyPending:ctx.privacyPending??new Map(),deadlinePending:ctx.deadlinePending??new Map()};

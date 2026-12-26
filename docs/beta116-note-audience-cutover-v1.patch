@@ -1,0 +1,251 @@
+diff --git a/dist/index.html b/dist/index.html
+index 4c27b1d..81df143 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -767 +767 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新115）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新116）</footer>
+@@ -1950 +1950 @@ window.addEventListener('pagehide',()=>closeFormerArchiveRehearsalV1());
+-const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request):null;
++const teamNotes052=typeof createTeamNotes052==='function'?createTeamNotes052($('teamNotes052'),request,null,{requireAudience:true}):null;
+diff --git a/dist/sw.js b/dist/sw.js
+index 5bb0107..2449493 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui115", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui116", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index c013572..2ca3e98 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -9 +9,2 @@ function focusTeamNotesHeading052(root) {
+-function createTeamNotes052(root, request) {
++function createTeamNotes052(root, request, imageService = null, {requireAudience=false} = {}) {
++  let imageDisposals = [];
+@@ -11,0 +13 @@ function createTeamNotes052(root, request) {
++  let audienceFilters = new Map();
+@@ -25,0 +28 @@ function createTeamNotes052(root, request) {
++    for(const dispose of imageDisposals)dispose();imageDisposals=[];
+@@ -28,0 +32 @@ function createTeamNotes052(root, request) {
++      audienceFilters = new Map();
+@@ -39,2 +43,4 @@ function createTeamNotes052(root, request) {
+-    const parent=memberships.some(m=>m.role==='parent')&&!memberships.some(m=>m.role==='coach');
+-    const heading = el('h2', parent?'チームからのお知らせ':'チームノート');
++    const teamMemberships=memberships.filter(m=>m.teams.id===(memberships.some(x=>x.teams.id===selected)?selected:memberships[0]?.teams.id));
++    const membership=teamMemberships.find(m=>m.role==='coach')??teamMemberships[0];
++    const parent = membership?.role === 'parent';
++    const heading = el('h2', parent ? 'チームからのお知らせ' : 'チームノート');
+@@ -47 +53 @@ function createTeamNotes052(root, request) {
+-    for (const {teams} of memberships) select.add(new Option(teams.name, teams.id));
++    for (const teams of new Map(memberships.map(m=>[m.teams.id,m.teams])).values()) select.add(new Option(teams.name, teams.id));
+@@ -56 +62 @@ function createTeamNotes052(root, request) {
+-    refresh.onclick = rerender;
++    refresh.onclick = () => rerender();
+@@ -72 +78 @@ function createTeamNotes052(root, request) {
+-    const coach = memberships.find(m => m.teams.id === team)?.role === 'coach';
++    const coach = membership?.role === 'coach';
+@@ -92,0 +99 @@ function createTeamNotes052(root, request) {
++      for(const dispose of imageDisposals)dispose();imageDisposals=[];
+@@ -93,0 +101 @@ function createTeamNotes052(root, request) {
++      const rec=root.querySelector('[data-note-recovery]');if(rec)rec.replaceChildren();
+@@ -107,0 +116,77 @@ function createTeamNotes052(root, request) {
++    const audiences = {all:'選手・保護者共通',athlete:'選手向け',parent:'保護者向け'};
++    const roles = new Set(memberships.filter(m => m.teams.id === team).map(m => m.role));
++    const readable = coach ? ['all','athlete','parent'] : ['all',...['athlete','parent'].filter(role=>roles.has(role))];
++    let imageReady=false, audienceReady = false, audienceChecked = false, audienceView = audienceFilters.get(team) || 'any';
++    if(!coach&&!(roles.has('athlete')&&roles.has('parent')))audienceView='any';
++    if(!['any','all','athlete','parent'].includes(audienceView))audienceView='any';
++    async function verifyAudience() {
++      if (audienceChecked) {
++        if(audienceReady&&await request('/rest/v1/rpc/team_note_audience_ready_v1',{method:'POST',body:'{}'})!==true)throw Error('Audience authorization changed');
++        return;
++      }
++      // Check the actual schema, not a client-side role toggle. Only the known
++      // old schema may keep working as a shared notice board.
++      try {
++        const probe=await request(endpoint+new URLSearchParams({team_id:'eq.'+team,select:'audience',limit:'0'}));
++        if (!Array.isArray(probe) || probe.length!==0) throw Error('Unexpected audience probe');
++      } catch(error) {
++        if (requireAudience || !['42703','PGRST204'].includes(error?.code)) throw error;
++        if (!notesValid()) return;
++        audienceChecked=true;
++        root.insertBefore(el('p','現在は共通ノートです。選手・保護者別の公開は準備中です。'),results);
++        return;
++      }
++      const ready=await request('/rest/v1/rpc/team_note_audience_ready_v1',{method:'POST',body:'{}'});
++      if (ready!==true) throw Error('Audience authorization not verified');
++      if (!notesValid()) return;
++      audienceReady=true;audienceChecked=true;
++      if (coach || (roles.has('athlete')&&roles.has('parent'))) {
++        const filterLabel=el('label','表示するノート'), filter=el('select');
++        filter.style.minHeight='44px';
++        filter.append(new Option('すべて','any'),new Option('選手向け（共通を含む）','athlete'),
++          new Option('保護者向け（共通を含む）','parent'),new Option('共通のみ','all'));
++        filter.value=audienceView;
++        filterLabel.append(filter);
++        filter.onchange=()=>{if(notesValid()){audienceFilters.set(team,filter.value);rerender();}};
++        root.insertBefore(filterLabel,results);
++      } else {
++        root.insertBefore(el('p',roles.has('parent')?'保護者向けと共通のノートを表示しています。':'選手向けと共通のノートを表示しています。'),results);
++      }
++    }
++    function visibleAudience() {
++      return audienceView==='any' ? readable : readable.filter(a=>a==='all'||a===audienceView);
++    }
++
++    const recoveryStatus=el('p');recoveryStatus.setAttribute('role','status');
++    const recoveryControls=el('div'),recovery=el('div');recovery.dataset.noteRecovery='';recovery.append(recoveryStatus,recoveryControls);root.insertBefore(recovery,shown);
++    const exactFields=['id','team_id','archived','title','body','pinned','revision','updated_at','audience'];
++    const safeId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]+$/.test(id);
++    const sameNote=(actual,expected)=>actual&&expected&&
++      ['id','team_id','archived','title','body','pinned','revision','audience'].every(k=>actual[k]===expected[k]);
++    async function exactNote(id){
++      if(!safeId(id))throw Error('Invalid note id');
++      const got=await request(endpoint+new URLSearchParams({team_id:'eq.'+team,id:'eq.'+id,select:exactFields.join(','),limit:'2'}));
++      if(!Array.isArray(got)||got.length!==1)throw Error('Note unavailable');
++      const row=got[0];
++      if(!row||row.id!==id||row.team_id!==team||typeof row.archived!=='boolean'||typeof row.title!=='string'||typeof row.body!=='string'||
++       typeof row.pinned!=='boolean'||!Number.isSafeInteger(row.revision)||row.revision<1||!Object.hasOwn(audiences,row.audience))throw Error('Invalid note');
++      return row;
++    }
++    async function reconcileNotes(){
++      if(!coach||!audienceReady)return;
++      recoveryStatus.textContent='';recoveryControls.replaceChildren();
++      const messages=[];
++      for(const [key,op] of uncertain){
++        if(!key.startsWith(team+'|')||!op.audienceOperation)continue;
++        op.reviewed=false;
++        if(op.id){
++          try{
++            const actual=await exactNote(op.id);if(!notesValid())return;
++            if(sameNote(actual,op.expected)){uncertain.delete(key);drafts.delete(key);messages.push('現在のノートが選択内容と一致することを確認しました。');continue;}
++            op.reviewed=true;messages.push(sameNote(actual,op.base)?'現在のノートは変更前と一致しています。保持した入力を確認してください。':'別の内容・版が見つかりました。上書きせず最新の状態を確認してください。');
++            const discard=button('確認した未保存の入力を破棄');discard.onclick=()=>{if(notesValid()&&uncertain.get(key)===op&&op.reviewed&&confirm('未確認の入力を破棄しますか？ 保存済みノートは変更しません。')){uncertain.delete(key);drafts.delete(key);rerender();}};recoveryControls.append(discard);
++          }catch(e){if(!notesValid())return;messages.push('ノートの保存結果を確認できません。自動で再送しません。');if(e?.isAccessError||e?.code==='42501')throw e;}
++        }else messages.push('新規掲載の応答がないため同じノートを特定できません。すべての公開先の一覧を最後まで確認してください。');
++      }
++      recoveryStatus.textContent=messages.join(' ');
++    }
+@@ -125,0 +211,8 @@ function createTeamNotes052(root, request) {
++      let audience;
++      if (audienceReady) {
++        const audienceLabel=el('label','公開先（必須）');
++        audience=el('select');audience.required=true;audience.style.minHeight='44px';
++        audience.append(new Option('公開先を選択',''),...Object.entries(audiences).map(([value,label])=>new Option(label,value)));
++        audience.value=row?.audience||'';
++        audienceLabel.append(audience);form.append(audienceLabel);
++      }
+@@ -131 +224 @@ function createTeamNotes052(root, request) {
+-      const currentInput=()=>({title:title.value,body:body.value,pinned:pin.checked});
++      const currentInput=()=>({title:title.value,body:body.value,pinned:pin.checked,audience:audience?.value??''});
+@@ -136 +229 @@ function createTeamNotes052(root, request) {
+-
++        if(audience)audience.value=restore.value.audience;
+@@ -140 +233 @@ function createTeamNotes052(root, request) {
+-      const fields=[title,body,pin];
++      const fields=[title,body,pin,...(audience?[audience]:[])];
+@@ -157,0 +251 @@ function createTeamNotes052(root, request) {
++          discard.dataset.noteUnknownDiscard=draftKey;
+@@ -175 +269 @@ function createTeamNotes052(root, request) {
+-
++        if(audience)audience.value=initial.audience;
+@@ -179,0 +274,37 @@ function createTeamNotes052(root, request) {
++      const writeAudience = async data=>{
++        if(!notesValid()||save.disabled||uncertain.has(draftKey)||pendingNotes.has(draftKey))return;
++        save.disabled=true;if(archive)archive.disabled=true;for(const field of fields)field.disabled=true;discard.disabled=true;
++        feedback.textContent='現在のノートを確認中…';
++        const op={audienceOperation:true,id:row?.id??null,base:row??null,expected:{...(row??{team_id:team,archived:false}),...data,revision:revision+1},reviewed:false};
++        const operation=(async()=>{
++          try{
++            await verifyAudience();if(!notesValid())return;
++            if(row){const current=await exactNote(row.id);if(!notesValid())return;if(!sameNote(current,row)){invalidateNotes('別の端末でノートが更新されました。ノートを更新してください。');return;}}
++            feedback.textContent='保存中…';uncertain.set(draftKey,op);
++            const filter=row?{team_id:'eq.'+team,id:'eq.'+row.id,revision:'eq.'+row.revision}:{};
++            let acknowledged=false;
++            try{
++              const got=await request(endpoint+new URLSearchParams({...filter,select:'id,revision'}),{method:row?'PATCH':'POST',prefer:'return=representation',body:JSON.stringify(row?data:{...data,team_id:team})});
++              if(Array.isArray(got)&&got.length===1&&safeId(got[0]?.id)&&(!row||got[0].id===row.id)&&got[0].revision===revision+1){
++                acknowledged=true;op.id=got[0].id;op.expected.id=op.id;
++              }
++            }catch(e){if(e?.isAccessError||e?.code==='42501')throw e;/* read only if exact ID known */}
++            if(!notesValid())return;
++            if(!op.id)throw Error('Unknown new note ID');
++            const result=await exactNote(op.id);if(!notesValid())return;
++            if(!sameNote(result,op.expected))throw Error('Unconfirmed note');
++            if(uncertain.get(draftKey)!==op)return;
++            uncertain.delete(draftKey);drafts.delete(draftKey);
++            feedback.textContent=acknowledged?'保存したノートを確認しました。':'現在のノートが選択内容と一致することを確認しました。';
++            return true;
++          }catch(e){
++            if(!notesValid())return;
++            if(e?.isAccessError||e?.code==='42501'){invalidateNotes('ノートの権限を確認できません。「ノートを更新」で再確認してください。');return;}
++            if(uncertain.has(draftKey)){syncUnknown();return;}
++            invalidateNotes('現在のノート・公開先を確認できません。保存せず、ノートを更新してください。');
++          }
++        })();
++        pendingNotes.set(draftKey,operation);
++        try{const done=await operation;if(done&&notesValid())rerender();}
++        finally{if(pendingNotes.get(draftKey)===operation)pendingNotes.delete(draftKey);if(notesValid())syncUnknown();}
++      };
+@@ -180,0 +312 @@ function createTeamNotes052(root, request) {
++        if(audienceReady)return writeAudience(data);
+@@ -224,2 +356,7 @@ function createTeamNotes052(root, request) {
+-        if (!row && !confirm('このチームの選手・保護者全員に公開します。掲載しますか？')) return;
+-        write({title:title.value.trim(), body:body.value.trim(), pinned:pin.checked});
++        if (audienceReady&&!Object.hasOwn(audiences,audience.value)) {
++          feedback.textContent='公開先を選んでください。';return;
++        }
++        const nextAudience=audienceReady?audience.value:'all';
++        if ((!row||audienceReady&&row.audience!==nextAudience)&&!confirm(audiences[nextAudience]+'に公開します。'+(row?'公開先を変更しますか？':'掲載しますか？'))) return;
++        write({title:title.value.trim(), body:body.value.trim(), pinned:pin.checked,
++          ...(audienceReady?{audience:nextAudience}:{})});
+@@ -235,0 +373,2 @@ function createTeamNotes052(root, request) {
++      await verifyAudience();
++      if (!notesValid()) return;
+@@ -236,0 +376,5 @@ function createTeamNotes052(root, request) {
++      const allowed=visibleAudience();
++      if(audienceReady){
++        paramsForPage.set('select',params.select+',audience');
++        if(allowed.length!==3)paramsForPage.set('audience','in.('+allowed.join(',')+')');
++      }
+@@ -249,0 +394,8 @@ function createTeamNotes052(root, request) {
++      if(!after){
++        await reconcileNotes();
++        imageReady=false;
++        if(audienceReady&&imageService){
++          try{imageReady=typeof imageService.ready==='function'?await imageService.ready()===true:!requireAudience;}catch{imageReady=false;}
++        }
++      }
++      if(!notesValid())return;
+@@ -273,0 +426,3 @@ function createTeamNotes052(root, request) {
++      if (audienceReady && rows.some(row=>!allowed.includes(row.audience))) {
++        invalidateNotes('ノートの公開先を確認できません。もう一度更新してください。');return;
++      }
+@@ -276,0 +432 @@ function createTeamNotes052(root, request) {
++        for(const dispose of imageDisposals)dispose();imageDisposals=[];
+@@ -280 +436,3 @@ function createTeamNotes052(root, request) {
+-      if(!after){for(const [key,value] of uncertain)if(key.startsWith(team+'|'))value.reviewed=true;}
++      if(!audienceReady&&!after){for(const [key,value] of uncertain)if(key.startsWith(team+'|'))value.reviewed=true;}
++      if(audienceReady&&coach&&audienceView==='any'&&!lookahead){for(const [key,value] of uncertain)if(key.startsWith(team+'|')&&value.audienceOperation&&!value.id)value.reviewed=true;
++        for(const b of results.querySelectorAll('[data-note-unknown-discard]'))if(uncertain.get(b.dataset.noteUnknownDiscard)?.reviewed)b.disabled=false;}
+@@ -288 +446 @@ function createTeamNotes052(root, request) {
+-          el('p','チーム全体に公開されます。選手個人に関する情報は書かないでください。'), formFor(null));
++          el('p',audienceReady?'公開先を選んで掲載します。選手個人の情報は書かないでください。':'チーム全体に公開されます。選手個人に関する情報は書かないでください。'), formFor(null));
+@@ -295,0 +454,5 @@ function createTeamNotes052(root, request) {
++        if (audienceReady) {
++          const badge=el('strong',audiences[row.audience]);badge.dataset.noteAudience=row.audience;
++          badge.style.cssText='display:inline-block;background:#fcecf2;color:#8a164b;padding:4px 9px;border-radius:8px;font-size:.85rem';
++          card.append(badge);
++        }
+@@ -338,0 +502,6 @@ function createTeamNotes052(root, request) {
++        // Image capability is never inferred from the audience table alone.
++        // Only an independently verified backend (or synthetic fixture) may supply it.
++        if (audienceReady && imageReady && imageService && typeof mountNoteImagesV1==='function') {
++          const imageArea=el('section');card.append(imageArea);
++          imageDisposals.push(mountNoteImagesV1(imageArea,{service:imageService,team,note:row,coach,valid:()=>notesValid()&&card.isConnected}));
++        }
+@@ -389,0 +559 @@ function createTeamNotes052(root, request) {
++      for(const dispose of imageDisposals)dispose();imageDisposals=[];
+@@ -395,0 +566 @@ function createTeamNotes052(root, request) {
++        if(invalidated&&audienceReady){rerender();return;}

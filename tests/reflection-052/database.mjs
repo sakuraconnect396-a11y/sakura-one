@@ -38,6 +38,73 @@ try{
   await file('tests/recovery_existing_rows.sql');
   await db.exec(execFileSync('python3',['tests/build_release_035_sql.py'],{encoding:'utf8'}));
   for(const f of ['training_diary_environment','season_schedule_037','athlete_development_038','training_management_039','staff_dashboard_040','organization_finance_041','club_membership_042','club_analytics_043','club_inventory_044','staff_operations_045','annual_reports_046','school_activity_047','competitive_team_report_048','trip_plans_049']) await file('drafts/'+f+'.sql');
+  await check('reviewed exit preserves only previously consented historical records and never sibling access',async()=>{
+    const f=await PGlite.create({loadDataDir:await db.dumpDataDir()});
+    const sibling=toId('2',701),req=toId('9',701),inv=toId('8',701),otherTeam=toId('0',2);
+    const sessions=new Map([coach,self,parent,other,unassigned].map((u,i)=>[u,toId('6',701+i)]));
+    const install=async name=>f.exec(readFileSync('drafts/'+name+'.sql','utf8'));
+    const auth=async(who,sql,params=[])=>f.transaction(async tx=>{
+      await tx.exec('set local role '+(who?'authenticated':'anon'));
+      if(who){await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[who]);await tx.query("select set_config('request.jwt.claim.session_id',$1,true)",[sessions.get(who)]);}
+      return value(tx,sql,params);
+    });
+    const reviewed=(sql,params)=>f.transaction(async tx=>{
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[coach]);
+      return value(tx,sql,params);
+    });
+    const consent=(who,a,v=null,revision=null)=>auth(who,'select public.historical_record_consent_v1($1,$2,$3,$4)',[team,a,v,revision]);
+    const visible=()=>value(f,'select private.historical_record_visible_v1($1,$2)',[team,athlete]);
+    const apply=(proof)=>reviewed('select private.rehearse_former_athlete_exit_v1($1,$2,$3,$4,$5)',[team,athlete,'graduated',req,proof]);
+    try{
+      await f.exec("create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',nullif(current_setting('request.jwt.claim.session_id',true),''))$$;");
+      for(const [u,sid] of sessions)await f.query('insert into auth.sessions values($1,$2,null)',[sid,u]);
+      // Reuse the exact authorization helpers, not a more permissive mock.
+      const ranking=readFileSync('drafts/team_ranking_visibility_v1.sql','utf8');
+      for(const name of ['ranking_active_athlete_v1','ranking_coach_v1']){
+        const start=ranking.indexOf('create function private.'+name+'(');
+        await f.exec(ranking.slice(start,ranking.indexOf('$$;',start)+3));
+      }
+      for(const n of ['invite_expiry_v1','former_athlete_exit_preview_v1','former_athlete_exit_rehearsal_v1','former_athlete_team_access_rehearsal_v1','historical_team_records_v1'])await install(n);
+      await f.query("insert into public.athletes(id,team_id,user_id,name,status) values($1,$2,$3,'Synthetic sibling','active')",[sibling,team,unassigned]);
+      await f.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'athlete')",[team,unassigned]);
+      await f.query('insert into public.parent_links values($1,$2,$3)',[team,sibling,parent]);
+      await f.query("insert into public.team_invites(id,team_id,athlete_id,role,created_by,expires_at) values($1,$2,$3,'parent',$4,now()+interval '1 day')",[inv,team,athlete,coach]);
+      assert.equal(await auth(coach,'select public.historical_record_setting_v1($1,true)',[team]),true);
+      const p=await consent(self,athlete);assert.equal(p.record_count,1);assert.equal(p.allowed,false);
+      await consent(self,athlete,true,p.snapshot);assert.equal(await visible(),false);
+      await consent(parent,athlete,true,p.snapshot);assert.equal(await visible(),true);
+      // Direct status change is not a supported exit. Must never create a historical grant.
+      await assert.rejects(auth(coach,"update public.athletes set status='graduated' where id=$1 returning status",[athlete]),{code:'42501'});
+      const proof=await reviewed("select private.former_athlete_exit_review_v1($1,$2,'graduated')",[team,athlete]);
+      assert.equal(proof.impact.guardians_with_other_enrolled_athletes,1);
+      // Fail AFTER the status transition and frozen permission: all effects must roll back.
+      await f.exec("create function private.fail_exit_link_fixture() returns trigger language plpgsql as $$begin raise exception 'Synthetic unlink failure';end$$;create trigger zz_fail_exit_link_fixture before delete on public.parent_links for each row execute function private.fail_exit_link_fixture();");
+      await assert.rejects(apply(proof),/Synthetic unlink failure/);
+      assert.equal(await value(f,'select status from public.athletes where id=$1',[athlete]),'active');
+      assert.equal(await value(f,'select count(*) from private.historical_record_departure_v1'),0);
+      assert.equal(await value(f,'select count(*) from private.former_athlete_exit_receipts_v1'),0);
+      assert.equal(await value(f,'select revoked_at from public.team_invites where id=$1',[inv]),null);
+      assert.equal(await visible(),true);
+      await f.exec('drop trigger zz_fail_exit_link_fixture on public.parent_links');
+      assert.equal((await apply(proof)).status,'graduated');
+      assert.equal((await apply(proof)).already_applied,true);
+      assert.equal(await value(f,'select count(*) from private.historical_record_departure_v1'),1);
+      assert.equal(await visible(),true);
+      assert.equal(await value(f,'select count(*) from public.parent_links where athlete_id=$1',[athlete]),0);
+      assert.equal(await value(f,'select count(*) from public.parent_links where athlete_id=$1',[sibling]),1);
+      assert.equal(await auth(parent,'select public.is_team_member($1)',[team]),true);
+      assert.equal(await auth(self,'select public.is_team_member($1)',[team]),false);
+      const rev=await consent(parent,athlete);assert.equal(rev.allowed,true);assert.deepEqual(rev.records,[]);
+      await assert.rejects(consent(parent,athlete,true,p.snapshot),{code:'42501'});
+      await assert.rejects(consent(other,athlete,false),{code:'42501'});
+      await consent(parent,athlete,false);assert.equal(await visible(),false);
+      assert.equal(await value(f,'select count(*) from public.competition_records where athlete_id=$1',[athlete]),1);
+      // The sibling never had a grant; exit must not fabricate one.
+      const siblingProof=await reviewed("select private.former_athlete_exit_review_v1($1,$2,'withdrawn')",[team,sibling]);
+      await reviewed('select private.rehearse_former_athlete_exit_v1($1,$2,$3,$4,$5)',[team,sibling,'withdrawn',toId('9',702),siblingProof]);
+      assert.equal(await value(f,'select count(*) from private.historical_record_departure_v1 where athlete_id=$1',[sibling]),0);
+    }finally{await f.close();}
+  });
   await check('practice roster is class-specific, active only and preserves absences',async()=>{
     const test=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     try{
@@ -657,6 +724,7 @@ try{
     await file('drafts/chat_legacy_cutover_state_v1.sql');
     await file('drafts/chat_team_readonly_v1.sql');
     await file('tests/recovery_v1_legacy_team_chat.sql');
+    await file('drafts/chat_unread_v1.sql');
     const scoped=await PGlite.create({loadDataDir:await db.dumpDataDir()});
     try{
       const east=toId('5',80),west=toId('5',81),otherVenue=toId('5',82),
@@ -677,11 +745,24 @@ try{
       const reply=(actor,id,to,tid=team)=>runAs(scoped,actor,tx=>value(tx,
         "select public.reply_chat_dispatch_v1($1,$2,$3,'架空の個別返信')",[tid,id,to]));
       const list=(actor,tid=team)=>runAs(scoped,actor,tx=>query(tx,'select * from public.list_chat_dispatch_v1($1)',[tid]));
+      const receipt=(actor,id,tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_dispatch_receipt_v1($1,$2)',[tid,id]));
+      const unread=(actor,ids=[],tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_unread_v1($1,$2::uuid[])',[tid,ids]));
+      const totalUnread=actor=>runAs(scoped,actor,tx=>value(tx,'select public.get_chat_unread_total_v1()',[]));
+      const markRead=(actor,ids,tid=team)=>runAs(scoped,actor,tx=>value(tx,'select public.mark_chat_read_v1($1,$2::uuid[])',[tid,ids]));
+
       const targets=(actor,scope,after=null)=>runAs(scoped,actor,tx=>query(tx,
         'select * from public.list_chat_targets_v1($1,$2,$3)',[team,scope,after]));
       const [broadcast,ad,ac,aa,pd,pc,pa,response,rejected]=Array.from({length:9},(_,i)=>toId('8',855+i));
       await assert.rejects(preview(coach,'athlete_direct',self),e=>e.code==='42501');
-      await scoped.query("update public.teams set direct_chat_enabled=true where id=$1",[team]);
+      const patch=(actor,tid,expected,wanted)=>runAs(scoped,actor,tx=>query(tx,
+        'update public.teams set direct_chat_enabled=$3 where id=$1 and direct_chat_enabled=$2 returning id,direct_chat_enabled',[tid,expected,wanted]));
+      for(const actor of [self,parent,other,newJoin]){
+        assert.deepEqual(await patch(actor,team,false,true),[]);
+      }
+      await assert.rejects(patch(null,team,false,true));
+      assert.deepEqual(await patch(coach,teamB,false,true),[]);
+      assert.deepEqual(await patch(coach,team,false,true),[{id:team,direct_chat_enabled:true}]);
+      assert.deepEqual(await patch(coach,team,false,true),[]);
       assert.deepEqual((await targets(coach,'athlete_direct')).map(x=>x.id),[self,teammate]);
       const contacts=await targets(coach,'parent_direct');
       assert.deepEqual(contacts.map(x=>x.id),[parent,otherParent]);
@@ -697,9 +778,30 @@ try{
         assert.equal(await send(coach,id,scope,subject),true);
         assert.equal(await send(coach,id,scope,subject,'別の内容'),false);
       }
+      assert.equal(await receipt(coach,broadcast),true);
+      assert.equal(await receipt(coach,rejected),false);
+      assert.equal(await receipt(self,broadcast),false);
+      assert.equal(await receipt(parent,broadcast),false);
+      await assert.rejects(receipt(null,broadcast),e=>e.code==='42501');
+      await assert.rejects(receipt(other,broadcast),e=>e.code==='42501');
+      await assert.rejects(receipt(coach,broadcast,teamB),e=>e.code==='42501');
       for(const [actor,expected] of [[self,[broadcast,ad,ac,aa]],[parent,[broadcast,pd,pc,pa]],[teammate,[broadcast,aa]],[otherParent,[broadcast,pa]],[unassigned,[broadcast]],[other,[]]]){
         assert.deepEqual((await list(actor)).map(x=>x.id).sort(),expected.sort());
       }
+      assert.deepEqual(await unread(self,[broadcast,ad,ac,aa,pd]),{count:4,unread_ids:[broadcast,ad,ac,aa].sort(),visible_ids:[broadcast,ad,ac,aa].sort()});
+      assert.equal(await totalUnread(parent),4);assert.equal(await totalUnread(coach),0);assert.equal(await totalUnread(other),0);
+      assert.equal(await markRead(self,[broadcast,pd]),false);assert.equal(await totalUnread(self),4);
+      assert.equal(await markRead(self,[broadcast,ad]),true);assert.equal(await totalUnread(self),2);assert.equal(await totalUnread(parent),4);
+      const firstRead=await value(scoped,'select read_at from private.chat_dispatch_recipients_v1 where user_id=$1 and message_id=$2',[self,broadcast]);
+      assert.equal(await markRead(self,[broadcast,ad]),true);
+      assert.deepEqual(await value(scoped,'select read_at from private.chat_dispatch_recipients_v1 where user_id=$1 and message_id=$2',[self,broadcast]),firstRead);
+      assert.deepEqual(await unread(self,[broadcast,ad,ac]),{count:2,unread_ids:[ac],visible_ids:[broadcast,ad,ac].sort()});
+      assert.equal(await markRead(coach,[broadcast]),false); // sender not a recipient
+      await assert.rejects(markRead(parent,[broadcast,broadcast]),e=>e.code==='22023');
+      await assert.rejects(markRead(other,[broadcast]),e=>e.code==='42501');
+      await assert.rejects(unread(parent,[],teamB),e=>e.code==='42501');
+      await assert.rejects(totalUnread(null),e=>e.code==='42501');
+      await assert.rejects(runAs(scoped,self,tx=>query(tx,'update private.chat_dispatch_recipients_v1 set read_at=now()')),e=>e.code==='42501');
       for(const actor of [self,parent,otherParent,other,null]){
         await assert.rejects(preview(actor,'broadcast'),e=>e.code==='42501');
         await assert.rejects(send(actor,rejected,'athlete_direct',teammate),e=>e.code==='42501');
@@ -721,8 +823,12 @@ try{
       await assert.rejects(reply(parent,rejected,ad),e=>e.code==='42501');
       assert.equal(await reply(parent,response,broadcast),true);
       assert.equal(await reply(parent,response,broadcast),true);
+      assert.equal(await receipt(parent,response),true);assert.equal(await receipt(coach,response),false);
       const coachReply=(await list(coach)).find(m=>m.id===response);
       assert.equal(coachReply.reply_to,broadcast);
+      assert.equal(await totalUnread(coach),1);assert.deepEqual((await unread(coach,[response,broadcast])).unread_ids,[response]);
+      assert.equal(await markRead(coach,[response]),true);assert.equal(await totalUnread(coach),0);
+
       assert.match(coachReply.author_label,/Fixture Sibling.*ID [A-F0-9]{10}/);
       assert.equal((await list(coach)).find(m=>m.id===ac).target_label,'Fixture East');
       assert.equal((await list(self)).find(m=>m.id===ac).target_label,null);
@@ -759,6 +865,11 @@ try{
       assert.equal(await groupReply(parent,guardianReply,parentGroup,guardianAudience.stamp),true);
       assert.equal(await groupReply(coach,coachReplyId,athleteGroup,(await inspectGroup(coach,athleteGroup)).stamp),true);
       assert.ok((await list(teammate)).some(r=>r.id===athleteReply&&r.author_label===null));
+      assert.deepEqual((await unread(teammate,[athleteReply,guardianReply,coachReplyId])).unread_ids,[athleteReply,coachReplyId].sort());
+      assert.deepEqual((await unread(otherParent,[athleteReply,guardianReply,coachReplyId])).unread_ids,[guardianReply]);
+      assert.deepEqual((await unread(coach,[athleteReply,guardianReply,coachReplyId])).unread_ids,[athleteReply,guardianReply].sort());
+      assert.equal(await markRead(otherParent,[guardianReply,athleteReply]),false);
+
       assert.ok((await list(otherParent)).some(r=>r.id===guardianReply&&r.author_label===null));
       assert.ok(!(await list(otherParent)).some(r=>r.id===athleteReply||r.id===coachReplyId));
       assert.ok(!(await list(teammate)).some(r=>r.id===guardianReply));
@@ -767,13 +878,18 @@ try{
       await assert.rejects(withdraw(self,athleteReply),e=>e.code==='42501');
       assert.equal(await withdraw(unassigned,athleteReply),false);
       assert.equal(await withdraw(coach,athleteReply),true);
+      assert.equal(await receipt(self,athleteReply),true);assert.equal(await receipt(teammate,athleteReply),false);
       assert.ok((await list(teammate)).some(r=>r.id===athleteReply&&r.withdrawn&&r.body==='コーチが投稿を取り下げました。'));
       assert.equal(await value(scoped,'select body from private.chat_dispatch_v1 where id=$1',[athleteReply]),'架空のグループ返信');
+      assert.ok(!(await unread(teammate,[athleteReply])).visible_ids.includes(athleteReply));
+      assert.equal(await markRead(teammate,[athleteReply]),false);
+
       // Neither a new membership nor a later campus placement can widen an old audience.
       await scoped.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'athlete')",[team,newJoin]);
       await scoped.query("insert into public.athletes(id,team_id,user_id,status,name) values($1,$2,$3,'active','Fixture New')",[newAthlete,team,newJoin]);
       await scoped.query("insert into public.athlete_locations(team_id,athlete_id,location_id) values($1,$2,$4),($1,$3,$4)",[team,westAthlete,newAthlete,east]);
       assert.deepEqual(await list(newJoin),[]);
+      assert.equal(await totalUnread(newJoin),0);assert.equal(await markRead(newJoin,[broadcast]),false);
       await assert.rejects(inspectGroup(newJoin,athleteGroup),e=>e.code==='42501');
       assert.ok(!(await list(teammate)).some(m=>m.id===ac));
       await scoped.query("update public.team_locations set is_active=false where id=$1",[east]);
@@ -781,14 +897,17 @@ try{
       assert.ok(!(await list(self)).some(m=>m.id===ac));
       await assert.rejects(reply(parent,rejected,pc),e=>e.code==='42501');
       await scoped.query('delete from public.parent_links where team_id=$1 and parent_user_id=$2',[team,parent]);
+      await assert.rejects(receipt(parent,response),e=>e.code==='42501');
       assert.deepEqual(await list(parent),[]);
+      assert.equal(await totalUnread(parent),0);await assert.rejects(markRead(parent,[broadcast]),e=>e.code==='42501');
       await assert.rejects(reply(parent,rejected,broadcast),e=>e.code==='42501');
       await assert.rejects(inspectGroup(parent,parentGroup),e=>e.code==='42501');
       await scoped.query("delete from public.team_members where team_id=$1 and user_id=$2 and role='coach'",[team,coach]);
       await assert.rejects(inspectGroup(self,athleteGroup),e=>e.code==='42501');
+      assert.deepEqual(await patch(coach,team,true,false),[]);
       await scoped.query("insert into public.team_members(team_id,user_id,role) values($1,$2,'coach')",[team,coach]);
       assert.equal((await list(coach)).find(m=>m.id===response)?.author_label,coachReply.author_label,'Coach retains the sender label after unlinking');
-      await scoped.query("update public.teams set direct_chat_enabled=false where id=$1",[team]);
+      assert.deepEqual(await patch(coach,team,true,false),[{id:team,direct_chat_enabled:false}]);
       await assert.rejects(reply(self,rejected,broadcast),e=>e.code==='42501');
     }finally{await scoped.close();}
   });
@@ -861,6 +980,10 @@ try{
     await assert.rejects(change(coach,self,true),/Coach unavailable/);
     await assert.rejects(change(coach,unassigned,true,team,toId('2',999)),/Athlete unavailable/);
     assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,false);
+    const matching=(await roster(coach,team,athlete,unassigned.slice(-8))).items;
+    assert.equal(matching.find(x=>x.id===unassigned).assigned,false);
+    assert.ok(matching.find(x=>x.id===unassigned).name.endsWith('（ID: '+unassigned.slice(-8)+'）'));
+    assert.deepEqual((await roster(coach,team,athlete,unassigned)).items,[]);
     assert.equal(await change(coach,unassigned,true),true);
     assert.equal(await change(coach,unassigned,true),true);
     assert.equal((await roster(coach,team,athlete)).items.find(x=>x.id===unassigned).assigned,true);
@@ -1037,6 +1160,13 @@ try{
     assert.equal(await generate('2026-10-03'),0);
     assert.equal(await generate('2026-10-04'),1);
     assert.equal(await generate('2026-10-05'),0);
+    assert.equal(await notices(),1);
+    // Editing, clearing and re-enabling a previously notified target must not reset delivery history.
+    assert.equal(await set(coach,'2026-09',null,false),true);
+    assert.deepEqual(await policy(self,'2026-09'),null);
+    assert.equal(await generate('2026-10-06'),0);
+    assert.equal(await set(coach,'2026-09','2026-10-07',true),true);
+    assert.equal(await generate('2026-10-08'),0);
     assert.equal(await notices(),1);
     assert.equal(await value(db,"select user_id from public.notifications where title='振り返りが未提出です'"),self);
     // Late submission remains available and a saved memo never receives a reminder.

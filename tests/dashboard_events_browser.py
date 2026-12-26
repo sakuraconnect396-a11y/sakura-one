@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(__file__).resolve().parents[1]
 html = (root / 'index.html').read_text().replace('async function openStaffDashboard040(){', """
 window.fixture040=()=>{
- token='fixture';
+ token='fixture';staffPanelAllowed040=true;
  request=async path=>{
   if(path.endsWith('staff_workspace_040'))return [{team_id:'team',label:'Test'}];
   if(path.endsWith('staff_dashboard_040'))return {

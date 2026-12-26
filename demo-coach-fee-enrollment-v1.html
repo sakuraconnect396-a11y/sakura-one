@@ -1,5 +1,7 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
 <title>SAKURA ONE｜月謝コース設定デモ</title>
 <style>
 *{box-sizing:border-box}body{font:1rem/1.6 system-ui,sans-serif;margin:0;background:#fdf3f6;color:#281c22}
@@ -14,6 +16,7 @@ button:disabled{opacity:.6;cursor:default}fieldset{border:1px solid #b28d9d;min-
 </style></head>
 <body><main><h1>月謝コースと選手の設定</h1>
 <p>コーチ画面のデモです。すべて架空のデータで、請求・保存先サーバーへの送信はありません。</p>
+<p>入力例：小学生 週1回 10,000円、小学生 フリー 16,000円、中高生 週1回 12,000円、中高生 フリー 20,000円。名前・金額は自由に入力できます。</p>
 <label class="test"><input type="checkbox" id="offline">次の登録・保存で通信エラーを試す</label>
 <label class="test"><input type="checkbox" id="not-reached">次のコース登録が届かなかった場合を試す</label>
 <label class="test"><input type="checkbox" id="assignment-not-reached">次の選手の設定が届かなかった場合を試す</label>
@@ -21,6 +24,7 @@ button:disabled{opacity:.6;cursor:default}fieldset{border:1px solid #b28d9d;min-
 </main><script type="module">
 import {mountCoachFeeEnrollment} from './coach-fee-enrollment-v1.mjs';
 const courses=[],athletes=[{id:'a',name:'さくら 選手A',grade:'中学1年'},{id:'b',name:'さくら 選手B',grade:'中学2年'}];
+const preferences={a:{course:'weekly',age_band:'elementary'},b:{course:'free',age_band:'secondary_plus'}};
 const enrollment=new Map(),offline=document.querySelector('#offline');
 const maybeLoseResponse=()=>{if(offline.checked){offline.checked=false;throw Error('fixture connection lost');}};
 mountCoachFeeEnrollment(document.querySelector('#setup'),{active:()=>true,api:{
@@ -31,7 +35,15 @@ mountCoachFeeEnrollment(document.querySelector('#setup'),{active:()=>true,api:{
   if(!courses.some(c=>c.id===course.id))courses.push({...course});
   maybeLoseResponse();return course;
  },
+ updatePrice:async ({id,oldAmount,newAmount})=>{
+  const item=courses.find(c=>c.id===id);
+  if(!item||item.monthly_fee!==oldAmount)throw Object.assign(Error(),{code:'PT409'});
+  const notReached=document.querySelector('#not-reached');
+  if(notReached.checked){notReached.checked=false;throw Error('fixture request not received');}
+  item.monthly_fee=newAmount;maybeLoseResponse();return {...item};
+ },
  read:async id=>enrollment.get(id)||null,
+ readPreference:async id=>preferences[id]||null,
  save:async(id,course,method,before)=>{
   const notReached=document.querySelector('#assignment-not-reached');
   if(notReached.checked){notReached.checked=false;throw Error('fixture assignment not received');}
