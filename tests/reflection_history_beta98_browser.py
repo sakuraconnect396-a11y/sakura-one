@@ -118,5 +118,6 @@ def demo(b):
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  p.close();print('PASS demo 3 roles')
 with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM')) as b:
+ engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ with getattr(pw,engine).launch(**opts) as b:
   run(b,'athlete');run(b,'coach');demo(b)
