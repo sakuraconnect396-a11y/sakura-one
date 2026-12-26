@@ -1,0 +1,202 @@
+begin;
+set local search_path=public,pg_catalog;
+set local lock_timeout='2s';
+set local statement_timeout='30s';
+lock table public.athletes, public.parent_links, public.team_members, public.event_attendance, public.monthly_fees, public.notifications in share row exclusive mode;
+do $pre$
+begin
+ if current_user <> 'postgres' or current_setting('server_version_num')::int / 10000 <> 17 or
+    (-- Metadata only. Run with search_path public, pg_catalog on PostgreSQL 17.
+with ns as (
+ select oid,nspname,nspacl from pg_namespace where nspname !~ '^(pg_|information_schema$)'
+ and nspname not in ('extensions','auth','vault','realtime','supabase_functions','supabase_migrations',
+ 'graphql','graphql_public','net','cron','pgbouncer','pgsodium','pgsodium_masks')
+), rel as (
+ select c.*,n.nspname from pg_class c join ns n on c.relnamespace=n.oid
+ where relkind in ('r','p','v','m') and (nspname<>'storage' or relname in ('objects','buckets'))
+), entries(v) as (
+ select jsonb_build_array('schema',nspname,nspacl) from ns
+ union all select jsonb_build_array('relation',nspname,relname,relkind,relowner::regrole::text,
+ relrowsecurity,relforcerowsecurity,relacl,reloptions,
+ case when relkind in ('v','m') then pg_get_viewdef(oid) end) from rel
+ union all select jsonb_build_array('column',nspname,relname,attname,attnum,format_type(atttypid,atttypmod),
+ attnotnull,attgenerated,attacl) from rel join pg_attribute on attrelid=rel.oid where attnum>0 and not attisdropped
+ union all select jsonb_build_array('policy',p) from pg_policies p join ns on p.schemaname=ns.nspname
+ union all select jsonb_build_array('constraint',nspname,relname,conname,pg_get_constraintdef(k.oid))
+ from rel join pg_constraint k on conrelid=rel.oid
+ union all select jsonb_build_array('trigger',nspname,relname,tgenabled,pg_get_triggerdef(t.oid))
+ from rel join pg_trigger t on tgrelid=rel.oid where not tgisinternal
+ union all select jsonb_build_array('routine',nspname,proname,proacl,proowner::regrole::text,
+ pg_get_functiondef(p.oid)) from pg_proc p join ns on pronamespace=ns.oid
+ where prokind in ('f','p') and nspname<>'storage'
+ union all select jsonb_build_array('bucket',id,public) from storage.buckets
+ where id in ('sakura-albums','sakura-album-photos-v3','sakura-note-images-v1')
+ union all select jsonb_build_array('role',rolname,rolsuper,rolbypassrls,rolinherit,
+ array(select r.rolname from pg_roles r where pg_has_role(u.oid,r.oid,'MEMBER') order by 1))
+ from pg_roles u where rolname in ('anon','authenticated','service_role')
+)
+select encode(sha256(convert_to(string_agg(v::text,E'\n' order by v::text collate "C"),'UTF8')),'hex') as fingerprint from entries) is distinct from '793b9bd8c023651cba4bfe6d17c76ef7176d12e5ac032b1d8d20f16e7514a99e'
+ then raise exception 'Unreviewed beta catalog or already installed'; end if;
+end $pre$;
+
+
+set local lock_timeout = '2s';
+set local search_path = public, pg_catalog;
+lock table public.parent_links in share row exclusive mode;
+do $guard$
+begin
+ if not exists (
+  select from pg_catalog.pg_policies p join pg_catalog.pg_tables t using(schemaname,tablename)
+  where p.schemaname='public' and p.tablename='parent_links' and p.policyname='parent_link_read'
+    and p.cmd='SELECT' and p.permissive='PERMISSIVE' and p.roles='{authenticated}'
+    and p.qual='(is_team_member(team_id) AND ((parent_user_id = auth.uid()) OR is_team_coach(team_id)))'
+    and t.rowsecurity
+ ) or exists (
+  select from pg_catalog.pg_policies where schemaname='public' and tablename='parent_links'
+    and policyname='v1_current_parent_read_guard'
+ ) then raise exception 'Unexpected link policy or guard already installed'; end if;
+end $guard$;
+create policy v1_current_parent_read_guard on public.parent_links as restrictive for select to authenticated
+ using (public.is_team_coach(team_id) or (
+   parent_user_id=auth.uid() and exists (
+    select from public.team_members m where m.team_id=parent_links.team_id
+      and m.user_id=auth.uid() and m.role='parent')));
+-- The definer helper bypasses the link table's RLS. Preserve owner and ACL.
+do $check$
+begin
+ if replace(pg_catalog.pg_get_functiondef(
+   'public.can_manage_attendance(uuid,uuid)'::regprocedure), chr(13), '') <>
+   $before$CREATE OR REPLACE FUNCTION public.can_manage_attendance(p_team_id uuid, p_athlete_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT public.is_team_member(p_team_id)
+  AND EXISTS (
+    SELECT 1 FROM public.athletes a
+    WHERE a.team_id = p_team_id
+    AND a.id = p_athlete_id
+    AND a.status = 'active'
+    AND (
+      a.user_id = auth.uid()
+      OR EXISTS (
+        SELECT 1 FROM public.parent_links p
+        WHERE p.team_id = a.team_id
+        AND p.athlete_id = a.id
+        AND p.parent_user_id = auth.uid()
+      )
+    )
+  );
+$function$
+$before$ then raise exception 'Unexpected attendance helper'; end if;
+end $check$;
+CREATE OR REPLACE FUNCTION public.can_manage_attendance(p_team_id uuid, p_athlete_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  SELECT public.is_team_member(p_team_id)
+  AND EXISTS (
+    SELECT 1 FROM public.athletes a
+    WHERE a.team_id = p_team_id
+    AND a.id = p_athlete_id
+    AND a.status = 'active'
+    AND (
+      a.user_id = auth.uid()
+      OR EXISTS (
+        SELECT 1 FROM public.parent_links p
+        JOIN public.team_members m ON m.team_id=p.team_id AND m.user_id=p.parent_user_id
+          AND m.role='parent'
+        WHERE p.team_id = a.team_id
+        AND p.athlete_id = a.id
+        AND p.parent_user_id = auth.uid()
+      )
+    )
+  );
+$function$;
+
+-- A separate, non-API schema avoids recursive RLS between athletes and parent_links.
+create schema sakura_link_v1;
+revoke all on schema sakura_link_v1 from public,anon,authenticated;
+create function sakura_link_v1.linked(t uuid,a uuid) returns boolean
+ language sql stable security definer set search_path='' as $$
+ select exists (
+   select from public.team_members m join public.parent_links p
+    on p.team_id=m.team_id and p.parent_user_id=m.user_id
+   join public.athletes x on x.team_id=p.team_id and x.id=p.athlete_id
+   where m.team_id=t and m.user_id=auth.uid() and m.role='parent'
+     and p.athlete_id=a and x.status in ('active','paused'));
+$$;
+-- Recheck write authority after waiting for concurrent revocation. A plain stable
+-- RLS predicate alone can observe the statement's pre-wait snapshot.
+create function sakura_link_v1.lock_attendance(t uuid,a uuid) returns boolean
+ language plpgsql volatile security definer set search_path='' as $$
+declare actor uuid:=auth.uid(); member_role text; owner_id uuid;
+begin
+ select m.role into member_role from public.team_members m
+ where m.team_id=t and m.user_id=actor for share;
+ if not found then return false; end if;
+ if member_role='coach' then return true; end if;
+ select x.user_id into owner_id from public.athletes x
+ where x.team_id=t and x.id=a and x.status='active' for share;
+ if not found then return false; end if;
+ if owner_id=actor then return true; end if;
+ if member_role<>'parent' then return false; end if;
+ perform from public.parent_links p where p.team_id=t and p.athlete_id=a
+   and p.parent_user_id=actor for share;
+ return found;
+end $$;
+revoke all on all functions in schema sakura_link_v1 from public,anon,authenticated;
+grant usage on schema sakura_link_v1 to authenticated;
+grant execute on all functions in schema sakura_link_v1 to authenticated;
+create policy v1_live_child on public.parent_links as restrictive for select to authenticated
+ using (public.is_team_coach(team_id) or
+  (parent_user_id=auth.uid() and sakura_link_v1.linked(team_id,athlete_id)));
+create policy v1_attendance_write on public.event_attendance as restrictive for update to authenticated
+ using (true) with check (sakura_link_v1.lock_attendance(team_id,athlete_id));
+
+do $post$
+begin
+ if (select count(*) from pg_catalog.pg_policies where schemaname='public'
+   and policyname in ('v1_live_child','v1_attendance_write','v1_current_parent_read_guard',
+       'v1_fee_read_guard','v1_notice_fee_read','v1_consent_read')
+   and permissive='RESTRICTIVE' and roles='{authenticated}') <> 3
+ or exists (select from pg_proc where pronamespace='sakura_link_v1'::regnamespace
+    and (not prosecdef or has_function_privilege('anon',oid,'execute')
+         or not has_function_privilege('authenticated',oid,'execute')))
+ then raise exception 'Incomplete access guard'; end if;
+end $post$;
+
+-- Metadata only. Run with search_path public, pg_catalog on PostgreSQL 17.
+with ns as (
+ select oid,nspname,nspacl from pg_namespace where nspname !~ '^(pg_|information_schema$)'
+ and nspname not in ('extensions','auth','vault','realtime','supabase_functions','supabase_migrations',
+ 'graphql','graphql_public','net','cron','pgbouncer','pgsodium','pgsodium_masks')
+), rel as (
+ select c.*,n.nspname from pg_class c join ns n on c.relnamespace=n.oid
+ where relkind in ('r','p','v','m') and (nspname<>'storage' or relname in ('objects','buckets'))
+), entries(v) as (
+ select jsonb_build_array('schema',nspname,nspacl) from ns
+ union all select jsonb_build_array('relation',nspname,relname,relkind,relowner::regrole::text,
+ relrowsecurity,relforcerowsecurity,relacl,reloptions,
+ case when relkind in ('v','m') then pg_get_viewdef(oid) end) from rel
+ union all select jsonb_build_array('column',nspname,relname,attname,attnum,format_type(atttypid,atttypmod),
+ attnotnull,attgenerated,attacl) from rel join pg_attribute on attrelid=rel.oid where attnum>0 and not attisdropped
+ union all select jsonb_build_array('policy',p) from pg_policies p join ns on p.schemaname=ns.nspname
+ union all select jsonb_build_array('constraint',nspname,relname,conname,pg_get_constraintdef(k.oid))
+ from rel join pg_constraint k on conrelid=rel.oid
+ union all select jsonb_build_array('trigger',nspname,relname,tgenabled,pg_get_triggerdef(t.oid))
+ from rel join pg_trigger t on tgrelid=rel.oid where not tgisinternal
+ union all select jsonb_build_array('routine',nspname,proname,proacl,proowner::regrole::text,
+ pg_get_functiondef(p.oid)) from pg_proc p join ns on pronamespace=ns.oid
+ where prokind in ('f','p') and nspname<>'storage'
+ union all select jsonb_build_array('bucket',id,public) from storage.buckets
+ where id in ('sakura-albums','sakura-album-photos-v3','sakura-note-images-v1')
+ union all select jsonb_build_array('role',rolname,rolsuper,rolbypassrls,rolinherit,
+ array(select r.rolname from pg_roles r where pg_has_role(u.oid,r.oid,'MEMBER') order by 1))
+ from pg_roles u where rolname in ('anon','authenticated','service_role')
+)
+select encode(sha256(convert_to(string_agg(v::text,E'\n' order by v::text collate "C"),'UTF8')),'hex') as fingerprint from entries;
+rollback;
