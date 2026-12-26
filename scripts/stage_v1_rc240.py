@@ -10,13 +10,15 @@ HERE = Path(__file__).resolve().parent
 OUTPUT_HASH = '5b6525e93f01702f3cb4ee08134a3f900c32b39198eb8dc93f3a75110cfe4baf'
 
 
-def stage(source, destination, *, beta241=False):
+def stage(source, destination, *, version=240):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError('Choose a new candidate directory')
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp) / 'candidate'
         work.mkdir()
-        manifest = 'v1_rc241.sha256' if beta241 else 'v1_rc240.sha256'
+        if version not in (240,241,242):
+            raise ValueError('Unsupported beta')
+        manifest = f'v1_rc{version}.sha256'
         for line in (HERE/manifest).read_text().splitlines():
             digest, name = line.split('  ', 1)
             if Path(name).name != name or (source/name).is_symlink():
@@ -26,7 +28,9 @@ def stage(source, destination, *, beta241=False):
                 raise ValueError(f'Unreviewed asset: {name}')
             (work/name).write_bytes(content)
         expected = OUTPUT_HASH
-        if beta241:
+        if version == 242:
+            expected = 'a77048ec00f9df7dceeae5f616fdd568e2d8dba26529809e15141b57cfca22ae'
+        elif version == 241:
             expected = 'bed2176e1b343d75b305651e8a0e7e409f97edde4ceab8d6a4660cf177489193'
         subprocess.run([sys.executable, HERE/'prepare_v1_invite_readback.py', work], check=True)
         if sha256((work/'index.html').read_bytes()).hexdigest() != expected:
@@ -35,6 +39,6 @@ def stage(source, destination, *, beta241=False):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241']):
-        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241]')
-    stage(Path(sys.argv[1]), Path(sys.argv[2]), beta241=bool(sys.argv[3:]))
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242']):
+        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242]')
+    stage(Path(sys.argv[1]), Path(sys.argv[2]), version=int(sys.argv[3][6:]) if len(sys.argv)>3 else 240)
