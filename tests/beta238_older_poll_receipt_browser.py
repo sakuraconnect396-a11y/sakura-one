@@ -23,7 +23,7 @@ class API(Base):
     return r.fulfill(status=503,json={}) if self.old_mode=='unknown' else r.fulfill(json=True)
   return super().respond(r)
 fixture.API=API
-candidate=(Path(sys.argv[1])/'team-notes-238.js').exists()
+candidate=any(f'team-notes-{v}.js' in (Path(sys.argv[1])/'index.html').read_text() for v in (238,239))
 def test(b,role):
  p,a=fixture.mount(b,role);n=p.locator('#teamPolls052');cards=n.locator('article')
  more=n.get_by_role('button',name='続きの投票を表示')
