@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only against local static test fixtures and disposable PG17 databases.
 set -euo pipefail
-snapshot=$(realpath "${1:?provide the local beta239 static snapshot}")
+snapshot=$(realpath "${1:?provide the local beta240 static snapshot}")
 pgbin=$(realpath "${2:?provide PostgreSQL 17 bin directory}")
 cd "$(dirname "$0")/.."
 export PATH="$pgbin:$PATH" PYTHONDONTWRITEBYTECODE=1
@@ -9,8 +9,8 @@ export SAKURA_TEST_CHROMIUM="${SAKURA_TEST_CHROMIUM:-/usr/bin/chromium}"
 export SAKURA_TEST_ENGINE=chromium
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-export SAKURA_BETA_DIST="$work/beta239"
-python3 scripts/stage_v1_rc239.py "$snapshot" "$SAKURA_BETA_DIST"
+export SAKURA_BETA_DIST="$work/beta240"
+python3 scripts/stage_v1_rc240.py "$snapshot" "$SAKURA_BETA_DIST"
 python3 scripts/check_beta_auth_release_v1.py "$SAKURA_BETA_DIST" --chromium "$SAKURA_TEST_CHROMIUM"
 node --test tests/beta225_missing_fee.test.mjs
 python3 tests/v1_candidate_rehearsal.py "$pgbin"
@@ -18,7 +18,7 @@ python3 tests/v1_revocation_native.py
 node tests/reflection-052/chat-push-sender-edge.mjs
 node tests/reflection-052/push-worker-db.mjs
 for test in tests/beta207*browser.py tests/ranking_event_alias_192_browser.py \
-  tests/beta{226,225,212,223,220,145,132,175,199,188,216,219,236,237,238,239}*browser.py \
+  tests/beta{226,225,212,223,220,145,132,175,199,188,216,219,236,237,238,239,240}*browser.py \
   tests/{diary_delete_receipt,family_home_diary_partial,parent_home_holiday_partial}_candidate_browser.py \
   tests/beta231_history_edit_receipt_browser.py tests/v1_invite_readback_browser.py; do
   echo "=== $test ==="
@@ -26,7 +26,7 @@ for test in tests/beta207*browser.py tests/ranking_event_alias_192_browser.py \
 done
 
 export SAKURA_TEST_ENGINE=webkit
-for test in tests/v1_invite_readback_browser.py tests/beta{225,212,223,236,237,238,239}*browser.py; do
+for test in tests/v1_invite_readback_browser.py tests/beta{225,212,223,236,237,238,239,240}*browser.py; do
   echo "=== WebKit $test ==="
   python3 "$test" "$SAKURA_BETA_DIST"
 done
