@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI,fixture
-ROOT=Path(sys.argv[1]).resolve();candidate='（更新192）' in (ROOT/'index.html').read_text()
+ROOT=Path(sys.argv[1]).resolve();candidate='同じ日の複数記録は種目ごとの最良記録で集計します。' in (ROOT/'index.html').read_text()
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__(role);self.linked_sibling=role=='parent';self.writes=0
