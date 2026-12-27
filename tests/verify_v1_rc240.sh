@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only against local static test fixtures and disposable PG17 databases.
 set -euo pipefail
-snapshot=$(realpath "${1:?provide the local beta240, beta241 or beta242 static snapshot}")
+snapshot=$(realpath "${1:?provide the local beta240, beta241, beta242 or beta248 static snapshot}")
 pgbin=$(realpath "${2:?provide PostgreSQL 17 bin directory}")
 cd "$(dirname "$0")/.."
 export PATH="$pgbin:$PATH" PYTHONDONTWRITEBYTECODE=1
@@ -10,10 +10,15 @@ export SAKURA_TEST_ENGINE=chromium
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SAKURA_BETA_DIST="$work/beta240"
-if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 ) ]]; then
+if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 || $3 == --beta248 ) ]]; then
   export SAKURA_BETA_DIST="$work/${3#--}"
   python3 scripts/stage_v1_rc240.py "$snapshot" "$SAKURA_BETA_DIST" "$3"
-  if [[ $3 == --beta242 ]]; then
+  if [[ $3 == --beta248 ]]; then
+    for test in tests/beta24{3,4,5,6,7,8}*browser.py; do
+      python3 "$test" "$SAKURA_BETA_DIST"
+    done
+  fi
+  if [[ $3 == --beta242 || $3 == --beta248 ]]; then
     python3 tests/v1_reflection_mobile.py "$SAKURA_BETA_DIST"
     for engine in chromium webkit; do
       SAKURA_TEST_ENGINE="$engine" python3 tests/beta242_reflection_view_browser.py "$SAKURA_BETA_DIST"
