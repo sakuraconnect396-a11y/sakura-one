@@ -33,7 +33,9 @@ def run(b,role):
   form.get_by_role('button',name='大会',exact=True).click();form.locator('[name=title]').fill('架空大会');form.locator('[name=start]').fill('2028-01-01')
   repeat=form.locator('[data-event-repeat186]');repeat.locator(':scope>summary').click()
   repeat.get_by_label('繰り返し',exact=True).select_option('weekly');repeat.get_by_label('繰り返し終了日').fill('2028-01-08')
-  expect(repeat.get_by_text('公表済みの祝日（1955〜2027年）だけを除外します。季節の行事は除外しません。')).to_be_visible()
+  guide='公表済みの祝日（1955〜2027年）だけを除外します。'
+  if '（更新249）' not in (ROOT/'index.html').read_text():guide+='季節の行事は除外しません。'
+  expect(repeat.get_by_text(guide,exact=True)).to_be_visible()
   form.get_by_role('button',name='公開する日を確認',exact=True).click()
   expect(form.get_by_text('2028年の祝日データは未掲載です。祝日を除く設定を外すか、正式発表後に確認してください。',exact=True)).to_be_visible()
   expect(form.locator('[name=title]')).to_have_value('架空大会')

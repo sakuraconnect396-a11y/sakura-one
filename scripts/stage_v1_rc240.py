@@ -16,7 +16,7 @@ def stage(source, destination, *, version=240):
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp) / 'candidate'
         work.mkdir()
-        if version not in (240,241,242,248):
+        if version not in (240,241,242,248,249):
             raise ValueError('Unsupported beta')
         manifest = f'v1_rc{version}.sha256'
         for line in (HERE/manifest).read_text().splitlines():
@@ -28,7 +28,9 @@ def stage(source, destination, *, version=240):
                 raise ValueError(f'Unreviewed asset: {name}')
             (work/name).write_bytes(content)
         expected = OUTPUT_HASH
-        if version == 248:
+        if version == 249:
+            expected = 'a1337066fcaf85ef847c4f886efbdf5977d5670b8377a93c52182a1dbbace84b'
+        elif version == 248:
             expected = '8c0676b635e9fe626c764c5b5654a2b35d3eb27ba4d918d9b3224cacc1063f55'
         elif version == 242:
             expected = 'a77048ec00f9df7dceeae5f616fdd568e2d8dba26529809e15141b57cfca22ae'
@@ -41,6 +43,6 @@ def stage(source, destination, *, version=240):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242'], ['--beta248']):
-        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242|--beta248]')
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242'], ['--beta248'], ['--beta249']):
+        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242|--beta248|--beta249]')
     stage(Path(sys.argv[1]), Path(sys.argv[2]), version=int(sys.argv[3][6:]) if len(sys.argv)>3 else 240)
