@@ -11,6 +11,9 @@ class API(SiteAPI):
   super().__init__(role);self.unconfigured=unconfigured
  def respond(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
+  if u.path=='/rest/v1/event_attendance' and self.role=='coach' and q.get('event_id',[''])[0].startswith('in.(') and not q.get('status'):
+   assert q['team_id']==['eq.fixture-team'] and q['athlete_id']==['eq.a']
+   return r.fulfill(json=[dict(team_id='fixture-team',event_id='race12',athlete_id='a',status='attending')] if 'race12' in q['event_id'][0][4:-1].split(',') else [])
   if u.path=='/rest/v1/practice_week_090' and self.role!='coach' and self.unconfigured:
    return r.fulfill(json=[])
   if u.path=='/rest/v1/team_events' and 'calendar_discipline' in q.get('select',[''])[0] and q.get('team_id')==['eq.fixture-team']:

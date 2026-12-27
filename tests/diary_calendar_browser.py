@@ -55,7 +55,12 @@ class DiaryCalendarAPI(TrainingApi):
             if self.role=='coach' and parse_qs(u.query).get('status')==['eq.attending']:
                 q=parse_qs(u.query);assert q.get('athlete_id') and q.get('team_id') and q.get('event_id',[""])[0].startswith('in.(')
                 return route.fulfill(json=[])
-            q=parse_qs(u.query);assert req.method=='GET' and q.get('event_id') and q.get('team_id')==['eq.fixture-team']
+            q=parse_qs(u.query)
+            if self.role=='coach' and q.get('event_id',[''])[0].startswith('in.('):
+                assert req.method=='GET' and q.get('team_id')==['eq.fixture-team'] and q.get('athlete_id') and q.get('order')==['event_id']
+                ids=q['event_id'][0][4:-1].split(',')
+                return route.fulfill(json=[dict(team_id='fixture-team',event_id='competition',athlete_id='a',status='attending')] if 'competition' in ids and q['athlete_id']==['eq.a'] else [])
+            assert req.method=='GET' and q.get('event_id') and q.get('team_id')==['eq.fixture-team']
             if self.role=='coach':assert 'athlete_id' not in q
             else:assert q.get('athlete_id') in (['eq.a'],['eq.sibling'])
             id=q['event_id'][0][3:]
@@ -104,7 +109,10 @@ def check_coach(b,root,beta):
     cell=cal.locator('[data-log-date="2026-12-11"]')
     expect(cell.locator('.bars98 i')).to_have_count(2)
     expect(cal.locator('.athlete-daily-list-v1 [data-day]')).to_have_count(31)
-    expect(cal.locator('.athlete-meets-v1').get_by_role('heading',name='大会予定（3件）')).to_be_visible()
+    if cal.locator('[data-coach-meet-status260]').count():
+        expect(cal.locator('.athlete-meets-v1').get_by_role('heading',name='大会予定（1件）')).to_be_visible()
+        expect(cal.locator('[data-meet-event="cross-month"],[data-meet-event="cancelled-race"]')).to_have_count(0)
+    else:expect(cal.locator('.athlete-meets-v1').get_by_role('heading',name='大会予定（3件）')).to_be_visible()
     assert cell.locator('.bars98 i').evaluate_all('nodes=>nodes[0].getBoundingClientRect().right<=nodes[1].getBoundingClientRect().left && nodes[0].getBoundingClientRect().top===nodes[1].getBoundingClientRect().top')
     expect(cell).to_have_attribute('aria-label',re.compile('ジョグ、ポイント練習'))
     cell.click()
