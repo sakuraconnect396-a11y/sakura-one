@@ -1,10 +1,11 @@
-"""Apply the review-only attendance overlay to the pinned local beta265 invite fixture."""
+"""Apply the review-only attendance overlay to the pinned local beta265/268 invite fixture."""
 from pathlib import Path
 from hashlib import sha256
 
 def apply(page):
     raw=page.read_bytes()
-    if sha256(raw).hexdigest()!='29d71f63e113b7898c809bfbd52c3d294c1e3b97f99a903ecab0d61fb87d3319':
+    joint=sha256(raw).hexdigest()=='97d1c7aa54f5b08ad2f44b5148220251dddcd89f43fc4c939b56ccc6a62613bc'
+    if not joint and sha256(raw).hexdigest()!='29d71f63e113b7898c809bfbd52c3d294c1e3b97f99a903ecab0d61fb87d3319':
         raise ValueError('Review beta and invitation changes first')
     html=raw.decode()
     def rep(old,new,n=1):
@@ -77,4 +78,26 @@ def apply(page):
      if(current()&&loadedYear!==null)message.textContent=total+'人の個人予定に保存しました。';
     });
    }""")
+    if joint:
+        rep('valid,syncKind,locations,athletes}) {','valid,syncKind,kind,locations,athletes}) {')
+        before(' return {sync,submit,enabled:()=>toggle.checked};',Path(__file__).with_name('joint_targets_268.js').read_text())
+        rep('people=rows;draw();ready=true;', '''people=rows;draw();ready=true;
+   if(wasJoint&&autoOpened&&previousSite){
+    const site=Array.from(body.querySelectorAll('fieldset:first-of-type input')).find(i=>i.value===previousSite);
+    if(site){site.checked=true;site.onchange()}
+   }''')
+        rep("el('summary','繰り返しを設定')","el('summary','今回のみ・毎週固定など')")
+        rep("['','繰り返さない'],['weekly','毎週']","['','今回のみ'],['weekly','毎週固定']")
+        before('  if(!confirm(data.title+',"""  const dates=targetDates(data);
+  if(!dates.length)return;
+  if(dates.length*selected.length>1000){feedback.textContent='期間または人数を分けてください。';return}
+  const period=dates.length===1?'':('毎週固定・全'+dates.length+'回（祝日・休業日を含む）'+dates[0]+'〜'+dates.at(-1)+' ／ ');""")
+        rep('if(!confirm(data.title+', 'if(!confirm(period+data.title+')
+        rep('const payload=selected.map(a=>({team_id:team','const payload=dates.flatMap(date=>selected.map(a=>({team_id:team')
+        rep('start_date:data.event_date,end_date:data.end_date,start_time:data.start_time','start_date:date,end_date:fixed.checked?date:data.end_date,start_time:data.start_time')
+        rep('goal:data.calendar_goal}));','goal:data.calendar_goal})));')
+        rep('athlete_schedule_entries?select=id,team_id,athlete_id','athlete_schedule_entries?select=id,team_id,athlete_id,start_date')
+        rep('if(!Array.isArray(result)||result.length!==selected.length||new Set(result.map(r=>r.athlete_id)).size!==selected.length||',"""const expected=new Set(payload.map(r=>JSON.stringify([r.athlete_id,r.start_date])));
+   if(!Array.isArray(result)||result.length!==payload.length||new Set(result.map(r=>r.id)).size!==payload.length||
+      result.some(r=>!expected.delete(JSON.stringify([r.athlete_id,r.start_date])))||""")
     page.write_text(html)

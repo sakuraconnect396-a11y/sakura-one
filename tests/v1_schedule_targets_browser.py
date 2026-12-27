@@ -7,7 +7,7 @@ from diary_calendar_browser import DiaryCalendarAPI,fixture
 root=Path(sys.argv[1])
 class Targets(DiaryCalendarAPI):
  def __init__(self,role):
-  super().__init__(role);self.posts=[];self.rows=[];self.lost=False
+  super().__init__(role);self.posts=[];self.personal_rows=[];self.lost=False
   self.athletes['fixture-team'].append(dict(id='h',name='架空高校',grade='高2',status='active'))
   self.athletes['fixture-team'][2]['grade']='小学3年生'
  def respond(self,r):
@@ -21,11 +21,11 @@ class Targets(DiaryCalendarAPI):
    if req.method=='POST':
     assert self.role=='coach'
     payload=req.post_data_json;self.posts.append(payload)
-    saved=[dict(x,id='test-'+x['athlete_id']) for x in payload]
-    self.rows+=saved
+    saved=[dict(x,id='test-'+x['athlete_id']+x['start_date']) for x in payload]
+    self.personal_rows+=saved
     if self.lost:return r.fulfill(status=503,json={})
     return r.fulfill(json=saved)
-   if req.method=='GET':return r.fulfill(json=self.rows)
+   if req.method=='GET':return r.fulfill(json=self.personal_rows)
   if u.path=='/rest/v1/team_events' and req.method=='POST':raise AssertionError('unexpected team broadcast')
   return super().respond(r)
 
@@ -45,7 +45,18 @@ def run(b,role):
   f.locator('[name=title]').fill('舞岡中合同練習')
   f.locator('[name=start]').fill('2026-12-18')
   t=f.locator('[data-schedule-targets]')
-  t.get_by_label('対象を指定',exact=False).check()
+  if 'function jointMode()' in (root/'index.html').read_text():
+   expect(t.get_by_text('合同練習の対象（複数選択）')).to_be_visible()
+   expect(f.locator('[data-event-repeat186]')).to_be_hidden()
+   expect(f.get_by_label('対象拠点',exact=True)).to_be_hidden()
+   expect(t.get_by_label('対象を指定',exact=False)).to_be_hidden()
+   f.get_by_label('合同練習',exact=True).uncheck()
+   expect(f.get_by_label('対象拠点',exact=True)).to_be_visible()
+   f.get_by_label('対象拠点',exact=True).select_option('横浜')
+   f.get_by_label('合同練習',exact=True).check()
+   expect(t.get_by_label('横浜',exact=True)).to_be_checked(timeout=10000)
+   t.get_by_label('横浜',exact=True).uncheck()
+  else:t.get_by_label('対象を指定',exact=False).check()
   expect(t.get_by_text('対象 0人')).to_be_visible(timeout=10000)
   return f,t
  f,t=start()
@@ -64,14 +75,31 @@ def run(b,role):
  f.locator('button.primary[type=submit]').last.click()
  expect(f).to_have_count(0,timeout=10000)
  assert len(api.posts)==1 and sorted(x['athlete_id'] for x in api.posts[0])==['c','h']
- assert all(x['team_id']=='fixture-team' and x['kind']=='other' and x['title']=='合同練習 ／ 舞岡中合同練習' for x in api.rows)
+ assert all(x['team_id']=='fixture-team' and x['kind']=='other' and x['title']=='合同練習 ／ 舞岡中合同練習' for x in api.personal_rows)
+ if 'function jointMode()' in (root/'index.html').read_text():
+  f,t=start();choose('横浜')
+  f.locator('[name=start]').fill('2027-01-09')
+  f.locator('[name=startTime]').fill('08:30')
+  f.locator('[name=endTime]').fill('12:30')
+  end=f.get_by_label('固定する最終日')
+  expect(end).to_be_hidden()
+  f.get_by_label('毎週固定',exact=True).check()
+  end.fill('2027-01-23')
+  expect(f.get_by_text('毎週土曜日・全3回',exact=False)).to_be_visible()
+  f.locator('button.primary[type=submit]').last.click()
+  expect(f).to_have_count(0)
+  assert len(api.posts)==2 and len(api.posts[-1])==6
+  assert {(x['athlete_id'],x['start_date']) for x in api.posts[-1]}=={(a,d) for a in ['a','h'] for d in ['2027-01-09','2027-01-16','2027-01-23']}
+  assert all(x['start_time']=='08:30' and x['end_time']=='12:30' and x['start_date']==x['end_date'] for x in api.posts[-1])
+  print('PASS weekly fixed 3 Saturdays x 2 athletes, exact time',flush=True)
+ before=len(api.posts)
  api.lost=True
  f,t=start();choose('高校生')
  f.locator('[name=title]').fill('別の予定')
  f.locator('button.primary[type=submit]').last.click()
  expect(f.get_by_text('再送せず',exact=False)).to_be_visible()
  expect(f.locator('button.primary[type=submit]').last).to_be_disabled()
- assert len(api.posts)==2
+ assert len(api.posts)==before+1
  print('PASS coach multi-site, grades, search, manual inclusion/exclusion, deduplication, scoped POST, lost ACK',flush=True);p.close()
 
 with sync_playwright() as pw:

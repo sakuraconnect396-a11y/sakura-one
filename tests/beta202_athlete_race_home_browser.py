@@ -92,6 +92,13 @@ def test(b):
  assert len(a.writes)==1 and a.writes[0]['title']=='架空大会の入力途中'
  # Existing calendar day survives selecting the same team again.
  cal.locator('[data-log-date=\"2026-12-22\"]').click()
+ # Since β253, a date tap is intentionally an editor-opening gesture.
+ # Close only that fresh, untouched form before testing the race chooser.
+ if forms.count():
+  expect(forms.get_by_label('開始日',exact=True)).to_have_value('2026-12-22')
+  forms.get_by_role('button',name='閉じる',exact=True).click()
+  expect(forms).to_have_count(0)
+ assert len(a.writes)==1
  home();race();picker.locator('[data-race-choice202]').last.click()
  expect(forms.get_by_label('開始日',exact=True)).to_have_value('2026-12-22')
  forms.get_by_role('button',name='閉じる',exact=True).click()

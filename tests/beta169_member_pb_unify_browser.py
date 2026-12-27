@@ -47,6 +47,12 @@ def run(b,role):
  expect(target.locator('.competitionEntry165')).to_have_count(1 if role=='athlete' else 0)
  p.locator('#homeTab45').click()
  p.locator('#familyQuickV1').get_by_role('button',name='自己ベストを入力' if role=='athlete' else 'お子さんの自己ベストを確認',exact=True).click()
+ # β236+ explicitly chooses the child when multiple linked children exist.
+ if role=='parent' and 'choice.dataset.parentChoice201' in (ROOT/'index.html').read_text():
+  picker=p.locator('[data-parent-home-picker201]');expect(picker).to_be_visible()
+  choices=picker.locator('[data-parent-choice201]');expect(choices).to_have_count(2)
+  choices.filter(has_text='架空のとても長いお子さんの名前').click()
+  expect(p.locator('#member22 select[data-child-team="fixture-team"]')).to_have_value('sibling')
  expect(p.locator('#manage45')).to_have_attribute('data-entry95','member-best')
  expect(target).to_have_js_property('open',True)
  expect(dev).to_have_js_property('open',False)
@@ -59,5 +65,6 @@ def run(b,role):
  assert not a.record_mutations;p.close();print('PASS unified member PB, goal entry, scoped child switch, home and logout',role,flush=True)
 if __name__=='__main__':
  with sync_playwright() as pw:
-  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium')
+  with (pw.webkit.launch() if engine=='webkit' else pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM'])) as b:
    for role in ('athlete','parent'):run(b,role)
