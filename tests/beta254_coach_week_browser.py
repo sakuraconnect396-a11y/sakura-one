@@ -43,11 +43,18 @@ def mount(b,role='coach',supported=True):
  a=API(role,supported);a.parent_shared=role=='parent';cal=fixture(p,a,ROOT,True);return p,a,cal
 def run(b):
  p,a,cal=mount(b);grid=cal.locator('.schedule-grid037')
- expect(grid.locator('[data-log-date="2026-12-06"] .siteDay105')).to_have_text('練習')
- expect(grid.locator('[data-log-date="2026-12-09"] .siteDay105')).to_have_text('練習')
+ site_labels=(ROOT/'index.html').read_text().find('calendarSiteLabels255Style')>=0
+ def assert_day(date,legacy):
+  day=grid.locator('[data-log-date="'+date+'"]')
+  if site_labels:
+   expect(day.locator('[data-preview-title251]')).to_contain_text('世田谷')
+   assert ('通う日' if legacy=='通う日' else '練習曜日')+' 世田谷' in day.get_attribute('aria-label')
+  else:expect(day.locator('.siteDay105')).to_have_text(legacy)
+ assert_day('2026-12-06','練習')
+ assert_day('2026-12-09','練習')
  cal.get_by_label('選手の表示').select_option('a')
  panel=cal.locator('[data-coach-week254]');expect(panel.locator('summary')).to_contain_text('週1・日')
- expect(grid.locator('[data-log-date="2026-12-06"] .siteDay105')).to_have_text('通う日')
+ assert_day('2026-12-06','通う日')
  expect(grid.locator('[data-log-date="2026-12-09"] .siteDay105')).to_have_count(0)
  listing=cal.locator('.athlete-daily-list-v1')
  expect(listing.locator('[data-day="2026-12-06"] [data-coach-practice-menu254="menu-sun"]')).to_be_visible()
@@ -63,7 +70,7 @@ def run(b):
  expect(panel.locator('summary')).to_contain_text('週1・水')
  expect(panel.get_by_role('status')).to_have_text('通う曜日を保存しました。')
  expect(grid.locator('[data-log-date="2026-12-06"] .siteDay105')).to_have_count(0)
- expect(grid.locator('[data-log-date="2026-12-09"] .siteDay105')).to_have_text('通う日')
+ assert_day('2026-12-09','通う日')
  expect(listing.locator('[data-day="2026-12-09"] [data-coach-practice-menu254="menu-wed"]')).to_be_visible()
  expect(listing.locator('[data-day="2026-12-06"] [data-coach-practice-menu254]')).to_have_count(0)
  expect(listing.locator('[data-day="2026-12-11"] [data-diary-calendar-entry]')).to_have_count(2)
@@ -72,8 +79,8 @@ def run(b):
  panel.get_by_label('日曜',exact=True).check();panel.get_by_label('水曜',exact=True).check()
  panel.get_by_role('button',name='通う曜日を保存').tap();expect(panel.locator('summary')).to_contain_text('フリー・日・水')
  assert a.plan['days']==9
- expect(grid.locator('[data-log-date="2026-12-06"] .siteDay105')).to_have_text('通う日')
- expect(grid.locator('[data-log-date="2026-12-09"] .siteDay105')).to_have_text('通う日')
+ assert_day('2026-12-06','通う日')
+ assert_day('2026-12-09','通う日')
  # Existing competition details remain.
  expect(grid.locator('[data-log-date="2026-12-12"] [data-preview-title251]')).to_be_visible()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
