@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only against local static test fixtures and disposable PG17 databases.
 set -euo pipefail
-snapshot=$(realpath "${1:?provide the local beta240, beta241, beta242, beta248, beta249, beta260, beta261, beta265, beta268 beta269 or beta272 static snapshot}")
+snapshot=$(realpath "${1:?provide the local beta240, beta241, beta242, beta248, beta249, beta260, beta261, beta265, beta268, beta269 or beta272 static snapshot}")
 pgbin=$(realpath "${2:?provide PostgreSQL 17 bin directory}")
 cd "$(dirname "$0")/.."
 export PATH="$pgbin:$PATH" PYTHONDONTWRITEBYTECODE=1
