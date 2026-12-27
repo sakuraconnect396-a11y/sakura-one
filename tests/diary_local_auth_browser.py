@@ -721,6 +721,9 @@ def run_browser(browser, base, *, exit_only=False, registration_only=False):
     weather = diary.get_by_role("group", name="天気")
     assert weather.evaluate("(el) => el.scrollWidth <= el.clientWidth")
     diary.get_by_role("button", name="晴れ", exact=True).tap()
+    advanced = creator.locator(".diary-environment-detail273")
+    if advanced.count() and not advanced.evaluate("el => el.open"):
+        advanced.locator("summary").click()
     diary.get_by_label("走路の種類").select_option("track")
     diary.get_by_label("気温（℃）").fill("-2.5")
     diary.get_by_label("湿度（％）").fill("0")
