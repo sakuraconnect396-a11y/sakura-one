@@ -11,10 +11,10 @@ const today=dateJST(Date.now());const first=plus(today,3),second=plus(today,4);
 let role='coach',child='demo-a',day=first,month=day.slice(0,7),generation=0,ctl=null,store=new Map();
 const clone=r=>structuredClone(r);
 function initial(){
- store=new Map([['demo-seed',{id:'demo-seed',team_id:team,athlete_id:'demo-a',athlete_name:'架空選手 A',options:[{start:first+'T18:00:00+09:00',end:first+'T19:00:00+09:00'},{start:second+'T17:30:00+09:00',end:second+'T18:30:00+09:00'}],location:'架空競技場',detail:'フォーム確認・個人練習（架空例）',state:'open',choice:null,starts_at:null,ends_at:null,revision:1}]]);
+ store=new Map([['demo-seed',{id:'demo-seed',team_id:team,athlete_id:'demo-a',athlete_name:'架空選手 A',options:[{start:first+'T17:30:00+09:00',end:first+'T19:00:00+09:00'}],location:'架空競技場',detail:'フォーム確認',state:'confirmed',choice:1,starts_at:first+'T17:30:00+09:00',ends_at:first+'T19:00:00+09:00',revision:1}]]);
 }
 initial();
-function canSee(r,who,selected){return who==='coach'||r.athlete_id===selected}
+function canSee(r,who){return who==='coach'}
 function answerRow(r,who){return {...clone(r),role:who}}
 function fail(message,code='22023'){const e=new Error(message);e.code=code;return e}
 function validOptions(options){
@@ -33,34 +33,29 @@ function confirmSlot(r,index){
  return {...r,choice:index,state:'confirmed',starts_at:option.start,ends_at:option.end};
 }
 async function mockCall(rpc,p,who,selected,gen){
- if(gen!==generation||p.p_team!==team)throw fail('操作できません','42501');
- if(rpc==='lesson_bookings_read_v1'){
+ if(who!=='coach'||gen!==generation||p.p_team!==team)throw fail('操作できません','42501');
+ if(rpc==='coach_lesson_bookings_read_v1'){
   return [...store.values()].filter(r=>canSee(r,who,selected)&&(!p.p_athlete||r.athlete_id===p.p_athlete)&&(
-   ['open','requested'].includes(r.state)||
    (r.state==='confirmed'?[{start:r.starts_at,end:r.ends_at}]:r.options)
     .some(o=>Date.parse(o.start)<Date.parse(p.p_to)&&Date.parse(o.end)>Date.parse(p.p_from)))).map(r=>answerRow(r,who));
  }
  let r=store.get(p.p_id);
- if(rpc==='lesson_booking_read_one_v1')return r&&canSee(r,who,selected)?answerRow(r,who):null;
- if(rpc!=='lesson_booking_write_v1')throw fail('未接続');
+ if(rpc==='coach_lesson_booking_read_one_v1')return r&&canSee(r,who,selected)?answerRow(r,who):null;
+ if(rpc!=='coach_lesson_booking_write_v1')throw fail('未接続');
  const action=p.p_action;
- if(['create','create_confirmed'].includes(action)){
+ if(action==='create_confirmed'){
   if(who!=='coach'||!athletes.some(a=>a.id===p.p_athlete))throw fail('操作できません','42501');
   const options=validOptions(p.p_options);
   if(r){if(r.athlete_id===p.p_athlete&&JSON.stringify(r.options)===JSON.stringify(options)&&r.location===(p.p_location||'')&&r.detail===(p.p_detail||''))return answerRow(r,who);throw fail('変更されています','40001')}
   r={id:p.p_id,team_id:team,athlete_id:p.p_athlete,athlete_name:athletes.find(a=>a.id===p.p_athlete).name,options,location:p.p_location||'',detail:p.p_detail||'',state:'open',choice:null,starts_at:null,ends_at:null,revision:1};
   if(action==='create_confirmed'){if(options.length!==1)throw fail('確定日時は1件');r=confirmSlot(r,1)}
  }else{
-  if(!r||!canSee(r,who,selected)||(action==='request'?who==='coach':who!=='coach'))throw fail('操作できません','42501');
+  if(!r||!canSee(r,who,selected))throw fail('操作できません','42501');
   if(r.revision!==p.p_revision||r.state==='cancelled')throw fail('変更されています','40001');
   r=clone(r);r.revision++;
-  if(action==='request'){
-   const o=r.options[p.p_choice-1];if(!['open','requested'].includes(r.state)||!o||Date.parse(o.start)<=Date.now())throw fail('候補を確認');
-   r.state='requested';r.choice=p.p_choice;
-  }else if(action==='confirm'){
-   if(r.state!=='requested'||r.choice!==p.p_choice)throw fail('希望日時を確認','40001');
-   r=confirmSlot(r,p.p_choice);
-  }else if(action==='offer'||action==='replace_confirmed'){
+  if(action==='replace_confirmed'){
+   const target=athletes.find(a=>a.id===p.p_athlete);if(!target)throw fail('対象選手を確認してください');
+   r.athlete_id=target.id;r.athlete_name=target.name;
    r.options=validOptions(p.p_options);r.location=p.p_location||'';r.detail=p.p_detail||'';r.choice=null;r.starts_at=null;r.ends_at=null;r.state='open';
    if(action==='replace_confirmed'){if(r.options.length!==1)throw fail('確定日時は1件');r=confirmSlot(r,1)}
   }else if(action==='cancel'){r.state='cancelled';r.starts_at=null;r.ends_at=null}
@@ -86,16 +81,11 @@ function render(){
 }
 function mount(){
  generation++;const gen=generation,who=role,selected=child;
- $('person-label').hidden=role==='coach';
- for(const b of $('roles').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.role===role));
- $('role-guide').textContent=role==='coach'?'日付をタップし、選手と候補日時を選んで登録します。':role==='athlete'?'自分の候補日時を選び、コーチの確定を待ちます。':'表示中のお子さんの希望日時を選び、コーチの確定を待ちます。';
  const root=document.createElement('section');$('lesson-mount').replaceChildren(root);
  ctl=mountPrivateLessonV1(root,{team,coach:role==='coach',athletes:role==='coach'?athletes:athletes.filter(a=>a.id===child),call:(rpc,p)=>mockCall(rpc,p,who,selected,gen),current:()=>generation===gen,calendar:()=>$('calendar'),daily:()=>$('lesson-daily')});
  render();
 }
 function move(n){const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month=d.toISOString().slice(0,7);day=month+'-01';render()}
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{day=today;month=day.slice(0,7);render()};
-for(const b of $('roles').querySelectorAll('button'))b.onclick=()=>{role=b.dataset.role;mount()};
-$('person').onchange=e=>{child=e.target.value;mount()};
-$('reset').onclick=()=>{if(confirm('確認用の操作内容を初期状態に戻しますか？')){initial();role='coach';child='demo-a';$('person').value=child;day=first;month=day.slice(0,7);mount()}};
+$('reset').onclick=()=>{if(confirm('確認用の操作内容を初期状態に戻しますか？')){initial();role='coach';child='demo-a';day=first;month=day.slice(0,7);mount()}};
 mount();

@@ -27,8 +27,8 @@ insert into auth.sessions(id,user_id) values ${[c,otherCoach,ath,otherAth,parent
 `;
 async function connect(){const p=new Client(config);await p.connect();return p}
 async function as(u,fn,role='authenticated',sid=session(u)){const p=await connect();try{await p.query('begin');await p.query('set local role '+role);await p.query("select set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claim.session_id',$2,true)",[u,sid]);const v=await fn(p);await p.query('commit');return v}catch(e){await p.query('rollback');throw e}finally{await p.end()}}
-const read=(u,team=t,child=null)=>as(u,async p=>(await p.query('select public.lesson_bookings_read_v1($1,$2,$3,$4) as v',[team,child,from,to])).rows[0].v);
-const write=(u,rid,action,{revision=null,athlete=null,options=null,location=null,detail=null,choice=null,team=t}={})=>as(u,async p=>(await p.query('select public.lesson_booking_write_v1($1,$2,$3,$4,$5,$6,$7,$8,$9) as v',[team,rid,action,revision,athlete,options?JSON.stringify(options):null,location,detail,choice])).rows[0].v);
+const read=(u,team=t,child=null)=>as(u,async p=>(await p.query('select public.coach_lesson_bookings_read_v1($1,$2,$3,$4) as v',[team,child,from,to])).rows[0].v);
+const write=(u,rid,action,{revision=null,athlete=null,options=null,location=null,detail=null,choice=null,team=t}={})=>as(u,async p=>(await p.query('select public.coach_lesson_booking_write_v1($1,$2,$3,$4,$5,$6,$7,$8,$9) as v',[team,rid,action,revision,athlete,options?JSON.stringify(options):null,location,detail,choice])).rows[0].v);
 const denied=(f,code)=>assert.rejects(f,e=>e.code===code);
 (async()=>{
  const p=await connect();
@@ -37,71 +37,37 @@ const denied=(f,code)=>assert.rejects(f,e=>e.code===code);
  await p.query(fixture);
  await p.query(fs.readFileSync(path.join(root,'drafts/private_lesson_booking_v1_review.sql'),'utf8'));
  const r1=id(71),r2=id(72),r3=id(73);
- let r=await write(c,r1,'create',{athlete:a,options:opts,location:'架空競技場',detail:'個人レッスン'});
- assert.equal(r.state,'open');assert.equal(r.revision,1);assert.equal(r.role,'coach');
- assert.equal((await write(c,r1,'create',{athlete:a,options:opts,location:'架空競技場',detail:'個人レッスン'})).revision,1);
- assert.equal((await read(ath))[0].role,'athlete');assert.equal((await read(parent))[0].role,'parent');
- for(const u of [otherAth,otherParent,unlinked,otherCoach])assert.deepEqual(await read(u),[]);
- await denied(()=>read(outsider),'42501');assert.equal(await as(otherParent,async x=>(await x.query('select public.lesson_booking_read_one_v1($1,$2) v',[t,r1])).rows[0].v),null);assert.equal((await as(parent,async x=>(await x.query('select public.lesson_booking_read_one_v1($1,$2) v',[t,r1])).rows[0].v)).id,r1);
- await denied(()=>as(ath,x=>x.query('select * from private.lesson_bookings_v1')),'42501');
- await denied(()=>as(ath,x=>x.query("select public.lesson_bookings_read_v1($1,null,'2027-04-01','2027-05-01')",[t]),'anon'),'42501');
- await denied(()=>as(ath,x=>x.query("select public.lesson_bookings_read_v1($1,null,'2027-04-01','2027-05-01')",[t]),'authenticated',id(9999)),'42501');
- await denied(()=>write(otherParent,r1,'request',{revision:1,choice:1}),'42501');await denied(()=>write(ath,r1,'confirm',{revision:1,choice:1}),'42501');
- r=await write(parent,r1,'request',{revision:1,choice:1});assert.equal(r.state,'requested');assert.equal(r.starts_at,null);
- await denied(()=>write(ath,r1,'request',{revision:1,choice:2}),'40001');
- // same coach overlaps a second athlete; confirmed transactions race.
- await write(c,r2,'create',{athlete:b,options:opts});await write(otherAth,r2,'request',{revision:1,choice:1});
- const results=await Promise.allSettled([write(c,r1,'confirm',{revision:2,choice:1}),write(c,r2,'confirm',{revision:2,choice:1})]);
- const success=results.filter(x=>x.status==='fulfilled'),fail=results.filter(x=>x.status==='rejected');
- assert.equal(success.length,1);assert.equal(fail.length,1);assert.equal(fail[0].reason.code,'23P01');assert.equal(success[0].value.state,'confirmed');
- assert.equal((await read(c)).filter(x=>x.state==='confirmed').length,1);
- const winning=success[0].value;
- const sameAthlete=winning.athlete_id;
- await denied(()=>write(otherCoach,r3,'create_confirmed',{athlete:sameAthlete,options:[opts[0]]}),'23P01');
- const adjacent=[{start:day1+'T19:00:00+09:00',end:day1+'T20:00:00+09:00'}];
- assert.equal((await write(c,r3,'create_confirmed',{athlete:a,options:adjacent})).state,'confirmed');
- await write(c,r3,'cancel',{revision:1});assert.equal((await read(c)).find(x=>x.id===r3).state,'cancelled');
- // A pending booking is not limited to the visible month, even after expiry.
- const future=id(78),soon=day(130),later=day(180);
- const futureOpts=[soon,later].map(d=>({start:d+'T14:30:00+09:00',end:d+'T15:30:00+09:00'}));
- const sees=async u=>(await read(u)).some(x=>x.id===future);
- await write(c,future,'create',{athlete:a,options:futureOpts});
- for(const user of [c,ath,parent])assert(await sees(user));
- for(const user of [otherCoach,otherParent,unlinked,otherAth])assert(!await sees(user));
- assert(!(await read(c,t,b)).some(x=>x.id===future));
- await write(ath,future,'request',{revision:1,choice:1});
- assert(await sees(c));
- const past=[{start:day(-3)+'T10:00:00+09:00',end:day(-3)+'T11:00:00+09:00'}];
- await p.query('update private.lesson_bookings_v1 set options=$1 where id=$2',[JSON.stringify(past),future]);
- await denied(()=>write(parent,future,'request',{revision:2,choice:1}),'22023');
- await denied(()=>write(c,future,'confirm',{revision:2,choice:1}),'22023');
- await denied(()=>write(c,future,'offer',{revision:2,options:past}),'22023');
- assert(await sees(c));
- const renewed=await write(c,future,'offer',{revision:2,options:futureOpts});
- assert.equal(renewed.state,'open');assert.equal(renewed.choice,null);
- await write(parent,future,'request',{revision:3,choice:2});
- await write(c,future,'confirm',{revision:4,choice:2});
- assert(!await sees(c));
- const matches=async d=>as(parent,async x=>(await x.query('select public.lesson_bookings_read_v1($1,$2,$3,$4) v',
-  [t,a,d+'T00:00:00+09:00',d+'T23:59:59+09:00'])).rows[0].v.some(row=>row.id===future));
- assert(!await matches(soon));assert(await matches(later));
- await write(c,future,'replace_confirmed',{revision:5,options:[futureOpts[0]]});
- assert(await matches(soon));assert(!await matches(later));
- await write(c,future,'cancel',{revision:6});
- console.log('PASS all-month scoped inbox, expiry, reoffer, chosen day only, change and cancel');
- // revoke a pending requester before coach confirmation.
- const r4=id(74);await write(c,r4,'create',{athlete:a,options:[opts[1]]});await write(parent,r4,'request',{revision:1,choice:1});
- // revoke parent role but leave link, then restore role and unlink.
- await p.query("delete from team_members where team_id=$1 and user_id=$2 and role='parent'",[t,parent]);
- await p.query("insert into team_members values ($1,$2,'athlete')",[t,parent]);
- assert.deepEqual(await read(parent),[]);
- await denied(()=>write(parent,r1,'request',{revision:2,choice:2}),'42501');await denied(()=>write(c,r4,'confirm',{revision:2,choice:1}),'40001');
- await p.query("delete from parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3",[t,a,parent]);
- await p.query("insert into team_members values ($1,$2,'parent')",[t,parent]);
- assert.deepEqual(await read(parent),[]);
- await p.query("update athletes set status='paused' where id=$1",[a]);assert.deepEqual(await read(ath),[]);
- const pausedRow=(await read(c)).find(x=>x.id===r1);assert(pausedRow);assert.equal((await write(c,r1,'cancel',{revision:pausedRow.revision})).state,'cancelled');
- await p.query("delete from auth.sessions where user_id=$1",[c]);await denied(()=>read(c),'42501');
- console.log('PASS isolated PG17: role/session/link/paused checks, direct access denied, stale revision, idempotence, concurrent coach overlap, other-coach same-athlete overlap, adjacent slot, cancel.');
+ const data={athlete:a,options:[opts[0]],location:'架空競技場',detail:'非公開'};
+ const create=(u,rid,fields=data)=>write(u,rid,'create_confirmed',fields);
+ const one=u=>as(u,async x=>(await x.query('select public.coach_lesson_booking_read_one_v1($1,$2) as v',[t,r1])).rows[0].v);
+ assert.equal((await create(c,r1)).revision,1);
+ assert.equal((await create(c,r1)).revision,1);
+ assert.equal((await one(c)).detail,data.detail);
+ assert.equal((await read(c)).length,1);
+ for(const u of [ath,parent,otherParent,otherAth,outsider,unlinked]){
+  await denied(()=>read(u),'42501');
+  await denied(()=>one(u),'42501');
+  await denied(()=>create(u,r2),'42501');
+  await denied(()=>write(u,r1,'cancel',{revision:1}),'42501');
+  await denied(()=>as(u,x=>x.query('select * from private.coach_lesson_bookings_v1')),'42501');
+ }
+ assert.deepEqual(await read(otherCoach),[]);
+ assert.equal(await one(otherCoach),null);
+ await denied(()=>write(otherCoach,r1,'cancel',{revision:1}),'42501');
+ await denied(()=>create(otherCoach,r2),'23P01');
+ await denied(()=>create(c,r2,{...data,athlete:b}),'23P01');
+ await denied(()=>write(c,r1,'replace_confirmed',{...data,athlete:id(999),revision:1}),'42501');
+ await write(c,r1,'replace_confirmed',{...data,athlete:b,options:[opts[1]],revision:1});
+ assert.equal((await one(c)).athlete_id,b);
+ assert.equal(Date.parse((await one(c)).starts_at),Date.parse(opts[1].start));
+ await denied(()=>write(c,r1,'cancel',{revision:1}),'40001');
+ assert.equal((await write(c,r1,'cancel',{revision:2})).state,'cancelled');
+ const result=await Promise.allSettled([create(c,r2),create(c,r3)]);
+ assert.equal(result.filter(q=>q.status==='fulfilled').length,1);
+ assert.equal(result.find(q=>q.status==='rejected').reason.code,'23P01');
+ await p.query("update public.team_members set role='parent' where user_id=$1",[c]);
+ await denied(()=>one(c),'42501');
+ await denied(()=>read(c),'42501');
+ console.log('PASS coach-only CRUD, linked family and other coach denial, revocation, concurrent overlap, stale revision and replay');
  }finally{await p.end()}
 })().catch(e=>{console.error(e);process.exitCode=1});

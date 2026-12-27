@@ -1,11 +1,8 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"><title>SAKURA ONE｜個人レッスン確認画面（架空データ）</title><link rel="stylesheet" href="./demo-private-lesson-v1.css"></head>
 <body><main>
-<header><img src="./sakura-one-logo-transparent.png" alt="SAKURA ONE"><span class="demo-badge">確認専用</span><h1>個人レッスンの予約</h1><p>カレンダーで、候補日時の提示から予約確定まで試せます。</p></header>
+<header><img src="./sakura-one-logo-transparent.png" alt="SAKURA ONE"><span class="demo-badge">確認専用</span><h1>個人レッスン予定メモ</h1><p>コーチ専用です。日付を選んで登録し、予定をタップして確認・編集できます。</p></header>
 <aside class="warning"><strong>実際の予約にはなりません</strong><p>すべて架空データです。個人情報は入力しないでください。ログイン、実DB、LINE、メール、決済には接続せず、再読み込みで試用内容が消えます。</p></aside>
-<section class="card"><h2>画面を切り替えて確認</h2><div id="roles" class="roles" role="group" aria-label="確認する役割"><button type="button" data-role="coach">コーチ</button><button type="button" data-role="athlete">選手</button><button type="button" data-role="parent">保護者</button></div>
-<label id="person-label" hidden>表示する架空選手<select id="person"><option value="demo-a">架空選手 A</option><option value="demo-b">架空選手 B</option></select></label>
-<p id="role-guide" role="status"></p><details><summary>試す手順</summary><ol><li>コーチ：日付をタップ → 個人レッスン登録 → 候補日時を提示。</li><li>選手または保護者：希望日時を1つ選択。</li><li>コーチ：希望日時で確定。選手・保護者画面でカレンダーの「個人レッスン」をタップして詳細を確認。</li></ol><p>最初から架空選手 A への候補日時を1件用意しています。</p></details></section>
 <section class="card"><h2>月間カレンダー</h2><div class="legend"><span class="holiday">祝日・休日</span><span class="sat">土曜</span><span class="sun">日曜</span><span class="confirmed">確定した個人レッスン</span></div><div class="month-nav"><button id="prev" type="button" aria-label="前月">‹ 前月</button><strong id="month-label" aria-live="polite"></strong><button id="next" type="button" aria-label="翌月">翌月 ›</button></div><button type="button" class="today" id="today">今日へ</button><div class="calendar-grid schedule-grid037" id="calendar" role="group" aria-label="個人レッスンカレンダー"></div><small>日付を選ぶと、その日の予定や登録画面を確認できます。</small></section>
 <section class="card" id="selection"><h2 id="selected-heading"></h2><p id="holiday-name" hidden></p><div id="lesson-mount"></div></section>
 <div id="lesson-daily"></div>

@@ -16,7 +16,7 @@ rep(" view.replaceChildren(controls,person.wrap,filter.wrap,nav,create,message,r
  let lessonController=null;
  const updateLesson=()=>lessonController?.update({month:plannerIso26(month).slice(0,7),day,athlete:person.select.value,annual,
   visible:!annual&&(coach||people.has(person.select.value))});
- if(base==='https://ueyiqauadzsghsvwchhj.supabase.co'){
+ if(coach&&base==='https://ueyiqauadzsghsvwchhj.supabase.co'){
   import('./private-lesson-booking-v1.mjs').then(({mountPrivateLessonV1})=>{
    if(!current())return;
    lessonController=mountPrivateLessonV1(lessonRoot,{team,coach,athletes,call:(rpc,payload)=>request('/rest/v1/rpc/'+rpc,{method:'POST',body:JSON.stringify(payload)}),current,calendar:()=>display,daily:()=>logMonthPanel});
@@ -26,7 +26,7 @@ rep(" view.replaceChildren(controls,person.wrap,filter.wrap,nav,create,message,r
  }""")
 rep("  restoreDiary89();display.replaceChildren();details.replaceChildren();meetOverview243.replaceChildren();","  restoreDiary89();display.replaceChildren();details.replaceChildren();meetOverview243.replaceChildren();\n  if(annual)updateLesson();")
 rep("  if(dayInfo245){const note=scheduleElement037('p',dayInfo245);note.className='calendar-public-detail245';details.append(note);}","""  if(dayInfo245){const note=scheduleElement037('p',dayInfo245);note.className='calendar-public-detail245';details.append(note);}
-  details.append(lessonRoot);updateLesson();""")
+  if(coach){details.append(lessonRoot);updateLesson();}""")
 rep("  paintMonthlyDiaryV1();jumpToDailyTodayV2();","  paintMonthlyDiaryV1();jumpToDailyTodayV2();lessonController?.mark();")
 rep('</style></head>','''</style><style id="privateLessonCandidateStyle">
 #cloud20 .private-lesson-panel-v1{border:1px solid #dbb4c5;background:#fff0f6;border-radius:12px;margin:8px 0;padding:10px;min-width:0;overflow-wrap:anywhere}
