@@ -1,10 +1,11 @@
-"""Apply the review-only attendance overlay to the pinned local beta265–272 invite fixture."""
+"""Apply the review-only attendance overlay to the pinned local beta265–289 invite fixture."""
 from pathlib import Path
 from hashlib import sha256
 
 def apply(page):
     raw=page.read_bytes()
-    linked=sha256(raw).hexdigest()=='0182caf88f22cd1dcf762f1267a39bac434f82429d1cc730937b3faaf4107f01' or sha256(raw).hexdigest()=='873868080b37ae826f1b4332e997a878ae3b892709381c2724119cc0bb18f7e4'
+    modern=sha256(raw).hexdigest()=="d9e58eba23f43953706aa1d713085655f383f32cf87a88851db0c52b3f68b7bc"
+    linked=modern or sha256(raw).hexdigest()=='0182caf88f22cd1dcf762f1267a39bac434f82429d1cc730937b3faaf4107f01' or sha256(raw).hexdigest()=='873868080b37ae826f1b4332e997a878ae3b892709381c2724119cc0bb18f7e4'
     joint=linked or sha256(raw).hexdigest()=='97d1c7aa54f5b08ad2f44b5148220251dddcd89f43fc4c939b56ccc6a62613bc'
     if not joint and sha256(raw).hexdigest()!='29d71f63e113b7898c809bfbd52c3d294c1e3b97f99a903ecab0d61fb87d3319':
         raise ValueError('Review beta and invitation changes first')
@@ -110,7 +111,17 @@ def apply(page):
         rep("message.textContent=total+'人の個人予定", "message.textContent=sessions?'合同練習 '+sessions+'回・各'+total+'人を参加予定にしました。':total+'人の個人予定")
         rep("feedback.textContent=sent?'保存結果", "feedback.textContent=wasJoint&&['PGRST202','42501','23505','22023'].includes(error?.code)?({PGRST202:'合同練習の出欠連携は未接続です。',42501:'所属と権限を再確認してください。',23505:'重複する日があります。全日程の登録を中止しました。',22023:'対象と日付を確認してください。'})[error.code]:sent?'保存結果")
         rep('}catch{\n   if(!valid())return;\n   feedback.textContent=wasJoint','}catch(error){\n   if(!valid())return;\n   feedback.textContent=wasJoint')
-        before('   rows=common.sort((a,b)=>Number(a.cancelled)',"""   // Never require a new schema for an ordinary calendar.
+        if modern:
+            before('async function practiceScope111(',Path(__file__).with_name('joint_scope_289.js').read_text())
+            before('   rows=common.sort((a,b)=>Number(a.cancelled)',"   await readJoint289(common.filter(e=>e.event_type==='practice'),()=>current()&&g===generation,team);if(!current()||g!==generation)return;")
+            before("   const parts=eventParts47(r.menu?'menu':r.kind,r.notes);"+chr(10)+"   if(!parentView||weekly.participating",Path(__file__).with_name('joint_editor_289.js').read_text())
+            rep("if(!r.menu)card.append(scheduleButton037('一括編集", "if(!r.menu&&!r.joint_ids_v1)card.append(scheduleButton037('一括編集")
+            before(' const days=[];'+chr(10)+' for(const e of events){',' await readJoint289(events,current,team);')
+            rep("const rows=(await request('/rest/v1/event_attendance?'+new URLSearchParams({","const rows=(await jointAnswers289(await request('/rest/v1/event_attendance?'+new URLSearchParams({")
+            rep("}))).filter(a=>a.team_events.event_type", "})),current,team)).filter(a=>a.team_events.event_type")
+            before('   profile=policy;week=profile?.plan||null;', '   await jointAnswers289(attendance,valid,team);if(!valid())return;')
+        else:
+            before('   rows=common.sort((a,b)=>Number(a.cancelled)',"""   // Never require a new schema for an ordinary calendar.
    const joint=common.filter(e=>e.event_type==='practice'&&!e.calendar_location_id&&isJoint107(e.title));
    for(let i=0;i<joint.length;i+=50){
     const batch=joint.slice(i,i+50),ids=batch.map(e=>e.id);
@@ -134,4 +145,11 @@ def apply(page):
         rep("offDay:e.event_type==='practice'&&excluded.has", "offDay:e.event_type==='practice'&&!isJoint107(e.title)&&excluded.has")
         rep("if(['practice','makeup'].includes(e.event_type)&&e.event_date>=", "if(!(isJoint107(e.title)&&!e.calendar_location_id)&&['practice','makeup'].includes(e.event_type)&&e.event_date>=")
         rep("if(!r.common||r.menu||r.kind!=='practice'||r.cancelled||!r.attendance_required||r.start_date!==date", "if(r.joint_ids_v1!=null||!r.common||r.menu||r.kind!=='practice'||r.cancelled||!r.attendance_required||r.start_date!==date")
+    if modern:
+        anchor="  }else if(!card.querySelector('.break100'))card.hidden=true;"
+        rep(anchor,anchor+chr(10)+Path(__file__).with_name('joint_parent_289.js').read_text())
+        rep("if(!r.menu&&!r.readOnly&&!r.cancelled&&(coach?", "if(!r.joint_ids_v1&&!r.menu&&!r.readOnly&&!r.cancelled&&(coach?")
+
+        rep('if(!e.calendar_location_id&&isJoint107(e.title)&&key)return true;', 'if(!e.calendar_location_id&&isJoint107(e.title)&&key)return false;')
+        rep('coach&&!athlete||r.joint_ids_v1.includes(athlete)','coach&&!athlete&&r.joint_ids_v1.length||r.joint_ids_v1.includes(athlete)')
     page.write_text(html)
