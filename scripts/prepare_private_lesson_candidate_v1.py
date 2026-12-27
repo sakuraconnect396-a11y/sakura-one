@@ -45,6 +45,7 @@ rep('</style></head>','''</style><style id="privateLessonCandidateStyle">
 #cloud20 [data-lesson-state-v1=confirmed]{color:#176547}
 #cloud20 [data-lesson-state-v1=cancelled]{color:#66505b}
 #cloud20 .schedule-grid037 [data-lesson-marker-v1]{display:block;background:#e0f0e8;color:#176547;border-radius:4px;font-size:.72rem;font-weight:800;overflow-wrap:anywhere}
+#cloud20 .lesson-start-v1{display:block;letter-spacing:-.04em;overflow-wrap:anywhere}
 </style></head>''')
 p.write_text(h)
 shutil.copyfile(root/'private-lesson-booking-v1.mjs',dist/'private-lesson-booking-v1.mjs')

@@ -21,21 +21,24 @@ function validOptions(options){
  if(!Array.isArray(options)||!options.length||options.length>8)throw fail('候補日時を確認してください');
  const result=options.map(o=>{
   const s=Date.parse(o.start),e=Date.parse(o.end);
-  if(!Number.isFinite(s)||!Number.isFinite(e)||s<Date.now()||e<=s||e-s>12*3600000||dateJST(s)!==dateJST(e))throw fail('日時を確認してください');
+  if(!Number.isFinite(s)||!Number.isFinite(e)||s<=Date.now()||e<=s||e-s>12*3600000||dateJST(s)!==dateJST(e))throw fail('日時を確認してください');
   return {start:o.start,end:o.end};
  });
  if(new Set(result.map(o=>o.start+'|'+o.end)).size!==result.length)throw fail('候補が重複しています');
  return result;
 }
 function confirmSlot(r,index){
- const option=r.options[index-1];if(!option||Date.parse(option.start)<Date.now())throw fail('日時を確認してください');
+ const option=r.options[index-1];if(!option||Date.parse(option.start)<=Date.now())throw fail('日時を確認してください');
  for(const other of store.values())if(other.id!==r.id&&other.state==='confirmed'&&Date.parse(other.starts_at)<Date.parse(option.end)&&Date.parse(other.ends_at)>Date.parse(option.start))throw fail('重複日時があります','23P01');
  return {...r,choice:index,state:'confirmed',starts_at:option.start,ends_at:option.end};
 }
 async function mockCall(rpc,p,who,selected,gen){
  if(gen!==generation||p.p_team!==team)throw fail('操作できません','42501');
  if(rpc==='lesson_bookings_read_v1'){
-  return [...store.values()].filter(r=>canSee(r,who,selected)&&(!p.p_athlete||r.athlete_id===p.p_athlete)&&r.options.some(o=>Date.parse(o.start)<Date.parse(p.p_to)&&Date.parse(o.end)>Date.parse(p.p_from))).map(r=>answerRow(r,who));
+  return [...store.values()].filter(r=>canSee(r,who,selected)&&(!p.p_athlete||r.athlete_id===p.p_athlete)&&(
+   ['open','requested'].includes(r.state)||
+   (r.state==='confirmed'?[{start:r.starts_at,end:r.ends_at}]:r.options)
+    .some(o=>Date.parse(o.start)<Date.parse(p.p_to)&&Date.parse(o.end)>Date.parse(p.p_from)))).map(r=>answerRow(r,who));
  }
  let r=store.get(p.p_id);
  if(rpc==='lesson_booking_read_one_v1')return r&&canSee(r,who,selected)?answerRow(r,who):null;
@@ -52,7 +55,7 @@ async function mockCall(rpc,p,who,selected,gen){
   if(r.revision!==p.p_revision||r.state==='cancelled')throw fail('変更されています','40001');
   r=clone(r);r.revision++;
   if(action==='request'){
-   const o=r.options[p.p_choice-1];if(!['open','requested'].includes(r.state)||!o||Date.parse(o.start)<Date.now())throw fail('候補を確認');
+   const o=r.options[p.p_choice-1];if(!['open','requested'].includes(r.state)||!o||Date.parse(o.start)<=Date.now())throw fail('候補を確認');
    r.state='requested';r.choice=p.p_choice;
   }else if(action==='confirm'){
    if(r.state!=='requested'||r.choice!==p.p_choice)throw fail('希望日時を確認','40001');
@@ -73,8 +76,6 @@ function drawGrid(){
   const n=new Date(key+'T00:00:00Z').getUTCDay(),b=document.createElement('button');b.type='button';b.dataset.logDate=key;b.textContent=Number(key.slice(-2));b.setAttribute('aria-pressed',String(key===day));b.setAttribute('aria-label',key+(holidayNames.get(key)?' '+holidayNames.get(key):''));b.dataset.sat=String(n===6);b.dataset.sun=String(n===0);
   if(key===today)b.setAttribute('aria-current','date');
   if(holidayNames.has(key)){b.dataset.holiday='true';const label=document.createElement('small');label.textContent=holidayNames.get(key);b.append(label)}
-  const rs=[...store.values()].filter(r=>canSee(r,role,child)&&r.state==='confirmed'&&dateJST(r.starts_at)===key);
-  if(rs.length===1){const time=document.createElement('small');time.className='confirmed';time.textContent=new Date(Date.parse(rs[0].starts_at)+9*3600000).toISOString().slice(11,16);b.append(time)}
   b.addEventListener('click',()=>{day=key;render();$('selection').scrollIntoView({block:'start',behavior:'smooth'})});grid.append(b);
  }
 }

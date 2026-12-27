@@ -55,7 +55,7 @@ $$;
 -- Explicit, bounded, canonical timestamps. Japan display uses Asia/Tokyo;
 -- offsets are mandatory so cross-device timezone differences cannot change slots.
 create function private.lesson_options_v1(p jsonb) returns jsonb
-language plpgsql stable set search_path='' as $$
+language plpgsql volatile set search_path='' as $$
 declare x jsonb;s timestamptz;e timestamptz;outv jsonb:='[]'::jsonb;
 begin
  if p is null or jsonb_typeof(p)<>'array' or jsonb_array_length(p) not between 1 and 8 then raise exception '候補日時は1〜8件です' using errcode='22023';end if;
@@ -63,7 +63,7 @@ begin
   if jsonb_typeof(x)<>'object' or coalesce(x->>'start','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$'
    or coalesce(x->>'end','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$' then raise exception '日時の形式を確認してください' using errcode='22023';end if;
   s:=(x->>'start')::timestamptz;e:=(x->>'end')::timestamptz;
-  if not isfinite(s) or not isfinite(e) or e<=s or e-s>interval '12 hours' or s<now()-interval '1 day' or s>now()+interval '2 years'
+  if not isfinite(s) or not isfinite(e) or e<=s or e-s>interval '12 hours' or s<=clock_timestamp() or s>now()+interval '2 years'
    or (s at time zone 'Asia/Tokyo')::date<>(e at time zone 'Asia/Tokyo')::date then raise exception '同じ日の開始・終了日時を確認してください' using errcode='22023';end if;
   if exists(select 1 from jsonb_array_elements(outv) y where (y.value->>'start')::timestamptz=s and (y.value->>'end')::timestamptz=e) then raise exception '候補日時が重複しています' using errcode='22023';end if;
   outv:=outv||jsonb_build_array(jsonb_build_object('start',s,'end',e));
@@ -91,7 +91,12 @@ begin
   from private.lesson_bookings_v1 r
   where r.team_id=p_team and (p_athlete is null or r.athlete_id=p_athlete)
    and private.lesson_scope_v1(r.team_id,r.athlete_id,r.coach_id,u) is not null
-   and exists(select 1 from jsonb_array_elements(r.options) o where (o.value->>'start')::timestamptz<p_to and (o.value->>'end')::timestamptz>p_from)
+   -- Keep the team, role and child checks above for every state.
+   and (r.state in ('open','requested')
+     or (r.state='confirmed' and r.starts_at<p_to and r.ends_at>p_from)
+     or (r.state='cancelled' and exists(
+       select 1 from jsonb_array_elements(r.options) o
+       where (o.value->>'start')::timestamptz<p_to and (o.value->>'end')::timestamptz>p_from)))
   order by r.created_at,r.id limit 501
  ) q;
  if n>500 then raise exception '対象が多すぎます。期間を短くしてください' using errcode='22023';end if;
@@ -186,7 +191,7 @@ begin
  end if;
  if next_state in ('confirmed','requested') then
   st:=(opts->(idx-1)->>'start')::timestamptz;en:=(opts->(idx-1)->>'end')::timestamptz;
-  if st<now() then raise exception '過去の日時は選択できません' using errcode='22023';end if;
+  if st<=clock_timestamp() then raise exception '過去の日時は選択できません' using errcode='22023';end if;
   if next_state='confirmed' and exists(select 1 from private.lesson_bookings_v1 q
    where q.id<>p_id and q.state='confirmed' and (q.coach_id=r.coach_id or q.athlete_id=r.athlete_id)
     and q.starts_at<en and q.ends_at>st) then raise exception '同じ時間帯に個人レッスンがあります。別の日時を選んでください' using errcode='23P01';end if;

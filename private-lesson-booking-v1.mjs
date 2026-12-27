@@ -7,7 +7,10 @@ const jstDate=x=>{const d=new Date(x);if(!Number.isFinite(+d))return '';return n
 const jstTime=x=>{const d=new Date(x);return Number.isFinite(+d)?new Date(+d+9*3600000).toISOString().slice(11,16):''};
 const slotText=o=>fmt.format(new Date(o.start))+'〜'+jstTime(o.end);
 const range=month=>{const a=month+'-01',d=new Date(a+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);return [a+'T00:00:00+09:00',d.toISOString().slice(0,10)+'T00:00:00+09:00']};
-const statusNames={open:'日時候補あり',requested:'コーチの確定待ち',confirmed:'予約確定',cancelled:'取消済み'};
+const statusNames={open:'希望日時の未回答',requested:'コーチの承認待ち',confirmed:'予約確定',cancelled:'取消済み'};
+const pending=r=>r.state==='open'||r.state==='requested';
+const expired=o=>Date.parse(o.start)<=Date.now();
+const times=r=>r.options.filter(o=>!expired(o)).map(o=>Date.parse(o.start));
 const validId=v=>typeof v==='string'&&/^[a-z0-9-]{1,80}$/i.test(v);
 const okRow=r=>r&&validId(r.id)&&validId(r.athlete_id)&&['coach','athlete','parent'].includes(r.role)&&Object.hasOwn(statusNames,r.state)&&Number.isSafeInteger(r.revision)&&Array.isArray(r.options)&&r.options.length>0&&r.options.length<=8&&r.options.every(o=>Number.isFinite(Date.parse(o.start))&&Number.isFinite(Date.parse(o.end))&&Date.parse(o.start)<Date.parse(o.end))&&(r.choice===null||Number.isInteger(r.choice)&&r.choice>=1&&r.choice<=r.options.length)&&(['confirmed','requested'].includes(r.state)?r.choice!==null:true)&&(r.state!=='confirmed'||Number.isFinite(Date.parse(r.starts_at))&&Number.isFinite(Date.parse(r.ends_at))&&Date.parse(r.starts_at)<Date.parse(r.ends_at));
 export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,calendar}){
@@ -16,22 +19,23 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
  const actions=el('div',undefined,'lesson-actions-v1'),editor=el('div'),list=el('div');
  root.className='private-lesson-panel-v1';root.hidden=true;root.replaceChildren(heading,el('small','個人レッスンは拠点別の練習予定とは別です。'),msg,actions,editor,list);
  let scope=null,ready=false,seq=0,busy=false,rows=[],draft=null,key='';
+ let expiryTimer;
  let pendingWrite=null,resultMessage='',missing=false;
  function allowed(r){return r.team_id===team&&athletes.some(x=>x.id===r.athlete_id)&&(!scope.athlete||scope.athlete===r.athlete_id)&&(coach?r.role==='coach':r.role!=='coach')}
  function setMessage(s){msg.textContent=s}
  function clearMarkers(){
   for(const b of calendar().querySelectorAll('[data-log-date]')){
    b.querySelector('[data-lesson-marker-v1]')?.remove();
-   const label=b.getAttribute('aria-label')||'';b.setAttribute('aria-label',label.replace(/ ／ 個人レッスン \d+件$/,''));
+   const label=b.getAttribute('aria-label')||'';b.setAttribute('aria-label',label.replace(/ ／ 個人レッスン [0-9:、]+$/,''));
   }
  }
  function mark(){
   clearMarkers();if(!active()||!ready||scope.annual||!scope.visible)return;
-  const dates=new Map();for(const r of rows)if(r.state==='confirmed'){const d=jstDate(r.starts_at);dates.set(d,(dates.get(d)||0)+1)}
+  const dates=new Map();for(const r of rows)if(r.state==='confirmed'){const d=jstDate(r.starts_at);if(!dates.has(d))dates.set(d,[]);dates.get(d).push(jstTime(r.starts_at))}
   for(const b of calendar().querySelectorAll('[data-log-date]')){
-   const count=dates.get(b.dataset.logDate);if(!count)continue;
-   const tag=el('small','個別'+(count>1?count:''));tag.dataset.lessonMarkerV1='';tag.setAttribute('aria-hidden','true');b.append(tag);
-   b.setAttribute('aria-label',(b.getAttribute('aria-label')||b.dataset.logDate)+' ／ 個人レッスン '+count+'件');
+   const slots=dates.get(b.dataset.logDate);if(!slots)continue;slots.sort();
+   const tag=el('small','個別');for(const time of slots)tag.append(el('span',time,'lesson-start-v1'));tag.dataset.lessonMarkerV1='';tag.setAttribute('aria-hidden','true');b.append(tag);
+   b.setAttribute('aria-label',(b.getAttribute('aria-label')||b.dataset.logDate)+' ／ 個人レッスン '+slots.join('、'));
   }
  }
  function closeEditor(){draft=null;editor.replaceChildren()}
@@ -52,7 +56,7 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
    const f={d:d.i,s:s.i,e:e.i,box};fields.push(f);
    const time=el('div',undefined,'lesson-time-v1');time.append(s.w,e.w);box.append(d.w,time,button('候補を削除',()=>{if(fields.length>1){fields.splice(fields.indexOf(f),1);box.remove()}}));candidates.append(box);
   }
-  if(existing){if(existing.state==='confirmed')add(existing.options[existing.choice-1]);else existing.options.forEach(add)}else add();
+  if(existing){if(existing.state==='confirmed')add(existing.options[existing.choice-1]);else {const future=existing.options.filter(o=>!expired(o));if(future.length)future.forEach(add);else add()}}else add();
   group.append(candidates,button('候補日時を追加',()=>add()));
   const offer=button(existing?'候補を出し直す':'候補日時を提示する',()=>submit(false),'primary');
   const direct=button('この日時で直接確定',()=>submit(true));
@@ -65,6 +69,7 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
    if(confirm&&fields.length!==1){setMessage('直接確定する場合は日時を1件にしてください。');return}
    const options=fields.map(f=>({start:f.d.value+'T'+f.s.value+':00+09:00',end:f.d.value+'T'+f.e.value+':00+09:00'}));
    if(options.some(o=>!Number.isFinite(Date.parse(o.start))||Date.parse(o.end)<=Date.parse(o.start))){setMessage('開始・終了時刻を確認してください。');return}
+   if(options.some(expired)){setMessage('開始時刻を過ぎた候補があります。これからの日時を選んでください。');return}
    const action=existing?(confirm?'replace_confirmed':'offer'):(confirm?'create_confirmed':'create');
    if(existing?.state==='confirmed'&&!window.confirm(confirm?'確定済みの日時を変更しますか？':'現在の確定を取り消し、候補を提示し直しますか？'))return;
    void mutate({p_id:draft.id,p_action:action,p_revision:existing?.revision??null,p_athlete:child.value,p_options:options,p_location:loc.i.value,p_detail:body.value},true);
@@ -72,6 +77,7 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
   editor.scrollIntoView({block:'nearest'});
  }
  function render(){
+  clearTimeout(expiryTimer);
   actions.replaceChildren();list.replaceChildren();
   if(!active()){root.hidden=true;return}
   const refresh=button('再読み込み',()=>void reload(true));refresh.disabled=busy;actions.append(refresh);
@@ -79,14 +85,24 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
   if(draft)draft.group.disabled=busy||Boolean(pendingWrite);
   if(coach){const create=button('この日に個人レッスンを登録',()=>newEditor(), 'primary');create.disabled=busy||Boolean(pendingWrite);actions.append(create)}
   if(pendingWrite){const retry=button('登録状況を確認する',()=>void reload(true));retry.disabled=busy||pendingWrite.athlete!==scope.athlete;actions.append(retry);setMessage(busy?'保存中…':pendingWrite.athlete!==scope.athlete?'元の選手表示に戻って、登録状況を確認してください。':'結果を確認できていません。再送せず、登録状況を確認してください。')}
-  const dayRows=rows.filter(r=>r.state==='confirmed'&&jstDate(r.starts_at)===scope.day);
+  const waiting=rows.filter(pending).sort((a,b)=>Math.min(...times(a))-Math.min(...times(b)));
+  const next=Math.min(...waiting.flatMap(times));
+  if(Number.isFinite(next))expiryTimer=setTimeout(()=>{
+   if(active()&&ready)render();
+  },Math.min(2147483647,Math.max(1,next-Date.now())));
+  const confirmed=rows.filter(r=>r.state==='confirmed').sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
+  list.append(el('h5','日程調整中'));
+  if(!waiting.length)list.append(el('p','調整中の個人レッスンはありません。'));
+  for(const r of waiting)list.append(card(r));
   list.append(el('h5',scope.day+' の確定予定'));
-  if(!dayRows.length)list.append(el('p','個人レッスンの確定予定はありません。'));
-  for(const r of dayRows)list.append(card(r));
-  list.append(el('h5','今月の個人レッスン・日程調整'));
-  const rest=rows.filter(r=>!dayRows.includes(r));
-  if(!rest.length)list.append(el('p','他の個人レッスンはありません。'));
-  for(const r of rest)list.append(card(r));
+  if(!confirmed.some(r=>jstDate(r.starts_at)===scope.day))list.append(el('p','個人レッスンの確定予定はありません。'));
+  for(const r of confirmed)if(jstDate(r.starts_at)===scope.day)list.append(card(r));
+  const others=confirmed.filter(r=>jstDate(r.starts_at)!==scope.day);
+  if(others.length)list.append(el('h5','今月のその他の確定予定'));
+  for(const r of others)list.append(card(r));
+  const cancelled=rows.filter(r=>r.state==='cancelled');
+  if(cancelled.length)list.append(el('h5','今月の取消'));
+  for(const r of cancelled)list.append(card(r));
   mark();
  }
  function card(r){
@@ -94,20 +110,33 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
   x.dataset.lessonIdV1=r.id;x.append(el('strong',r.athlete_name+' ／ 個人レッスン'),tag);
   if(r.location)x.append(el('p','場所：'+r.location));if(r.detail)x.append(el('p',r.detail));
   const locked=busy||Boolean(pendingWrite);
+  const stale=r.state==='requested'&&expired(r.options[r.choice-1]);
+  const exhausted=pending(r)&&!times(r).length;
+  if(exhausted||stale){
+   tag.textContent=exhausted?'全候補が期限切れ':'希望日時が期限切れ';
+   x.append(el('p',coach?'候補を再提示してください。':exhausted?'コーチからの再提示をお待ちください。':'別の候補を選んでください。'));
+  }
+  function choose(action,index){
+   if(!x.isConnected||expired(r.options[index-1])){render();return}
+   void mutate({p_id:r.id,p_action:action,p_revision:r.revision,p_choice:index});
+  }
   if(r.state==='confirmed')x.append(el('p',slotText({start:r.starts_at,end:r.ends_at})));
-  else if(r.state!=='cancelled')for(const [i,o] of r.options.entries()){
+  else if(r.state==='cancelled'){
+   for(const o of r.choice?[r.options[r.choice-1]]:r.options)x.append(el('p',slotText(o)));
+  }else for(const [i,o] of r.options.entries()){
    const line=el('div',slotText(o), 'lesson-option-v1');
+   if(expired(o))line.append(el('b','期限切れ'));
    if(r.choice===i+1)line.append(el('b','希望日時'));
    if(!coach&&['open','requested'].includes(r.state)){
-    const b=button('この日時を希望',()=>void mutate({p_id:r.id,p_action:'request',p_revision:r.revision,p_choice:i+1}));b.disabled=locked||r.choice===i+1;line.append(b);
+    const b=button('この日時を希望',()=>choose('request',i+1));b.disabled=locked||expired(o)||r.choice===i+1;line.append(b);
    }
    x.append(line);
   }
   if(coach&&r.state==='requested'){
-   const b=button('希望日時で確定する',()=>void mutate({p_id:r.id,p_action:'confirm',p_revision:r.revision,p_choice:r.choice}),'primary');b.disabled=locked;x.append(b);
+   const b=button('希望日時で確定する',()=>choose('confirm',r.choice),'primary');b.disabled=locked||stale;x.append(b);
   }
   if(coach&&r.state!=='cancelled'){
-   const edit=button('変更する',()=>newEditor(r)),cancel=button('取り消す',()=>{if(window.confirm('この個人レッスンを取り消しますか？'))void mutate({p_id:r.id,p_action:'cancel',p_revision:r.revision})});edit.disabled=cancel.disabled=locked;x.append(edit,cancel);
+   const edit=button(exhausted||stale?'候補を再提示する':'変更する',()=>newEditor(r)),cancel=button('取り消す',()=>{if(window.confirm('この個人レッスンを取り消しますか？'))void mutate({p_id:r.id,p_action:'cancel',p_revision:r.revision})});edit.disabled=cancel.disabled=locked;x.append(edit,cancel);
   }
   return x;
  }
@@ -161,14 +190,15 @@ export function mountPrivateLessonV1(root,{team,coach,athletes,call,current,cale
   }
  }
  function update(next){
+  clearTimeout(expiryTimer);
   if(!current()){root.hidden=true;rows=[];closeEditor();return}
   const nextKey=JSON.stringify([next.month,next.athlete,next.visible,next.annual]);
   const identityChanged=scope&&scope.athlete!==next.athlete;
+  if(identityChanged)closeEditor();
   scope=next;
   if(!next.visible||next.annual||missing){++seq;key='';ready=false;rows=[];root.hidden=true;clearMarkers();return}
   root.hidden=false;
   if(key!==nextKey){
-   if(identityChanged){closeEditor()}
    // A pending write is not forgotten when changing months or children.
    key=nextKey;void reload();
   }else if(ready)render();

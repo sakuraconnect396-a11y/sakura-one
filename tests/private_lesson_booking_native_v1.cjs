@@ -61,6 +61,34 @@ const denied=(f,code)=>assert.rejects(f,e=>e.code===code);
  const adjacent=[{start:day1+'T19:00:00+09:00',end:day1+'T20:00:00+09:00'}];
  assert.equal((await write(c,r3,'create_confirmed',{athlete:a,options:adjacent})).state,'confirmed');
  await write(c,r3,'cancel',{revision:1});assert.equal((await read(c)).find(x=>x.id===r3).state,'cancelled');
+ // A pending booking is not limited to the visible month, even after expiry.
+ const future=id(78),soon=day(130),later=day(180);
+ const futureOpts=[soon,later].map(d=>({start:d+'T14:30:00+09:00',end:d+'T15:30:00+09:00'}));
+ const sees=async u=>(await read(u)).some(x=>x.id===future);
+ await write(c,future,'create',{athlete:a,options:futureOpts});
+ for(const user of [c,ath,parent])assert(await sees(user));
+ for(const user of [otherCoach,otherParent,unlinked,otherAth])assert(!await sees(user));
+ assert(!(await read(c,t,b)).some(x=>x.id===future));
+ await write(ath,future,'request',{revision:1,choice:1});
+ assert(await sees(c));
+ const past=[{start:day(-3)+'T10:00:00+09:00',end:day(-3)+'T11:00:00+09:00'}];
+ await p.query('update private.lesson_bookings_v1 set options=$1 where id=$2',[JSON.stringify(past),future]);
+ await denied(()=>write(parent,future,'request',{revision:2,choice:1}),'22023');
+ await denied(()=>write(c,future,'confirm',{revision:2,choice:1}),'22023');
+ await denied(()=>write(c,future,'offer',{revision:2,options:past}),'22023');
+ assert(await sees(c));
+ const renewed=await write(c,future,'offer',{revision:2,options:futureOpts});
+ assert.equal(renewed.state,'open');assert.equal(renewed.choice,null);
+ await write(parent,future,'request',{revision:3,choice:2});
+ await write(c,future,'confirm',{revision:4,choice:2});
+ assert(!await sees(c));
+ const matches=async d=>as(parent,async x=>(await x.query('select public.lesson_bookings_read_v1($1,$2,$3,$4) v',
+  [t,a,d+'T00:00:00+09:00',d+'T23:59:59+09:00'])).rows[0].v.some(row=>row.id===future));
+ assert(!await matches(soon));assert(await matches(later));
+ await write(c,future,'replace_confirmed',{revision:5,options:[futureOpts[0]]});
+ assert(await matches(soon));assert(!await matches(later));
+ await write(c,future,'cancel',{revision:6});
+ console.log('PASS all-month scoped inbox, expiry, reoffer, chosen day only, change and cancel');
  // revoke a pending requester before coach confirmation.
  const r4=id(74);await write(c,r4,'create',{athlete:a,options:[opts[1]]});await write(parent,r4,'request',{revision:1,choice:1});
  // revoke parent role but leave link, then restore role and unlink.
