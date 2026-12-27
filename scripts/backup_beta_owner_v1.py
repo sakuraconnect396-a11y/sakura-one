@@ -63,15 +63,29 @@ def export(root, env):
     run("pg_dump","-w","-Fc","--lock-wait-timeout=5s","-f",db,"postgres")
     run("pg_restore","--list",db)
     run("pg_dumpall","-w","--roles-only","--no-role-passwords","-f",roles)
+    (out/"SHA256SUMS").write_text(checksums(out))
+    return out
+
+
+def checksums(folder):
     lines = []
-    for file in (db, roles):
-        if not file.stat().st_size:
-            raise RuntimeError("Incomplete export")
+    for name in ("database.dump", "roles.sql"):
+        file = folder/name
+        if file.is_symlink() or not file.is_file() or not file.stat().st_size:
+            raise RuntimeError("Incomplete or unsafe export")
         with file.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
-        lines.append(f"{digest}  {file.name}\n")
-    (out/"SHA256SUMS").write_text("".join(lines))
-    return out
+        lines.append(f"{digest}  {name}\n")
+    return "".join(lines)
+
+
+def rehearse(folder):
+    # Only called for the archive created during this invocation.
+    if (folder/"SHA256SUMS").read_text() != checksums(folder):
+        raise RuntimeError("Backup checksum mismatch. Stop; no SQL application.")
+    command = Path(__file__).resolve().with_name("rehearse_backup_v1.sh")
+    env = {k:os.environ[k] for k in ("PATH","HOME") if k in os.environ}
+    subprocess.run(["bash", command, folder/"database.dump"], check=True, env=env)
 
 
 if __name__ == "__main__":
@@ -80,6 +94,8 @@ if __name__ == "__main__":
     parser.add_argument("--host", default=DIRECT)
     parser.add_argument("--ca", required=True)
     parser.add_argument("--prompt", action="store_true", help="Linux hidden input via anonymous memory file")
+    parser.add_argument("--rehearse", action="store_true",
+                        help="Verify hashes and attempt offline Docker restore after export")
     args = parser.parse_args()
     os.umask(0o077)
     root = args.private_directory.resolve(strict=True)
@@ -91,9 +107,16 @@ if __name__ == "__main__":
     try:
         if args.prompt:
             with prompt_credentials(env) as private_env:
-                export(root,private_env)
+                folder = export(root,private_env)
         else:
-            export(root,env)
+            folder = export(root,env)
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"Export stopped at {error.cmd[0]}. Keep partial files private. Do not apply SQL.")
-    print("Database export only. Storage, Auth settings and isolated restore still required.")
+    if args.rehearse:
+        try:
+            rehearse(folder)
+        except subprocess.CalledProcessError:
+            raise SystemExit("Backup kept. Isolated rehearsal blocked; do not apply SQL.")
+        print("Initial DB checks only. Verify accounts, rows, Storage and Auth settings separately.")
+    else:
+        print("Database export only. Storage, Auth settings and isolated restore still required.")
