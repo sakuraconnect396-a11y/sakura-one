@@ -13,3 +13,5 @@
 - `drafts/coach_practice_week_254_review.sql` は隔離審査用、専用GET/SAVE RPC、active coachの実所属/session/active athlete照合と直接権限非拡大。既存practice_week_090のcourse/days/revisionだけ書換候補（age_band保持、fee契約/支払/実績/出欠は変更なし）。新規行はage_band未設定。RLSは変えない。既存バックアップ・復元と別承認なしに実βへ適用しない。通常本番、実選手/実家庭の情報・実料金・通知・費用変更なし。
 - Native PG17.12 isolated synthetic: coach read/write; 週1二日拒否、所属曜日外拒否、別team/parent/athlete/匿名/匿名JWT/別session/期限切れ/role失効/休会拒否、直接RLS、revision/競合/冪等、既存age_band・月謝不変、家族側canonical読取に合格。実schema全復元・物理端末・実ユーザー書込は未確認。
 - Browser synthetic Chromium: 週1日曜→水曜、フリー日水、ロストACK読返しのみ、API未接続で入力なし、3role/daily detail保持確認。index SHA256 65326229fb6ba4c360ed56ff35c05f12699339fb9bd7c0eb8b22995d687ea9e7。
+
+13:36 代表「選手のカレンダー見た場合はその選手が通う日と練習を見れるように！」: coach選手選択時の上部を、取得済み固定曜日＋承認済み振替・選手の拠点に絞る。定例練習・公開メニュー・日別詳細も同じ条件。下部日別一覧に「通う日」と予定メニューの詳細を実績と区別して表示。選手の実績日誌は非参加日でも保持、通常大会/合宿/合同練習や休業は既存の表示・権限を維持する。曜日が未取得なら通常練習の参加推測を表示しない。承認済振替は拠点外でも表示。3roleテストは合成日曜/水曜/振替の明示的なメニュー付きに拡充。新週次単独index SHA256 e453b696f01e3c75bdedc240cbcb594db96809572b962f372f83c2dc05c3591b。

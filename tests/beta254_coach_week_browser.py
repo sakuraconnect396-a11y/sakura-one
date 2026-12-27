@@ -8,7 +8,7 @@ ROOT=Path(sys.argv[1])
 class API(DiaryCalendarAPI):
  def __init__(self,role='coach',supported=True):
   super().__init__(role);self.weekdays={'世田谷':9,'横浜':4};self.role=role;self.supported=supported
-  self.plan={'course':'weekly','days':1,'revision':'r1'};self.writes=[];self.reads254=0;self.lost=False
+  self.plan={'course':'weekly','days':1,'revision':'r1'};self.writes=[];self.reads254=0;self.lost=False;self.approved=True
  def respond(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
   if u.path.endswith('/rpc/get_coach_practice_week_v1'):
@@ -26,6 +26,14 @@ class API(DiaryCalendarAPI):
    self.plan=dict(course=d['p_course'],days=d['p_days'],revision=d['p_revision'])
    if self.lost:return r.fulfill(status=503,json={})
    return r.fulfill(json=dict(team_id='fixture-team',athlete_id='a',plan=self.plan))
+  if u.path=='/rest/v1/makeup_requests' and self.role=='coach' and q.get('athlete_id')==['eq.a'] and q.get('select')==['id,target_event_id,status']:
+   return r.fulfill(json=[dict(id='m1',target_event_id='makeup',status='approved')] if self.approved else [])
+  if u.path=='/rest/v1/team_events' and 'calendar_discipline' in q.get('select',[''])[0] and q.get('team_id')==['eq.fixture-team']:
+   def event(id,title,date,kind='practice',site='世田谷'):
+    return dict(id=id,title=title,event_type=kind,event_date=date,end_date=None,start_time='09:00:00',end_time=None,location='架空会場',notes='【練習メニュー】\n'+title,cancelled=False,attendance_required=True,calendar_location_id=site,calendar_closure=False,calendar_discipline='1500m',calendar_goal='4分30秒')
+   return r.fulfill(json=[event('sunday','架空日曜練習','2026-12-06'),event('wed','架空水曜練習','2026-12-09'),event('makeup','承認済み振替','2026-12-18','practice','横浜'),event('competition','明日の架空大会','2026-12-12','competition',None)])
+  if u.path=='/rest/v1/training_menus' and q.get('select')==['id,training_date,detail,notes'] and q.get('team_id')==['eq.fixture-team']:
+   return r.fulfill(json=[dict(id='menu-sun',training_date='2026-12-06',detail='日曜の練習メニュー',notes='架空詳細A'),dict(id='menu-wed',training_date='2026-12-09',detail='水曜の練習メニュー',notes='架空詳細B')])
   if u.path=='/rest/v1/practice_week_090' and self.role!='coach':
    return r.fulfill(json=[dict(team_id='fixture-team',athlete_id='a',age_band='elementary',**self.plan)])
   return super().respond(r)
@@ -41,6 +49,11 @@ def run(b):
  panel=cal.locator('[data-coach-week254]');expect(panel.locator('summary')).to_contain_text('週1・日')
  expect(grid.locator('[data-log-date="2026-12-06"] .siteDay105')).to_have_text('通う日')
  expect(grid.locator('[data-log-date="2026-12-09"] .siteDay105')).to_have_count(0)
+ listing=cal.locator('.athlete-daily-list-v1')
+ expect(listing.locator('[data-day="2026-12-06"] [data-coach-practice-menu254="menu-sun"]')).to_be_visible()
+ expect(listing.locator('[data-day="2026-12-09"] [data-coach-practice-menu254]')).to_have_count(0)
+ expect(grid.locator('[data-log-date="2026-12-09"] [data-preview-title251]')).to_have_count(0)
+ expect(listing.locator('[data-day="2026-12-18"] [data-coach-practice-menu254="makeup"]')).to_be_visible()
  panel.locator('summary').tap()
  expect(panel.get_by_label('日曜',exact=True)).to_be_checked()
  expect(panel.get_by_label('火曜',exact=True)).to_be_disabled()
@@ -51,6 +64,9 @@ def run(b):
  expect(panel.get_by_role('status')).to_have_text('通う曜日を保存しました。')
  expect(grid.locator('[data-log-date="2026-12-06"] .siteDay105')).to_have_count(0)
  expect(grid.locator('[data-log-date="2026-12-09"] .siteDay105')).to_have_text('通う日')
+ expect(listing.locator('[data-day="2026-12-09"] [data-coach-practice-menu254="menu-wed"]')).to_be_visible()
+ expect(listing.locator('[data-day="2026-12-06"] [data-coach-practice-menu254]')).to_have_count(0)
+ expect(listing.locator('[data-day="2026-12-11"] [data-diary-calendar-entry]')).to_have_count(2)
  assert len(a.writes)==1 and a.plan['days']==8 and a.reads254>=2
  a.lost=False;panel.get_by_label('通い方',exact=True).select_option('free')
  panel.get_by_label('日曜',exact=True).check();panel.get_by_label('水曜',exact=True).check()
@@ -68,6 +84,7 @@ def run(b):
  expect(panel.get_by_text('コーチによる曜日編集は安全な権限接続後に利用できます。',exact=False)).to_be_visible()
  expect(panel.get_by_role('button',name='通う曜日を保存')).to_have_count(0)
  expect(cal.locator('.schedule-grid037 .siteDay105')).to_have_count(0)
+ expect(cal.locator('[data-coach-practice-menu254]')).to_have_count(0)
  assert not a.writes
  p.close()
  for role in ['athlete','parent']:
