@@ -5,6 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI,fixture
 ROOT=Path(sys.argv[1]).resolve();candidate='同じ日の複数記録は種目ごとの最良記録で集計します。' in (ROOT/'index.html').read_text()
+comparison='id="growthComparison275"' in (ROOT/'index.html').read_text()
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__(role);self.linked_sibling=role=='parent';self.writes=0
@@ -31,13 +32,19 @@ def run(b,role):
  dev.get_by_role('button',name='育成・大会' if role=='coach' else '目標・大会',exact=True).click()
  report=dev.locator('section').filter(has=p.get_by_role('heading',name='成長レポート',exact=True)).last
  report.get_by_label('集計対象月').fill('2026-12')
- expect(report.get_by_text('自己ベスト更新：'+('3' if candidate else '1')+' ／ 前期 0',exact=False)).to_be_visible()
+ if comparison:
+  pb=report.locator('[data-growth-metric275="4"]')
+  expect(pb.locator('[data-growth-period275=current]')).to_have_text('今期3')
+  expect(pb.locator('[data-growth-period275=previous]')).to_have_text('前期0')
+ else:expect(report.get_by_text('自己ベスト更新：'+('3' if candidate else '1')+' ／ 前期 0',exact=False)).to_be_visible()
  report.get_by_label('集計期間').select_option('year')
- expect(report.get_by_text('自己ベスト更新：'+('3' if candidate else '1'),exact=False)).to_be_visible()
+ if comparison:expect(pb.locator('[data-growth-period275=current]')).to_have_text('今期3')
+ else:expect(report.get_by_text('自己ベスト更新：'+('3' if candidate else '1'),exact=False)).to_be_visible()
  if candidate:expect(report.get_by_text('同じ日の複数記録は種目ごとの最良記録で集計します。',exact=False)).to_be_visible()
  if role!='athlete':
   dev.get_by_label('育成記録の選手').select_option('sibling' if role=='parent' else 'c')
-  expect(dev.get_by_text('自己ベスト更新：集計対象データなし',exact=False)).to_be_visible()
+  if comparison:expect(pb.get_by_text('今期・前期：集計対象データなし',exact=True)).to_be_visible()
+  else:expect(dev.get_by_text('自己ベスト更新：集計対象データなし',exact=False)).to_be_visible()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  p.locator('#logout20').click();assert not dev.is_visible();p.close();print('PASS',role,'candidate' if candidate else 'baseline',flush=True)
 with sync_playwright() as pw:
