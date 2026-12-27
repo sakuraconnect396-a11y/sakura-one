@@ -1,4 +1,4 @@
-"""Apply only to a local copy of the reviewed beta220, beta222, beta223, beta224, beta226, beta235, beta239, beta240, beta241, beta242, beta248 or beta249 bundle."""
+"""Apply only to a local copy of the reviewed beta220, beta222, beta223, beta224, beta226, beta235, beta239, beta240, beta241, beta242, beta248, beta249 or beta260 bundle."""
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -18,8 +18,9 @@ if sha256(source).hexdigest() not in {
     'b5fb6e3146dba15422ecf0d0ce05b3689b640775e9703dff44b8eed8557081b1',
     '4e34710f430f3959244d7f43f49b6c25170c77615dac5cde45800956b0da6144',
     '33fcd6200b65547a26594f69f823c73a0de677f4d27201779d7d05b9816bdf4f',
+    'd953ba629b07a53cadb13bc4ec1b621ea07bae4deebe14feda120574a3d47e51',
 }:
-    raise SystemExit('Expected beta220, beta222, beta223, beta224, beta226, beta235, beta239, beta240, beta241, beta242, beta248 or beta249 HTML. Review newer changes before applying.')
+    raise SystemExit('Expected beta220, beta222, beta223, beta224, beta226, beta235, beta239, beta240, beta241, beta242, beta248, beta249 or beta260 HTML. Review newer changes before applying.')
 html = source.decode()
 # Offer reset only after a successful empty read, never during the first POST.
 for old, new in [

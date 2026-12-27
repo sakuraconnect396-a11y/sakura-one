@@ -39,6 +39,10 @@ class API(DiaryCalendarAPI):
    if s.rpc_mode=='lost':return r.fulfill(status=503,json={})
    return r.fulfill(json=len(ids))
   if u.path=='/rest/v1/event_attendance' and m=='GET':
+   if q.get('event_id',[''])[0].startswith('in.(') and q.get('select')==['team_id,event_id,athlete_id,status'] and not q.get('status'):
+    assert self.role=='coach' and q['team_id']==['eq.fixture-team'] and q.get('order')==['event_id']
+    who=q['athlete_id'][0][3:];ids=q['event_id'][0][4:-1].split(',')
+    return r.fulfill(json=[dict(team_id='fixture-team',event_id=id,athlete_id=who,status='attending') for id in ids if who in s.rosters.get(id,set())])
    if 'event_id' in q and q['event_id'][0][3:] in s.events:
     id=q['event_id'][0][3:];assert q['team_id']==['eq.fixture-team']
     if self.role=='coach':assert 'athlete_id' not in q;who=None

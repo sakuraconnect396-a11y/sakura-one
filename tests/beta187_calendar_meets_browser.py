@@ -63,7 +63,9 @@ def run(b,role):
    expect(cell.locator('.meetDay187')).to_have_text('大会')
    cell.click();expect(cal.locator('[data-calendar-meets187]').get_by_text('チーム予定（出場対象に未登録）',exact=True)).to_have_count(2)
    expect(cal.locator('[data-today-schedule-target-v1] .absence90[data-event97=race20]')).to_have_count(0)
- cal.get_by_role('button',name='翌月',exact=True).click();expect(cal.locator('[data-log-date="2027-03-01"] .meetDay187')).to_have_text('大会')
+ cal.get_by_role('button',name='翌月',exact=True).click()
+ if role=='coach' and cal.locator('[data-coach-meet-status260]').count():expect(cal.locator('[data-log-date="2027-03-01"] .meetDay187')).to_have_count(0)
+ else:expect(cal.locator('[data-log-date="2027-03-01"] .meetDay187')).to_have_text('大会')
  expect(cal.locator('[data-log-date="2027-03-02"] .meetDay187')).to_have_count(0)
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  assert not s.posts and not s.calls

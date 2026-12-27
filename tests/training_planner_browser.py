@@ -86,6 +86,14 @@ class TrainingApi:
             route.fulfill(json={"user": {"id": "fixture-signup"}})
             return
         assert request.headers["authorization"] == "Bearer fixture-token"
+        # Default synthetic environment is the currently unconnected beta.
+        # Dedicated feature fixtures override these calls to exercise writes.
+        if url.path in ("/rest/v1/rpc/get_coach_practice_week_v1","/rest/v1/rpc/coach_lesson_bookings_read_v1"):
+            assert self.role=="coach" and request.method=="POST"
+            return route.fulfill(status=404,json={"code":"PGRST202"})
+        if url.path=="/rest/v1/rpc/get_family_course_preference_for_coach_v1":
+            assert self.role=="coach" and request.method=="POST"
+            return route.fulfill(json=None)
         if url.path == "/rest/v1/staff_feedback_040" and "own_receipt" in parse_qs(url.query):
             q=parse_qs(url.query)
             assert request.method=="GET" and self.role=="athlete" and q["author"]==["neq.fixture-user"] and q["own_receipt"]==["is.null"] and q["own_receipt.reader"]==["eq.fixture-user"]
