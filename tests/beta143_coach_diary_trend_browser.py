@@ -44,7 +44,7 @@ def run(b,role):
  page.clock.set_fixed_time(datetime(2026,12,25,1,0,tzinfo=timezone.utc));page.goto(ORIGIN);login(page);page.locator('#recordsTab49').click()
  if role!='coach':
   expect(page.locator('.trend143')).to_have_count(0);assert not api.trends and not api.health;page.close();print('PASS hidden',role);return
- page.locator('[data-record-quick-action=diary]').click();picker=page.locator('#diaryAthlete39');expect(picker.locator('option')).to_have_count(3);assert not api.trends
+ page.locator('#diary39 > summary').click();picker=page.locator('#diaryAthlete39');expect(picker.locator('option')).to_have_count(3);assert not api.trends
  picker.select_option('a');trend=page.locator('.trend143');expect(trend.get_by_text('12.25 km',exact=True)).to_be_visible();expect(trend.get_by_text('5 /10',exact=True)).to_be_visible()
  assert api.trends[-1]==('fixture-team','a','2026-12-21','2026-12-25')
  day=trend.locator('[data-trend-day="2026-12-21"]');expect(day.get_by_text('4.25 km',exact=True)).to_be_visible();expect(day.get_by_text('4/10',exact=True)).to_be_visible()
@@ -58,9 +58,9 @@ def run(b,role):
  api.corrupt=False;picker.select_option('c');expect(trend.get_by_text('1 km',exact=True).first).to_be_visible();expect(trend.get_by_text('共有された記録なし',exact=True)).to_be_visible();expect(trend.get_by_text('14.25 km',exact=True)).to_have_count(0)
  api.revoke=True;trend.get_by_role('button',name='集計を更新').click();expect(trend.get_by_text('集計を取得できませんでした。',exact=False)).to_be_visible();expect(trend.locator('.trend143-cards')).to_have_count(0)
  api.revoke=False;picker.select_option('a');expect(trend.get_by_text('12.25 km',exact=True)).to_be_visible()
- page.locator('#homeTab45').click();expect(trend.locator('.trend143-cards')).to_have_count(0);page.locator('#recordsTab49').click();page.locator('[data-record-quick-action=diary]').click();picker.select_option('a');expect(trend.get_by_text('12.25 km',exact=True)).to_be_visible()
+ page.locator('#homeTab45').click();expect(trend.locator('.trend143-cards')).to_have_count(0);page.locator('#recordsTab49').click();page.locator('#diary39 > summary').click();picker.select_option('a');expect(trend.get_by_text('12.25 km',exact=True)).to_be_visible()
  page.locator('#logout20').click();expect(page.locator('.trend143')).to_have_count(0);page.close();print('PASS coach selected athlete week/month, multiple sessions and missing, shared/failed fatigue, wrong scope, role revocation, tab/logout, mobile')
 if __name__=='__main__':
  with sync_playwright() as p:
-  with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+  with (p.webkit.launch() if os.environ.get('SAKURA_TEST_ENGINE')=='webkit' else p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM'])) as b:
    for role in ('coach','athlete','parent'):run(b,role)
