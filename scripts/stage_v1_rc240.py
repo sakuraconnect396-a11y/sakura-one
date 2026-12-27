@@ -29,7 +29,7 @@ def stage(source, destination, *, version=240):
             (work/name).write_bytes(content)
         expected = OUTPUT_HASH
         if version == 265:
-            expected = '452386dc03d51c0592357c60a1ae528e2bafeed1d7e00de7e4d2947dce4cc0ff'
+            expected = 'd460c25229b95c0f2cfc70bbaf0232011a2c7ae492da6526ff6d13bc536f37a4'
         elif version == 261:
             expected = 'b3b2672147363bba2f243688c6b30a06446c12c2f8fdc37563cd04a1a075c5d4'
         elif version == 260:

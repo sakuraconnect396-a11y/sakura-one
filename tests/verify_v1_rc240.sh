@@ -20,7 +20,7 @@ if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 || $3 == --beta248 || $3 =
         SAKURA_TEST_ENGINE="$engine" python3 tests/beta261_week_draft_navigation_browser.py "$SAKURA_BETA_DIST"
       fi
       if [[ $3 == --beta265 ]]; then
-        for test in tests/beta{262,263,264_coach,264_diary,265}*browser.py tests/v1_weekly_plan_browser.py; do
+        for test in tests/beta{262,263,264_coach,264_diary,265}*browser.py tests/v1_weekly_plan_browser.py tests/v1_schedule_targets_browser.py; do
           SAKURA_TEST_ENGINE="$engine" python3 "$test" "$SAKURA_BETA_DIST"
         done
       fi

@@ -66,4 +66,15 @@ def apply(page):
     rep("status:'eq.attending',select:'team_id,event_id,athlete_id,status'", "status:weeklyModeV1(team)?'in.(attending,undecided)':'eq.attending',select:'team_id,event_id,athlete_id,status'")
     before('    const present=new Set(attendance.flat()',"""    const regularIds=new Set(candidates.filter(e=>regularPracticeV1(team,{...e,event_type:e.kind,event_date:e.start_date})).map(e=>e.id));""")
     rep("r.status==='attending'&&ids.includes(r.event_id)", "(r.status==='attending'||r.status==='undecided'&&regularIds.has(r.event_id))&&ids.includes(r.event_id)")
+    before('function renderSchedule037(view,',Path(__file__).with_name('schedule_targets_v1.js').read_text())
+    before('  const roster186=coach&&!row', '  let targets;')
+    rep("if(roster186)roster186.box.hidden=kind.select.value!=='competition';","if(roster186)roster186.box.hidden=kind.select.value!=='competition';targets?.sync();")
+    before('  if(quick&&coach){\n   source.select.value',"""  if(roster186)targets=scheduleTargetsV1({team,form,venue,note:venueNote,roster:roster186,save,feedback,valid:()=>current()&&form.isConnected,syncKind,kind,locations,athletes});""")
+    before('   if(common&&competition&&eventRosterPending186.has(team))',"""   if(common&&targets?.enabled()){
+    return targets.submit(e,data,menu.value,notes.value,type85.select.value,async total=>{
+     const [y,m]=start.value.split('-').map(Number);month=new Date(y,m-1,1);day=start.value;annual=false;
+     editor.replaceChildren();loadedYear=null;filter.select.value='all';await refresh();
+     if(current()&&loadedYear!==null)message.textContent=total+'人の個人予定に保存しました。';
+    });
+   }""")
     page.write_text(html)
