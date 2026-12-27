@@ -7,7 +7,7 @@ from beta186_event_roster_browser import Store,API
 from diary_calendar_browser import fixture
 ROOT=Path(sys.argv[1]).resolve()
 class Lessons(Store):
- def __init__(self):super().__init__();self.lessons={};self.writes=[];self.missing=False;self.fail_after=False
+ def __init__(self):super().__init__();self.lessons={};self.writes=[];self.missing=False;self.fail_after=False;self.revoked=False
 class LessonAPI(API):
  def respond(self,route):
   url=urlsplit(route.request.url);m=route.request.method;s=self.store
@@ -15,7 +15,7 @@ class LessonAPI(API):
    assert m=='POST'
    if s.missing:return route.fulfill(status=404,json={'code':'PGRST202'})
    d=route.request.post_data_json;assert d['p_team']=='fixture-team'
-   def allowed(r):return self.role=='coach' or r['athlete_id']=='a'
+   def allowed(r):return self.role=='coach' or (r['athlete_id']=='a' and not (self.role=='parent' and s.revoked))
    def copy(r):return dict(r,role=self.role)
    if url.path.endswith('lesson_bookings_read_v1'):
     return route.fulfill(json=[copy(r) for r in s.lessons.values() if allowed(r) and (not d['p_athlete'] or r['athlete_id']==d['p_athlete'])])
@@ -79,24 +79,51 @@ def main(b):
  expect(c.get_by_role('button',name='希望日時で確定する')).to_be_visible()
  c.get_by_role('button',name='希望日時で確定する').click()
  expect(c.get_by_text('予約確定',exact=True)).to_be_visible()
- expect(cc.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')).to_contain_text('個別')
+ expect(cc.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')).to_contain_text('個人レッスン')
  expect(cc.locator('[data-log-date="2027-01-11"] .lesson-start-v1')).to_have_text('19:00')
  assert len(s.writes)==3
  pa,ca,a=mount(b,'athlete',s)
  expect(a.get_by_text('予約確定',exact=True)).to_be_visible()
  expect(a.get_by_role('button',name='取り消す')).to_have_count(0)
- expect(ca.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')).to_contain_text('個別')
+ expect(ca.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')).to_contain_text('個人レッスン')
  p.get_by_role('button',name='再読み込み',exact=True).click()
- expect(cp.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')).to_contain_text('個別')
+ expect(cp.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')).to_contain_text('個人レッスン')
+ for page,cal,role in [(pc,cc,'coach'),(pa,ca,'athlete'),(pp,cp,'parent')]:
+  top=cal.locator('[data-log-date="2027-01-11"] [data-lesson-marker-v1]')
+  lower=cal.locator('[data-lesson-daily-v1="2027-01-11"]')
+  for memo in (top,lower):
+   expect(memo).to_have_text('個人レッスン 19:00')
+   expect(cal.get_by_text('架空個別指導',exact=False)).to_have_count(0)
+   memo.click()
+   box=page.get_by_role('dialog',name='個人レッスンの詳細')
+   for text in ('架空 Ａ','場所：架空競技場','内容：架空個別指導'):
+    expect(box.get_by_text(text,exact=True)).to_be_visible()
+   expect(box.get_by_role('button',name='変更する')).to_have_count(1 if role=='coach' else 0)
+   expect(box.get_by_role('button',name='取り消す')).to_have_count(1 if role=='coach' else 0)
+   box.get_by_role('button',name='閉じる').click()
+  assert len(s.writes)==3
+  print('PASS top and daily lesson memos, private detail on tap only',role,flush=True)
  pp.locator('#member22 select[data-child-team="fixture-team"]').select_option('sibling')
  expect(p.get_by_text('架空個別指導')).to_have_count(0)
  expect(cp.locator('[data-lesson-marker-v1]')).to_have_count(0)
+ expect(cp.locator('[data-lesson-daily-v1]')).to_have_count(0)
+ # Revoke after rendering, before opening. The old list must not supply details.
+ pp.locator('#member22 select[data-child-team="fixture-team"]').select_option('a')
+ expect(cp.locator('[data-lesson-daily-v1]')).to_have_count(1)
+ s.revoked=True
+ cp.locator('[data-lesson-daily-v1]').click()
+ expect(cp.locator('[data-lesson-daily-v1]')).to_have_count(0)
+ expect(cp.locator('[data-lesson-marker-v1]')).to_have_count(0)
+ expect(cp.locator('.lesson-detail-v1')).to_have_count(0)
+ expect(cp.get_by_text('架空個別指導',exact=False)).to_have_count(0)
+ cc.locator('[data-lesson-daily-v1]').click()
  c.get_by_role('button',name='取り消す').click()
  expect(c.get_by_text('取消済み',exact=True)).to_be_visible()
  expect(cc.locator('[data-lesson-marker-v1]')).to_have_count(0)
  a.get_by_role('button',name='再読み込み',exact=True).click()
  expect(a.get_by_text('取消済み',exact=True)).to_be_visible()
  expect(ca.locator('[data-lesson-marker-v1]')).to_have_count(0)
+ expect(ca.locator('[data-lesson-daily-v1]')).to_have_count(0)
  for page in [pc,pp,pa]:
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
   page.locator('#logout20').click();expect(page.locator('.private-lesson-panel-v1')).to_have_count(0);page.close()

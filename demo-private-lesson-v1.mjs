@@ -90,7 +90,7 @@ function mount(){
  for(const b of $('roles').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.role===role));
  $('role-guide').textContent=role==='coach'?'日付をタップし、選手と候補日時を選んで登録します。':role==='athlete'?'自分の候補日時を選び、コーチの確定を待ちます。':'表示中のお子さんの希望日時を選び、コーチの確定を待ちます。';
  const root=document.createElement('section');$('lesson-mount').replaceChildren(root);
- ctl=mountPrivateLessonV1(root,{team,coach:role==='coach',athletes:role==='coach'?athletes:athletes.filter(a=>a.id===child),call:(rpc,p)=>mockCall(rpc,p,who,selected,gen),current:()=>generation===gen,calendar:()=>$('calendar')});
+ ctl=mountPrivateLessonV1(root,{team,coach:role==='coach',athletes:role==='coach'?athletes:athletes.filter(a=>a.id===child),call:(rpc,p)=>mockCall(rpc,p,who,selected,gen),current:()=>generation===gen,calendar:()=>$('calendar'),daily:()=>$('lesson-daily')});
  render();
 }
 function move(n){const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month=d.toISOString().slice(0,7);day=month+'-01';render()}

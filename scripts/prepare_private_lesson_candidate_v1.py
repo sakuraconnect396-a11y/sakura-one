@@ -19,7 +19,7 @@ rep(" view.replaceChildren(controls,person.wrap,filter.wrap,nav,create,message,r
  if(base==='https://ueyiqauadzsghsvwchhj.supabase.co'){
   import('./private-lesson-booking-v1.mjs').then(({mountPrivateLessonV1})=>{
    if(!current())return;
-   lessonController=mountPrivateLessonV1(lessonRoot,{team,coach,athletes,call:(rpc,payload)=>request('/rest/v1/rpc/'+rpc,{method:'POST',body:JSON.stringify(payload)}),current,calendar:()=>display});
+   lessonController=mountPrivateLessonV1(lessonRoot,{team,coach,athletes,call:(rpc,payload)=>request('/rest/v1/rpc/'+rpc,{method:'POST',body:JSON.stringify(payload)}),current,calendar:()=>display,daily:()=>logMonthPanel});
    if(!annual&&details.isConnected&&!lessonRoot.isConnected)details.append(lessonRoot);
    updateLesson();
   }).catch(()=>{lessonRoot.hidden=true;});
@@ -46,6 +46,11 @@ rep('</style></head>','''</style><style id="privateLessonCandidateStyle">
 #cloud20 [data-lesson-state-v1=cancelled]{color:#66505b}
 #cloud20 .schedule-grid037 [data-lesson-marker-v1]{display:block;background:#e0f0e8;color:#176547;border-radius:4px;font-size:.72rem;font-weight:800;overflow-wrap:anywhere}
 #cloud20 .lesson-start-v1{display:block;letter-spacing:-.04em;overflow-wrap:anywhere}
+.lesson-detail-v1{box-sizing:border-box;width:min(90vw,26rem);max-height:85vh;overflow:auto;overflow-wrap:anywhere;border:1px solid #dbb4c5;border-radius:14px;padding:16px;color:#271620;background:#fff}
+.lesson-detail-v1::backdrop{background:#25152566}
+.lesson-detail-v1 p{white-space:pre-wrap}
+.lesson-days-v1 strong{display:block;margin-top:8px}
+.lesson-memo-v1{display:block;max-width:100%;min-height:44px;background:#e0f0e8;color:#17543a;font-weight:700;border:0;border-radius:7px;padding:6px 8px;margin:3px 0;white-space:normal;overflow-wrap:anywhere}
 </style></head>''')
 p.write_text(h)
 shutil.copyfile(root/'private-lesson-booking-v1.mjs',dist/'private-lesson-booking-v1.mjs')
