@@ -4,7 +4,8 @@ from hashlib import sha256
 
 def apply(page):
     raw=page.read_bytes()
-    joint=sha256(raw).hexdigest()=='97d1c7aa54f5b08ad2f44b5148220251dddcd89f43fc4c939b56ccc6a62613bc'
+    linked=sha256(raw).hexdigest()=='873868080b37ae826f1b4332e997a878ae3b892709381c2724119cc0bb18f7e4'
+    joint=linked or sha256(raw).hexdigest()=='97d1c7aa54f5b08ad2f44b5148220251dddcd89f43fc4c939b56ccc6a62613bc'
     if not joint and sha256(raw).hexdigest()!='29d71f63e113b7898c809bfbd52c3d294c1e3b97f99a903ecab0d61fb87d3319':
         raise ValueError('Review beta and invitation changes first')
     html=raw.decode()
@@ -100,4 +101,37 @@ def apply(page):
         rep('if(!Array.isArray(result)||result.length!==selected.length||new Set(result.map(r=>r.athlete_id)).size!==selected.length||',"""const expected=new Set(payload.map(r=>JSON.stringify([r.athlete_id,r.start_date])));
    if(!Array.isArray(result)||result.length!==payload.length||new Set(result.map(r=>r.id)).size!==payload.length||
       result.some(r=>!expected.delete(JSON.stringify([r.athlete_id,r.start_date])))||""")
+    if linked:
+        before('   const payload=dates.flatMap(',Path(__file__).with_name('joint_save_269.js').read_text())
+        rep("el('small','拠点・区分の変更で対象を再選択します。選手別", "el('small',wasJoint?'選択した選手だけを日付別の出欠名簿に登録します。':'拠点・区分の変更で対象を再選択します。選手別")
+        rep('if(!confirm(period+data.title+',"""if(wasJoint&&data.end_date!==data.event_date){feedback.textContent='合同練習は1日単位です。毎週固定は固定する最終日を選んでください。';return}
+  if(!confirm(wasJoint?period+data.title+' ／ '+selected.length+'人を参加予定にします。\\n'+selected.map(a=>a.name).join('、'):period+data.title+""")
+        rep('type85.select.value,async total=>','type85.select.value,async (total,sessions)=>')
+        rep("message.textContent=total+'人の個人予定", "message.textContent=sessions?'合同練習 '+sessions+'回・各'+total+'人を参加予定にしました。':total+'人の個人予定")
+        rep("feedback.textContent=sent?'保存結果", "feedback.textContent=wasJoint&&['PGRST202','42501','23505','22023'].includes(error?.code)?({PGRST202:'合同練習の出欠連携は未接続です。',42501:'所属と権限を再確認してください。',23505:'重複する日があります。全日程の登録を中止しました。',22023:'対象と日付を確認してください。'})[error.code]:sent?'保存結果")
+        rep('}catch{\n   if(!valid())return;\n   feedback.textContent=wasJoint','}catch(error){\n   if(!valid())return;\n   feedback.textContent=wasJoint')
+        before('   rows=common.sort((a,b)=>Number(a.cancelled)',"""   // Never require a new schema for an ordinary calendar.
+   const joint=common.filter(e=>e.event_type==='practice'&&!e.calendar_location_id&&isJoint107(e.title));
+   for(let i=0;i<joint.length;i+=50){
+    const batch=joint.slice(i,i+50),ids=batch.map(e=>e.id);
+    if(ids.some(id=>!/^[-a-zA-Z0-9_]+$/.test(id)))throw Error();
+    const scopes=await scheduleRows037('team_events',{team_id,id:'in.('+ids.join(',')+')',select:'team_id,id,joint_ids_v1',order:'id'},()=>current()&&g===generation);
+    if(!current()||g!==generation)return;
+    if(scopes.length!==ids.length||new Set(scopes.map(s=>s.id)).size!==ids.length)throw Error();
+    for(const e of batch){
+     const item=scopes.find(s=>s.team_id===team&&s.id===e.id);
+     if(!item||!Array.isArray(item.joint_ids_v1)||!item.joint_ids_v1.length)throw Error();
+     e.joint_ids_v1=item.joint_ids_v1;
+    }
+   }""")
+        rep('const key=JSON.stringify([e.event_type,e.calendar_closure','const key=JSON.stringify([e.joint_ids_v1?e.id:null,e.event_type,e.calendar_closure')
+        rep('  const eligible=parentView?rows.filter(r=>{',"""  const scoped=rows.filter(r=>r.joint_ids_v1==null||Array.isArray(r.joint_ids_v1)&&(coach&&!athlete||r.joint_ids_v1.includes(athlete)));
+  const eligible=parentView?scoped.filter(r=>{""")
+        rep('}):coach?rows.filter(r=>coachPracticeVisible254(r)&&coachMeetVisible260(r)):rows.filter(', '}):coach?scoped.filter(r=>coachPracticeVisible254(r)&&coachMeetVisible260(r)):scoped.filter(')
+        rep("function allowed(e,key=e.id){","""function allowed(e,key=e.id){
+  if(e.joint_ids_v1!=null)return Array.isArray(e.joint_ids_v1)&&e.joint_ids_v1.includes(id);
+  if(!e.calendar_location_id&&isJoint107(e.title)&&key)return true;""")
+        rep("offDay:e.event_type==='practice'&&excluded.has", "offDay:e.event_type==='practice'&&!isJoint107(e.title)&&excluded.has")
+        rep("if(['practice','makeup'].includes(e.event_type)&&e.event_date>=", "if(!(isJoint107(e.title)&&!e.calendar_location_id)&&['practice','makeup'].includes(e.event_type)&&e.event_date>=")
+        rep("if(!r.common||r.menu||r.kind!=='practice'||r.cancelled||!r.attendance_required||r.start_date!==date", "if(r.joint_ids_v1!=null||!r.common||r.menu||r.kind!=='practice'||r.cancelled||!r.attendance_required||r.start_date!==date")
     page.write_text(html)

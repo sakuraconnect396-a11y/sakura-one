@@ -5,6 +5,7 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI,fixture
 root=Path(sys.argv[1])
+linked='/rpc/create_joint_v1' in (root/'index.html').read_text()
 class Targets(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__(role);self.posts=[];self.personal_rows=[];self.lost=False
@@ -12,6 +13,13 @@ class Targets(DiaryCalendarAPI):
   self.athletes['fixture-team'][2]['grade']='小学3年生'
  def respond(self,r):
   req=r.request;u=urlsplit(req.url);q=parse_qs(u.query)
+  if u.path=='/rest/v1/rpc/create_joint_v1':
+   assert self.role=='coach' and req.method=='POST' and linked
+   d=req.post_data_json;ids=d['p_ids'];days=d['p_dates'];event=d['p_event']
+   assert d['p_team']=='fixture-team' and len(ids)==len(set(ids)) and event['title'].startswith('合同練習')
+   self.posts.append([dict(event,athlete_id=a,start_date=date,end_date=date) for date in days for a in ids])
+   if self.lost:return r.fulfill(status=503,json={})
+   return r.fulfill(json=[dict(id='ev-'+date,team_id='fixture-team',event_date=date,athlete_ids=ids) for date in days])
   if self.role=='coach' and q.get('team_id')==['eq.fixture-team']:
    if u.path=='/rest/v1/athletes' and q.get('select')==['id,name,grade,status']:
     return r.fulfill(json=[a for a in self.athletes['fixture-team'] if a['status']=='active'])
@@ -19,7 +27,7 @@ class Targets(DiaryCalendarAPI):
     return r.fulfill(json=[dict(athlete_id=a,location_id=l) for a,l in [('a','横浜'),('a','世田谷'),('c','世田谷'),('h','横浜')]])
   if u.path=='/rest/v1/athlete_schedule_entries':
    if req.method=='POST':
-    assert self.role=='coach'
+    assert self.role=='coach' and not linked
     payload=req.post_data_json;self.posts.append(payload)
     saved=[dict(x,id='test-'+x['athlete_id']+x['start_date']) for x in payload]
     self.personal_rows+=saved
@@ -75,7 +83,8 @@ def run(b,role):
  f.locator('button.primary[type=submit]').last.click()
  expect(f).to_have_count(0,timeout=10000)
  assert len(api.posts)==1 and sorted(x['athlete_id'] for x in api.posts[0])==['c','h']
- assert all(x['team_id']=='fixture-team' and x['kind']=='other' and x['title']=='合同練習 ／ 舞岡中合同練習' for x in api.personal_rows)
+ if linked:assert not api.personal_rows and api.posts[0][0]['title']=='合同練習 ／ 舞岡中合同練習'
+ else:assert all(x['team_id']=='fixture-team' and x['kind']=='other' and x['title']=='合同練習 ／ 舞岡中合同練習' for x in api.personal_rows)
  if 'function jointMode()' in (root/'index.html').read_text():
   f,t=start();choose('横浜')
   f.locator('[name=start]').fill('2027-01-09')

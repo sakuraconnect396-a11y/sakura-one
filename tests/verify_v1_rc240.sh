@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only against local static test fixtures and disposable PG17 databases.
 set -euo pipefail
-snapshot=$(realpath "${1:?provide the local beta240, beta241, beta242, beta248, beta249, beta260, beta261, beta265 or beta268 static snapshot}")
+snapshot=$(realpath "${1:?provide the local beta240, beta241, beta242, beta248, beta249, beta260, beta261, beta265, beta268 or beta269 static snapshot}")
 pgbin=$(realpath "${2:?provide PostgreSQL 17 bin directory}")
 cd "$(dirname "$0")/.."
 export PATH="$pgbin:$PATH" PYTHONDONTWRITEBYTECODE=1
@@ -10,16 +10,17 @@ export SAKURA_TEST_ENGINE=chromium
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SAKURA_BETA_DIST="$work/beta240"
-if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 || $3 == --beta248 || $3 == --beta249 || $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 ) ]]; then
+if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 || $3 == --beta248 || $3 == --beta249 || $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ) ]]; then
   export SAKURA_BETA_DIST="$work/${3#--}"
   python3 scripts/stage_v1_rc240.py "$snapshot" "$SAKURA_BETA_DIST" "$3"
-  if [[ $3 == --beta265 || $3 == --beta268 ]]; then node tests/v1_attendance_policy.cjs; fi
-  if [[ $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 ]]; then
+  if [[ $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ]]; then node tests/v1_attendance_policy.cjs; fi
+  if [[ $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ]]; then
     for engine in chromium webkit; do
-      if [[ $3 == --beta261 || $3 == --beta265 || $3 == --beta268 ]]; then
+      if [[ $3 == --beta261 || $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ]]; then
         SAKURA_TEST_ENGINE="$engine" python3 tests/beta261_week_draft_navigation_browser.py "$SAKURA_BETA_DIST"
       fi
-      if [[ $3 == --beta265 || $3 == --beta268 ]]; then
+      if [[ $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ]]; then
+        if [[ $3 == --beta269 ]]; then SAKURA_TEST_ENGINE="$engine" python3 tests/joint_family_269_browser.py "$SAKURA_BETA_DIST"; fi
         for test in tests/beta{262,263,264_coach,264_diary,265}*browser.py tests/v1_weekly_plan_browser.py tests/v1_schedule_targets_browser.py; do
           SAKURA_TEST_ENGINE="$engine" python3 "$test" "$SAKURA_BETA_DIST"
         done
@@ -29,7 +30,7 @@ if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 || $3 == --beta248 || $3 =
       done
     done
   fi
-  if [[ $3 == --beta249 || $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 ]]; then
+  if [[ $3 == --beta249 || $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ]]; then
     # beta249 explicitly removed the seasonal events asserted by beta245/248.
     node tests/beta249_holiday_source.test.cjs "$SAKURA_BETA_DIST"
     for test in tests/beta24{3,4,6,7,9}*browser.py; do
@@ -40,7 +41,7 @@ if [[ $# == 3 && ( $3 == --beta241 || $3 == --beta242 || $3 == --beta248 || $3 =
       python3 "$test" "$SAKURA_BETA_DIST"
     done
   fi
-  if [[ $3 == --beta242 || $3 == --beta248 || $3 == --beta249 || $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 ]]; then
+  if [[ $3 == --beta242 || $3 == --beta248 || $3 == --beta249 || $3 == --beta260 || $3 == --beta261 || $3 == --beta265 || $3 == --beta268 || $3 == --beta269 ]]; then
     python3 tests/v1_reflection_mobile.py "$SAKURA_BETA_DIST"
     for engine in chromium webkit; do
       SAKURA_TEST_ENGINE="$engine" python3 tests/beta242_reflection_view_browser.py "$SAKURA_BETA_DIST"
