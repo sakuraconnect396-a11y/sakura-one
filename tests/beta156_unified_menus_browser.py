@@ -31,7 +31,7 @@ def run(b,role):
   p.locator('#'+id).click();expect(p.locator('#'+id)).to_have_attribute('aria-pressed','true')
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(role,id)
  tab('homeTab45');expect(p.locator('#familyQuickV1')).to_be_visible()
- if role=='athlete':assert p.locator('[data-home-action]').evaluate_all('xs=>xs.map(x=>x.dataset.homeAction)')==['diary','attendance','race','best','contact']
+ if role=='athlete':assert p.locator('[data-home-action]').evaluate_all('xs=>xs.map(x=>x.dataset.homeAction)')==(['diary','attendance','best','goal','race','contact'] if 'homePriority266Style' in (ROOT/'index.html').read_text() else ['diary','attendance','race','best','contact'])
  tab('scheduleTab49');expect(p.locator('#seasonSchedule037')).to_be_visible()
  expect(p.locator('#recordQuickV1')).to_be_hidden()
  tab('recordsTab49');expect(p.locator('#recordQuickV1')).to_be_hidden();expect(p.locator('#recordQuickGroupsV1')).to_be_empty()

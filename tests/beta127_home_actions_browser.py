@@ -28,6 +28,7 @@ def run(b,role):
  quick=page.locator('#familyQuickV1');expect(quick).to_be_visible()
  buttons=quick.locator('button[data-home-action]')
  expected={'athlete':['diary','attendance','race','best','contact'],'parent':['attendance','fees','diary','best','contact'],'coach':['attendance','best','contact']}[role]
+ if 'homePriority266Style' in (root/'index.html').read_text():expected={'athlete':['diary','attendance','best','goal','race','contact'],'parent':['attendance','fees','goal','diary','best','contact'],'coach':['attendance','menu','coach-diary','athletes','best','contact']}[role]
  expect(buttons).to_have_count(len(expected));assert buttons.evaluate_all('bs=>bs.map(b=>b.dataset.homeAction)')==expected
  assert buttons.evaluate_all('bs=>bs.every(b=>b.offsetHeight>=58&&b.scrollWidth<=b.clientWidth)')
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -72,5 +73,6 @@ def run(b,role):
  page.close();print('PASS beta127 home actions, truthful state, role privacy, navigation, logout',role,flush=True)
 if __name__=="__main__":
  with sync_playwright() as p:
-  with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+  eng=os.environ.get('SAKURA_TEST_ENGINE','chromium')
+  with (p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM'])) as b:
    for r in ('athlete','parent','coach'):run(b,r)
