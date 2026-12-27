@@ -50,6 +50,11 @@ class DiaryCalendarAPI(TrainingApi):
                 {'id':'jog','field':'diary_condition','numeric_value':0},{'id':'jog','field':'weight','numeric_value':49},
                 {'id':'cross','field':'diary_fatigue','numeric_value':10}])
         if u.path=='/rest/v1/event_attendance' and parse_qs(u.query).get('select')==['team_id,event_id,athlete_id,status']:
+            # The configured legacy fallback explicitly reads one athlete's
+            # registered attending rows. Dedicated fixture overrides this path.
+            if self.role=='coach' and parse_qs(u.query).get('status')==['eq.attending']:
+                q=parse_qs(u.query);assert q.get('athlete_id') and q.get('team_id') and q.get('event_id',[""])[0].startswith('in.(')
+                return route.fulfill(json=[])
             q=parse_qs(u.query);assert req.method=='GET' and q.get('event_id') and q.get('team_id')==['eq.fixture-team']
             if self.role=='coach':assert 'athlete_id' not in q
             else:assert q.get('athlete_id') in (['eq.a'],['eq.sibling'])
