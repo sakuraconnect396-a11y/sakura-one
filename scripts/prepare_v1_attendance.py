@@ -1,0 +1,69 @@
+"""Apply the review-only attendance overlay to the pinned local beta265 invite fixture."""
+from pathlib import Path
+from hashlib import sha256
+
+def apply(page):
+    raw=page.read_bytes()
+    if sha256(raw).hexdigest()!='29d71f63e113b7898c809bfbd52c3d294c1e3b97f99a903ecab0d61fb87d3319':
+        raise ValueError('Review beta and invitation changes first')
+    html=raw.decode()
+    def rep(old,new,n=1):
+        nonlocal html
+        if html.count(old)!=n:
+            raise ValueError(old)
+        html=html.replace(old,new)
+    def before(anchor,s):
+        rep(anchor,s+'\n'+anchor)
+
+    before('async function practiceScope111(',Path(__file__).with_name('attendance_policy_v1.js').read_text())
+    # Family list and calendar share the projection. Keep the original timestamp for CAS.
+    rep('personal.allowed(a.team_events,a.event_id));','personal.allowed(a.team_events,a.event_id)).map(r=>plannedAnswerV1(r,scheduledFamilyV1(team,r,personal)));')
+    rep('profile.allowed(r.team_events,r.event_id)));','profile.allowed(r.team_events,r.event_id))).map(r=>plannedAnswerV1(r,scheduledFamilyV1(team,r,profile)));')
+    before("    for(const [v,l] of [['attending','参加']", """    const automatic=scheduledFamilyV1(team,row,personal);
+    if(automatic)form.dataset.weeklyPlan='true';""")
+    rep('status.add(new Option(l,v));',"if(!automatic||v!=='undecided')status.add(new Option(l,v));")
+    rep('form.append(status,category,reason,save,msg,reload);',"""if(automatic)form.append(scheduleElement037('small','通常参加は回答不要です。欠席・振替時のみ変更してください。'));
+    form.append(status,category,reason,save,msg,reload);""")
+    rep("const sync=()=>{category.required=status.value", "const sync=()=>{save.hidden=automatic&&status.value==='attending'&&savedStatus==='attending';category.required=status.value")
+    before("     if(typeof savedAt!=='string'", "     if(automatic&&status.value==='attending'&&savedStatus==='attending')return;")
+    rep('initial199=draft199();initial210=effective210();showBadge199(savedStatus);','initial199=draft199();initial210=effective210();sync();showBadge199(savedStatus);')
+    before('    answers.paint(answerFilter135,options,',"""    const weeklyOnly=inRange.length>0&&inRange.every(([f])=>f.dataset.weeklyPlan);
+    if(weeklyOnly){options.splice(3,1);if(answerFilter135==='undecided')answerFilter135='all';}""")
+    rep("+'件。未定は欠席とは別です。保存された回答を表示しています。';","+'件。'+(weeklyOnly?'通常参加は回答不要です。':'未定は欠席とは別です。');")
+    rep('const regularDay256=date=>ready&&week','const regularDay256=date=>weeklyModeV1(team)&&ready&&week')
+    rep("if(value==='確認が必要'&&!count", "if(value==='未定'&&!count)continue;if(value==='確認が必要'&&!count")
+    rep("n||k!=='確認が必要'","n||!['未定','確認が必要'].includes(k)")
+    # Refresh existing mounted attendance panels only after a confirmed decision, including lost ACK readback.
+    before(' return loadAttendance();\n}',""" box.refreshPlanV1=()=>{if(baseCurrent()&&box.isConnected)void loadAttendance()};
+ box.dataset.planTeamV1=team;""")
+    before('async function renderCoachAttendance136(', """function refreshApprovedV1(team,decision){
+ if(decision!=='approved')return;
+ for(const box of document.querySelectorAll('[data-plan-team-v1]'))if(box.dataset.planTeamV1===team)box.refreshPlanV1?.();
+}""")
+    for name in ['attempt','sent']:
+        rep(name+'.refreshed=true;void loadEvents46(true);',name+'.refreshed=true;refreshApprovedV1(team,'+name+'.observed);void loadEvents46(true);')
+    rep("const excluded=new Set(exceptions.map(parts=>parts.join('|')));","const excluded=exclusionsV1(exceptions),seenPlans=new Set();")
+    before('  const e=row.team_events;\n  for(let d=e.event_date',"""  const key=JSON.stringify([row.event_id,row.athlete_id]);
+  if(!row.event_id||!row.athlete_id||seenPlans.has(key))throw Error('参加対象が重複しています。');
+  seenPlans.add(key);""")
+    rep('groups.get(row.event_id).push({...row,offDay:', 'groups.get(row.event_id).push({...plannedAnswerV1(row,regularPracticeV1(team,e)),offDay:')
+    rep("if(group[0].weekly&&status!=='absent')continue;", "if(group[0].weekly&&status!=='absent'||status==='undecided'&&regularPracticeV1(team,event))continue;")
+    before('  if(!countsReady){parent.append',"""  if(!weeklyModeV1(team)){parent.append(scheduleElement037('small','参加対象を登録して回答を確認してください。'));return;}""")
+    # Coach event detail uses the same authorized exclusions as the home view.
+    rep("const rows=await scheduleRows037('event_attendance',{team_id:'eq.'+team,event_id:'eq.'+event.id,select:'athlete_id,status,reason,athletes(name,status)',order:'athlete_id'},visible);",
+        """const registered=await scheduleRows037('event_attendance',{team_id:'eq.'+team,event_id:'eq.'+event.id,select:'athlete_id,status,reason,athletes(name,status)',order:'athlete_id'},visible);
+     if(!visible())return;
+     const regular=regularPracticeV1(team,event);
+     const exclusions=regular?exclusionsV1(await request('/rest/v1/rpc/coach_practice_exclusions_118',{method:'POST',body:JSON.stringify({t:team,first_day:event.event_date})})):null;
+     const rows=rosterPlanV1(team,event,registered,exclusions);""")
+    rep("+'名 ／ 未定 '+active.filter(x=>x.status==='undecided').length+'名'", "+'名'+(regular?'':' ／ 未定 '+active.filter(x=>x.status==='undecided').length+'名')")
+    before('      const unknown=active.filter',"""      if(regular)opts.pop();""")
+    rep("!['attending','absent','undecided'].includes(row.status)","!['attending','absent','undecided','off'].includes(row.status)")
+    rep("!['attending','absent','undecided'].includes(r.status)).length","!['attending','absent','undecided','off'].includes(r.status)).length")
+    rep("+'名。未定と欠席は別です。現在在籍の登録済み選手だけを集計しています。'", "+'名。'+(regular?'曜日対象外は参加予定に含めません。':'未定と欠席は別です。現在在籍の登録済み選手だけを集計しています。')")
+    rep("在籍外）')+' ／ '+(attendanceStatusV1[row.status]||'未確認')+(row.reason","在籍外）')+' ／ '+(row.status==='off'?'曜日対象外':attendanceStatusV1[row.status]||'未確認')+(row.reason")
+    # Selected coach calendar: only a registered, non-excluded practice may be inferred.
+    rep("status:'eq.attending',select:'team_id,event_id,athlete_id,status'", "status:weeklyModeV1(team)?'in.(attending,undecided)':'eq.attending',select:'team_id,event_id,athlete_id,status'")
+    before('    const present=new Set(attendance.flat()',"""    const regularIds=new Set(candidates.filter(e=>regularPracticeV1(team,{...e,event_type:e.kind,event_date:e.start_date})).map(e=>e.id));""")
+    rep("r.status==='attending'&&ids.includes(r.event_id)", "(r.status==='attending'||r.status==='undecided'&&regularIds.has(r.event_id))&&ids.includes(r.event_id)")
+    page.write_text(html)

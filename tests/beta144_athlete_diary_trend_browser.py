@@ -82,5 +82,6 @@ def run(b,role):
  page.locator('#logout20').click();expect(page.locator('.trend143')).to_have_count(0);page.close();print('PASS athlete self distance/fatigue, custom metrics retained, role/owner/scope, previous period, hide/reopen/logout and 320px')
 if __name__=='__main__':
  with sync_playwright() as p:
-  with p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+  eng=os.environ.get('SAKURA_TEST_ENGINE','chromium')
+  with (p.webkit.launch() if eng=='webkit' else p.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM'])) as b:
    for role in ('athlete','parent','coach'):run(b,role)

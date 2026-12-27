@@ -20,6 +20,7 @@ class API(DiaryCalendarAPI):
    args=route.request.post_data_json;self.calls.append((path,args))
    if args['t']!='fixture-team' or self.settings_mode=='denied':return route.fulfill(status=403,json={'code':'42501'})
    if self.after_failure:self.after_failure=False;return route.fulfill(status=503,json={})
+   if path.endswith('ranking_own_choice_v2'):return route.fulfill(status=404,json={'code':'PGRST202'})
    if path.endswith('ranking_read_settings_v1'):
     assert self.role in ('coach','athlete');rows=[r.copy() for r in settings if self.role=='coach' or r['enabled']]
     if self.settings_mode=='duplicate' and rows:rows.append(rows[0])
@@ -179,12 +180,13 @@ def viewer_only(b):
   p.close();print('PASS separate top athlete viewer, auto competition result, privacy floor, independent consent failure, revocation',flush=True)
  finally:
   for row,enabled in zip(settings,backup):row['enabled']=enabled
-with sync_playwright() as pw:
- with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM'),args=['--no-sandbox']) as b:
-  p,a,panel=get(b,'athlete');expect(panel.get_by_text('選手に公開されているランキングはありません。')).to_be_visible();assert a.rank_reads==0
-  if p.locator('#athleteRankingHub167').count():
-   assert not any(path.endswith('ranking_consent_settings_v1') for path,args in a.calls)
-   expect(panel.get_by_text('コーチが公開すると、ここから確認できるようになります。')).to_be_visible()
-  p.close()
-  viewer_only(b);coach(b);athlete(b);parent(b)
-print('PASS candidate: coach visibility/uncertain state, scope, athlete 3 metrics/filter/partial/malformed, consent/revoke, parent siblings, no legacy RPC')
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  with pw.chromium.launch(executable_path=os.environ.get('SAKURA_TEST_CHROMIUM'),args=['--no-sandbox']) as b:
+   p,a,panel=get(b,'athlete');expect(panel.get_by_text('選手に公開されているランキングはありません。')).to_be_visible();assert a.rank_reads==0
+   if p.locator('#athleteRankingHub167').count():
+    assert not any(path.endswith('ranking_consent_settings_v1') for path,args in a.calls)
+    expect(panel.get_by_text('コーチが公開すると、ここから確認できるようになります。')).to_be_visible()
+   p.close()
+   viewer_only(b);coach(b);athlete(b);parent(b)
+ print('PASS candidate: coach visibility/uncertain state, scope, athlete 3 metrics/filter/partial/malformed, consent/revoke, parent siblings, no legacy RPC')

@@ -16,7 +16,7 @@ def stage(source, destination, *, version=240):
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp) / 'candidate'
         work.mkdir()
-        if version not in (240,241,242,248,249,260,261):
+        if version not in (240,241,242,248,249,260,261,265):
             raise ValueError('Unsupported beta')
         manifest = f'v1_rc{version}.sha256'
         for line in (HERE/manifest).read_text().splitlines():
@@ -28,7 +28,9 @@ def stage(source, destination, *, version=240):
                 raise ValueError(f'Unreviewed asset: {name}')
             (work/name).write_bytes(content)
         expected = OUTPUT_HASH
-        if version == 261:
+        if version == 265:
+            expected = '452386dc03d51c0592357c60a1ae528e2bafeed1d7e00de7e4d2947dce4cc0ff'
+        elif version == 261:
             expected = 'b3b2672147363bba2f243688c6b30a06446c12c2f8fdc37563cd04a1a075c5d4'
         elif version == 260:
             expected = 'c1a00bbf61a342e7ce687d6a2cc73f3f60525650ebff821142c33286bf085a45'
@@ -41,12 +43,15 @@ def stage(source, destination, *, version=240):
         elif version == 241:
             expected = 'bed2176e1b343d75b305651e8a0e7e409f97edde4ceab8d6a4660cf177489193'
         subprocess.run([sys.executable, HERE/'prepare_v1_invite_readback.py', work], check=True)
+        if version == 265:
+            from prepare_v1_attendance import apply
+            apply(work/'index.html')
         if sha256((work/'index.html').read_bytes()).hexdigest() != expected:
             raise ValueError('Unexpected integration result')
         os.rename(work, destination)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242'], ['--beta248'], ['--beta249'], ['--beta260'], ['--beta261']):
-        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242|--beta248|--beta249|--beta260|--beta261]')
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242'], ['--beta248'], ['--beta249'], ['--beta260'], ['--beta261'], ['--beta265']):
+        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242|--beta248|--beta249|--beta260|--beta261|--beta265]')
     stage(Path(sys.argv[1]), Path(sys.argv[2]), version=int(sys.argv[3][6:]) if len(sys.argv)>3 else 240)
