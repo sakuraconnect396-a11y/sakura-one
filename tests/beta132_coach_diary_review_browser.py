@@ -10,13 +10,16 @@ root=Path(sys.argv[1]);base='https://sakura-one-beta.sproutingchicory65.chatgpt.
 class Feedback:
  def comments(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
+  if u.path=='/rest/v1/feedback_receipts_040':
+   assert self.role=='athlete' and r.request.method=='POST' and r.request.post_data_json=={'message_id':'comment-1'}
+   self.read_comment=True;return r.fulfill(json=[])
   if u.path=='/rest/v1/staff_feedback_040':
    if r.request.method=='POST':
     assert self.role=='coach';d=r.request.post_data_json
     assert d==dict(team_id='fixture-team',athlete_id='a',log_id='log-065',body='架空のコーチコメント')
     self.sent+=1;return r.fulfill(status=503,json={}) if self.sent==1 else r.fulfill(status=201,json=[])
    assert r.request.method=='GET' and q['team_id']==['eq.fixture-team'] and q['athlete_id']==['eq.a'] and q['log_id']==['eq.log-065']
-   return r.fulfill(json=[dict(id='comment-1',author='fixture-user' if self.role=='coach' else 'coach-user',body='架空のコーチコメント',created_at='2026-12-24T02:00:00Z',edited_at=None,feedback_receipts_040=[])] if self.sent or self.role=='athlete' else [])
+   return r.fulfill(json=[dict(id='comment-1',team_id='fixture-team',athlete_id='a',log_id='log-065',author='fixture-user' if self.role=='coach' else 'coach-user',body='架空のコーチコメント',created_at='2026-12-24T02:00:00Z',edited_at=None,feedback_receipts_040=[{'reader':'fixture-user'}] if getattr(self,'read_comment',False) else [])] if self.sent or self.role=='athlete' else [])
   if u.path.startswith('/rest/v1/rpc/save_training') and self.role=='coach':raise AssertionError('coach must not create a diary')
   return None
 class Coach(Feedback,CoachAPI):
@@ -33,7 +36,7 @@ class Member(Feedback,MemberAPI):
  def __init__(self,role):
   super().__init__(role);self.sent=0
  def respond(self,r):
-  if urlsplit(r.request.url).path=='/rest/v1/staff_feedback_040' and 'own_receipt' not in parse_qs(urlsplit(r.request.url).query):return self.comments(r)
+  if urlsplit(r.request.url).path in ('/rest/v1/staff_feedback_040','/rest/v1/feedback_receipts_040') and 'own_receipt' not in parse_qs(urlsplit(r.request.url).query):return self.comments(r)
   return super().respond(r)
 def mount(b,api):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,service_workers='block')
@@ -91,5 +94,5 @@ def member(b,role):
  p.close();print('PASS member',role,flush=True)
 if __name__=="__main__":
  with sync_playwright() as pw:
-  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM']) as b:
+  with (pw.webkit.launch() if os.environ.get('SAKURA_TEST_ENGINE')=='webkit' else pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM'])) as b:
    coach(b);member(b,'athlete');member(b,'parent')

@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright,expect
 source=Path(__file__).with_name('parent_inbox_beta87_browser.py')
 ns={'__file__':str(source),'__name__':'fixture'}
 exec(compile(source.read_text().split('with sync_playwright() as pw:')[0],str(source),'exec'),ns)
-root=Path(sys.argv[1]);candidate=(root/'parent-inbox-237.mjs').exists()
+root=Path(sys.argv[1]);candidate=(root/'parent-inbox-237.mjs').exists();auto=(root/'parent-inbox-307.mjs').exists()
 def run(b,role):
  p,a=ns['mount'](b,role);n=p.locator('#notices48');cards=n.locator('article')
  if n.get_attribute('open') is None:n.locator(':scope>summary').click()
@@ -29,7 +29,7 @@ def run(b,role):
  n.get_by_role('button',name='既読にする：架空通知 104').click()
  expect(cards.nth(1).get_by_text('既読',exact=True)).to_be_visible()
  expect(full).to_be_visible();expect(preview).to_be_hidden()
- assert a.posts==['notice-104']
+ assert a.posts==(['notice-105','notice-104'] if auto else ['notice-104'])
  first.get_by_label('全文を閉じる：架空通知 105').click();expect(preview).to_be_visible();expect(full).to_be_hidden()
  more.click();expect(cards).to_have_count(105);expect(full).to_be_hidden()
  first.get_by_label('全文を読む：架空通知 105').click();expect(full).to_be_visible()
@@ -39,7 +39,7 @@ def run(b,role):
  refresh.click();expect(cards).to_have_count(50);expect(full).to_be_hidden()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  p.locator('#manageTab45').click();p.locator('#logout20').click();expect(cards).to_have_count(0)
- assert a.posts==['notice-104']
+ assert a.posts==(['notice-105','notice-104'] if auto else ['notice-104'])
  p.close();print('PASS no duplicate, retain expansion on page/mark, collapse/refresh/403/logout, 320px125%',role,flush=True)
 if __name__=='__main__':
  with sync_playwright() as pw:
