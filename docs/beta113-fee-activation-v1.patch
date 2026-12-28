@@ -1,0 +1,165 @@
+diff --git a/dist/index.html b/dist/index.html
+index fdf8db4..f592ab7 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -572,7 +572,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ <div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><button type="button" id="parentTeamNoticeJumpV1" class="soft" hidden style="min-height:44px">チームのお知らせへ</button><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+ <div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary><span class="record-menu-name-v1">自己ベスト・育成・怪我と体調</span><span class="record-menu-help-v1">自己ベスト・目標・コンディション</span></summary>
+ <div id="developmentBody038"></div></details><details id="reflectionCoach052" class="diary036" hidden><summary><span class="record-menu-name-v1">振り返りの設定・担当選手</span><span class="record-menu-help-v1">振り返りと担当選手の確認</span></summary><div id="reflectionCoachBody052"></div></details><details id="staffDashboard040" class="diary036" hidden><summary>チームダッシュボード</summary>
+-<section id="dashboard51" hidden><p id="dashboardCounts51" role="status"></p></section><div id="staffDashboardBody040"></div></details><details id="teamReports046" class="diary036" hidden><summary>年度活動・収支報告書</summary><div id="teamReportsBody046"></div></details><details id="staffOperations045" class="diary036" hidden><summary>スタッフ・顧問の運営記録</summary><div id="staffOpsBody045"></div></details><details id="clubTrial042" class="diary036" hidden><summary>体験申込・入会管理</summary><div id="clubTrialBody042"></div></details><details id="coachSiblingFeeV1" class="diary036" hidden><summary>月謝の兄弟割</summary><div id="coachSiblingFeeBodyV1" class="sibling-fee-editor-v1"></div></details><details id="clubFinance041" class="diary036" hidden><summary>陸上クラブの経営・収支管理</summary><div id="clubFinanceBody041"></div></details><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><section id="locationAdmin58"><h2>拠点管理</h2><p>各拠点の練習曜日を選んで保存してください。未設定の場合は全曜日を選べます。</p><form id="locationCreate58"><label>新しい拠点名<input id="locationName58" maxlength="80" required placeholder="例：世田谷"></label><button class="primary" type="submit">拠点を追加</button></form><p id="locationStatus58" role="status"></p><div id="locationRows58"></div></section><details id="gradeReview71"><summary>年度更新・学年一括変更</summary><p>進級後の学年を確認できます。登録内容は変わりません。高校3年生と休会中の選手は個別に確認してください。</p><button type="button" id="gradeReviewRefresh71">候補を読み込む</button><div id="gradeReviewRows71" role="status"></div></details><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">練習メニューへ</a></p><button type="button" id="eventOpenAthleteRegistrationV1" class="soft">選手登録を開く</button><form id="form21" tabindex="-1" aria-label="選手登録"><label>氏名<input id="name21" required maxlength="100"></label><label>競技区分<select id="competitionCategory70"><option value="">未設定</option><option value="male">男子</option><option value="female">女子</option></select></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集をキャンセル</button></form><button class="soft" id="verifyAthlete21" type="button" hidden>選手の登録状況を確認する</button><p id="writeStatus21" role="status"></p><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
++<section id="dashboard51" hidden><p id="dashboardCounts51" role="status"></p></section><div id="staffDashboardBody040"></div></details><details id="teamReports046" class="diary036" hidden><summary>年度活動・収支報告書</summary><div id="teamReportsBody046"></div></details><details id="staffOperations045" class="diary036" hidden><summary>スタッフ・顧問の運営記録</summary><div id="staffOpsBody045"></div></details><details id="clubTrial042" class="diary036" hidden><summary>体験申込・入会管理</summary><div id="clubTrialBody042"></div></details><details id="coachSiblingFeeV1" class="diary036" hidden><summary>月謝管理・兄弟割</summary><div id="coachSiblingFeeBodyV1" class="sibling-fee-editor-v1"></div></details><details id="clubFinance041" class="diary036" hidden><summary>陸上クラブの経営・収支管理</summary><div id="clubFinanceBody041"></div></details><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><section id="locationAdmin58"><h2>拠点管理</h2><p>各拠点の練習曜日を選んで保存してください。未設定の場合は全曜日を選べます。</p><form id="locationCreate58"><label>新しい拠点名<input id="locationName58" maxlength="80" required placeholder="例：世田谷"></label><button class="primary" type="submit">拠点を追加</button></form><p id="locationStatus58" role="status"></p><div id="locationRows58"></div></section><details id="gradeReview71"><summary>年度更新・学年一括変更</summary><p>進級後の学年を確認できます。登録内容は変わりません。高校3年生と休会中の選手は個別に確認してください。</p><button type="button" id="gradeReviewRefresh71">候補を読み込む</button><div id="gradeReviewRows71" role="status"></div></details><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">練習メニューへ</a></p><button type="button" id="eventOpenAthleteRegistrationV1" class="soft">選手登録を開く</button><form id="form21" tabindex="-1" aria-label="選手登録"><label>氏名<input id="name21" required maxlength="100"></label><label>競技区分<select id="competitionCategory70"><option value="">未設定</option><option value="male">男子</option><option value="female">女子</option></select></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集をキャンセル</button></form><button class="soft" id="verifyAthlete21" type="button" hidden>選手の登録状況を確認する</button><p id="writeStatus21" role="status"></p><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+ <div id="athleteFilters30" hidden>
+ <label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
+ <details id="athleteFilterDetails30">
+@@ -764,7 +764,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
+ <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
+ </section>
+-</main><footer>SAKURA ONE · β版 0.52（更新112）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新113）</footer>
+ <script>
+ if (location.origin !== "https://sakura-one-beta.sproutingchicory65.chatgpt.site") {document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));throw new Error("Beta site origin mismatch");}
+
+@@ -2776,7 +2776,7 @@ function tripCard049(team,event,coach,current){
+ function familyWeek90(view,team,person,people,coach,current,draw,closed,sites105){
+  const panel=scheduleElement037('details'),summary=scheduleElement037('summary'),status=scheduleElement037('p');
+  panel.className='week90';status.setAttribute('role','status');
+- let version=0,week=null,answers=[],notices=[],ready=false,profile=null;
++ let version=0,week=null,answers=[],notices=[],ready=false,profile=null,ageSupported=false;
+  const matches=date=>week&&!closed(date)&&date>=trainingToday039()&&Boolean(week.days&(1<<new Date(date+'T12:00:00').getDay()));
+  const family=()=>!coach&&people.has(person.value);
+  const notice=(date,id)=>notices.find(n=>n.practice_date===date&&n.athlete_id===id);
+@@ -2784,15 +2784,19 @@ function familyWeek90(view,team,person,people,coach,current,draw,closed,sites105
+  function settings(){
+   const id=person.value,turn=version;
+   panel.replaceChildren(summary);panel.hidden=!family();if(panel.hidden)return;
+-  const title=people.get(id)+'の通う曜日を設定';
++  const title=people.get(id)+'の通い方・曜日を設定';
+   const sites=sites105(),allowed=sites.reduce((m,l)=>m|(l.practice_days||127),0)||127;
+   for(const l of sites)panel.append(scheduleElement037('small',siteText105(l)));
+   if(week&&(week.days&~allowed))panel.append(scheduleElement037('p','登録済みの曜日に変更があります。通う曜日を選び直して保存してください。'));
+   const form=scheduleElement037('form'),course=scheduleSelect037('通い方（必須）',[['','選択してください'],['weekly','週1'],['free','フリーコース']]);
+   course.select.required=true;course.select.value=week?.course||'';
++  const age=scheduleSelect037('対象区分',[['','未設定'],['elementary','小学生'],['secondary_plus','中学生以上']]);
++  age.select.value=week?.age_band||'';
++  const ageLabels={elementary:'小学生',secondary_plus:'中学生以上'};
+   const days=scheduleElement037('fieldset'),hint=scheduleElement037('legend'),save=scheduleElement037('button','曜日を保存'),feedback=scheduleElement037('p');
+   const labels=['日','月','火','水','木','金','土'];
+-  summary.textContent=title+(week?' ／ '+(week.course==='weekly'?'週1':'フリー')+'・'+labels.filter((_,i)=>week.days&(1<<i)).join('・'):'（設定必須）');
++  summary.textContent=title+(week?' ／ '+(week.course==='weekly'?'週1':'フリー')+
++   (ageSupported&&ageLabels[week.age_band]?'・'+ageLabels[week.age_band]:'')+'・'+labels.filter((_,i)=>week.days&(1<<i)).join('・'):'（設定必須）');
+   const render=()=>{
+    days.replaceChildren(hint);days.hidden=!course.select.value;
+    save.disabled=days.hidden;
+@@ -2807,18 +2811,23 @@ function familyWeek90(view,team,person,people,coach,current,draw,closed,sites105
+    }
+   };
+   course.select.onchange=render;render();save.className='primary';feedback.setAttribute('role','status');
+-  form.append(course.wrap,days,save,feedback);panel.append(form,scheduleButton037('曜日と出欠を再取得',load),scheduleElement037('small','選手・保護者で共有します。月謝の契約は変更されません。'));
++  form.append(course.wrap);
++  if(ageSupported)form.append(age.wrap);
++  form.append(days,save,feedback);
++  panel.append(form,scheduleButton037('曜日と出欠を再取得',load),
++    scheduleElement037('small','通い方・対象区分は選手本人と紐付け済み保護者で共有します。保存後、どちらの画面でも確認できます。月謝の請求・契約はコーチが管理します。'));
++  if(!ageSupported)panel.append(scheduleElement037('small','この環境では対象区分の設定をまだ利用できません。'));
+   form.onsubmit=async e=>{
+    e.preventDefault();if(!current()||turn!==version||save.disabled)return;
+    const mask=[...days.querySelectorAll(':checked')].reduce((m,b)=>m|Number(b.value),0);
+    if(!mask){feedback.textContent='通う曜日を選択してください。';return;}
+-   const fields={days:mask,course:course.select.value};
++   const fields={days:mask,course:course.select.value,...(ageSupported?{age_band:age.select.value||null}:{})};
+    form.inert=true;save.disabled=true;
+    try{
+     const rows=await rowWrite039('practice_week_090',week?{team_id:'eq.'+team,athlete_id:'eq.'+id,revision:'eq.'+week.revision}:{},
+      week?{...fields,revision:crypto.randomUUID()}:{team_id:team,athlete_id:id,...fields},week?'PATCH':'POST');
+     if(!current()||version!==turn)return;
+-    if(rows?.length!==1||rows[0].athlete_id!==id||rows[0].days!==mask)throw Error();
++    if(rows?.length!==1||rows[0].athlete_id!==id||rows[0].days!==mask||rows[0].course!==fields.course||(ageSupported&&rows[0].age_band!==fields.age_band))throw Error();
+     week=rows[0];settings();panel.open=false;status.textContent='曜日を保存しました。';draw();
+    }catch{feedback.textContent='保存を確認できません。再読み込みして確認してください。';}
+    finally{save.disabled=false;form.inert=false;}
+@@ -2827,19 +2836,20 @@ function familyWeek90(view,team,person,people,coach,current,draw,closed,sites105
+  async function load(){
+   const turn=++version,id=person.value;
+   const valid=()=>current()&&turn===version;
+-  panel.hidden=true;profile=null;week=null;answers=[];notices=[];ready=false;status.replaceChildren();
++  panel.hidden=true;profile=null;week=null;answers=[];notices=[];ready=false;ageSupported=false;status.replaceChildren();
+   if(!coach&&!family()){status.textContent='選手を選択すると、通う曜日と欠席を確認できます。';return;}
+   const scope={team_id:'eq.'+team,...(coach?{}:{athlete_id:'eq.'+id})};
+   const today=trainingToday039();
+   try{
+-   const [policy,absences,attendance]=await Promise.all([
++   const [policy,absences,attendance,ageAvailable]=await Promise.all([
+     coach?null:practiceScope111(team,id,valid),
+     scheduleRows037('practice_absence_090',{...scope,practice_date:'gte.'+today,select:'*',order:'practice_date,athlete_id'},valid),
+     coach?[]:scheduleRows037('event_attendance',{...scope,select:'event_id,athlete_id,status,reason,updated_at,team_events!event_attendance_team_id_event_id_fkey!inner(title,event_date,end_date,location,calendar_location_id,start_time,event_type)',order:'event_id',
+-     'team_events.or':attendanceOnOrAfterV1(today),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'},valid)
++     'team_events.or':attendanceOnOrAfterV1(today),'team_events.cancelled':'eq.false','team_events.attendance_required':'eq.true'},valid),
++    coach?false:scheduleRows037('practice_week_090',{...scope,select:'age_band'},valid).then(()=>true).catch(()=>false)
+    ]);
+    if(!valid())return;
+-   profile=policy;week=profile?.plan||null;notices=absences;
++   profile=policy;week=profile?.plan||null;ageSupported=ageAvailable&&(!week||Object.hasOwn(week,'age_band'));notices=absences;
+    answers=attendance.filter(r=>r.athlete_id===id&&r.team_events&&(r.team_events.event_type!=='practice'||profile.allowed(r.team_events,r.event_id)));
+    ready=true;settings();
+    const schedule=$('seasonSchedule037');
+@@ -5607,7 +5617,47 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
+     readReceipt:id=>rpc('get_monthly_fee_issuance_v1',{p_request_id:id})
+    });
+    mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
+-    api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear});
++    api:coachSiblingFeesApi({request,list:scheduleRows037,team,active}),onSaved:clear,openCourseSettings:()=>{if(active()){setup.open=true;setup.scrollIntoView({block:'start'});heading.focus();}}});
++   const receipts=document.createElement('details'),receiptTitle=document.createElement('summary');
++   receiptTitle.textContent='月謝の支払い確認';receipts.append(receiptTitle);body.append(receipts);
++   receipts.ontoggle=async()=>{
++    if(!receipts.open){if(receipts.lastElementChild!==receiptTitle)receipts.lastElementChild.remove();return;}
++    if(!active()||receipts.lastElementChild!==receiptTitle)return;
++    const area=document.createElement('section'),user=uid;receipts.append(area);
++    const receiptActive=()=>active()&&receipts.open&&area.isConnected&&uid===user;
++    try{
++     const {coachFeeReceiptsApi,mountCoachFeeReceipts}=await import('./coach-fee-receipts-v1.mjs');
++     if(receiptActive())mountCoachFeeReceipts(area,{active:receiptActive,
++      api:coachFeeReceiptsApi({team,user,request,list:scheduleRows037,rpc,active:receiptActive})});
++    }catch{if(receiptActive())area.textContent='月謝の支払い確認を開けませんでした。閉じてから開き直してください。';}
++   };
++   const setup=document.createElement('details'),heading=document.createElement('summary');
++   heading.textContent='月謝コースと選手の設定';setup.append(heading);body.prepend(setup);
++   setup.ontoggle=async()=>{
++    if(!setup.open){if(setup.lastElementChild!==heading)setup.lastElementChild.remove();return;}
++    if(setup.lastElementChild!==heading)return;
++    const area=document.createElement('section');setup.append(area);
++    const setupActive=()=>active()&&setup.open&&area.isConnected;
++    try{
++     const {coachFeeEnrollmentApi,mountCoachFeeEnrollment}=await import('./coach-fee-enrollment-v1.mjs');
++     if(setupActive())mountCoachFeeEnrollment(area,{active:setupActive,
++      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:clear});
++    }catch{if(setupActive())area.textContent='月謝設定を開けませんでした。閉じてから開き直してください。';}
++   };
++   const deadlineBox=document.createElement('details'),deadlineTitle=document.createElement('summary');
++   deadlineTitle.textContent='支払期限の設定';deadlineBox.append(deadlineTitle);body.prepend(deadlineBox);
++   deadlineBox.ontoggle=async()=>{
++    if(!deadlineBox.open){if(deadlineBox.lastElementChild!==deadlineTitle)deadlineBox.lastElementChild.remove();return;}
++    if(!active()||deadlineBox.lastElementChild!==deadlineTitle)return;
++    const area=document.createElement('section');deadlineBox.append(area);
++    const deadlineActive=()=>active()&&deadlineBox.open&&area.isConnected;
++    try{
++     const {coachFeeDeadlinesApi,mountCoachFeeDeadlines}=await import('./coach-fee-deadlines-v1.mjs');
++     if(deadlineActive())mountCoachFeeDeadlines(area,{active:deadlineActive,
++       api:coachFeeDeadlinesApi({rpc,team,list:scheduleRows037,active:deadlineActive}),onChanged:clear});
++    }catch{if(deadlineActive())area.textContent='支払期限設定を開けませんでした。閉じてから開き直してください。';}
++   };
++
+   }
+  }catch{if(active())root.textContent='設定画面を開けませんでした。通信を確認して、閉じてから開き直してください。';}
+ };
+diff --git a/dist/sw.js b/dist/sw.js
+index 9831dc3..58fa690 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -1,5 +1,5 @@
+ // Used by the beta builder only. Never cache a logged-in page or an API response.
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui112", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui113", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+ if(self.location.origin!==SITE)throw new Error('Beta site origin mismatch');
+ const root=new URL('./',self.location.href);
+ const offline=new URL('offline.html',root).href;

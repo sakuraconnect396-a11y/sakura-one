@@ -13,7 +13,7 @@ for(const [label,engine,device] of targets){
   await page.addScriptTag({path:fileURLToPath(new URL('../../team-notes-052.js',import.meta.url))});
   await page.evaluate(()=>{
    document.documentElement.style.fontSize='125%';
-   const example=(team,i)=>({id:'fixture-'+i,role:'coach',label:'か'.repeat(40),revision:1,
+   const example=(team,i)=>({id:'fixture-'+i,role:'coach',mine:false,label:'か'.repeat(40),revision:1,
     body:team+'の架空連絡'+i,sentAt:new Date(Date.UTC(2026,11,19-i,16,30)).toISOString()});
    const app=createTeamNotes052(document.querySelector('main'),async(path,options)=>{
     if(!path.endsWith('/list_legacy_team_chat_v1')){

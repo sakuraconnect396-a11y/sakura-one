@@ -1,0 +1,89 @@
+diff --git a/dist/chat-push-settings-v1.mjs b/dist/chat-push-settings-v1.mjs
+index 03cd605..b8a1913 100644
+--- a/dist/chat-push-settings-v1.mjs
++++ b/dist/chat-push-settings-v1.mjs
+@@ -34,16 +34,32 @@ export function mountChatPushSettings(root,{request,getSession,onDevice=()=>{},d
+   return request('/rest/v1/rpc/chat_push_device_v1',{method:'POST',body:JSON.stringify(payload)});
+  };
+  async function ownRegistration(){
+-  const sw=await device.navigator.serviceWorker.getRegistration();
+-  if(!sw?.active||sw.scope!==new URL('./',loc.href).href||sw.active.scriptURL!==new URL('./sw.js',loc.href).href||!sw.pushManager)throw Error('Registration unavailable');
++  const service=device.navigator.serviceWorker,scope=new URL('./',loc.href).href,script=new URL('./sw.js',loc.href).href;
++  let sw=await service.getRegistration();
++  // Never replace a different registration or a parent worker.
++  if(sw&&(sw.scope!==scope||[sw.active,sw.waiting,sw.installing].some(worker=>worker&&worker.scriptURL!==script)))throw Error('Wrong registration');
++  if(!sw?.active){
++   if(!current())throw Error('Session changed');
++   if(!sw||!sw.installing&&!sw.waiting)sw=await service.register(script,{scope});
++   if(!sw?.active){
++    let timer;
++    try{sw=await Promise.race([service.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Registration unavailable')),10000);})]);}
++    finally{clearTimeout(timer);}
++   }
++  }
++  if(!sw?.active||sw.scope!==scope||sw.active.scriptURL!==script||!sw.pushManager)throw Error('Registration unavailable');
+   return sw;
+  }
+  async function read(){
+   if(!supported()){state.textContent='この画面ではプッシュ通知を利用できません。iPhoneはホーム画面から開き直してください。';controls();return;}
+   busy=true;controls();state.textContent='通知の設定を確認中…';
+   try{
+-   const sw=await ownRegistration();if(!current())return;
+-   const sub=await sw.pushManager.getSubscription();if(!current())return;
++   let sw;
++   try{sw=await ownRegistration();}catch{if(current()){server=null;uncertain=true;state.textContent='端末の通知機能を起動できませんでした。アプリを閉じてホーム画面から開き直し、通知設定を確認してください。';}return;}
++   if(!current())return;
++   let sub;
++   try{sub=await sw.pushManager.getSubscription();}catch{if(current()){server=null;uncertain=true;state.textContent='端末の通知登録を確認できませんでした。ホーム画面から開き直して再確認してください。';}return;}
++   if(!current())return;
+    const data=await rpc('status',sub);if(!current())return;
+    if(!statusValid(data))throw Error('Invalid response');
+    registration=sw;browserSubscription=sub;onDevice(sub?.endpoint??null);server=data;uncertain=false;
+diff --git a/dist/sw.js b/dist/sw.js
+index d2a69ef..ff3e732 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -1,16 +1,17 @@
+-// Used by the beta builder only. Never cache a logged-in page or an API response.
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui137", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++// Beta-only worker. Never cache a logged-in page or an API response.
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+ if(self.location.origin!==SITE)throw new Error('Beta site origin mismatch');
+ const root=new URL('./',self.location.href);
+-const offline=new URL('offline.html',root).href;
++// Sites canonicalizes /offline.html to /offline. Embed the exact static shell
++// so redirects, network failures, and cache availability cannot block install.
++const OFFLINE_HTML="<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"robots\" content=\"noindex,nofollow\">\n<meta name=\"referrer\" content=\"no-referrer\">\n<title>SAKURA ONE 確認版 | オフライン</title>\n<style>\nbody{margin:0;background:#fff7fb;color:#251a20;font:1rem/1.65 system-ui,sans-serif}\nmain{max-width:34rem;margin:12vh auto;padding:1.25rem}\nh1{font-size:1.5rem}\na{display:inline-block;padding:.7rem 1rem;background:#a90b4d;color:white;border-radius:.65rem}\n</style>\n</head>\n<body>\n<main>\n<h1>SAKURA ONE 確認版</h1>\n<p role=\"status\">インターネットに接続できません。</p>\n<p>ログインや記録の保存には通信が必要です。接続を確認してから開き直してください。</p>\n<a href=\"./\" id=\"retry\">もう一度開く</a>\n</main>\n<script>\nif(location.hash||location.search) history.replaceState(null,'',location.pathname);\ndocument.getElementById('retry').addEventListener('click',event=>{\n  event.preventDefault();\n  const url=new URL('./',location.href);\n  url.searchParams.set('retry',String(Date.now()));\n  location.replace(url);\n});\n</script>\n</body>\n</html>\n";
+ const entryPaths=new Set([root.pathname,new URL('index.html',root).pathname]);
+-self.addEventListener('install',event=>{
+-  event.waitUntil(caches.open(CACHE).then(cache=>
+-    cache.add(new Request(offline,{cache:'reload',credentials:'omit',redirect:'error'}))).then(()=>self.skipWaiting()));
+-});
++self.addEventListener('install',event=>{event.waitUntil(self.skipWaiting());});
+ self.addEventListener('activate',event=>{
+-  event.waitUntil(caches.keys().then(keys=>Promise.all(keys
+-    .filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));
++  event.waitUntil((async()=>{
++    try{const keys=await caches.keys();await Promise.all(keys.filter(key=>key.startsWith(PREFIX)).map(key=>caches.delete(key)));}catch{/* Offline shell requires no cache. */}
++    await self.clients.claim();
++  })());
+ });
+ self.addEventListener('fetch',event=>{
+   const request=event.request;
+@@ -21,13 +22,10 @@ self.addEventListener('fetch',event=>{
+     try{
+       const response=await fetch(request,{cache:'no-store'});
+       if(![502,503,504].includes(response.status))return response;
+-    }catch{
+-      // Network rejected the navigation.
+-    }
+-    const cached=await (await caches.open(CACHE)).match(offline);
+-    return cached?new Response(cached.body,{headers:{
++    }catch{/* Network rejected the navigation. */}
++    return new Response(OFFLINE_HTML,{headers:{
+       'Content-Type':'text/html; charset=UTF-8','Cache-Control':'no-store',
+-    }}):Response.error();
++    }});
+   })());
+ });
+ 

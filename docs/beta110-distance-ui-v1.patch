@@ -1,0 +1,181 @@
+diff --git a/dist/index.html b/dist/index.html
+index badb377..a347696 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -505,7 +505,23 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ .rank-menu-notice-v1{margin:4px 0 8px;background:#fff6e6;color:#704817;padding:9px;border-radius:8px;font-size:.85rem;line-height:1.45}
+ #rankingMenuV1 #rankingPickerV1{min-width:0;max-width:100%;box-sizing:border-box}
+ </style>
+-</head>
++<style>
++#rankingForm41 input[type=date],#rankingForm41 select,#rankingForm41 fieldset,#diaryForm39 input[type=date],#diaryForm39 textarea,#diaryForm39 select{box-sizing:border-box;min-width:0;width:100%;max-width:100%}
++#rankingForm41 input[type=date],#diaryForm39 input[type=date]{min-inline-size:0;display:block;-webkit-appearance:none}
++#rankingQuickPeriodV1{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
++#rankingQuickPeriodV1 button{min-width:0;min-height:44px;margin:0;padding:5px 3px}
++#rankingForm41 #rankingRun41{display:block;width:100%;min-height:48px;box-sizing:border-box;margin:8px 0;padding:10px;font-size:1rem;font-weight:700}
++#rankingForm41 #rankingRun41:disabled{background:#e7e2e5;color:#60545a;opacity:1;box-shadow:none}
++#rankingRunHintV1:not(:empty){padding:8px;background:#fff3e3;color:#745122;border-radius:8px}
++#rankingPickerV1{border:1px solid #ecd9e3;border-radius:12px;padding:10px}
++#planner26>#competition56,#planner26>#diary39,#manage45:not([data-cloud-tab=schedule])>details.diary036{box-sizing:border-box;border:1px solid #efd8e3;border-radius:14px;background:#fff;padding:0;margin:10px 0;min-width:0;overflow:hidden}
++#planner26>#competition56>summary,#planner26>#diary39>summary,#manage45:not([data-cloud-tab=schedule])>details.diary036>summary{background:#fae9f1;color:#841344;padding:14px;min-height:44px;box-sizing:border-box;font-size:1.02rem;font-weight:750;overflow-wrap:anywhere;cursor:pointer}
++#planner26>#competition56>summary:focus-visible,#planner26>#diary39>summary:focus-visible,#manage45:not([data-cloud-tab=schedule])>details.diary036>summary:focus-visible{outline:3px solid #9d1b54;outline-offset:-3px}
++#planner26>#competition56[open]>:not(summary),#planner26>#diary39[open]>:not(summary),#manage45:not([data-cloud-tab=schedule])>details.diary036[open]>:not(summary){margin-left:12px;margin-right:12px;max-width:calc(100% - 24px);min-width:0;box-sizing:border-box}
++.record-menu-help-v1{display:block;color:#65545d;font-size:.78rem;font-weight:500;line-height:1.45;margin-top:5px}
++#competition56 input,#competition56 select,#diary39 select,#diary39 textarea{width:100%;box-sizing:border-box;min-width:0}
++#diary39 #diarySave39{min-height:48px;width:100%;margin:10px 0}
++</style></head>
+ <body><p class="notice" role="note">SAKURA ONE β版｜登録済みの方はそのままログインできます。</p><section id="cloud20">
+ <div class="login-brand31">
+ <h1><img src="./sakura-one-logo-transparent.png" alt="SAKURA ONE" width="1536" height="1024" fetchpriority="high"></h1>
+@@ -554,8 +570,8 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ <p>iPhoneではSafariの共有メニューから「ホーム画面に追加」を選びます。</p>
+ <p>AndroidではChromeの右上のメニューから「ホーム画面に追加」または「アプリをインストール」を選びます。</p></details>
+ <div id="account20" hidden><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡</button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><button type="button" id="parentTeamNoticeJumpV1" class="soft" hidden style="min-height:44px">チームのお知らせへ</button><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+-<div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary>自己ベスト・育成・怪我と体調</summary>
+-<div id="developmentBody038"></div></details><details id="reflectionCoach052" class="diary036" hidden><summary>振り返りの設定・担当選手</summary><div id="reflectionCoachBody052"></div></details><details id="staffDashboard040" class="diary036" hidden><summary>チームダッシュボード</summary>
++<div id="seasonScheduleBody037"></div></details><details id="development038" class="diary036" hidden><summary><span class="record-menu-name-v1">自己ベスト・育成・怪我と体調</span><span class="record-menu-help-v1">自己ベスト・目標・コンディション</span></summary>
++<div id="developmentBody038"></div></details><details id="reflectionCoach052" class="diary036" hidden><summary><span class="record-menu-name-v1">振り返りの設定・担当選手</span><span class="record-menu-help-v1">振り返りと担当選手の確認</span></summary><div id="reflectionCoachBody052"></div></details><details id="staffDashboard040" class="diary036" hidden><summary>チームダッシュボード</summary>
+ <section id="dashboard51" hidden><p id="dashboardCounts51" role="status"></p></section><div id="staffDashboardBody040"></div></details><details id="teamReports046" class="diary036" hidden><summary>年度活動・収支報告書</summary><div id="teamReportsBody046"></div></details><details id="staffOperations045" class="diary036" hidden><summary>スタッフ・顧問の運営記録</summary><div id="staffOpsBody045"></div></details><details id="clubTrial042" class="diary036" hidden><summary>体験申込・入会管理</summary><div id="clubTrialBody042"></div></details><details id="coachSiblingFeeV1" class="diary036" hidden><summary>月謝の兄弟割</summary><div id="coachSiblingFeeBodyV1" class="sibling-fee-editor-v1"></div></details><details id="clubFinance041" class="diary036" hidden><summary>陸上クラブの経営・収支管理</summary><div id="clubFinanceBody041"></div></details><div id="member22"></div><h2>所属チーム</h2><div id="teams20"></div><div id="athletes21" hidden><section id="locationAdmin58"><h2>拠点管理</h2><p>各拠点の練習曜日を選んで保存してください。未設定の場合は全曜日を選べます。</p><form id="locationCreate58"><label>新しい拠点名<input id="locationName58" maxlength="80" required placeholder="例：世田谷"></label><button class="primary" type="submit">拠点を追加</button></form><p id="locationStatus58" role="status"></p><div id="locationRows58"></div></section><details id="gradeReview71"><summary>年度更新・学年一括変更</summary><p>進級後の学年を確認できます。登録内容は変わりません。高校3年生と休会中の選手は個別に確認してください。</p><button type="button" id="gradeReviewRefresh71">候補を読み込む</button><div id="gradeReviewRows71" role="status"></div></details><h2>選手管理</h2><label>チーム<select id="team21"></select></label><p><a href="#planner26">練習メニューへ</a></p><button type="button" id="eventOpenAthleteRegistrationV1" class="soft">選手登録を開く</button><form id="form21" tabindex="-1" aria-label="選手登録"><label>氏名<input id="name21" required maxlength="100"></label><label>競技区分<select id="competitionCategory70"><option value="">未設定</option><option value="male">男子</option><option value="female">女子</option></select></label><label>学年<input id="grade21" maxlength="50" placeholder="例：中学1年"></label><label>種目<input id="event21" maxlength="100" placeholder="例：1500m"></label><label>在籍状況<select id="state21"><option value="active">在籍</option><option value="paused">休会</option><option value="graduated">卒業</option><option value="withdrawn">退会</option></select></label><button class="primary" id="save21" type="submit">選手を登録</button><button class="soft" id="cancel21" type="button" hidden>編集をキャンセル</button></form><button class="soft" id="verifyAthlete21" type="button" hidden>選手の登録状況を確認する</button><p id="writeStatus21" role="status"></p><button class="soft" id="refresh21">一覧を更新</button><p id="message21" role="status"></p>
+ <div id="athleteFilters30" hidden>
+ <label>氏名で検索<input id="athleteNameFilter30" type="search" autocomplete="off"></label>
+@@ -628,9 +644,9 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ <p id="menuSaveStatus24" role="status"></p>
+ </details>
+ <details id="rankingMenuV1" open><summary><span>チームランキング</span></summary><div class="rank-menu-body-v1"><p class="rank-menu-notice-v1">選手への公開設定：接続準備中。現時点では、この画面で公開・非公開を変更できません。</p><details id="teamRanking68"><summary><span class="rank-menu-name-v1">競技記録</span><span class="rank-menu-help-v1">現役選手の自己ベスト・種目別順位</span></summary><p class="muted">種目・所属・男女で絞り込めます。現役選手の公式・承認済み自己ベストが対象です。種目規格と風条件の完全判定は未対応です。</p><div id="teamRankRows68" role="status"></div></details><details id="ranking41"><summary><span class="rank-menu-name-v1">練習量・走行距離</span><span class="rank-menu-help-v1">期間・種目別の項目・全拠点／拠点別（コーチ用）</span></summary>
+-<form id="rankingForm41"><label>集計項目<select id="rankingMetric41" required></select></label><label>集計する拠点<select id="rankingScope58"><option value="">全拠点</option></select></label><p class="muted" id="rankingScopeNote58">拠点別には、日誌にその拠点が記録された練習だけを含めます。</p><div class="rank-v1-controls" id="rankingQuickPeriodV1"><button type="button" class="soft" data-rank-period="week">今週</button><button type="button" class="soft" data-rank-period="month">今月</button><button type="button" class="soft" data-rank-period="year">今年</button></div><label>開始日<input type="date" id="rankingFrom41" required></label><label>終了日（当日含む）<input type="date" id="rankingTo41" required></label><fieldset id="rankingPickerV1"><legend>集計する選手</legend><label>選手名で検索<input id="rankingSearchV1" type="search" placeholder="氏名の一部で検索" autocomplete="off" disabled></label><label class="rank-v1-selected-only"><input id="rankingSelectedOnlyV1" type="checkbox" disabled> 選択済みだけ表示</label><p id="rankingSelection41" aria-live="polite"></p><p id="rankingMatchCountV1" class="rank-v1-caption" aria-live="polite"></p><div class="rank-v1-picker-buttons"><button type="button" id="rankingSelectAll41" disabled>全員を選択</button><button type="button" id="rankingClearAllV1" class="soft" disabled>すべて解除</button></div><div id="rankingAthletes41"></div><div class="rank-v1-picker-buttons"><button type="button" id="rankingPrevV1" class="soft" disabled>前の50人</button><button type="button" id="rankingNextV1" class="soft" disabled>次の50人</button></div><p id="rankingPageV1" class="rank-v1-caption"></p></fieldset><button type="submit" id="rankingRun41" disabled>ランキングを表示</button></form><div id="rankingResult41" role="status"></div><p>練習量は競技力の順位ではありません。</p></details><details id="historicalRanking68"><summary><span class="rank-menu-name-v1">チーム歴代記録</span><span class="rank-menu-help-v1">公開の準備中</span></summary><p>公開同意の管理と権限検証が完了するまで表示を停止しています。</p></details></div></details>
+-<details id="competition56"><summary>競技記録・自己ベスト</summary><label>選手名で検索<input id="competitionAthleteSearch56" type="search" placeholder="氏名の一部を入力" autocomplete="off" disabled></label><button type="button" id="competitionAthleteReset56" disabled>検索をクリア</button><p id="competitionAthleteCount56" role="status" class="muted"></p><label>選手<select id="competitionAthlete56" disabled></select></label><p id="competitionAthleteCurrent56" class="muted" role="status"></p><div id="competitionPB56" class="homeStats52"></div><div id="competitionRows56" role="status"></div></details><details id="diary39">
+-<summary>選手の練習日誌</summary>
++<form id="rankingForm41"><label>集計項目<select id="rankingMetric41" required aria-describedby="rankingMetricNoteV1"><option value="">読み込み中</option></select></label><p class="rank-v1-caption" id="rankingMetricNoteV1" role="status">走行距離は標準項目です。</p><label>集計する拠点<select id="rankingScope58"><option value="">全拠点</option></select></label><p class="muted" id="rankingScopeNote58">拠点別には、日誌にその拠点が記録された練習だけを含めます。</p><div class="rank-v1-controls" id="rankingQuickPeriodV1"><button type="button" class="soft" data-rank-period="week">今週</button><button type="button" class="soft" data-rank-period="month">今月</button><button type="button" class="soft" data-rank-period="year">今年</button></div><label>開始日<input type="date" id="rankingFrom41" required></label><label>終了日（当日含む）<input type="date" id="rankingTo41" required></label><fieldset id="rankingPickerV1"><legend>集計する選手</legend><label>選手名で検索<input id="rankingSearchV1" type="search" placeholder="氏名の一部で検索" autocomplete="off" disabled></label><label class="rank-v1-selected-only"><input id="rankingSelectedOnlyV1" type="checkbox" disabled> 選択済みだけ表示</label><p id="rankingSelection41" aria-live="polite"></p><p id="rankingMatchCountV1" class="rank-v1-caption" aria-live="polite"></p><div class="rank-v1-picker-buttons"><button type="button" id="rankingSelectAll41" disabled>全員を選択</button><button type="button" id="rankingClearAllV1" class="soft" disabled>すべて解除</button></div><div id="rankingAthletes41"></div><div class="rank-v1-picker-buttons"><button type="button" id="rankingPrevV1" class="soft" disabled>前の50人</button><button type="button" id="rankingNextV1" class="soft" disabled>次の50人</button></div><p id="rankingPageV1" class="rank-v1-caption"></p></fieldset><p id="rankingRunHintV1" class="rank-v1-caption" aria-live="polite"></p><button type="submit" id="rankingRun41" class="primary" aria-describedby="rankingRunHintV1" disabled>ランキングを表示</button></form><div id="rankingResult41" role="status"></div><p>練習量は競技力の順位ではありません。</p></details><details id="historicalRanking68"><summary><span class="rank-menu-name-v1">チーム歴代記録</span><span class="rank-menu-help-v1">公開の準備中</span></summary><p>公開同意の管理と権限検証が完了するまで表示を停止しています。</p></details></div></details>
++<details id="competition56"><summary><span class="record-menu-name-v1">競技記録・自己ベスト</span><span class="record-menu-help-v1">選手別の記録・自己ベストを確認</span></summary><label>選手名で検索<input id="competitionAthleteSearch56" type="search" placeholder="氏名の一部を入力" autocomplete="off" disabled></label><button type="button" id="competitionAthleteReset56" disabled>検索をクリア</button><p id="competitionAthleteCount56" role="status" class="muted"></p><label>選手<select id="competitionAthlete56" disabled></select></label><p id="competitionAthleteCurrent56" class="muted" role="status"></p><div id="competitionPB56" class="homeStats52"></div><div id="competitionRows56" role="status"></div></details><details id="diary39">
++<summary><span class="record-menu-name-v1">選手の練習日誌</span><span class="record-menu-help-v1">選手と日付を選んで練習内容を入力</span></summary>
+ <form id="diaryForm39">
+ <label>選手<select id="diaryAthlete39" required></select></label>
+ <label>練習日<input id="diaryDate39" type="date" required></label>
+@@ -748,7 +764,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
+ <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
+ </section>
+-</main><footer>SAKURA ONE · β版 0.52（更新109）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新110）</footer>
+ <script>
+ if (location.origin !== "https://sakura-one-beta.sproutingchicory65.chatgpt.site") {document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));throw new Error("Beta site origin mismatch");}
+
+@@ -8428,18 +8444,20 @@ let rankingBusy41=false;
+ const rankingPicker41=mountRankingAthletePickerV1($('rankingPickerV1'),{limit:rankingAthleteLimit41,onSelection:()=>{syncRankingSelection41();$('rankingResult41').replaceChildren();}});
+ function syncRankingSelection41(){
+  rankingPicker41.sync();const count=rankingPicker41.ids().length;
+- $('rankingRun41').disabled=rankingBusy41||!rankingPicker41.ready()||!$('rankingMetric41').options.length||!count||count>rankingAthleteLimit41;
++ const metric=$('rankingMetric41').value,from=$('rankingFrom41').value,to=$('rankingTo41').value;
++ const reason=rankingBusy41?'集計中です。':!rankingPicker41.ready()?'選手一覧を読み込んでから集計できます。':!metric?'集計項目を選んでください。':!count?'集計する選手を1人以上選んでください。':count>rankingAthleteLimit41?'一度に1,000人まで集計できます。':!from||!to||to<from?'集計する期間を確認してください。':(Date.parse(to)-Date.parse(from))/86400000>=366?'集計期間は366日以内にしてください。':'';
++ $('rankingRun41').disabled=!!reason;$('rankingRunHintV1').textContent=reason;
+ }
+ function setRankingPeriodV1(period){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const part=k=>parts.find(p=>p.type===k).value;
+  const today=part('year')+'-'+part('month')+'-'+part('day'),date=new Date(today+'T12:00:00Z');
+  let start=today.slice(0,8)+'01';if(period==='year')start=today.slice(0,4)+'-01-01';else if(period==='week'){date.setUTCDate(date.getUTCDate()-((date.getUTCDay()+6)%7));start=date.toISOString().slice(0,10);}
+- $('rankingFrom41').value=start;$('rankingTo41').value=today;$('rankingResult41').replaceChildren();
++ $('rankingFrom41').value=start;$('rankingTo41').value=today;$('rankingResult41').replaceChildren();syncRankingSelection41();
+ }
+ $('rankingQuickPeriodV1').addEventListener('click',e=>{const period=e.target.dataset.rankPeriod;if(period&&!$('rankingFrom41').disabled)setRankingPeriodV1(period);});
+ function resetRankingLocations58(){const scope=$('rankingScope58');scope.replaceChildren(new Option('全拠点',''));$('rankingScopeNote58').textContent='拠点別には、日誌にその拠点が記録された練習だけを含めます。';}
+ function resetRankingForm41(){
+- rankingBusy41=false;$('rankingForm41').reset();$('rankingMetric41').replaceChildren();$('rankingResult41').replaceChildren();resetRankingLocations58();
++ rankingBusy41=false;$('rankingForm41').reset();$('rankingMetric41').replaceChildren(new Option('読み込み中',''));$('rankingMetricNoteV1').textContent='走行距離は標準項目です。';$('rankingResult41').replaceChildren();resetRankingLocations58();
+  for(const control of $('rankingForm41').querySelectorAll('select,input'))control.disabled=false;
+  rankingPicker41.reset();syncRankingSelection41();
+ }
+@@ -8462,22 +8480,64 @@ $('ranking41').addEventListener('toggle',async()=>{
+  $('rankingResult41').textContent='選手と集計項目を取得中…';
+  try{
+  const [metrics,athletes,locations]=await Promise.all([
+- request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,select:'id,label,unit',order:'sort_order.asc'})),
++ request('/rest/v1/training_metric_definitions?'+new URLSearchParams({team_id:'eq.'+team,active:'eq.true',select:'id,label,unit',order:'sort_order.asc'})).catch(()=>null),
+  rankingPages68((cursor,limit)=>request('/rest/v1/athletes?'+new URLSearchParams({team_id:'eq.'+team,status:'eq.active',select:'id,name,grade,event',order:'id.asc',limit:String(limit),...(cursor?{id:'gt.'+cursor}:{})})),current),
+  request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc,id.asc'})).catch(()=>null)]);
+  if(!current())return;
+  watchLocations58($('rankingScope58'),team,items=>syncOptions58($('rankingScope58'),items,true));
+  if(!Array.isArray(locations))$('rankingScopeNote58').textContent='拠点一覧を取得できませんでした。全拠点の集計は使えます。';
+  else for(const loc of locations)$('rankingScope58').add(new Option(loc.name+(loc.is_active?'':'（停止中）'),loc.id));
+- for(const m of metrics)$('rankingMetric41').add(new Option(m.label+'（'+m.unit+'）',m.id));
++ const select=$('rankingMetric41');select.replaceChildren(new Option('走行距離（km）','distance_km'));
++ const valid=Array.isArray(metrics)&&metrics.every(m=>m&&typeof m.id==='string'&&/^[0-9a-f-]{36}$/.test(m.id)&&typeof m.label==='string'&&typeof m.unit==='string');
++ if(valid)for(const m of metrics)select.add(new Option(m.label+'（'+m.unit+'）',m.id));
++ $('rankingMetricNoteV1').textContent=valid?(metrics.length?'走行距離とチーム独自の集計項目を選べます。':'走行距離は標準項目です。チーム独自の集計項目は未登録です。'):'チーム独自の集計項目を取得できませんでした。走行距離は集計できます。';
++ select.value='distance_km';
+  rankingPicker41.setRows(athletes);
+  setRankingPeriodV1('month');
+- syncRankingSelection41();$('rankingResult41').textContent=athletes.length&&metrics.length?'':'集計できる選手または項目がありません。';
++ syncRankingSelection41();$('rankingResult41').textContent=athletes.length?'':'集計対象となる在籍選手がいません。';
+  }catch(e){if(current())$('rankingResult41').textContent='選手一覧を最後まで取得できなかったため、集計できません。開き直してお試しください。';}
+ });
++// Native distance comes from the existing authorized diary distance field.
++async function coachDistanceRankingV1(team,ids,from,end,location,current){
++ const validId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
++ if(!ids.length||ids.length>1000||!ids.every(validId)||new Set(ids).size!==ids.length)throw Error('Invalid athlete selection');
++ const sessionUser=uid;
++ const coachNow=async()=>{
++  if(!current()||uid!==sessionUser)return false;
++  const memberships=await request('/rest/v1/team_members?select=role,teams(id,name)&user_id=eq.'+encodeURIComponent(sessionUser));
++  if(!current()||uid!==sessionUser)return false;
++  if(!Array.isArray(memberships)||!memberships.some(m=>m?.role==='coach'&&m.teams?.id===team))throw Object.assign(Error('Ranking access changed'),{code:'RANKING_ACCESS'});
++  return true;
++ };
++ if(!await coachNow())return null;
++ const totals=new Map(),seen=new Set();let records=0;
++ // Short URL filters; keyset pages never assume a short page is complete.
++ // No partial ranking if a later chunk/page fails or an access scope changed.
++ for(let i=0;i<ids.length;i+=40){
++  const chunk=ids.slice(i,i+40),allowed=new Set(chunk);
++  const rows=await rankingPages68((cursor,limit)=>{
++    const q=new URLSearchParams({team_id:'eq.'+team,athlete_id:'in.('+chunk.join(',')+')',log_date:'gte.'+from,select:'id,team_id,athlete_id,log_date,location_id,distance_km',order:'id.asc',limit:String(limit),...(cursor?{id:'gt.'+cursor}:{}),...(location?{location_id:'eq.'+location}:{})});
++    q.append('log_date','lte.'+end);return request('/rest/v1/training_logs?'+q);
++  },current,200,130);
++  if(!current()||rows===null)return null;
++  for(const row of rows){
++   if(++records>60000)throw Object.assign(Error('Ranking record limit'),{code:'RANKING_LIMIT'});
++   if(!row||row.team_id!==team||!allowed.has(row.athlete_id)||seen.has(row.id)||typeof row.log_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(row.log_date)||row.log_date<from||row.log_date>end||(location&&row.location_id!==location))throw Error('Invalid ranking row');
++   seen.add(row.id);
++   if(row.distance_km===null)continue;
++   if(typeof row.distance_km!=='number'&&typeof row.distance_km!=='string'||row.distance_km===''||!Number.isFinite(Number(row.distance_km))||Number(row.distance_km)<0)throw Error('Invalid distance');
++   const total=(totals.get(row.athlete_id)||0)+Number(row.distance_km);
++   if(!Number.isFinite(total))throw Error('Invalid total');
++   totals.set(row.athlete_id,total);
++  }
++ }
++ if(!await coachNow())return null;
++ const ranked=[...totals].map(([athlete_id,km])=>({athlete_id,total:Math.round(km*1000)/1000})).filter(r=>r.total>0).sort((a,b)=>b.total-a.total||a.athlete_id.localeCompare(b.athlete_id));
++ let place=0,previous=null;return ranked.map(r=>{if(r.total!==previous){place++;previous=r.total;}return {...r,position:place};});
++}
+ $('rankingForm41').onsubmit=async ev=>{
+  ev.preventDefault();const team=$('team21').value,session=token;
+- const out=$('rankingResult41'),button=$('rankingRun41');if(button.disabled||!session||!team)return;
++ const out=$('rankingResult41'),button=$('rankingRun41');if(button.disabled||!session||!team||!teamNotesMembership052.some(m=>m.role==='coach'&&m.teams?.id===team))return;
+  const g=++rankingGeneration41;
+  const current=()=>g===rankingGeneration41&&team===$('team21').value&&session===token&&$('ranking41').open;
+  const ids=rankingPicker41.ids(),selectedRows=new Map(rankingPicker41.selectedRows().map(r=>[r.id,r]));
+@@ -8490,11 +8550,11 @@ $('rankingForm41').onsubmit=async ev=>{
+  rankingBusy41=true;filters.forEach(el=>el.disabled=true);rankingPicker41.setBusy(true);button.disabled=true;out.textContent='集計中…';
+  try{
+  const rpcName=location?'preview_training_venue_ranking_052':'preview_training_metric_ranking';
+- const rows=await request('/rest/v1/rpc/'+rpcName,{method:'POST',body:JSON.stringify({p_team_id:team,p_metric_id:metricId,p_athlete_ids:ids,p_from:from,p_to:plannerIso26(to),...(location?{p_location_id:location}:{})})});
++ const rows=metricId==='distance_km'?await coachDistanceRankingV1(team,ids,from,end,location,current):await request('/rest/v1/rpc/'+rpcName,{method:'POST',body:JSON.stringify({p_team_id:team,p_metric_id:metricId,p_athlete_ids:ids,p_from:from,p_to:plannerIso26(to),...(location?{p_location_id:location}:{})})});
+  if(!current())return;
+  const seen=new Set();const validRows=Array.isArray(rows)&&rows.every(r=>{if(!r||!selectedRows.has(r.athlete_id)||seen.has(r.athlete_id)||!Number.isSafeInteger(Number(r.position))||Number(r.position)<1||r.total==null||r.total===''||!Number.isFinite(Number(r.total)))return false;seen.add(r.athlete_id);return true;});if(!validRows){out.textContent='集計結果の選手または記録を確認できません。再集計してください。';return;}
+- out.replaceChildren();const unit=metric.match(/（([^）]*)）$/)?.[1]||'';const caption=document.createElement('p');caption.className='rank-v1-caption';caption.textContent=metric+' ／ '+locationLabel+' ／ '+from+'〜'+end+' ／ 集計対象 '+ids.length+'人・結果 '+rows.length+'人';out.append(caption);const list=document.createElement('div');out.append(list);rankingListV1(list,rows,r=>{const a=selectedRows.get(r.athlete_id);return rankingCardV1(r.position,a.label,String(r.total)+(unit?' '+unit:''),[a.grade,a.event].filter(Boolean).join(' ／ '));},location?'この拠点・期間の記録がありません。':'記録がありません。');
+- }catch(e){if(current())out.textContent=location?'拠点別の集計を取得できませんでした。全拠点の集計は別に試せます。':'練習量ランキングを取得できませんでした。';}finally{if(current()){rankingBusy41=false;filters.forEach(el=>el.disabled=false);rankingPicker41.setBusy(false);syncRankingSelection41();}}
++ out.replaceChildren();const unit=metric.match(/（([^）]*)）$/)?.[1]||'';const caption=document.createElement('p');caption.className='rank-v1-caption';caption.textContent=metric+' ／ '+locationLabel+' ／ '+from+'〜'+end+' ／ 集計対象 '+ids.length+'人・結果 '+rows.length+'人'+(metricId==='distance_km'?'（閲覧できる日誌の走行距離を集計）':'');out.append(caption);const list=document.createElement('div');out.append(list);rankingListV1(list,rows,r=>{const a=selectedRows.get(r.athlete_id);return rankingCardV1(r.position,a.label,String(r.total)+(unit?' '+unit:''),[a.grade,a.event].filter(Boolean).join(' ／ '));},metricId==='distance_km'?'選択した期間・拠点に、閲覧可能な走行距離の記録がありません。':location?'この拠点・期間の記録がありません。':'記録がありません。');
++ }catch(e){if(current())out.textContent=e?.code==='RANKING_LIMIT'?'記録が多く、全件集計できませんでした。期間や選手を絞り込んでください。':location?'拠点別の集計を取得できませんでした。全拠点の集計は別に試せます。':'練習量ランキングを取得できませんでした。';}finally{if(current()){rankingBusy41=false;filters.forEach(el=>el.disabled=false);rankingPicker41.setBusy(false);syncRankingSelection41();}}
+ };
+ let diaryGeneration39=0;
+ function clearDiary39(){
+diff --git a/dist/sw.js b/dist/sw.js
+index 7335258..5cb7e3e 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -1,5 +1,5 @@
+ // Used by the beta builder only. Never cache a logged-in page or an API response.
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui109", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui110", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+ if(self.location.origin!==SITE)throw new Error('Beta site origin mismatch');
+ const root=new URL('./',self.location.href);
+ const offline=new URL('offline.html',root).href;

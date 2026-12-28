@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createChatPushConfirmedWake} from '../../chat-push-sender-trigger-v1.mjs';
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const login={},next={};let session=login,calls=[];
+const request=(path,options)=>{calls.push({path,options});return Promise.reject(Error('offline'));};
+const off=createChatPushConfirmedWake({getSession:()=>session,request});off(id(1),id(2));assert.equal(calls.length,0);
+const wake=createChatPushConfirmedWake({getSession:()=>session,request,enabled:true});
+wake(id(1),'bad');wake(id(1),id(2));wake(id(1),id(2));assert.equal(calls.length,1);
+assert.deepEqual(calls[0],{path:'/functions/v1/chat-push-sender-v1',options:{method:'POST',body:JSON.stringify({action:'wake',team:id(1),message:id(2)}),keepalive:true}});
+session=next;wake(id(1),id(3));assert.equal(calls.length,1);
+const after=createChatPushConfirmedWake({getSession:()=>session,request:()=>{throw Error('offline');},enabled:true});assert.doesNotThrow(()=>after(id(1),id(3)));
+let readyFlag=false;const guarded=createChatPushConfirmedWake({getSession:()=>session,request,enabled:true,checkReady:async()=>readyFlag});
+guarded(id(1),id(4));await Promise.resolve();await Promise.resolve();assert.equal(calls.length,1);
+readyFlag=true;guarded(id(1),id(5));await Promise.resolve();await Promise.resolve();assert.equal(calls.length,2);
+let release;const waiting=createChatPushConfirmedWake({getSession:()=>session,request,enabled:true,checkReady:()=>new Promise(r=>release=r)});waiting(id(1),id(6));session=null;release(true);await Promise.resolve();await Promise.resolve();assert.equal(calls.length,2);
+await Promise.resolve();console.log('PASS sender wake trigger: opt-in, once per confirmed message, no body or recipient, old session blocked, failures do not change send');

@@ -1,0 +1,268 @@
+diff --git a/dist/demo-reflection-history-v1.html b/dist/demo-reflection-history-v1.html
+new file mode 100644
+index 0000000..1c8e785
+--- /dev/null
++++ b/dist/demo-reflection-history-v1.html
+@@ -0,0 +1,66 @@
++<!doctype html>
++<html lang="ja">
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta name="robots" content="noindex,nofollow">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
++<title>SAKURA ONE | 振り返り履歴デモ</title>
++<style>
++*{box-sizing:border-box}
++body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
++main{max-width:40rem;margin:auto;padding:1rem}
++h1{font-size:1.5rem} h2{font-size:1.2rem}
++section,article{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
++details{border-top:1px solid #e3cad8}
++button,summary{min-height:44px;font:inherit;overflow-wrap:anywhere}
++button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
++summary{padding:.5rem 0}
++:focus-visible{outline:2px solid #781344}
++.reflection-text052{white-space:pre-wrap;overflow-wrap:anywhere}
++select,textarea,input{font:inherit;max-width:100%;min-height:44px} label{display:block}
++</style>
++<main><h1>振り返り履歴のデモ</h1>
++<p>架空の記録です。ログイン不要で、コメントも外部には送信されません。</p>
++<label>表示する立場<select id="role"><option value="athlete">選手</option><option value="coach">コーチ</option><option value="parent">保護者</option></select></label>
++<button id="fail">次の読み込みで通信切れを試す</button>
++<section id="history"></section></main>
++<script type="module">
++import {mountReflectionApp} from './reflection-app-052.mjs';
++const team='fixture-team',athlete='21000000-0000-0000-0000-000000000001';
++const rows=Array.from({length:65},(_,i)=>({id:'52000000-0000-0000-0000-'+String(i+1).padStart(12,'0'),team_id:team,athlete_id:athlete,period:'monthly',target_key:String(2020+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0'),status:i===0?'memo':'submitted',submitted_at:i===0?null:'2026-12-19T16:30:00Z',updated_at:'2026-12-19T16:30:00Z'}));
++let seq=0,fail=false,comments=[];
++const config={period:'monthly',enabled:true,fields:[{id:'text',label:'振り返り',type:'text',mode:'required'}],version:1,metrics:[],feedbackEnabled:true,submissionMode:'submission'};
++document.getElementById('fail').onclick=()=>{fail=true;};
++function open(){
++ const role=document.getElementById('role').value,g=++seq,root=document.getElementById('history');comments=[];fail=false;
++ mountReflectionApp(root,{team,athlete,role,isCurrent:()=>g===seq,call:async(path,options)=>{
++  const [route,query]=path.split('?'),q=new URLSearchParams(query),d=options?.body?JSON.parse(options.body):{};
++  if(route.endsWith('/reflection_records_052')){
++   if(fail){fail=false;throw Error('Demo offline');}
++   return rows.filter(r=>(role!=='parent'||r.status==='submitted')&&r.id>(q.get('id')?.slice(3)??'')).slice(0,200);
++  }
++  if(route.endsWith('/reflection_coach_assignments_052'))return q.has('athlete_id')?[]:[{athlete_id:athlete}];
++  if(route.endsWith('/athletes'))return [{id:athlete,name:'架空の担当選手'}];
++  if(route.endsWith('/reflection_template_current_052'))return config;
++  if(route.endsWith('/reflection_assignment_roster_052'))return null;
++  if(route.endsWith('/reflection_deadline_load_052'))return null;
++  if(route.endsWith('/reflection_load_052')){
++   if(fail){fail=false;throw Error('Demo offline');}
++   const r=rows.find(r=>r.target_key===d.p_target);
++   return {...r,snapshot:config,answers:{text:'最後まで同じペースで走れました。（架空）'}};
++  }
++  if(route.endsWith('/reflection_feedback_052')){
++   if(fail){fail=false;throw Error('Demo offline');}
++   const id=q.get('record_id').slice(3);
++   return [{id:'53000000-0000-0000-0000-000000000001',team_id:team,record_id:id,body:'次も自分のペースを大切に。（架空）',created_at:'2026-12-20T00:00:00Z'},...comments].filter(r=>r.record_id===id&&r.id>(q.get('id')?.slice(3)??''));
++  }
++  if(route.endsWith('/reflection_add_feedback_052')&&role==='coach'){
++   const id='53000000-0000-0000-0000-'+String(comments.length+2).padStart(12,'0');
++   comments.push({id,team_id:team,record_id:d.p_record,body:d.p_body,created_at:'2026-12-20T00:00:00Z'});return id;
++  }
++  if(route.endsWith('/reflection_summary_052'))return {};
++  throw Error('Read-only simulation');
++ }});
++}
++document.getElementById('role').onchange=open;open();
++</script></html>
+\ No newline at end of file
+diff --git a/dist/index.html b/dist/index.html
+index 2a173d9..d65a09e 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新97）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新98）</footer>
+@@ -1284 +1284 @@ function signedIn31(active){
+-function reset(){competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){reflectionFeedbackPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+@@ -2445,0 +2446 @@ function updateMemberTab035(panel,tab){
++let reflectionFeedbackPending052=new Map();
+@@ -2456 +2457 @@ function bindReflection052(detail,root,session,scope){
+-   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,isCurrent:()=>isCurrent()&&token===currentSession});
++   if(isCurrent()&&scope().team===currentScope.team)mountReflectionApp(root,{...currentScope,call,feedbackPending:reflectionFeedbackPending052,isCurrent:()=>isCurrent()&&token===currentSession});
+diff --git a/dist/reflection-app-052.mjs b/dist/reflection-app-052.mjs
+index a186cd6..856dbdb 100644
+--- a/dist/reflection-app-052.mjs
++++ b/dist/reflection-app-052.mjs
+@@ -24 +24 @@ async function readPages(read,current,key){
+-  if(!Array.isArray(page))throw Error('Incomplete response');
++  if(!Array.isArray(page)||page.length>200)throw Error('Incomplete response');
+@@ -55 +55 @@ async function historyEvents({team,call,role},ids,valid,add){
+-    select:role==='parent'?'id,team_id,title,event_date,event_type':'id,title,event_date,event_type'});
++    select:'id,team_id,title,event_date,event_type'});
+@@ -57 +57 @@ async function historyEvents({team,call,role},ids,valid,add){
+-   for(const event of list)if(chunk.has(event.id)&&(role!=='parent'||event.team_id===team))add(event);
++   for(const event of list)if(chunk.has(event.id)&&event.team_id===team)add(event);
+@@ -122,2 +122,9 @@ async function mountCoachDeadline(root,ctx,period,key,active){
+-async function feedbackRows(call,team,record){
+- return table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'body,created_at',order:'created_at.asc,id.asc'});
++const reflectionStamp=value=>{
++ const m=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/);
++ return m?Date.parse(m[1]+m[3])*1000+Number((m[2]||'').padEnd(6,'0')):NaN;
++};
++const feedbackDate=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
++async function feedbackRows(call,team,record,current){
++ const rows=await readPages(query=>table(call,'reflection_feedback_052',{team_id:'eq.'+team,record_id:'eq.'+record,select:'id,team_id,record_id,body,created_at',...query}),current,'id');
++ if(rows.some(row=>row.team_id!==team||row.record_id!==record||typeof row.body!=='string'||!Number.isFinite(reflectionStamp(row.created_at))))throw Error('Unexpected feedback scope');
++ return rows.sort((a,b)=>reflectionStamp(a.created_at)-reflectionStamp(b.created_at)||a.id.localeCompare(b.id));
+@@ -139 +146 @@ function parentHistoryTitle(row,event){
+-  return '月間：'+year+'年'+Number(month)+'月';
++  return (row.status==='memo'?'メモ・':'')+'月間：'+year+'年'+Number(month)+'月';
+@@ -145 +152,2 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+- const doc=root.ownerDocument, msg=note(doc,parent?'お子さんの振り返りを読み込んでいます…':'取得中…');
++ const doc=root.ownerDocument, msg=note(doc,parent?'お子さんの振り返りを読み込んでいます…':'振り返りの履歴を読み込んでいます…');
++ const guide=parent?'お子さんが保護者に共有した振り返りを読めます。提出していないメモや下書きは表示されません。':coach?'担当選手の提出済みの振り返りと保存済みメモを読めます。下書きは表示されません。':'提出済みの振り返りと保存済みメモを確認できます。';
+@@ -147,4 +155,2 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+- if(parent){
+-  root.prepend(el(doc,'p','お子さんが保護者に共有した振り返りを読めます。提出していないメモや下書きは表示されません。'));
+-  if(focusStatus){msg.tabIndex=-1;msg.focus();}
+- }
++ root.prepend(el(doc,'p',guide));
++ if(focusStatus){msg.tabIndex=-1;msg.focus();}
+@@ -155 +161 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-   select:parent?'id,team_id,athlete_id,period,target_key,status,submitted_at,updated_at':'id,period,target_key,status,submitted_at,updated_at',...query
++   select:'id,team_id,athlete_id,period,target_key,status,submitted_at,updated_at',...query
+@@ -159 +165 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-  if(parent){
++  {
+@@ -163 +169 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-    if(row.team_id!==ctx.team||row.athlete_id!==ctx.athlete||!parentHistoryTarget(row)||targets.has(target))throw Error('Unexpected history scope');
++    if(row.team_id!==ctx.team||row.athlete_id!==ctx.athlete||!parentHistoryTarget(row)||!['submitted','memo'].includes(row.status)||!Number.isFinite(reflectionStamp(row.submitted_at??row.updated_at))||targets.has(target))throw Error('Unexpected history scope');
+@@ -167 +173 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-  const stamp=row=>Date.parse(row.submitted_at??row.updated_at)||0;
++  const stamp=row=>reflectionStamp(row.submitted_at??row.updated_at);
+@@ -170,10 +176,14 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-  msg.textContent=parent?(rows.length?rows.length+'件。項目を押すと内容を読めます。':'お子さんから共有された振り返りはまだありません。'):(rows.length?'':'保存済みのメモや提出済みの振り返りはありません。');
+-  if(parent){
+-   root.append(parentHistoryControl(button(doc,'共有の状況を更新',()=>{
+-    if(viewingHistory())void renderHistory(root,ctx,valid,{focusStatus:true});
+-   })));
+-  }
+-  for(const row of rows){
+-   const entry=el(doc,'details'),title=el(doc,'summary',parent?parentHistoryTitle(row):periodTitle(row)),body=el(doc,'div');
+-   if(parent)parentHistoryControl(title);
+-   entry.append(title,body);root.append(entry);
++  msg.textContent=rows.length?rows.length+'件。項目を押すと内容を読めます。':parent?'お子さんから共有された振り返りはまだありません。':'保存済みのメモや提出済みの振り返りはありません。';
++  root.append(parentHistoryControl(button(doc,parent?'共有の状況を更新':'履歴を読み直す',()=>{
++   if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:true});
++  })));
++  const entries=el(doc,'div'),count=el(doc,'p');root.append(count,entries);
++  let shown=0;
++  const more=parentHistoryControl(button(doc,'以前の振り返りを表示',()=>appendPage(true)));
++  function appendPage(focus=false){
++  if(!viewingHistory())return;
++  const page=rows.slice(shown,shown+(parent?rows.length:30)), first=entries.childElementCount;
++  for(const row of page){
++   const entry=el(doc,'details'),title=el(doc,'summary',parentHistoryTitle(row)),body=el(doc,'div');
++   parentHistoryControl(title);
++   entry.append(title,body);entries.append(entry);
+@@ -197,3 +207,3 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-      const denied=e?.code==='42501'||(parent&&e?.isAccessError===true);
+-      body.replaceChildren(note(doc,denied?unavailable:parent?'内容を読み込めませんでした。通信を確認して、もう一度お試しください。':statusError(e)));
+-      if(parent&&!denied)body.append(parentHistoryControl(button(doc,'内容を読み直す',()=>{if(entryCurrent())void readEntry(true);})));
++      const denied=e?.code==='42501'||e?.isAccessError===true;
++      body.replaceChildren(note(doc,denied?unavailable:'内容を読み込めませんでした。通信を確認して、もう一度お試しください。'));
++      if(!denied)body.append(parentHistoryControl(button(doc,'内容を読み直す',()=>{if(entryCurrent())void readEntry(true);})));
+@@ -204 +214 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-    if(visible?.id!==row.id||(parent?visible.status!=='submitted'||visible.team_id!==ctx.team||visible.athlete_id!==ctx.athlete||visible.period!==row.period||visible.target_key!==row.target_key:!['memo','submitted'].includes(visible.status))){
++    if(visible?.id!==row.id||(visible.status!==row.status||visible.team_id!==ctx.team||visible.athlete_id!==ctx.athlete||visible.period!==row.period||visible.target_key!==row.target_key)||!Array.isArray(visible.snapshot?.fields)||visible.snapshot.fields.some(f=>!f||typeof f.id!=='string'||typeof f.label!=='string')||!visible.answers||typeof visible.answers!=='object'||Array.isArray(visible.answers)){
+@@ -207,3 +217,6 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-    const section=card(doc,visible,'振り返りの内容');if(parent)section.style.overflowWrap='anywhere';body.replaceChildren(section);
+-    if(!coach&&ctx.role!=='athlete')return;
+-    const comments=el(doc,'div'),info=note(doc);section.append(comments,info);
++    const section=card(doc,visible,'振り返りの内容');section.style.overflowWrap='anywhere';body.replaceChildren(section);
++    const savedDate=el(doc,'p',(row.status==='memo'?'更新日：':'提出日：')+feedbackDate.format(new Date(row.submitted_at??row.updated_at))+'（日本時間）');
++    section.insertBefore(savedDate,section.children[1]??null);
++    if(parent||row.status==='memo'||(!coach&&ctx.role!=='athlete'))return;
++    const comments=el(doc,'div'),info=note(doc),actions=el(doc,'div'),pendingInfo=note(doc);
++    section.append(el(doc,'h5','コーチからのコメント'),comments,info,actions,pendingInfo);
+@@ -211,4 +224,31 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-    async function refresh(){try{const items=await feedbackRows(ctx.call,ctx.team,visible.id);if(!current())return;comments.replaceChildren(...items.map(x=>{const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';return p;}));}catch(e){if(current())info.textContent=statusError(e);}}
+-    let feedback=false;
+-    if(coach&&visible.status!=='memo'){
+-     try{const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:row.period});feedback=config?.enabled&&config?.feedbackEnabled;}
++    const pendingMap=ctx.feedbackPending??new Map(), pendingKey=JSON.stringify([ctx.team,ctx.athlete,visible.id]);
++    let input,send,discard,reading=false,allowed=false,readSeq=0,verified=false;
++    function updateControls(){
++     const pending=pendingMap.get(pendingKey);
++     if(send){send.disabled=!allowed||reading||!verified||!!pending;input.disabled=!!pending?.saving;discard.hidden=!pending||pending.saving||!verified||reading;}
++     pendingInfo.textContent=pending?.saving?'コメントを保存しています…':pending?'コメントの保存結果がまだ確認できません。読み直して内容をご確認ください。自動で再送しません。':'';
++    }
++    async function refresh(){
++     const seq=++readSeq,isRead=()=>current()&&seq===readSeq;reading=true;verified=false;
++     comments.replaceChildren();info.textContent='コメントを読み込んでいます…';updateControls();
++     try{
++      const items=await feedbackRows(ctx.call,ctx.team,visible.id,isRead);
++      if(!isRead())return;
++      comments.replaceChildren(...items.map(x=>{
++       const item=el(doc,'div');item.className='item';item.style.overflowWrap='anywhere';
++       const time=el(doc,'time',feedbackDate.format(new Date(x.created_at))+'（日本時間）');time.dateTime=x.created_at;
++       const p=el(doc,'p','コーチ：'+x.body);p.className='reflection-text052';item.append(time,p);return item;
++      }));
++      verified=true;info.textContent=items.length?items.length+'件のコメント':'まだコメントはありません。';
++      const pending=pendingMap.get(pendingKey);
++      if(pending&&!pending.saving&&pending.id&&items.some(x=>x.id===pending.id&&x.body===pending.body)){
++       pendingMap.delete(pendingKey);if(input?.value.trim()===pending.body)input.value='';
++       info.textContent='コメントを保存したことを履歴で確認しました。';
++      }
++     }catch(e){if(isRead()){
++      comments.replaceChildren();info.textContent=e?.code==='42501'||e?.isAccessError===true?'コメントを見る権限を確認できません。':'コメントを読み込めませんでした。もう一度お試しください。';
++     }}finally{if(isRead()){reading=false;updateControls();}}
++    }
++    section.append(parentHistoryControl(button(doc,'コメントを読み直す',()=>{if(current())void refresh();})));
++    if(coach){
++     try{const config=await rpc(ctx.call,'template_current',{p_team:ctx.team,p_athlete:null,p_period:row.period});allowed=config?.enabled===true&&config?.feedbackEnabled===true;}
+@@ -218,6 +258,20 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-    if(feedback){
+-     const input=el(doc,'textarea');input.maxLength=10000;section.append(labelled(doc,'コーチコメント',input));
+-     const send=button(doc,'コメントを保存',async()=>{
+-      if(!current()||send.disabled||!input.value.trim())return;
+-      send.disabled=true;try{await rpc(ctx.call,'add_feedback',{p_team:ctx.team,p_record:visible.id,p_body:input.value});if(current()){input.value='';info.textContent='コメントを保存しました。';await refresh();}}catch(e){if(current())info.textContent=statusError(e);}finally{send.disabled=false;}
+-     });section.append(send);
++    if(coach&&allowed){
++     input=el(doc,'textarea');input.maxLength=10000;input.style.maxWidth='100%';
++     const pending=pendingMap.get(pendingKey);if(pending)input.value=pending.body;
++     actions.append(labelled(doc,'コーチコメント',input));
++     send=parentHistoryControl(button(doc,'コメントを保存',async()=>{
++      if(!current()||send.disabled||!input.value.trim()||pendingMap.has(pendingKey))return;
++      const entry={body:input.value.trim(),id:null,saving:true};pendingMap.set(pendingKey,entry);updateControls();
++      try{const id=await rpc(ctx.call,'add_feedback',{p_team:ctx.team,p_record:visible.id,p_body:entry.body});
++       if(typeof id==='string'&&uuid.test(id))entry.id=id;
++      }catch{/* With no returned ID, a matching body is not proof of success. */}
++      finally{entry.saving=false;if(current()){updateControls();await refresh();}}
++     }));
++     discard=parentHistoryControl(button(doc,'未確認の入力を破棄',()=>{
++      const entry=pendingMap.get(pendingKey);
++      if(!current()||!verified||reading||!entry||entry.saving)return;
++      if(!doc.defaultView.confirm('保存済みかは確定できません。未確認の入力を破棄しますか？'))return;
++      pendingMap.delete(pendingKey);if(input.value.trim()===entry.body)input.value='';
++      info.textContent='未確認の入力を破棄しました。保存済みのコメントが残っている場合があります。';updateControls();
++     }));
++     actions.append(send,discard);
+@@ -228,0 +283,3 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
++  shown+=page.length;count.textContent=parent?'':shown+'件／'+rows.length+'件を表示';
++  more.remove();if(shown<rows.length)root.append(more);
++  if(focus){entries.children[first]?.querySelector('summary')?.focus();}
+@@ -230 +287 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=parent?parentHistoryTitle(row,event):periodTitle(row,event);
++   for(const {row,title} of eventLabels.get(event.id)??[])title.textContent=parentHistoryTitle(row,event);
+@@ -231,0 +289,2 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
++  }
++  appendPage();
+@@ -233,4 +292,4 @@ async function renderHistory(root,ctx,valid,{coach=false,focusStatus=false}={}){
+-  if(parent)root.replaceChildren(el(doc,'p','お子さんが保護者に共有した振り返りを読めます。提出していないメモや下書きは表示されません。'),msg);
+-  msg.textContent=parent?(e?.code==='42501'||e?.isAccessError===true?'振り返りを見る権限を確認できません。共有の状況やチームへの参加状況をご確認ください。':'一覧を読み込めませんでした。通信を確認して、もう一度お試しください。'):statusError(e);
+-  const retry=button(doc,parent?'一覧を読み直す':'履歴を再取得',()=>{if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:parent});});
+-  root.append(parent?parentHistoryControl(retry):retry);
++  root.replaceChildren(el(doc,'p',guide),msg);
++  msg.textContent=e?.code==='42501'||e?.isAccessError===true?'振り返りを見る権限を確認できません。共有の状況やチームへの参加状況をご確認ください。':'一覧を読み込めませんでした。通信を確認して、もう一度お試しください。';
++  const retry=button(doc,'一覧を読み直す',()=>{if(viewingHistory())void renderHistory(root,ctx,valid,{coach,focusStatus:true});});
++  root.append(parentHistoryControl(retry));
+@@ -573,0 +633 @@ export function mountReflectionApp(root,ctx){
++ ctx={...ctx,feedbackPending:ctx.feedbackPending??new Map()};

@@ -42,7 +42,11 @@ export async function checkNoticeEntry(context,origin){
       await page.locator('#login20 button[type=submit]').click();
       await page.waitForFunction(()=>location.hash==='');
       if(role==='athlete'){
-        await page.locator('#tabContent49 #notices48[open]').waitFor();
+        const notices=page.locator('#tabContent49 #notices48[open]');
+        await notices.waitFor();
+        // Opening the panel precedes the asynchronous module import and REST
+        // request. Wait for the rendered response, not just the open attribute.
+        await notices.getByText('あなた宛ての通知はまだありません。チーム全体のお知らせは「チームからのお知らせ」で確認できます。',{exact:true}).waitFor();
         assert.ok(reads.length);
         assert.ok(reads.every(id=>id==='eq.user-athlete'));
       }else{

@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync(process.argv[2]+'/index.html','utf8');
+const {day,status,date}=vm.runInNewContext(html.slice(html.indexOf('function meetDay147'),html.indexOf('function meetSummary147'))+'\n({day:meetDay147,status:meetStatus147,date:meetDate147})');
+const row={start_date:'2026-12-31',end_date:'2027-01-02'};
+assert.equal(status(row,'2026-12-30').label,'大会まであと 1日');
+assert.equal(status(row,'2026-12-31').label,'今日');
+assert.equal(status(row,'2027-01-01').label,'予定期間中');
+assert.equal(status(row,'2027-01-03').label,'日程終了');
+assert.equal(status({...row,cancelled:true},'2026-12-30').label,'中止');
+assert.equal(status({...row,end_date:'2026-12-30'},'2026-12-30').label,'日程を確認');
+assert.equal(day('2026-02-29'),null);assert.ok(Number.isInteger(day('2028-02-29')));
+assert.equal(date('2027-01-02',true),'2027年1/2（土）');
+console.log('PASS calendar dates, cross-year, cancelled and countdown');

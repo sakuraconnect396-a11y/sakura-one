@@ -1,0 +1,188 @@
+diff --git a/dist/index.html b/dist/index.html
+index 19795d3..04817c8 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新93）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新94）</footer>
+@@ -2047 +2047 @@ function showCloudTab49(tab){
+- else{$('familyQuickV1').after(notices);teamNotes052?.clear();if(tab!=='home'&&isParentInboxV1()){noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';}}
++ else{$('familyQuickV1').after(notices);teamNotes052?.clear();if(tab!=='home'){noticeGeneration48++;$('noticeList48').replaceChildren();$('noticeCount48').textContent='';}}
+@@ -2079,6 +2079,4 @@ async function loadNotices48(eventOrFocus){
+- const session=token,user=uid,revision=authRevision,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48');
+- const parent=isParentInboxV1(),refresh=$('noticeRefresh48');
+- $('noticeLabel48').textContent=parent?'あなた宛ての通知':'お知らせ';
+- refresh.textContent=parent?'通知を読み直す':'更新';refresh.style.minHeight=parent?'44px':'';
+- if(parent)root.removeAttribute('role');else root.setAttribute('role','status');
+- root.replaceChildren();count.textContent='';if(!session||!user)return;
++ const session=token,user=uid,revision=authRevision,generation=++noticeGeneration48,root=$('noticeList48'),count=$('noticeCount48'),refresh=$('noticeRefresh48');
++ $('noticeLabel48').textContent='あなた宛ての通知';
++ refresh.textContent='通知を読み直す';refresh.style.minHeight='44px';
++ root.removeAttribute('role');root.replaceChildren();count.textContent='';
+@@ -2086,39 +2084,68 @@ async function loadNotices48(eventOrFocus){
+- const visible=()=>current()&&isParentInboxV1()&&['home','contact'].includes($('manage45').dataset.cloudTab);
+- const params={user_id:'eq.'+user,select:'id,title,body,read_at,created_at,teams(name)',order:'created_at.desc,id.desc',limit:'50'};
+- if(parent){
+-  if(parentInboxFilterV1.revision!==revision){parentInboxFilterV1={revision,unreadOnly:false};parentNoticeWritesV1.clear();}
+-  const status=scheduleElement037('p','通知を読み込んでいます…');status.setAttribute('role','status');root.append(status);
+-  let rows=[],hasMore=false,moreLoading=false,pageError='',render;
+-  const validRows=items=>Array.isArray(items)&&items.length<=50&&items.every(x=>x&&typeof x.id==='string'&&/^[A-Za-z0-9-]+$/.test(x.id)&&typeof x.created_at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(x.created_at)&&Number.isFinite(new Date(x.created_at).valueOf())&&typeof x.title==='string')&&new Set(items.map(x=>x.id)).size===items.length;
+-  const confirm=items=>{for(const row of items)if(row.read_at)parentNoticeWritesV1.delete(row.id);};
+-  const draw=(focusId)=>{
+-   if(!visible())return;
+-   const unread=rows.filter(x=>!x.read_at).length;count.textContent=unread?'（表示中の通知に未読 '+unread+'件）':'';
+-   render(root,{kind:'ready',rows,focusId,unreadOnly:parentInboxFilterV1.unreadOnly,pendingIds:new Set(parentNoticeWritesV1.keys()),hasMore,moreLoading,pageError},{refresh,setUnreadOnly:value=>{if(visible())parentInboxFilterV1.unreadOnly=value;},mark,loadMore});
+-  };
+-  const mark=async(id,stillVisible)=>{
+-   if(!visible()||!stillVisible()||parentNoticeWritesV1.has(id)||!rows.some(x=>x.id===id&&!x.read_at))return false;
+-   const attempt=Symbol();parentNoticeWritesV1.set(id,attempt);
+-   try{
+-    await request('/rest/v1/rpc/mark_notification_read',{method:'POST',body:JSON.stringify({p_notification_id:id})});
+-    if(visible()&&stillVisible())await loadNotices48(id);
+-    return true;
+-   }catch(error){
+-    // Do not resend when the reply is lost. Only a read response for this ID
+-    // can resolve the existing attempt in this login session.
+-    if(!visible()||parentNoticeWritesV1.get(id)!==attempt)return false;
+-    throw error;
+-   }
+-  };
+-  async function loadMore(){
+-   if(!visible()||!hasMore||moreLoading||!rows.length)return;
+-   const tail=rows.at(-1);moreLoading=true;pageError='';draw();
+-   try{
+-    const cursor='(created_at.lt.'+tail.created_at+',and(created_at.eq.'+tail.created_at+',id.lt.'+tail.id+'))';
+-    const next=await request('/rest/v1/notifications?'+new URLSearchParams({...params,or:cursor}));
+-    if(!visible())return;
+-    const ids=new Set(rows.map(x=>x.id));
+-    if(!validRows(next)||next.some(x=>ids.has(x.id)))throw Error('page mismatch');
+-    confirm(next);rows.push(...next);hasMore=next.length===50;
+-    moreLoading=false;draw(next[0]?.id);
+-   }catch{if(visible()){moreLoading=false;pageError='前の通知を取得できませんでした。もう一度「前の通知をさらに表示」を押してください。';draw();}}
++ const visible=()=>current()&&['home','contact'].includes($('manage45').dataset.cloudTab);
++ if(!session||!user||!visible())return;
++ if(parentInboxFilterV1.revision!==revision){parentInboxFilterV1={revision,unreadOnly:false};parentNoticeWritesV1.clear();}
++ const status=scheduleElement037('p','通知を読み込んでいます…');status.setAttribute('role','status');root.append(status);
++ const pageSize=50,params={user_id:'eq.'+user,select:'id,user_id,title,body,read_at,created_at,teams(name)',order:'created_at.desc,id.desc',limit:String(pageSize+1)};
++ let rows=[],nextExpected=null,moreLoading=false,render;
++ const validId=id=>typeof id==='string'&&/^[a-z0-9-]+$/.test(id);
++ const stamp=value=>{
++  if(typeof value!=='string')return null;
++  const m=/^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
++  if(!m)return null;
++  const time=Date.parse(value),civil=Date.parse(m[1]+'T00:00:00Z');
++  if(!Number.isFinite(time)||!Number.isFinite(civil)||new Date(civil).toISOString().slice(0,10)!==m[1])return null;
++  return [time,Number((m[2]||'').padEnd(6,'0').slice(3))];
++ };
++ // PostgreSQL timestamps may have microseconds beyond JavaScript Date's precision.
++ const compare=(a,b)=>{const x=stamp(a.created_at),y=stamp(b.created_at);return x[0]-y[0]||x[1]-y[1]||(a.id>b.id?1:a.id<b.id?-1:0);};
++ const scoped=x=>!!x&&validId(x.id)&&x.user_id===user&&(x.read_at===null||stamp(x.read_at)!==null);
++ function validPage(items,tail=null){
++  if(!Array.isArray(items)||items.length>pageSize+1||items.some(x=>!scoped(x)||!stamp(x.created_at)||typeof x.title!=='string'||(x.body!=null&&typeof x.body!=='string')))return false;
++  const ids=new Set(rows.map(x=>x.id));let previous=tail;
++  for(const row of items){if(ids.has(row.id)||previous&&compare(row,previous)>=0)return false;ids.add(row.id);previous=row;}
++  return !tail||(items.length>0&&nextExpected&&compare(items[0],nextExpected)===0);
++ }
++ const confirm=items=>{for(const row of items)if(row.read_at)parentNoticeWritesV1.delete(row.id);};
++ function clear(error){
++  if(!visible())return;
++  noticeGeneration48++;rows=[];nextExpected=null;moreLoading=false;count.textContent='';
++  const kind=error?.isAccessError?'denied':'error';
++  if(render)render(root,{kind});
++  else{root.replaceChildren();const p=scheduleElement037('p',kind==='denied'?'通知を表示できません。ログインや所属をご確認ください。':'通知を読み込めませんでした。通信を確認して「通知を読み直す」を押してください。');p.setAttribute('role','status');root.append(p);}
++ }
++ async function readExact(ids){
++  const unique=[...new Set(ids)];if(!unique.length)return [];
++  const result=[];
++  for(let offset=0;offset<unique.length;offset+=50){
++   if(!visible())return [];
++   const batch=unique.slice(offset,offset+50);
++   if(batch.some(id=>!validId(id)))throw Error('notification ID');
++   const query={user_id:'eq.'+user,id:batch.length===1?'eq.'+batch[0]:'in.('+batch.join(',')+')',select:'id,user_id,read_at',limit:String(batch.length)};
++   const data=await request('/rest/v1/notifications?'+new URLSearchParams(query));
++   if(!visible())return [];
++   if(!Array.isArray(data)||data.length>batch.length||data.some(x=>!scoped(x)||!batch.includes(x.id))||new Set(data.map(x=>x.id)).size!==data.length){const e=Error('notification scope');e.isAccessError=true;throw e;}
++   result.push(...data);
++  }
++  return result;
++ }
++ const draw=(focusId)=>{
++  if(!visible())return;
++  const unread=rows.filter(x=>!x.read_at).length;count.textContent=unread?'（表示中の通知に未読 '+unread+'件）':'';
++  render(root,{kind:'ready',rows,focusId,unreadOnly:parentInboxFilterV1.unreadOnly,pendingIds:new Set(parentNoticeWritesV1.keys()),hasMore:!!nextExpected,moreLoading},{refresh,setUnreadOnly:value=>{if(visible())parentInboxFilterV1.unreadOnly=value;},mark,loadMore});
++ };
++ async function mark(id,stillVisible){
++  if(!visible()||!stillVisible()||parentNoticeWritesV1.has(id)||!rows.some(x=>x.id===id&&x.user_id===user&&!x.read_at))return false;
++  const attempt=Symbol();parentNoticeWritesV1.set(id,attempt);
++  try{
++   await request('/rest/v1/rpc/mark_notification_read',{method:'POST',body:JSON.stringify({p_notification_id:id})});
++   if(!visible()||parentNoticeWritesV1.get(id)!==attempt)return false;
++   const checked=await readExact([id]);
++   if(!visible()||parentNoticeWritesV1.get(id)!==attempt)return false;
++   if(checked.length!==1){const e=Error('notification no longer readable');e.isAccessError=true;throw e;}
++   if(!checked[0].read_at)throw Error('notification read unconfirmed');
++   confirm(checked);rows=rows.map(row=>row.id===id?{...row,read_at:checked[0].read_at}:row);draw(id);return true;
++  }catch(error){
++   // A lost response is not permission to send again. Keep the ID locked until a scoped read confirms it.
++   if(!visible()||parentNoticeWritesV1.get(id)!==attempt)return false;
++   if(error?.isAccessError){clear(error);refresh.focus();return false;}
++   throw error;
+@@ -2125,0 +2153,4 @@ async function loadNotices48(eventOrFocus){
++ }
++ async function loadMore(){
++  if(!visible()||!nextExpected||moreLoading||!rows.length)return;
++  const tail=rows.at(-1);moreLoading=true;draw();
+@@ -2127 +2158,2 @@ async function loadNotices48(eventOrFocus){
+-   ({renderParentInbox:render}=await import('./parent-inbox-v1.mjs'));
++   const cursor='(created_at.lt.'+tail.created_at+',and(created_at.eq.'+tail.created_at+',id.lt.'+tail.id+'))';
++   const next=await request('/rest/v1/notifications?'+new URLSearchParams({...params,or:cursor}));
+@@ -2129,10 +2161,3 @@ async function loadNotices48(eventOrFocus){
+-   const data=await request('/rest/v1/notifications?'+new URLSearchParams(params));
+-   if(!visible())return;if(!validRows(data))throw Error('notification response');
+-   confirm(data);rows=data;hasMore=rows.length===50;
+-   draw(typeof eventOrFocus==='string'&&$('notices48').open?eventOrFocus:null);
+-  }catch{if(visible()){
+-   if(render)render(root,{kind:'error'});
+-   else{root.replaceChildren();const p=scheduleElement037('p','通知を読み込めませんでした。通信を確認して「通知を読み直す」を押してください。');p.setAttribute('role','status');root.append(p);}
+-   if(typeof eventOrFocus==='string'&&$('notices48').open)refresh.focus();
+-  }}
+-  return;
++   if(!validPage(next,tail))throw Error('notification page mismatch');
++   const page=next.slice(0,pageSize);confirm(page);rows.push(...page);nextExpected=next[pageSize]||null;moreLoading=false;draw(page[0]?.id);
++  }catch(error){if(visible()){clear(error);refresh.focus();}}
+@@ -2140 +2164,0 @@ async function loadNotices48(eventOrFocus){
+- root.textContent='取得中…';
+@@ -2142,11 +2166,13 @@ async function loadNotices48(eventOrFocus){
+- const rows=await request('/rest/v1/notifications?'+new URLSearchParams(params));
+- if(!current())return;
+- const unread=rows.filter(x=>!x.read_at).length;
+- root.replaceChildren();count.textContent=unread?'（直近の未読 '+unread+'件）':'';
+- if(!rows.length)root.textContent='お知らせはありません。';
+- for(const row of rows){
+- const card=document.createElement('div'),title=document.createElement('strong'),body=document.createElement('p'),meta=document.createElement('small');card.className='item';title.textContent=(row.read_at?'':'【未読】')+row.title;body.textContent=row.body||'';meta.textContent=[row.teams?.name,new Date(row.created_at).toLocaleString('ja-JP')].filter(Boolean).join(' ／ ');card.append(title,body,meta);root.append(card);
+- if(!row.read_at){const button=document.createElement('button'),msg=document.createElement('p');button.type='button';button.textContent='既読にする';card.append(button,msg);button.onclick=async()=>{if(!current()||button.disabled)return;button.disabled=true;try{await request('/rest/v1/rpc/mark_notification_read',{method:'POST',body:JSON.stringify({p_notification_id:row.id})});if(current())await loadNotices48();}catch(e){if(current())msg.textContent='既読の更新を確認できません。';}finally{button.disabled=false;}};}
+- }
+- if(rows.length===50)root.append('最新50件を表示しています。');
+- }catch(e){if(current())root.textContent='通知取得失敗：'+e.message;}
++  ({renderParentInbox:render}=await import('./parent-inbox-v1.mjs'));
++  if(!visible())return;
++  const data=await request('/rest/v1/notifications?'+new URLSearchParams(params));
++  if(!visible())return;if(!validPage(data))throw Error('notification response');
++  rows=data.slice(0,pageSize);nextExpected=data[pageSize]||null;confirm(rows);
++  // Resolve earlier-page attempts by their exact IDs rather than re-sending or scrolling to old records.
++  const shown=new Set(rows.map(x=>x.id)),missing=[...parentNoticeWritesV1.keys()].filter(id=>!shown.has(id));
++  if(missing.length){
++   try{const checked=await readExact(missing);if(!visible())return;confirm(checked);}
++   catch(error){if(error?.isAccessError)throw error;if(!visible())return;}
++  }
++  draw(typeof eventOrFocus==='string'&&$('notices48').open?eventOrFocus:null);
++ }catch(error){if(visible()){clear(error);if(typeof eventOrFocus==='string'&&$('notices48').open)refresh.focus();}}
+diff --git a/dist/parent-inbox-v1.mjs b/dist/parent-inbox-v1.mjs
+index 73424df..43cdbfe 100644
+--- a/dist/parent-inbox-v1.mjs
++++ b/dist/parent-inbox-v1.mjs
+@@ -14,0 +15 @@ export function renderParentInbox(root,state,{refresh,mark,setUnreadOnly,loadMor
++    denied:'通知を表示できません。ログインや所属をご確認ください。',
+@@ -36 +37 @@ export function renderParentInbox(root,state,{refresh,mark,setUnreadOnly,loadMor
+-        ? (unread ? '表示中の通知に未読が'+unread+'件あります。' : '表示中の通知に未読はありません。前の通知を見るには「未読だけ表示」を外してください。')
++        ? (unread ? '表示中の通知に未読が'+unread+'件あります。' : '表示中の通知に未読はありません。既読の通知を見るには「未読だけ表示」を外してください。')

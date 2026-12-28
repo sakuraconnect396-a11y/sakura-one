@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SAKURA ONE｜月謝の支払い確認デモ</title>
+<meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'"><title>SAKURA ONE｜月謝の支払い確認デモ</title>
 <style>
 *{box-sizing:border-box}body{font:1rem/1.6 system-ui,sans-serif;margin:0;background:#fdf3f6;color:#281c22}
 main{max-width:36rem;margin:auto;padding:1rem}h1{line-height:1.25;font-size:1.6rem}section{padding:.75rem;background:white;border-radius:1rem;overflow-wrap:anywhere}
@@ -19,11 +19,21 @@ import {mountCoachFeeReceipts} from './coach-fee-receipts-v1.mjs';
 const sample={
  a:{id:'a',athlete_id:'athlete-a',name:'さくら 選手A',billing_month:'2026-12-01',course_name:'フリー',amount:18000,payment_method:'bank',payment_status:'unpaid',paid_at:null},
  b:{id:'b',athlete_id:'athlete-b',name:'さくら 選手B',billing_month:'2026-12-01',course_name:'週1',amount:10500,payment_method:'cash',payment_status:'paid',paid_at:'2026-12-06T00:00:00Z'},
- c:{id:'c',athlete_id:'athlete-c',name:'たちばな 選手C',billing_month:'2026-12-01',course_name:'週1',amount:0,payment_method:'cash',payment_status:'waived',paid_at:null}
+ c:{id:'c',athlete_id:'athlete-c',name:'たちばな 選手C',billing_month:'2026-12-01',course_name:'週1',amount:0,payment_method:'cash',payment_status:'waived',paid_at:null},
+ d:{id:'d',athlete_id:'athlete-d',name:'さくら 選手D',billing_month:'2026-12-01',course_name:'小学生 週1',amount:10000,payment_method:'bank',payment_status:'unpaid',paid_at:null}
 };
 mountCoachFeeReceipts(document.getElementById('receipts'),{active:()=>true,initialMonth:'2026-12',api:{
  list:async month=>Object.values(sample).filter(b=>b.billing_month===month+'-01').map(b=>({...b})),
  read:async(id,month)=>sample[id]?.billing_month===month+'-01'?{...sample[id]}:null,
+ pairs:async()=>[{athlete_a:'athlete-a',athlete_b:'athlete-d'}],
+ savePair:async bills=>{
+  if(bills.length!==2||bills.some(b=>sample[b.id].payment_status!=='unpaid'))throw Error('fixture conflict');
+  const time=new Date().toISOString();
+  for(const b of bills)Object.assign(sample[b.id],{payment_status:'paid',paid_at:time});
+  const test=document.getElementById('disconnect');
+  if(test.checked){test.checked=false;throw Error('fixture response lost');}
+  return true;
+ },
  save:async bill=>{
   const item=sample[bill.id];
   item.payment_status=bill.payment_status==='unpaid'?'paid':'unpaid';

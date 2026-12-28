@@ -1,0 +1,187 @@
+diff --git a/dist/demo-ranking-share-v1.html b/dist/demo-ranking-share-v1.html
+index 5a45725..cf7d7b0 100644
+--- a/dist/demo-ranking-share-v1.html
++++ b/dist/demo-ranking-share-v1.html
+@@ -1 +1 @@
+-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>SAKURA ONE ランキング確認デモ</title>
++<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'"><title>SAKURA ONE ランキング確認デモ</title>
+@@ -18 +18 @@
+-</style></head><body><main><header><img src="sakura-one-logo-transparent.png" alt=""><h1>チームランキング</h1></header><p class="demo-note">架空データでの確認用です。公開範囲を切り替えても実際のチームには反映されません。</p><nav class="role" aria-label="表示する立場"><button data-role="coach">コーチ</button><button data-role="athlete">選手</button><button data-role="parent">保護者</button></nav><h2 id="title"></h2><div id="share"></div><section id="coach-preview"><h2>コーチの競技記録ランキング</h2><p>1500m ／ 高校生 ／ 公式・承認済み自己ベスト</p><div id="competition"></div><h2>コーチの走行距離ランキング</h2><p>今月 ／ 全拠点</p><div id="training"></div></section></main><script>function rankingCardV1(rank,name,value,meta=''){
++</style></head><body><main><header><img src="sakura-one-logo-transparent.png" alt=""><h1>チームランキング</h1></header><p class="demo-note">架空データでの確認用です。公開範囲を切り替えても実際のチームには反映されません。</p><nav class="role" aria-label="表示する立場"><button data-role="coach">コーチ</button><button data-role="athlete">選手</button><button data-role="parent">保護者</button></nav><label>次の保存結果<select id="writeOutcome"><option value="ok">正常</option><option value="lost">保存済み・応答切れ</option><option value="missing">未保存・応答切れ</option></select></label><h2 id="title"></h2><div id="share"></div><section id="coach-preview"><h2>コーチの競技記録ランキング</h2><p>1500m ／ 高校生 ／ 公式・承認済み自己ベスト</p><div id="competition"></div><h2>コーチの走行距離ランキング</h2><p>今月 ／ 全拠点</p><div id="training"></div></section></main><script>function rankingCardV1(rank,name,value,meta=''){
+@@ -48 +48 @@ const state=[{ranking_key:'competition',label:'競技記録',unit:'',enabled:fal
+-const cons=new Map(),names=['架空 選手A','架空 選手B','架空 選手C','架空 選手D'];
++const cons=new Map(),pending=new Map(),names=['架空 選手A','架空 選手B','架空 選手C','架空 選手D'];
+@@ -51 +51,2 @@ let currentRole='coach',cleanup=null,revision=0;
+-const call=async(path,opts)=>{if(path.startsWith('/rest/v1/team_locations?'))return [{id:'demo-east',name:'架空の東拠点',is_active:true}];const args=JSON.parse(opts.body),r=state.find(x=>x.ranking_key===args.k);
++let nextWrite='ok',nextReadFailure=false;
++const call=async(path,opts)=>{if(nextReadFailure){nextReadFailure=false;throw Error('Demo connection lost');}if(path.startsWith('/rest/v1/team_locations?'))return [{id:'demo-east',name:'架空の東拠点',is_active:true}];const args=JSON.parse(opts.body),r=state.find(x=>x.ranking_key===args.k);
+@@ -53 +54 @@ const call=async(path,opts)=>{if(path.startsWith('/rest/v1/team_locations?'))ret
+- if(path.endsWith('ranking_set_visibility_v1')){if(currentRole!=='coach'||!r)throw Error();r.enabled=args.v;return r.enabled;}
++ if(path.endsWith('ranking_set_visibility_v1')){if(currentRole!=='coach'||!r)throw Error();if(nextWrite!=='missing')r.enabled=args.v;if(nextWrite!=='ok'){nextWrite='ok';nextReadFailure=true;throw Error('Demo response lost');}return r.enabled;}
+@@ -55 +56 @@ const call=async(path,opts)=>{if(path.startsWith('/rest/v1/team_locations?'))ret
+- if(path.endsWith('ranking_own_consent_v1')){if(!r||currentRole==='coach')throw Error();cons.set(currentRole+args.k,args.v);return args.v;}
++ if(path.endsWith('ranking_own_consent_v1')){if(!r||currentRole==='coach')throw Error();if(args.v===null)return !!cons.get(currentRole+args.k);if(nextWrite!=='missing')cons.set(currentRole+args.k,args.v);if(nextWrite!=='ok'){nextWrite='ok';nextReadFailure=true;throw Error('Demo response lost');}return args.v;}
+@@ -64 +65 @@ const mount=role=>{cleanup?.();currentRole=role;const g=++revision;
+- cleanup=mountRankingShareV1(document.querySelector('#share'),{role,team:'demo',athlete:'demo-athlete',call,current:()=>g===revision,card:rankingCardV1,list:rankingListV1,format:formatResult56,now:()=>new Date('2026-12-23T03:00:00Z')});
++ cleanup=mountRankingShareV1(document.querySelector('#share'),{role,team:'demo',athlete:'demo-athlete',call,current:()=>g===revision,card:rankingCardV1,list:rankingListV1,format:formatResult56,writePending:pending,now:()=>new Date('2026-12-23T03:00:00Z')});
+@@ -68,0 +70 @@ rankingListV1(document.querySelector('#training'),sample('distance'),r=>rankingC
++document.querySelector('#writeOutcome').onchange=e=>{nextWrite=e.target.value;};
+diff --git a/dist/index.html b/dist/index.html
+index 79b9f32..54b689d 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新103）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新104）</footer>
+diff --git a/dist/ranking-share-v1.mjs b/dist/ranking-share-v1.mjs
+index 67839c1..371d16a 100644
+--- a/dist/ranking-share-v1.mjs
++++ b/dist/ranking-share-v1.mjs
+@@ -3 +3 @@
+-export function mountRankingShareV1(root,{role,team,athlete,call,current,card,list,format,now=()=>new Date()}){
++export function mountRankingShareV1(root,{role,team,athlete,call,current,card,list,format,writePending,now=()=>new Date()}){
+@@ -10 +10 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+- const label=(text,control)=>{const l=el('label',text);l.append(control);return l;};
++ const label=(text,control)=>{const l=el('label',text);control.setAttribute('aria-label',text);l.append(control);return l;};
+@@ -12,0 +13,29 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
++ // Keep uncertain operations scoped to this login, team, role, child and ranking.
++ const pending=writePending??new Map();
++ const keyFor=k=>JSON.stringify([role,team,athlete??null,k]);
++ const number=v=>typeof v==='number'||typeof v==='string'&&v.trim()!==''?Number(v):NaN;
++ const validKind=k=>typeof k==='string'&&(k==='competition'||k==='distance'||/^metric:[a-zA-Z0-9-]{1,80}$/.test(k));
++ function checkedSettings(rows,consent){
++  if(!Array.isArray(rows)||rows.length>1000)throw Error('Invalid settings');
++  const ids=new Set();
++  for(const r of rows){
++   if(!r||!validKind(r.ranking_key)||ids.has(r.ranking_key)||typeof r.label!=='string'||!r.label.trim()||typeof r.unit!=='string'||typeof r.enabled!=='boolean'||
++    (consent&&typeof r.allowed!=='boolean')||(!consent&&role==='athlete'&&!r.enabled)||
++    (Object.hasOwn(r,'team_id')&&r.team_id!==team)||(Object.hasOwn(r,'athlete_id')&&r.athlete_id!==athlete))throw Error('Invalid setting');
++   ids.add(r.ranking_key);
++  }
++  return rows;
++ }
++ const readSettings=consent=>rpc(consent?'ranking_consent_settings_v1':'ranking_read_settings_v1',{t:team,...(consent?{a:athlete}:{})}).then(rows=>checkedSettings(rows,consent));
++ async function exactSetting(k,consent){
++  if(consent){
++   // Existing RPC accepts null v for read only and returns the exact consent.
++   // A disabled ranking may disappear from the list after consent revocation.
++   const got=await rpc('ranking_own_consent_v1',{t:team,a:athlete,k,v:null});
++   if(typeof got!=='boolean')throw Error('Invalid consent');return got;
++  }
++  const row=(await readSettings(false)).find(r=>r.ranking_key===k);
++  if(!row)throw Error('Setting unavailable');return row.enabled;
++ }
++ let busy=false;
++ const lockAll=value=>{busy=value;reload.disabled=value;for(const c of body.querySelectorAll('select,button'))c.disabled=value;};
+@@ -16,2 +45,3 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  const state=el('p',(consent?r.allowed:r.enabled)?(consent?'同意済み':'選手に公開中'):(consent?'同意していません':'コーチのみ'),'rank-v1-caption');
+-  const select=document.createElement('select');select.add(new Option(consent?'同意しない':'コーチのみ','false'));select.add(new Option(consent?'名前と集計結果の共有に同意する':'選手にも公開する','true'));select.value=String(consent?r.allowed:r.enabled);select.setAttribute('aria-label',r.label+(consent?'の共有同意':'の公開範囲'));
++  const base=consent?r.allowed:r.enabled,k=r.ranking_key,key=keyFor(k),unfinished=pending.get(key);
++  const state=el('p',base?(consent?'同意済み':'選手に公開中'):(consent?'同意していません':'コーチのみ'),'rank-v1-caption');
++  const select=document.createElement('select');select.add(new Option(consent?'同意しない':'コーチのみ','false'));select.add(new Option(consent?'名前と集計結果の共有に同意する':'選手にも公開する','true'));select.value=String(base);select.setAttribute('aria-label',r.label+(consent?'の共有同意':'の公開範囲'));
+@@ -19,6 +49,21 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  const save=el('button','変更を保存');save.type='button';save.disabled=true;select.onchange=()=>{save.disabled=select.value===String(consent?r.allowed:r.enabled);};
+-  save.onclick=async()=>{if(!valid(g)||save.disabled)return;save.disabled=select.disabled=true;reload.disabled=true;state.textContent='保存中…';const desired=select.value==='true';try{
+-   const result=await rpc(consent?'ranking_own_consent_v1':'ranking_set_visibility_v1',{t:team,...(consent?{a:athlete}:{}),k:r.ranking_key,v:desired});
+-   if(!valid(g))return;if(result!==desired)throw Error('Unconfirmed response');
+-   await load('保存した設定を確認しました。');
+-  }catch{if(valid(g)){state.textContent='保存結果を確認できません。公開設定を更新して確認してください。';reload.disabled=false;}}};
++  const save=el('button','変更を保存');save.type='button';save.disabled=true;select.disabled=!!unfinished;
++  if(unfinished)state.textContent=unfinished.busy?'保存の応答を待っています。':'保存結果を確認できません。公開設定を更新して確認してください。';
++  select.onchange=()=>{save.disabled=busy||pending.has(key)||select.value===String(base);};
++  save.onclick=async()=>{
++   if(!valid(g)||busy||save.disabled||pending.has(key))return;
++   const desired=select.value==='true',op={role,team,athlete:athlete??null,k,consent,base,desired,busy:true};
++   lockAll(true);state.textContent='現在の設定を確認中…';
++   try{
++    const before=await exactSetting(k,consent);if(!valid(g))return;
++    if(before!==base){await load('別の画面で設定が変わりました。最新の状態を表示します。');return;}
++    if(consent&&desired){const fresh=(await readSettings(true)).find(x=>x.ranking_key===k);if(!valid(g))return;if(!fresh?.enabled||fresh.allowed!==base){await load('公開範囲が変わりました。最新の状態を表示します。');return;}}
++    pending.set(key,op);state.textContent='保存中…';
++    let acknowledged=false;
++    try{acknowledged=await rpc(consent?'ranking_own_consent_v1':'ranking_set_visibility_v1',{t:team,...(consent?{a:athlete}:{}),k,v:desired})===desired;}catch{/* only read below */}
++    if(!valid(g))return;
++    const after=await exactSetting(k,consent);if(!valid(g)||pending.get(key)!==op)return;
++    if(after!==desired)throw Error('Unconfirmed response');
++    pending.delete(key);await load(acknowledged?'保存した設定を確認しました。':'現在の設定が選択内容と一致することを確認しました。');
++   }catch{if(valid(g)){body.replaceChildren();status.textContent=pending.has(key)?'保存結果を確認できません。自動で再送せず、公開設定を更新して確認してください。':'現在の設定を確認できず、保存しませんでした。公開設定を更新してください。';reload.disabled=false;}}
++   finally{op.busy=false;busy=false;if(valid(g))reload.disabled=false;}
++  };
+@@ -26,0 +72,14 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
++ async function reconcile(g){
++  const messages=[];
++  for(const [key,op] of pending){
++   if(op.role!==role||op.team!==team||op.athlete!==(athlete??null))continue;
++   if(op.busy){messages.push('保存の応答を待っています。');continue;}
++   try{
++    const value=await exactSetting(op.k,op.consent);if(!valid(g))return [];
++    if(pending.get(key)!==op)continue;
++    pending.delete(key);
++    messages.push(value===op.desired?'現在の設定が選択内容と一致することを確認しました。':'現在の設定は変更前と一致しています。必要なら改めて操作してください。');
++   }catch{if(!valid(g))return [];messages.push('確認できない保存結果があります。公開設定を更新してください。');}
++  }
++  return messages;
++ }
+@@ -29 +88 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  const controls=el('div','','rank-v1-controls'),kind=document.createElement('select'),event=document.createElement('select'),period=document.createElement('select'),gender=document.createElement('select'),venue=document.createElement('select'),out=el('div');
++  const controls=el('div','','rank-v1-controls'),kind=document.createElement('select'),event=document.createElement('select'),period=document.createElement('select'),gender=document.createElement('select'),school=document.createElement('select'),venue=document.createElement('select'),out=el('div');
+@@ -31 +90 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  for(const [v,n] of [['month','今月'],['week','今週'],['year','過去1年間']])period.add(new Option(n,v));
++  for(const [v,n] of [['month','今月'],['week','今週'],['calendarYear','今年'],['year','過去1年間']])period.add(new Option(n,v));
+@@ -32,0 +92 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
++  for(const [v,n] of [['all','全体'],['elementary','小学生'],['junior','中学生'],['senior','高校生'],['university','大学生'],['adult','一般・社会人'],['masters','マスターズ'],['corporate','実業団']])school.add(new Option(n,v));
+@@ -35 +95 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  controls.append(label('ランキング',kind),label('期間',period),eventLabel,venueLabel,label('男女',gender));
++  controls.append(label('ランキング',kind),label('期間',period),eventLabel,venueLabel,label('男女',gender),label('学年・所属区分',school));
+@@ -37 +97 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  function dates(){const today=date(now()),weekday=new Date(today+'T12:00:00Z').getUTCDay(),from=period.value==='week'?dateDays(today,-((weekday+6)%7)):period.value==='year'?dateDays(today,-364):today.slice(0,8)+'01';return {d1:from,d2:today};}
++  function dates(){const today=date(now()),weekday=new Date(today+'T12:00:00Z').getUTCDay(),from=period.value==='week'?dateDays(today,-((weekday+6)%7)):period.value==='year'?dateDays(today,-364):period.value==='calendarYear'?today.slice(0,4)+'-01-01':today.slice(0,8)+'01';return {d1:from,d2:today};}
+@@ -42 +102 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-     if(!Array.isArray(entries))throw Error();
++     if(!Array.isArray(entries)||entries.length>1000||entries.some(r=>!r||typeof r.event!=='string'||!r.event.trim()||r.event.length>120||!['seconds','meters','points'].includes(r.result_unit))||new Set(entries.map(r=>JSON.stringify([r.event,r.result_unit]))).size!==entries.length)throw Error();
+@@ -49 +109 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  kind.onchange=period.onchange=()=>clear(true);event.onchange=gender.onchange=venue.onchange=()=>clear(false);
++  kind.onchange=period.onchange=()=>clear(true);event.onchange=gender.onchange=school.onchange=venue.onchange=()=>clear(false);
+@@ -53 +113 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-  void (async()=>{try{const locs=await call('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc,id.asc'}),{});if(!valid(g)||!Array.isArray(locs))return;for(const loc of locs)venue.add(new Option(loc.name+(loc.is_active?'':'（停止中）'),loc.id));}catch{}})();
++  void (async()=>{try{const locs=await call('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc,id.asc'}),{});if(!valid(g)||!Array.isArray(locs)||locs.some(l=>!l||typeof l.id!=='string'||!l.id||typeof l.name!=='string'||typeof l.is_active!=='boolean'||(Object.hasOwn(l,'team_id')&&l.team_id!==team))||new Set(locs.map(l=>l.id)).size!==locs.length)return;for(const loc of locs)venue.add(new Option(loc.name+(loc.is_active?'':'（停止中）'),loc.id));}catch{}})();
+@@ -56,2 +116,21 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-    if(!Array.isArray(results)||results.some(row=>Number(row.total_count)!==results.length)||results.length>10000)throw Error('Incomplete data');
+-    const filtered=gender.value==='all'?results:results.filter(r=>r.category===gender.value);
++    const setting=rows.find(r=>r.ranking_key===selected),unit=competition?un:setting?.unit;
++    if(!Array.isArray(results)||results.length>10000||!setting||results.some((r,i)=>{
++     if(!r||number(r.total_count)!==results.length||typeof r.display_name!=='string'||!r.display_name.trim()||!Number.isFinite(number(r.result_value))||number(r.result_value)<=0||
++      r.result_unit!==unit||!Number.isSafeInteger(number(r.position))||number(r.position)<1||(Object.hasOwn(r,'team_id')&&r.team_id!==team)||
++      (r.category!=null&&typeof r.category!=='string')||(r.grade!=null&&typeof r.grade!=='string')||
++      (r.result_date!=null&&(typeof r.result_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.result_date))))return true;
++     const previous=results[i-1],value=number(r.result_value),prior=number(previous?.result_value);
++     const expected=i===0?1:value===prior?number(previous.position):i+1;
++     return number(r.position)!==expected||(i>0&&(competition&&un==='seconds'?value<prior:value>prior));
++    }))throw Error('Incomplete data');
++    const gradeGroup=grade=>{const v=String(grade??'').normalize('NFKC').replace(/\s/g,'');
++     if(/^(小学|小[1-6])/.test(v))return 'elementary';
++     if(/^(中学|中[1-3])/.test(v))return 'junior';
++     if(/^(高校|高等学校|高[1-3])/.test(v))return 'senior';
++     if(/^(大学|大[1-6])/.test(v))return 'university';
++     if(/^(一般|社会人)$/.test(v))return 'adult';
++     if(/^マスターズ/.test(v))return 'masters';
++     if(v==='実業団')return 'corporate';
++     return '';
++    };
++    const filtered=results.filter(r=>(gender.value==='all'||r.category===gender.value)&&(school.value==='all'||gradeGroup(r.grade)===school.value)).map(r=>({...r}));
+@@ -59 +138 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-    if(gender.value!=='all'){let rank=0;filtered.forEach((r,i)=>{if(i===0||Number(r.result_value)!==Number(filtered[i-1].result_value))rank=i+1;r.position=rank;});}
++    if(gender.value!=='all'||school.value!=='all'){let rank=0;filtered.forEach((r,i)=>{if(i===0||Number(r.result_value)!==Number(filtered[i-1].result_value))rank=i+1;r.position=rank;});}
+@@ -68,3 +147,4 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-   const got=await rpc(role==='parent'?'ranking_consent_settings_v1':'ranking_read_settings_v1',{t:team,...(role==='parent'?{a:athlete}:{})});
+-   if(!valid(g))return;if(!Array.isArray(got))throw Error();
+-   status.textContent=note;
++   const messages=await reconcile(g);if(!valid(g))return;
++   const got=await readSettings(role==='parent');if(!valid(g))return;
++   const own=role==='athlete'&&athlete?await readSettings(true):[];if(!valid(g))return;
++   status.textContent=[note,...messages].filter(Boolean).join(' ');
+@@ -74,2 +154,2 @@ export function mountRankingShareV1(root,{role,team,athlete,call,current,card,li
+-   }else if(role==='athlete'){playerView(got,g);
+-    if(athlete){const own=await rpc('ranking_consent_settings_v1',{t:team,a:athlete});if(!valid(g))return;body.append(el('h4','自分の記録の共有'),...own.map(r=>settingsRow(r,true,g)));}
++   }else if(role==='athlete'){
++    playerView(got,g);if(athlete)body.append(el('h4','自分の記録の共有'),...own.map(r=>settingsRow(r,true,g)));

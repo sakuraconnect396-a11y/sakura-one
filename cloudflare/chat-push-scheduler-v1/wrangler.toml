@@ -1,0 +1,10 @@
+# Initial deployment remains disabled. No existing Pages project changed.
+name = "sakura-one-beta-chat-push-scheduler"
+main = "worker.mjs"
+compatibility_date = "2026-12-24"
+workers_dev = false
+preview_urls = false
+[triggers]
+crons = []
+# Set only the PUBLIC revision and PUBLIC beta anon JWT as vars.
+# Private P256 JWK is a Cloudflare Worker secret, never vars or git.

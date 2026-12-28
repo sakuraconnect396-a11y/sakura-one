@@ -1,0 +1,66 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>SAKURA ONE｜競技記録の備考</title><style>
+*{box-sizing:border-box}body{font:1rem/1.5 system-ui,sans-serif;background:#fff5f8;color:#30252c;padding:16px;margin:0;overflow-wrap:anywhere}main{max-width:520px;margin:auto}h1{font-size:1.3rem;color:#92043f}h2{font-size:1.1rem}.notice{background:#fff0d7;border-radius:12px;padding:12px}.item{border:1px solid #edcbd8;border-radius:12px;background:white}select,textarea,button{font:inherit;width:100%;min-height:44px;border:1px solid #edcbd8;border-radius:8px;padding:8px;background:white;color:#30252c}button{margin-top:8px;background:#a90b4d;color:white}label{display:block;margin-top:12px}
+</style></head><body><main><h1>競技記録の備考</h1><p class="notice">すべて架空データです。ログイン・保存・送信はありません。</p>
+<label>画面の切り替え<select id="role"><option value="athlete">選手本人</option><option value="coach">コーチ</option><option value="parent">保護者（従来表示）</option></select></label>
+<section id="entry"><label>備考（任意）<textarea id="note" rows="3" maxlength="500" placeholder="レースの振り返りや記録の補足など"></textarea></label><button type="button" id="preview">表示例を更新</button></section><h2>競技記録</h2><div id="records"></div></main><script>function competitionRecordDateV1(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+ const parsed=new Date(value+'T00:00:00Z');
+ if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)return null;
+ const [y,m,d]=value.split('-').map(Number);return y+'年'+m+'月'+d+'日';
+}
+function competitionCandidateV1(row){
+ const n=Number(row.result_value),wind=Number(row.wind);
+ return row.official===true&&row.approval_status==='approved'&&
+   row.result_value!==null&&row.result_value!==''&&Number.isFinite(n)&&n>0&&
+   ['seconds','meters','points'].includes(row.result_unit)&&!!competitionRecordDateV1(row.competition_date)&&
+   (row.wind==null||(row.wind!==''&&Number.isFinite(wind)&&wind<=2));
+}
+function competitionRecordCardV1(row,showNotes=false){
+ const card=document.createElement('article');card.className='item';card.dataset.competitionRecord=String(row.id);
+ card.style.cssText='min-width:0;overflow-wrap:anywhere;padding:12px;margin:8px 0;';
+ const headline=document.createElement('div');headline.style.cssText='display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;';
+ const event=document.createElement('strong'),value=document.createElement('strong');
+ event.textContent=row.event||'種目未設定';value.textContent=formatResult56(row.result_value,row.result_unit);
+ value.style.cssText='font-size:1.25em;color:#92043f;max-width:100%;';
+ headline.append(event,value);card.append(headline);
+ const date=document.createElement('p'),name=document.createElement('p');
+ date.textContent=competitionRecordDateV1(row.competition_date)||'日付を確認してください';date.className='muted';date.style.margin='6px 0 2px';
+ name.textContent=row.competition_name||'大会名未設定';name.style.cssText='margin:2px 0 10px;overflow-wrap:anywhere;';
+ card.append(date,name);
+ const badges=document.createElement('div');badges.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
+ const badge=(text,background,color)=>{const e=document.createElement('span');e.textContent=text;e.style.cssText='display:inline-block;padding:4px 8px;border-radius:7px;background:'+background+';color:'+color+';max-width:100%;';badges.append(e);};
+ badge(row.official===true?'公式':row.official===false?'参考':'記録区分未確認','#f7edf1','#63334b');
+ const approval={approved:['承認済','#e4f2e9','#245c3d'],pending:['承認待ち','#fff1d6','#765000'],rejected:['差し戻し（未承認）','#fce3e3','#8a2626']}[row.approval_status]||['承認状況未確認','#eee','#454545'];
+ badge(...approval);card.append(badges);
+ if(row.wind!=null&&row.wind!==''){
+  const w=Number(row.wind),line=document.createElement('p');line.style.margin='8px 0 0';
+  line.textContent='風速：'+(Number.isFinite(w)?(w>0?'+':'')+String(w)+' m/s':'確認が必要');card.append(line);
+ }
+ if(showNotes===true&&typeof row.notes==='string'&&row.notes.trim()){
+  const detail=document.createElement('div'),label=document.createElement('strong'),body=document.createElement('p');
+  detail.style.cssText='background:#fff4f8;border-radius:8px;margin-top:10px;padding:8px;min-width:0;';
+  label.textContent='備考';body.dataset.competitionNote='';body.textContent=row.notes;
+  body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 0;min-width:0;';
+  detail.append(label,body);card.append(detail);
+ }
+ return card;
+}
+function formatResult56(value,unit){
+ const n=Number(value);
+ if(value==null||value===''||!Number.isFinite(n)||n<=0||!['seconds','meters','points'].includes(unit))return '記録値を確認してください';
+ if(unit==='seconds'){
+  const total=Math.round(n*1000),minutes=Math.floor(total/60000),hours=Math.floor(minutes/60);
+  const fraction=String(total%1000).padStart(3,'0').replace(/0+$/,'').padEnd(2,'0');
+  const seconds=String(Math.floor(total/1000)%60)+(fraction?'.'+fraction:'');
+  const padded=seconds.padStart(fraction.length+3,'0');
+  if(hours)return hours+':'+String(minutes%60).padStart(2,'0')+':'+padded;
+  return minutes?minutes+':'+padded:seconds+'秒';
+ }
+ return unit==='meters'?n.toFixed(2)+' m':n+' 点';
+}
+
+const row={id:'sim',event:'1500m',result_value:250.92,result_unit:'seconds',competition_date:'2026-12-20',competition_name:'架空の冬季陸上記録会',official:true,approval_status:'approved',wind:null,notes:'前半は落ち着いて走れた。\n次はラスト200mを意識したい。'};
+const $=id=>document.getElementById(id);$('note').value=row.notes;
+function draw(){const own=$('role').value!=='parent';$('entry').hidden=!own;$('records').replaceChildren(competitionRecordCardV1(row,own));}
+$('role').onchange=draw;$('preview').onclick=()=>{row.notes=$('note').value;draw();};draw();
+</script></body></html>

@@ -16,20 +16,21 @@ for(const [label,engine,device] of targets){
       const rows=[];
       const app=createTeamNotes052(document.querySelector('main'),async(path,options)=>{
         if(!path.startsWith('/rest/v1/team_notes_052?'))return [];
+        if(new URL(path,'https://fixture.invalid').searchParams.get('select')==='audience')throw {code:'42703'};
         if(options?.method==='PATCH'){
           return new Promise((resolve,reject)=>writes.push({resolve,reject}));
         }
         if(options?.method==='POST'){
           const data=JSON.parse(options.body);
           await new Promise((resolve,reject)=>writes.push({resolve,reject}));
-          rows.push({...data,id:String(rows.length),revision:1});
+          rows.push({...data,id:String(rows.length),revision:1,archived:false,updated_at:'2026-12-14T00:00:00Z'});
           return [rows.at(-1)];
         }
         if(window.paging){
           if(path.includes('or='))return new Promise(resolve=>window.releasePage=resolve);
-          return Array.from({length:51},(_,id)=>({...rows[0],id:String(id),updated_at:'2026-12-14T00:00:00Z'}));
+          return Array.from({length:51},(_,id)=>({...rows[0],id:String(100+50-id),updated_at:'2026-12-14T00:00:00Z'}));
         }
-        return rows.filter(row=>path.includes('team_id=eq.'+row.team_id));
+        return rows.filter(row=>path.includes('team_id=eq.'+row.team_id)).sort((a,b)=>b.id.localeCompare(a.id));
       });
       window.openTeam=id=>app.open([{role:'coach',teams:{id,name:id}}],()=>true);
       window.logout=()=>app.clear(true);
@@ -40,7 +41,7 @@ for(const [label,engine,device] of targets){
     const save=page.getByRole('button',{name:'ノートを掲載'});
     const form=page.locator('form').filter({has:save});
     async function submit(title){
-      await create.click();
+      if(!await form.isVisible())await create.click();
       await form.getByLabel('タイトル',{exact:true}).fill(title);
       await form.getByLabel('本文',{exact:true}).fill('架空の連絡');
       await save.click();
@@ -62,6 +63,7 @@ for(const [label,engine,device] of targets){
     assert.equal(await form.getByLabel('タイトル',{exact:true}).inputValue(),'結果不明');
     assert.ok(await save.isDisabled());
     await refresh.click();
+    await page.getByRole('button',{name:'一覧を確認したので入力を破棄'}).click();
     await submit('旧セッション');
     await page.evaluate(()=>{logout();openTeam('A')});
     await submit('新セッション');
@@ -73,7 +75,7 @@ for(const [label,engine,device] of targets){
     assert.equal(await page.evaluate(()=>writes.length),4);
     const article=page.locator('article').first();
     const edit=async()=>{
-      await article.getByText('ノートを編集',{exact:true}).click();
+      if(!await article.getByLabel('本文',{exact:true}).isVisible())await article.getByText('ノートを編集',{exact:true}).click();
       await article.getByLabel('本文',{exact:true}).fill('変更した連絡');
     };
     await edit();

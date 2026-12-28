@@ -1,0 +1,7 @@
+# 2026-12-25 β160 — 種目候補と表記
+本人「1500.を削除」「実際の大会にない種目も削除」「他の種目も同様」。
+- 選手登録・編集全カテゴリ。主要な国内大会種目を前面へ。100/200/400、800/1500/3000/5000/10000、障害物、リレー、跳躍・投てき・混成・ロード・競歩。小学生・U16・室内・地域大会等の実施例のある種目を別折りたたみ（600m/1000m/2000m等を「存在しない」とは扱わない）。4×800mR及び旧標準20km/35km競歩は新規標準候補から外し、既存登録時のみ表示・編集可能。2026のハーフマラソン/マラソン競歩、コンバインドA/B・ジャベリックボール投等を追加。
+- 1500. / 1500m. / 800m.1500. 等の末尾分離記号を認識し1500mへ表示正規化、duplicate防止。実DBの旧exact文字列は閲覧や無変更保存で勝手に書き換えない（既存metric scope保護）。旧登録の非標準種目も本人が明示変更するまでは維持。実選手の記録は削除しない。
+- 一般大会: https://www.jaaf.or.jp/jch/110/outline/ ; U18/U16: https://www.jaaf.or.jp/competition/detail/2067/ ; 小学生コンバインド: https://www.jaaf.or.jp/remote/myrecord/2024/event/ ; 600m実施: https://sumidatrackfield.wixsite.com/sumida-ac/projects-8 ; 1000m: https://srkshiga.com/wp-content/themes/srkshiga_res/youkou/y2026/261128_shiga_1000m_meet_4th.pdf ; 2000m: https://www.jaaf-chiba.jp/pages/main/entry/2026/110-u1316ldr/index.html ; 競歩規則2026: https://www.jaaf.or.jp/pdf/about/rule/2025/19.pdf ; 4×200m実施例 https://www.jaaf.or.jp/relayfes/2026/entry/ 。
+- 320px125% synthetic Chromiumでcoach/athlete/parent、末尾dotとduplicate、全カテゴリ・標準/補助選択・古い未収載種目の保持、無変更保存、role制限、従来multi-event/grade/roster/location/invite回帰合格。実機未検証、実DB/本番/費用変更なし。
+- β160 source fd37caf77d435c292a771010a3a2c466b3d3c71c / index SHA 478ee644a9a187d732d15174666ad04059dae6318318179a5d6f10db8383e2f0 / version appgprj_6b2380ffc6188191a9feb6bcc3224176~appgver_e4c6d412aa8481918ccf8c213db20eac / deployment appgdep_6b2dafbf25848191a4514800b1a6f843 succeeded。

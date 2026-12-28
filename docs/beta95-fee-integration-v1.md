@@ -1,0 +1,2 @@
+# β95 月謝隔離統合候補
+β95 index SHA256 768a51e2edf069f1d4bf391e9ca39e2b1f66282f37372998ca50cdf3c05d519e → 旧β75月謝限定差分（SHA256 19d995facf6cac09cbb82a08d0820536cf174dd271523e7db47e1f6f811e6b40）適用後 107de9524cee91c188f99e05be909da0b7dfe07107f72adee05b6b867fc382b6。scripts/prepare_beta95_fee_integration_v1.py で再現可。月謝7操作・新3役割チームノート架空Auth/REST回帰合格。その他ファイル不変、新RPC実DB接続、実βへの月謝候補統合・実バックアップ/実Auth/RLS未実施。旧版を上書きしない。

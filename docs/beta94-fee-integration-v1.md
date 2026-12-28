@@ -1,0 +1,2 @@
+# β94 月謝隔離統合候補
+β94 index SHA256 682f3d64eb784d16c649ab104f1c83f73cb38cfab72f767e6726ae214379287f → 旧β75月謝限定差分（SHA256 19d995facf6cac09cbb82a08d0820536cf174dd271523e7db47e1f6f811e6b40）適用後 85ca53fc11f840b0d1bac558beda948fd518df9fd837d18427b475b705727468。scripts/prepare_beta94_fee_integration_v1.py で再現可。月謝7操作、通知3ロールの架空Auth/REST回帰合格。その他ファイル不変。新RPCの実DB接続、実βへの月謝候補統合・実バックアップ/実Auth/RLS未実施。旧版を上書きしない。

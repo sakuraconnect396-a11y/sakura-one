@@ -1,0 +1,44 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none';form-action 'none';object-src 'none'"><title>チーム投票｜SAKURA ONE</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:18px}
+h1{font-size:1.5rem} h2{font-size:1.25rem} h3{font-size:1.08rem;margin:4px 0}
+label,select{display:block;width:100%}
+.toggle{margin:1em 0;min-height:44px;display:flex;gap:.55em;align-items:center}
+button,select,summary{font:inherit;min-height:44px;max-width:100%;margin:.3rem 0 .6rem}
+button,select{border:1px solid #bd7398;background:white;color:#741e48;border-radius:9px;padding:5px 12px}
+button{cursor:pointer;white-space:normal}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #842b58}
+#start{width:100%;color:white;background:#842b58;font-weight:bold}
+.item{border:1px solid #e5cfd9;border-radius:12px;background:white;padding:12px;margin:8px 0}
+.item p{margin:6px 0}
+.item strong{color:#741e48}
+.muted{color:#5a4654}
+aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
+</style>
+<main><h1>チーム投票</h1><p>架空のデモです。ログイン・実際の送信や保存はありません。</p>
+<label>確認する役割<select id="role"><option value="coach">コーチ</option><option value="athlete">選手</option><option value="parent">保護者</option></select></label><section id="notes"></section></main>
+<script src="team-notes-052.js"></script><script>
+const role=document.querySelector('#role'),root=document.querySelector('#notes');
+let rows=Array.from({length:65},(_,i)=>({id:'p-'+String(65-i).padStart(3,'0'),title:i===0?'次回の合同練習の希望日':'架空投票 '+(65-i),createdAt:'2026-12-23T01:00:00.000001Z',deadline:'2099-01-01T15:00:00Z',closed:i===1||i===2,multiple:i===0,options:['土曜日','日曜日'],totals:i===2?[3,2]:null}));
+const answers=new Map();
+const request=async(path,opts)=>{
+ const url=new URL(path,'https://fixture.invalid');
+ if(url.pathname==='/rest/v1/team_notes_052'){if(url.searchParams.get('select')==='audience')throw {code:'42703'};return [];}
+ if(!url.pathname.startsWith('/rest/v1/rpc/team_poll_'))return [];
+ const d=JSON.parse(opts.body),action=url.pathname;
+ if(action.endsWith('list_052')){
+  let list=[...rows].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
+  if(d.p_cursor)list=list.slice(list.findIndex(r=>r.id===d.p_cursor)+1);
+  return list.slice(0,31).map(r=>({...r,myChoices:answers.get(role.value+'|'+r.id)||[]}));
+ }
+ if(action.endsWith('vote_052')){const row=rows.find(r=>r.id===d.p_poll);if(!row||row.closed)throw {code:'22023'};answers.set(role.value+'|'+row.id,d.p_choices);return true;}
+ if(role.value!=='coach')throw {code:'42501'};
+ if(action.endsWith('create_052')){const id='new-'+String(rows.length).padStart(3,'0');rows.push({id,title:d.p_title,options:d.p_options,multiple:d.p_multi,deadline:d.p_deadline,createdAt:new Date().toISOString(),closed:false,totals:null});return id;}
+ if(action.endsWith('close_052')){const row=rows.find(r=>r.id===d.p_poll);if(!row)return false;row.closed=true;row.totals=null;return true;}
+ throw Error('No external requests');
+};
+const view=createTeamNotes052(root,request);
+function open(){view.clear(true);view.open([{role:role.value,teams:{id:'fiction',name:'見本 桜陸上クラブ'}}],()=>true)}
+role.onchange=open;open();
+</script></html>

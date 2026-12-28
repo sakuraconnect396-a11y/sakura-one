@@ -1,0 +1,46 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const {PGlite}=await import(process.env.SAKURA_PGLITE_PATH||'@electric-sql/pglite');
+const db=new PGlite();const run=s=>db.exec(s);
+await run(`create role anon;create role authenticated;create schema auth;create schema private;grant usage on schema auth,private to authenticated;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table public.team_members(team_id uuid,user_id uuid,role text);
+create function public.is_team_coach(tid uuid) returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from public.team_members where team_id=tid and user_id=auth.uid() and role='coach') $$;
+create table public.athletes(team_id uuid,id uuid,user_id uuid,status text);
+create table public.training_logs(id uuid primary key,team_id uuid,athlete_id uuid);
+create table public.staff_permissions_040(team_id uuid,user_id uuid);
+create function private.development_self_038(t uuid,a uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.athletes x join public.team_members m on m.team_id=x.team_id and m.user_id=x.user_id where x.team_id=t and x.id=a and x.user_id=auth.uid() and x.status='active')$$;
+create function private.feedback_staff_040(t uuid,a uuid,c text) returns boolean language sql stable as $$select false$$;
+create table public.staff_feedback_040(id uuid default gen_random_uuid() primary key, team_id uuid not null,athlete_id uuid not null,author uuid not null default auth.uid(),log_id uuid references public.training_logs(id) on delete set null,body text not null);
+alter table public.staff_feedback_040 enable row level security;alter table public.athletes enable row level security;alter table public.training_logs enable row level security;alter table public.staff_permissions_040 enable row level security;
+grant select on public.athletes,public.training_logs,public.staff_permissions_040,public.staff_feedback_040 to authenticated;
+grant insert(team_id,athlete_id,log_id,body),update(body) on public.staff_feedback_040 to authenticated;
+create policy actor_roster on public.athletes for select to authenticated using(public.is_team_coach(team_id) or user_id=auth.uid());
+create policy actor_logs on public.training_logs for select to authenticated using(public.is_team_coach(team_id) or private.development_self_038(team_id,athlete_id));
+create policy staff_permissions_own_040 on public.staff_permissions_040 for select to authenticated using(user_id=auth.uid());
+create policy feedback_read_040 on public.staff_feedback_040 for select to authenticated using(private.development_self_038(team_id,athlete_id) or private.feedback_staff_040(team_id,athlete_id,'read'));
+create policy feedback_insert_040 on public.staff_feedback_040 for insert to authenticated with check(author=auth.uid() and (private.development_self_038(team_id,athlete_id) or private.feedback_staff_040(team_id,athlete_id,'create')));
+create policy feedback_edit_040 on public.staff_feedback_040 for update to authenticated using(author=auth.uid() and (private.development_self_038(team_id,athlete_id) or private.feedback_staff_040(team_id,athlete_id,'edit')));
+`);
+const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0'), t=id(1),u=id(2),coach=id(3),otherCoach=id(4),athlete=id(5),parent=id(6),other=id(7),a=id(8),l=id(9),wrong=id(10),staff=id(11),paused=id(12),lpaused=id(13);
+const vals=(...v)=>v.map(x=>"'"+x+"'").join(',');
+await run(`insert into team_members values (${vals(t,coach,'coach')}),(${vals(t,otherCoach,'coach')}),(${vals(t,athlete,'athlete')}),(${vals(t,parent,'parent')}),(${vals(u,other,'coach')}),(${vals(t,staff,'coach')});
+insert into athletes values(${vals(t,a,athlete,'active')}),(${vals(t,paused,athlete,'paused')});
+insert into training_logs values(${vals(l,t,a)}),(${vals(wrong,u,a)}),(${vals(lpaused,t,paused)});
+insert into staff_permissions_040 values(${vals(t,staff)});
+insert into staff_feedback_040(team_id,athlete_id,author,log_id,body) values(${vals(t,a,otherCoach,l,'earlier private feedback')});`);
+await run(readFileSync(new URL('../../drafts/coach_diary_comment_own_beta_20261224.sql',import.meta.url),'utf8'));
+async function actor(x){await run(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','${x}',false)`)}
+async function bodies(){return (await db.query('select body from staff_feedback_040 order by body')).rows.map(r=>r.body)}
+async function insert(team,ath,log,body){return db.query(`insert into staff_feedback_040(team_id,athlete_id,log_id,body) values(${vals(team,ath,log,body)}) returning body`)}
+await actor(coach);assert.deepEqual(await bodies(),[]);await insert(t,a,l,'coach comment');assert.deepEqual(await bodies(),['coach comment']);
+await assert.rejects(()=>insert(t,a,wrong,'wrong log'));await assert.rejects(()=>insert(t,paused,lpaused,'paused'));await assert.rejects(()=>db.query(`insert into staff_feedback_040(team_id,athlete_id,body) values(${vals(t,a,'general consultation')})`));
+await db.query("update staff_feedback_040 set body='coach correction' where body='coach comment'");assert.deepEqual(await bodies(),['coach correction']);
+await actor(athlete);assert.deepEqual(await bodies(),['coach correction','earlier private feedback']);await db.query("update staff_feedback_040 set body='no' where body='coach correction'");assert.deepEqual(await bodies(),['coach correction','earlier private feedback']);await assert.rejects(()=>db.query(`update staff_feedback_040 set author='${athlete}'`));
+await actor(parent);assert.deepEqual(await bodies(),[]);await assert.rejects(()=>insert(t,a,l,'parent'));
+await actor(other);assert.deepEqual(await bodies(),[]);await assert.rejects(()=>insert(t,a,l,'other team'));
+await actor(otherCoach);assert.deepEqual(await bodies(),['earlier private feedback']);
+await actor(staff);assert.deepEqual(await bodies(),[]);await assert.rejects(()=>insert(t,a,l,'explicit role permission respected'));
+await run(`reset role;delete from team_members where user_id='${coach}';`);await actor(coach);assert.deepEqual(await bodies(),[]);await assert.rejects(()=>insert(t,a,l,'revoked'));
+await run('reset role;set role anon');await assert.rejects(()=>bodies());
+await db.close();console.log('PASS own diary-scoped coach feedback; athlete read only on coach author, unrelated/parent/anon/revoked/paused/wrong-log/explicit staff restriction, no general or other-author exposure');

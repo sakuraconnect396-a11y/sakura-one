@@ -1,0 +1,375 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CD5p8YqB+L7B36fxeDoAFBoUlo/yL9eJ/J3LRQo38UI='; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; object-src 'none'"><title>SAKURA ONE 連絡の確認デモ</title><style>
+*{box-sizing:border-box}html{font-family:system-ui,sans-serif;color:#33222c;background:#fff5f8}body{margin:0}main{max-width:560px;margin:auto;padding:16px}h1{font-size:1.35rem;color:#a90b52}h3{font-size:1.1rem}h4{font-size:1rem;color:#a90b52;margin:.4rem 0}p{line-height:1.5;overflow-wrap:anywhere}section,details{min-width:0}#demo form,#demo article,details,.box{background:#fff;border-radius:12px;border:1px solid #ecdbe3;padding:.75rem;margin:.6rem 0}label{display:block;margin:.5rem 0}select,textarea,button{font:inherit;max-width:100%;min-width:0;min-height:44px}select,textarea{display:block;width:100%;border:1px solid #d9c7d3;border-radius:8px;padding:.5rem;background:white;color:#33222c}textarea{min-height:100px}button{background:#a90b52;color:white;border:0;border-radius:10px;padding:.6rem .8rem;margin:.3rem 0;white-space:normal}button:disabled{opacity:.45}input[type=checkbox]{width:1.3rem;height:1.3rem;vertical-align:middle}summary{cursor:pointer;font-weight:bold;padding:.4rem}button:focus,select:focus,textarea:focus{outline:2px solid #75123f;outline-offset:2px}[hidden]{display:none!important}.note{background:#fff0d1;padding:.75rem;border-radius:12px}#demo article p{overflow-wrap:anywhere}#demo section>section{border:0}#demo section>section:not(:empty){background:#fff0d1;padding:.6rem;border-radius:10px}
+</style></head><body><main><h1>連絡の送信・返信デモ</h1><p class="note">架空データだけの確認用です。実際のチーム・アカウントには接続しません。ページを再読み込みすると元に戻ります。</p><section class="box"><label>表示する役割<select id="role"><option value="coach">コーチ</option><option value="athlete">選手A</option><option value="parent">選手Aの保護者</option></select></label><label><input type="checkbox" id="lose"> 次の送信で通信が切れる（送信済み）</label><button type="button" id="reset">デモを初期状態に戻す</button></section><section id="demo"></section><details><summary>従来のチャット履歴（切替後の見本）</summary><p>過去の投稿：架空の練習時間変更のお知らせ</p><p>履歴は残り、旧画面からの新規送信・編集はできなくなります。</p></details></main><script type="module">// Isolated rehearsal only. No credentials, message contents, or pending IDs are persisted.
+export const scopesV1=Object.freeze({
+ broadcast:'全体一斉連絡',athlete_direct:'選手個別',athlete_campus:'拠点別選手',athlete_all:'選手全体',
+ parent_direct:'保護者個別',parent_campus:'拠点別保護者',parent_all:'保護者全体',
+});
+const needsTarget=scope=>scope.endsWith('_direct')||scope.endsWith('_campus');
+const groupScope=scope=>['athlete_all','athlete_campus','parent_all','parent_campus'].includes(scope);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const bodyValid=body=>body.length>0&&[...body].length<=2000;
+const timestamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',dateStyle:'medium',timeStyle:'short'});
+
+export function mountScopedChatRehearsal(root,{request,getSession,getMemberships,pending=new Map(),intro='架空データで確認する画面です。旧チャットの履歴・投票・ノートは引き続き確認できます。'}){
+ const doc=root.ownerDocument,session=getSession();
+ const el=(tag,content)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
+ const button=text=>{const b=el('button',text);b.type='button';return b;};
+ const option=(v,l)=>{const opt=el('option',l);opt.value=v;return opt;};
+ const select=label=>{const node=el('select');node.setAttribute('aria-label',label);return node;};
+ const live=()=>{const node=el('p');node.setAttribute('role','status');return node;};
+ const teams=select('新しい連絡のチーム'),frame=el('section');
+ const membership=()=>getMemberships().filter(x=>uuid.test(x.teams?.id??''));
+ const roleFor=id=>['coach','athlete','parent'].find(role=>membership().some(x=>x.teams.id===id&&x.role===role));
+ for(const m of membership())if(!Array.from(teams.options).some(opt=>opt.value===m.teams.id))
+  teams.add(option(m.teams.id,m.teams.name));
+ const teamLabel=el('label','チーム');teamLabel.append(teams);
+ root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p',intro),teamLabel,frame);
+ let generation=0;
+ const rpc=(name,payload)=>request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(payload)});
+ function open(notice=""){
+  const g=++generation,team=teams.value,role=roleFor(team);
+  const current=()=>g===generation&&root.isConnected&&getSession()===session&&teams.value===team&&role===roleFor(team);
+  frame.replaceChildren();if(!session||!role){frame.append('利用できる所属がありません。');return;}
+  const refresh=button('新しい連絡を更新'),older=button('以前の連絡を表示'),inbox=el('div'),status=live(),pendingPanel=el('section'),noticeLine=live();
+  noticeLine.textContent=typeof notice==='string'?notice:'';
+  frame.append(noticeLine,pendingPanel);
+  const currentPending=()=>[...pending.entries()].find(([,entry])=>entry.team===team);
+  const blocked=()=>Boolean(currentPending());
+  const controlsListeners=new Set(),inboxControls=new Set();
+  const notifyControls=()=>{for(const f of [...controlsListeners,...inboxControls])f();};
+  function clearAttempt(key,attempt){if(pending.get(key)===attempt){pending.delete(key);notifyControls();showPending();}}
+  function beginAttempt(key,name,args,description){
+   if(blocked())return null;
+   const attempt={id:crypto.randomUUID(),team,name,args:null,saving:true,description};
+   attempt.args=Object.freeze({...args,p_id:attempt.id});
+   pending.set(key,attempt);notifyControls();showPending();return attempt;
+  }
+  function settleAttempt(key,attempt){
+   if(pending.get(key)===attempt){attempt.saving=false;notifyControls();showPending();}
+  }
+  function showPending(){
+   if(!current())return;
+   pendingPanel.replaceChildren();const entry=currentPending();
+   if(!entry)return;
+   const [key,attempt]=entry;
+   if(attempt.saving){pendingPanel.append(el('p','送信処理中です。'));return;}
+   const feedback=live(),check=button('送信結果を確認する'),retry=button('同じ内容・宛先で再試行する');
+   retry.hidden=true;
+   const savedBody=el('p',attempt.args.p_body);savedBody.style.whiteSpace='pre-wrap';savedBody.style.overflowWrap='anywhere';
+   pendingPanel.append(el('p','前回の送信結果が未確認です。新しく送信する前に確認してください。'),el('strong',attempt.description),savedBody,check,retry,feedback);
+   const alive=()=>current()&&pending.get(key)===attempt&&check.isConnected;
+   check.onclick=async()=>{
+    if(!alive()||check.disabled)return;check.disabled=true;retry.hidden=true;feedback.textContent='送信履歴を確認中…';
+    try{
+     const confirmed=await rpc('get_chat_dispatch_receipt_v1',{p_team:team,p_id:attempt.id});
+     if(!alive())return;
+     if(confirmed===true){pending.delete(key);open('送信済みと確認できました。もう一度送る必要はありません。');return;}
+     if(confirmed!==false)throw Error('Invalid receipt');
+     feedback.textContent='送信済みの記録を確認できませんでした。時間を置いて確認するか、同じ内容と宛先で再試行できます。自動では再送しません。';
+     retry.hidden=false;
+    }catch{if(alive())feedback.textContent='送信結果を確認できません。通信や所属権限を確認してください。';}
+    finally{if(alive())check.disabled=false;}
+   };
+   retry.onclick=async()=>{
+    if(!alive()||retry.hidden||retry.disabled||check.disabled)return;
+    retry.disabled=check.disabled=true;attempt.saving=true;feedback.textContent='同じ内容・宛先で再試行中…';
+    try{
+     const sent=await rpc(attempt.name,attempt.args);
+     if(sent===true){if(pending.get(key)===attempt)pending.delete(key);if(current())open('送信済みと確認できました。');return;}
+     if(alive())feedback.textContent='送信結果を確認できませんでした。再度、送信履歴を確認してください。';
+    }catch(err){if(alive()){
+     if(err?.code==='40001'){pending.delete(key);open('宛先が変わりました。送信先を選び直してください。');return;}
+     feedback.textContent='送信結果を確認できませんでした。再度、送信履歴を確認してください。';
+    }}finally{if(pending.get(key)===attempt)attempt.saving=false;if(alive()){retry.hidden=true;retry.disabled=check.disabled=false;}}
+   };
+  }
+  showPending();
+  older.hidden=true;
+  const displayed=new Set();
+  let cursor=null,lookahead=null,feed=0;
+  const timeKey=v=>{const ms=Date.parse(v),digits=/\.(\d{1,6})(?:Z|[+-]\d{2}:?\d{2})$/i.exec(v)?.[1]??'';return ms*1000+Number(digits.padEnd(6,'0').slice(3));};
+  const before=(a,b)=>timeKey(a.created_at)>timeKey(b.created_at)||(timeKey(a.created_at)===timeKey(b.created_at)&&a.id>b.id);
+  async function loadInbox(append=false){
+   const turn=++feed,tail=append?cursor:null,visible=()=>current()&&turn===feed;
+   refresh.disabled=older.disabled=true;status.textContent='取得中…';
+   if(!append){inbox.replaceChildren();inboxControls.clear();displayed.clear();cursor=null;lookahead=null;older.hidden=true;}
+   try{
+    const rows=await rpc('list_chat_dispatch_v1',{p_team:team,p_before:tail?.created_at??null,p_cursor:tail?.id??null});
+    if(!visible())return;
+    if(!Array.isArray(rows)||rows.length>31||rows.some(row=>!uuid.test(row?.id)||typeof row.body!=='string'||!Number.isFinite(Date.parse(row.created_at))
+      ||(!Object.hasOwn(scopesV1,row.scope)&&!['coach_reply','group_reply'].includes(row.scope))
+      ||!['coach','athlete','parent'].includes(row.author_role)||typeof row.mine!=='boolean'
+      ||(row.team_id!=null&&row.team_id!==team)||displayed.has(row.id)))throw Error('Invalid messages');
+    if(new Set(rows.map(r=>r.id)).size!==rows.length||rows.some((r,i)=>i>0&&!before(rows[i-1],r))
+      ||(append&&(!rows.length||!lookahead||rows[0].id!==lookahead.id||rows[0].created_at!==lookahead.created_at||!before(tail,rows[0]))))throw Error('Invalid history continuation');
+    lookahead=rows[30]??null;
+    const visibleRows=rows.slice(0,30);
+    for(const row of visibleRows){
+     if(displayed.has(row.id))continue;
+     displayed.add(row.id);
+     const card=el('article'),kind=scopesV1[row.scope]??(row.scope==='group_reply'?'役割別グループへの返信':'コーチへの個別返信');
+     const text=el('p',row.body);text.style.whiteSpace='pre-wrap';text.style.overflowWrap='anywhere';
+     card.append(el('h4',kind+(row.target_label?' ／ '+row.target_label:'')),el('p',(row.mine?'自分':row.author_label??({coach:'コーチ',athlete:'選手',parent:'保護者'})[row.author_role]??'送信者')+' ／ '+timestamp.format(new Date(row.created_at))),
+      text);
+
+     if(role!=='coach'&&row.can_reply===true&&!row.mine&&row.author_role==='coach'&&!row.reply_to){
+      const details=el('details'),summary=el('summary','送信元コーチに個別返信');
+      const form=el('form'),entry=el('textarea'),submit=el('button','コーチだけに返信する'),feedback=live();
+      form.addEventListener('submit',async e=>{
+       e.preventDefault();const body=entry.value.trim(),activeCard=()=>current()&&card.isConnected;
+       if(!activeCard()||!bodyValid(body)||submit.disabled||blocked())return;
+       const key=JSON.stringify([team,'reply',row.id,body]);
+       const attempt=beginAttempt(key,'reply_chat_dispatch_v1',{p_team:team,p_to:row.id,p_body:body},'送信元コーチへの個別返信');if(!attempt)return;
+       entry.disabled=submit.disabled=true;feedback.textContent='送信中…';
+       try{
+        const result=await rpc('reply_chat_dispatch_v1',{p_team:team,p_to:row.id,p_id:attempt.id,p_body:body});
+        if(result===true)clearAttempt(key,attempt);
+        if(!activeCard())return;
+        if(result!==true)throw Error('Unconfirmed reply');
+        entry.value='';feedback.textContent='コーチだけに返信しました。';
+       }catch{if(activeCard())feedback.textContent='返信結果を確認できません。上の「送信結果を確認する」から確認してください。';}
+       finally{settleAttempt(key,attempt);if(activeCard()){entry.disabled=false;submit.disabled=blocked();}}
+      });
+      entry.required=true;entry.maxLength=2000;entry.setAttribute('aria-label','コーチへの個別返信');submit.type='submit';
+      form.append(entry,submit,feedback);details.append(summary,form);card.append(details);inboxControls.add(()=>{if(card.isConnected)submit.disabled=blocked();});submit.disabled=blocked();
+     }
+     if(row.can_group_reply===true&&groupScope(row.scope)&&!row.reply_to){
+      const details=el('details'),summary=el('summary','このグループに返信'),form=el('form');
+      const entry=el('textarea'),verify=button('グループ返信の宛先を確認'),send=el('button','確認したグループへ返信'),feedback=live();
+      const args={p_team:team,p_to:row.id};
+      const alive=()=>current()&&card.isConnected&&details.open;
+      let audience=null,busy=false,revision=0;
+      const controls=()=>{entry.disabled=verify.disabled=busy;send.disabled=busy||blocked()||!audience||!bodyValid(entry.value.trim());};
+      entry.required=true;entry.maxLength=2000;entry.setAttribute('aria-label','グループへの返信');
+      send.type='submit';inboxControls.add(()=>{if(card.isConnected)controls();});controls();entry.oninput=controls;
+      details.ontoggle=()=>{if(!details.open){revision++;audience=null;feedback.textContent='';controls();}};
+      verify.onclick=async()=>{
+       if(!alive()||busy)return;
+       const turn=++revision;busy=true;audience=null;controls();feedback.textContent='宛先を確認中…';
+       try{
+        const data=await rpc('preview_chat_group_v1',args);
+        if(!alive()||turn!==revision)return;
+        if(!Number.isInteger(data?.count)||data.count<0||!(/^[0-9a-f]{64}$/).test(data.stamp))throw Error('Invalid group audience');
+        if(!data.count){feedback.textContent='送信できる相手がいません。';return;}
+        audience=data.stamp;feedback.textContent='このグループだけに返信します：'+data.count+'人'+(role==='coach'?'':'（コーチ含む）');
+       }catch{if(alive()&&turn===revision)feedback.textContent='グループの宛先を確認できませんでした。';}
+       finally{busy=false;if(current()&&card.isConnected)controls();}
+      };
+      form.onsubmit=async e=>{
+       e.preventDefault();
+       if(!alive()||send.disabled)return;
+       const body=entry.value.trim(),key=JSON.stringify([team,'group',row.id,body]);
+       const attempt=beginAttempt(key,'reply_chat_group_v1',{...args,p_body:body,p_stamp:audience},'役割別グループへの返信');if(!attempt)return;
+       const turn=revision;
+       busy=true;controls();feedback.textContent='送信中…';
+       try{
+        const sent=await rpc(attempt.name,attempt.args);
+        if(sent===true)clearAttempt(key,attempt);
+        if(!alive()||turn!==revision)return;
+        if(sent!==true)throw Error('Unconfirmed group reply');
+        entry.value='';audience=null;feedback.textContent='グループに返信しました。';
+       }catch(err){
+        if(err?.code==='40001')clearAttempt(key,attempt);
+        if(!alive()||turn!==revision)return;
+        if(err?.code==='40001'){audience=null;feedback.textContent='グループの宛先が変わりました。送信前に再確認してください。';}
+        else feedback.textContent='返信結果を確認できません。上の「送信結果を確認する」から確認してください。';
+       }finally{settleAttempt(key,attempt);busy=false;if(current()&&card.isConnected)controls();}
+      };
+      form.append(entry,verify,send,feedback);details.append(summary,form);card.append(details);
+     }
+     if(role==='coach'&&row.can_withdraw===true){
+      const action=button('グループの投稿を取り下げる'),feedback=live();
+      card.append(action,feedback);
+      action.onclick=async()=>{
+       if(!current()||action.disabled||!confirm('この返信をグループ画面から取り下げますか？'))return;
+       action.disabled=true;
+       try{
+        const saved=await rpc('withdraw_chat_group_reply_v1',{p_team:team,p_id:row.id});
+        if(!current()||!card.isConnected)return;
+        if(saved!==true)throw Error('Unconfirmed withdrawal');
+        await loadInbox(false);
+       }catch{if(current()&&card.isConnected)feedback.textContent='取り下げを確認できませんでした。';}
+       finally{if(current()&&card.isConnected)action.disabled=false;}
+      };
+     }
+     inbox.append(card);
+    }
+    cursor=visibleRows.at(-1)??tail;older.hidden=rows.length<=30;
+    status.textContent=displayed.size?'':'新しい連絡はありません。';
+   }catch{if(visible()){inbox.replaceChildren();inboxControls.clear();displayed.clear();cursor=null;lookahead=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';}}
+   finally{if(visible())refresh.disabled=older.disabled=false;}
+  }
+  refresh.onclick=()=>{showPending();notifyControls();loadInbox(false);};older.onclick=()=>loadInbox(true);
+
+  if(role==='coach'){
+   const form=el('form'),scope=select('送信先の種類'),target=select('個人または拠点'),moreTargets=button('次の候補を読み込む');
+   const scopeLabel=el('label','送信先の種類'),targetLabel=el('label','個人または拠点'),messageLabel=el('label','連絡文');scopeLabel.append(scope);targetLabel.append(target);
+   const allow=el('input'),allowLabel=el('label');allow.type='checkbox';allowLabel.hidden=true;
+   allowLabel.append(allow,doc.createTextNode('この連絡にグループ返信を許可する'));
+   const message=el('textarea'),verify=button('宛先を確認する'),send=el('button','確認した宛先へ送信'),info=live(),result=live();
+   scope.add(option('','送信先を選択'));
+   for(const [k,label] of Object.entries(scopesV1))scope.add(option(k,label));
+   targetLabel.hidden=target.hidden=moreTargets.hidden=true;send.disabled=true;send.type='submit';
+   message.setAttribute('aria-label','連絡文');message.required=true;message.maxLength=2000;messageLabel.append(message);
+   let stamp=null,targetCursor=null,turn=0,busy=false,targetLoading=false,checking=false;
+   const payload=()=>({p_team:team,p_scope:scope.value,p_subject:needsTarget(scope.value)?target.value:null});
+   const valid=()=>Object.hasOwn(scopesV1,scope.value)&&(!needsTarget(scope.value)||uuid.test(target.value));
+   const canSend=()=>valid()&&stamp&&bodyValid(message.value.trim())&&!busy&&!targetLoading&&!checking&&!blocked();
+   function controls(){
+    scope.disabled=target.disabled=message.disabled=allow.disabled=busy;
+    moreTargets.disabled=busy||targetLoading;
+    verify.disabled=!valid()||busy||targetLoading||checking;
+    send.disabled=!canSend();
+   }
+   function clearAudience(){++turn;stamp=null;targetLoading=checking=false;info.textContent='';controls();}
+   async function loadTargets(append=false){
+    targetLabel.hidden=target.hidden=!needsTarget(scope.value);
+    if(!append){target.replaceChildren(option('','選択してください'));targetCursor=null;moreTargets.hidden=true;}
+    if(target.hidden)return;
+    const t=turn,s=scope.value,visible=()=>current()&&turn===t&&scope.value===s;
+    targetLoading=true;controls();info.textContent='候補を取得中…';
+    try{
+     const rows=await rpc('list_chat_targets_v1',{p_team:team,p_scope:s,p_after:append?targetCursor:null});
+     if(!visible())return;
+     if(!Array.isArray(rows)||rows.length>31||rows.some(row=>!uuid.test(row?.id)||typeof row.label!=='string'))throw Error('Invalid contacts');
+     const first=rows.slice(0,30);
+     for(const row of first)if(!Array.from(target.options).some(opt=>opt.value===row.id))target.add(option(row.id,row.label));
+     targetCursor=first.at(-1)?.id??targetCursor;moreTargets.hidden=rows.length<=30;
+     info.textContent=target.options.length>1?'':'対象がありません。';
+    }catch(err){if(visible())info.textContent=err?.code==='42501'?'個別連絡の設定、または所属権限を確認してください。':'宛先候補を取得できませんでした。送信先を選び直してください。';}
+    finally{if(visible()){targetLoading=false;controls();}}
+   }
+   scope.onchange=()=>{allow.checked=false;allowLabel.hidden=!groupScope(scope.value);clearAudience();result.textContent='';loadTargets();};
+   target.onchange=()=>{clearAudience();result.textContent='';};
+   moreTargets.onclick=()=>loadTargets(true);
+   message.oninput=controls;
+   verify.onclick=async()=>{
+    if(!current()||verify.disabled)return;
+    const t=++turn,args=payload(),visible=()=>current()&&turn===t;
+    checking=true;stamp=null;controls();info.textContent='宛先を確認中…';
+    try{
+     const result=await rpc('preview_chat_dispatch_v1',args);
+     if(!visible())return;
+     if(!Number.isInteger(result?.count)||result.count<0||!(/^[0-9a-f]{64}$/).test(result.stamp))throw Error('Invalid audience');
+     if(result.count===0){info.textContent='送信できる相手がいません。';return;}
+     stamp=result.stamp;
+     info.textContent='宛先：'+scopesV1[args.p_scope]+(args.p_subject?' ／ '+target.selectedOptions[0].textContent:'')+' ／ '+result.count+'人';
+    }catch{if(visible())info.textContent='宛先を確認できませんでした。もう一度確認してください。';}
+    finally{if(visible()){checking=false;controls();}}
+   };
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!current()||!canSend())return;
+    const args=payload(),body=message.value.trim(),discussion=groupScope(args.p_scope)&&allow.checked;
+    const key=JSON.stringify([team,args.p_scope,args.p_subject,body,discussion]);
+    const attempt=beginAttempt(key,'send_chat_dispatch_v1',{...args,p_body:body,p_stamp:stamp,p_discussion:discussion},scopesV1[args.p_scope]+(args.p_subject?' ／ '+target.selectedOptions[0].textContent:''));if(!attempt)return;
+    busy=true;controls();result.textContent='送信中…';
+    try{
+     const sent=await rpc(attempt.name,attempt.args);
+     if(sent===true)clearAttempt(key,attempt);
+     if(!current())return;
+     if(sent!==true)throw Error('Unconfirmed send');
+     message.value='';clearAudience();result.textContent='送信しました。';loadInbox(false);
+    }catch(err){
+     if(err?.code==='40001')clearAttempt(key,attempt);
+     if(!current())return;
+     if(err?.code==='40001'){clearAudience();result.textContent='宛先が変わったため送信していません。もう一度、宛先を確認してください。';}
+     else result.textContent='送信結果を確認できません。上の「送信結果を確認する」から確認してください。';
+    }finally{settleAttempt(key,attempt);if(current()){busy=false;controls();}}
+   };
+   form.append(scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
+  }
+  frame.append(refresh,status,inbox,older);loadInbox();
+ }
+ teams.onchange=()=>open();open();
+ return ()=>{generation++;teams.onchange=null;root.replaceChildren();};
+}
+
+// In-memory fictional demo only, no fetch/storage/network. Role switching is
+// deliberately not authentication. All content vanishes on reload.
+const by=id=>document.getElementById(id);
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const team=id(1),campus1=id(11),campus2=id(12);
+const people=[
+ {id:id(21),role:'coach',label:'架空コーチ'},
+ {id:id(22),role:'athlete',label:'架空選手A',campus:campus1},
+ {id:id(23),role:'athlete',label:'架空選手B',campus:campus2},
+ {id:id(24),role:'parent',label:'架空選手Aの保護者',campus:campus1},
+ {id:id(25),role:'parent',label:'架空選手Bの保護者',campus:campus2},
+];
+let current=people[0],rows=[],receipt=new Map(),dispose=null,clock=0,session=0;
+const campuses=[{id:campus1,label:'架空の東拠点'},{id:campus2,label:'架空の西拠点'}];
+const lookup=x=>people.find(p=>p.id===x);
+const selectRecipients=(scope,subject,author=current.id)=>people.filter(p=>p.id!==author&&(scope==='broadcast'||(scope.startsWith(p.role+'_')&&(
+ scope.endsWith('_all')||(scope.endsWith('_direct')&&p.id===subject)||(scope.endsWith('_campus')&&p.campus===subject)))));
+const stamp=async set=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(set.map(p=>p.id).sort().join(',')))),b=>b.toString(16).padStart(2,'0')).join('');
+const fail=code=>Object.assign(Error('架空の通信結果'),{code});
+function add({p_id,p_scope,p_subject,p_body,p_discussion=false,p_to},audience,author=current,kind=p_scope){
+ const target=lookup(p_subject)?.label??campuses.find(x=>x.id===p_subject)?.label;
+ const row={id:p_id,scope:kind,author_role:author.role,author_id:author.id,body:p_body,target_label:target,reply_to:p_to??null,created_at:new Date(Date.now()+(clock++)*1000).toISOString(),discussion:p_discussion===true,audience:audience.map(p=>p.id)};
+ rows.push(row);receipt.set(p_id,author.id);return row;
+}
+function reset(){
+ rows=[];receipt=new Map();clock=0;
+ const coach=people[0];
+ for(const [scope,body,discussion] of [['broadcast','架空の連絡：今週の練習予定を確認してください。',false],['athlete_all','架空の選手向け：練習の感想を共有しましょう。',true],['parent_all','架空の保護者向け：集合時間のご案内です。',true]])
+  add({p_id:crypto.randomUUID(),p_scope:scope,p_subject:null,p_body:body,p_discussion:discussion},selectRecipients(scope,null,coach.id),coach);
+}
+const includes=(row,who=current.id)=>row.author_id===who||row.audience.includes(who);
+function groupRecipients(thread,actor=current){
+ if(!thread?.discussion||!includes(thread,actor.id))throw fail('42501');
+ return people.filter(p=>p.id!==actor.id&&(p.id===thread.author_id||thread.audience.includes(p.id)));
+}
+async function request(path,options){
+ const actor=current,requestSession=session;
+ if(!/^\/rest\/v1\/rpc\/[a-z_0-9]+$/.test(path)||options?.method!=='POST')throw fail('42501');
+ const p=JSON.parse(options.body);if(p.p_team!==team)throw fail('42501');
+ const name=path.split('/').at(-1),thread=rows.find(r=>r.id===p.p_to);
+ if(name==='list_chat_dispatch_v1'){
+  let page=rows.filter(r=>includes(r)).sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+  if(p.p_cursor){const start=page.findIndex(r=>r.id===p.p_cursor);page=start>=0?page.slice(start+1):[];}
+  return page.slice(0,31).map(r=>({id:r.id,scope:r.scope,body:r.withdrawn?'コーチが投稿を取り下げました。':r.body,author_role:r.author_role,mine:r.author_id===actor.id,reply_to:r.reply_to,created_at:r.created_at,
+   author_label:actor.role==='coach'?lookup(r.author_id)?.label:null,target_label:r.author_id===actor.id?r.target_label:null,
+   can_reply:actor.role!=='coach'&&r.author_role==='coach'&&!r.reply_to,can_group_reply:r.discussion,can_withdraw:actor.role==='coach'&&r.scope==='group_reply'&&!r.withdrawn}));
+ }
+ if(name==='get_chat_dispatch_receipt_v1')return receipt.get(p.p_id)===actor.id;
+ if(name==='list_chat_targets_v1'){
+  if(actor.role!=='coach')throw fail('42501');
+  return p.p_scope.endsWith('_campus')?campuses:people.filter(a=>p.p_scope===a.role+'_direct').map(a=>({id:a.id,label:a.label}));
+ }
+ if(name==='preview_chat_dispatch_v1'){
+  if(actor.role!=='coach')throw fail('42501');
+  const list=selectRecipients(p.p_scope,p.p_subject);return {count:list.length,stamp:await stamp(list)};
+ }
+ if(name==='preview_chat_group_v1'){
+  const list=groupRecipients(thread,actor);return {count:list.length,stamp:await stamp(list)};
+ }
+ if(name==='withdraw_chat_group_reply_v1'){
+  const row=rows.find(r=>r.id===p.p_id);if(actor.role!=='coach'||row?.scope!=='group_reply')throw fail('42501');
+  row.withdrawn=true;return true;
+ }
+ if(!['send_chat_dispatch_v1','reply_chat_dispatch_v1','reply_chat_group_v1'].includes(name))throw fail('42501');
+ if(receipt.has(p.p_id))return receipt.get(p.p_id)===actor.id;
+ let list,kind;
+ if(name==='send_chat_dispatch_v1'){
+  if(actor.role!=='coach')throw fail('42501');
+  list=selectRecipients(p.p_scope,p.p_subject);kind=p.p_scope;
+ }else if(name==='reply_chat_dispatch_v1'){
+  if(actor.role==='coach'||!thread||thread.author_role!=='coach'||!includes(thread,actor.id)||thread.reply_to)throw fail('42501');
+  list=[lookup(thread.author_id)];kind='coach_reply';
+ }else{list=groupRecipients(thread,actor);kind='group_reply';}
+ if(kind!=='coach_reply'&&p.p_stamp!==await stamp(list))throw fail('40001');
+ if(requestSession!==session||!list.length)throw fail('42501');
+ add(p,list,actor,kind);
+ if(by('lose').checked){by('lose').checked=false;throw fail('503');}
+ return true;
+}
+function mount(){
+ dispose?.();session++;current=people.find(p=>p.role===by('role').value);
+ dispose=mountScopedChatRehearsal(by('demo'),{request,getSession:()=>String(session),getMemberships:()=>[{role:current.role,teams:{id:team,name:'架空チーム'}}],pending:new Map(),
+  intro:'送信先・返信・送信結果の確認を試せます。実際の連絡先やデータには接続していません。'});
+}
+by('role').onchange=mount;by('reset').onclick=()=>{reset();by('role').value='coach';by('lose').checked=false;mount();};
+reset();mount();
+</script></body></html>

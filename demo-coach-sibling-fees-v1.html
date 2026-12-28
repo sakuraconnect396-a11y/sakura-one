@@ -13,7 +13,7 @@ legend{font-weight:700}select,input:not([type=checkbox]),button{font:inherit;min
 label select,label input:not([type=checkbox]){display:block;width:100%}button{background:white;color:#6b1744;margin:4px 0;white-space:normal}
 button.primary{background:#822150;color:white;font-weight:700}button:disabled{opacity:.55}:focus-visible{outline:3px solid #7a2564;outline-offset:2px}
 </style>
-<header><strong>SAKURA ONE</strong><h1>コーチの月謝設定</h1><p>架空データのデモです。保存はこの画面だけで、実際の請求には反映されません。</p></header>
+<header><strong>SAKURA ONE</strong><h1>コーチの月謝設定</h1><p>架空データのデモです。料金・兄弟割はチームごとの設定です。保存はこの画面だけで、実際の請求には反映されません。</p></header>
 <main>
 <label>チーム<select id="club"><option value="a">見本チーム A</option><option value="b">見本チーム B</option></select></label>
 <section id="editor"></section>
@@ -28,8 +28,8 @@ const receipts=new Map(), issued=new Set();
 function open(){
  const id=team.value;
  const root=document.createElement('div');const summary=document.createElement('section');editor.replaceChildren(root,summary);lose.checked=false;loseIssue.checked=false;
- const courses=[{id:id+'f',name:'フリー',monthly_fee:20000,active:true},{id:id+'w',name:'週1',monthly_fee:12000,active:true}];
- const athletes=['見本 はな','見本 そうた','見本 りく'].map((name,i)=>({id:id+(i+1),name,grade:'',status:'active'}));
+ const courses=id==='a'?[{id:'af',name:'中高生 フリー',monthly_fee:20000,active:true},{id:'aw',name:'中高生 週1',monthly_fee:12000,active:true},{id:'aef',name:'小学生 フリー',monthly_fee:16000,active:true},{id:'aew',name:'小学生 週1',monthly_fee:10000,active:true}]:[{id:'bf',name:'通い放題',monthly_fee:15000,active:true},{id:'bw',name:'月4回',monthly_fee:8000,active:true}];
+ const athletes=['見本 はな','見本 そうた','見本 りく','見本 ゆい','見本 なお'].map((name,i)=>({id:id+(i+1),name,grade:'',status:'active'}));
  const read=async()=>structuredClone(data[id]);
  const active=()=>root.isConnected&&team.value===id;
  const forecast=month=>{
@@ -37,7 +37,13 @@ function open(){
   const discount=paired?saved.rules.find(r=>[r.course_a,r.course_b].sort().join()===id+'f,'+id+'w')?.discount||0:0;
   const has=issued.has(id+month);
   const count=id==='a'&&!has?2:0;
-  return {billing_month:month,new_count:count,existing_count:id==='a'?(has?3:1):0,pair_count:count&&discount?1:0,
+  const payDate=month.slice(0,7)+'-01';
+  const previous=new Date(payDate+'T00:00:00Z');previous.setUTCDate(0);
+  const bankDue=previous.toISOString().slice(0,10);
+  const bankDiscount=Math.ceil(discount/2),cashDiscount=discount-bankDiscount;
+  const breakdown=count?[{payment_method:'bank',due_date:bankDue,count:1,amount:20000-bankDiscount},
+    {payment_method:'cash',due_date:month.slice(0,7)+'-15',count:1,amount:12000-cashDiscount}]:[];
+  return {coverage:id==='a'?{unassigned_count:1,inactive_course_count:1}:{unassigned_count:5,inactive_course_count:0},payment_breakdown:breakdown,billing_month:month,new_count:count,existing_count:id==='a'?(has?3:1):0,pair_count:count&&discount?1:0,
    sibling_discount:count?discount:0,amount:count?32000-discount:0,
    snapshot:(BigInt(saved.revision)*10n+BigInt(has)).toString(16).padStart(64,'0')};
  };

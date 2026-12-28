@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'">
+<title>SAKURA ONE | 全体チャット デモ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff5fa;color:#322833;font:1rem/1.55 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.15rem}
+.item,section{background:white;border:1px solid #e3cad8;border-radius:12px;padding:.8rem;margin:.65rem 0}
+.item p{margin:.4rem 0}
+button,summary,select{font:inherit;min-height:44px;max-width:100%}
+button{background:#fff0f7;color:#781344;border:1px solid #b96991;border-radius:8px;padding:.4rem .7rem;margin:.2rem .2rem .2rem 0}
+summary{padding:.5rem}
+:focus-visible{outline:2px solid #781344} [hidden]{display:none!important}
+#teamPolls052{display:none}
+</style>
+<main>
+<h1>チームチャットのデモ</h1>
+<label>表示する立場<select id="role"><option value="athlete">選手</option><option value="parent">保護者</option><option value="coach">コーチ</option></select></label>
+<p>架空のチームです。ログイン不要、誰にも送信されません。</p>
+<button id="offline" type="button">次の読み込みで通信切れを試す</button>
+<p role="status" id="fixtureStatus"></p>
+<div id="contact"></div>
+</main>
+<script src="./team-notes-052.js"></script>
+<script>
+const root=document.getElementById('contact');
+const example=i=>({
+  id:'fixture-chat-'+i,role:['coach','athlete','parent'][i%3],label:['架空の担当コーチ','架空の選手','架空の保護者'][i%3],mine:false,revision:i===0?2:1,
+  body:i===0?'今週の集合はいつもの入口です（架空）。':i===30?'前回の集合場所のご案内（架空）。'+('長い架空の連絡。'.repeat(20)):'過去の練習連絡 '+i+'（架空）',
+  sentAt:new Date(Date.UTC(2026,11,19-i,16,30)).toISOString()
+});
+let fail=false;
+document.getElementById('offline').onclick=()=>{
+  fail=true;document.getElementById('fixtureStatus').textContent='「チャットを読み直す」で通信切れの表示を確認できます。';
+};
+const contact=createTeamNotes052(root,async(path,options)=>{
+  if(path==='/rest/v1/rpc/list_legacy_team_chat_v1'){
+    if(fail){fail=false;document.getElementById('fixtureStatus').textContent='';throw Error('Fixture offline');}
+    const args=JSON.parse(options.body),start=args.p_cursor?Number(args.p_cursor.split('-').at(-1))+1:0;
+    return {read_only:true,messages:Array.from({length:Math.min(31,65-start)},(_,i)=>example(start+i))};
+  }
+  if(path.startsWith('/rest/v1/team_notes_052?')&&new URL(path,'https://fixture.invalid').searchParams.get('select')==='audience')throw {code:'42703'};
+  if(path.startsWith('/rest/v1/team_notes_052?')||path==='/rest/v1/rpc/team_poll_list_052')return [];
+  throw Error('No writes in this preview');
+});
+function openRole(){contact.clear(true);contact.open([{role:document.getElementById('role').value,teams:{id:'fixture-team',name:'架空のさくら陸上クラブ'}}],()=>true,true);root.querySelector('#teamChat052').open=true;}
+document.getElementById('role').onchange=openRole;openRole();
+</script>
+</html>

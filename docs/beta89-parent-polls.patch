@@ -1,0 +1,174 @@
+diff --git a/dist/team-notes-052.js b/dist/team-notes-052.js
+index ec7daba..4d677be 100644
+--- a/dist/team-notes-052.js
++++ b/dist/team-notes-052.js
+@@ -12,0 +13 @@ function createTeamNotes052(root, request) {
++  let pollWrites = new Map();
+@@ -27,0 +29 @@ function createTeamNotes052(root, request) {
++      pollWrites = new Map();
+@@ -71 +73 @@ function createTeamNotes052(root, request) {
+-    renderTeamPolls052(pollArea, {request, team, coach, valid, el, button, publishing});
++    renderTeamPolls052(pollArea, {request, team, coach, parent, valid, el, button, publishing, pollWrites});
+@@ -330 +332 @@ function createTeamNotes052(root, request) {
+-function renderTeamPolls052(root, {request, team, coach, valid, el, button, publishing}) {
++function renderTeamPolls052(root, {request, team, coach, parent = false, valid, el, button, publishing, pollWrites = new Map()}) {
+@@ -343,2 +345,3 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-  const refresh = button('投票を更新');
+-  root.append(el('h2','チーム投票'),refresh,status,results);
++  const refresh = button(parent ? '投票の状況を確認する' : '投票を更新');
++  if(parent) refresh.style.minHeight='44px';
++  root.append(el('h2',parent ? 'チームからの投票' : 'チーム投票'),refresh,status,results);
+@@ -346 +349,23 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-  refresh.onclick = () => { if (valid()) load(); };
++  // Shared for this login, not this particular rendering of the tab.
++  // An uncertain vote remains locked until a read confirms the same answer.
++  const key = id => JSON.stringify([team,id]);
++  let reading = false, parentWritePending = false;
++  const seen = new Set();
++  const syncParentActions = () => {
++    if (!parent) return;
++    refresh.disabled = parentWritePending || reading;
++    results.querySelectorAll('[data-parent-poll-action]').forEach(node=>{
++      const card = node.closest('[data-poll-id]');
++      node.disabled = parentWritePending || reading || !!(card && pollWrites.has(key(card.dataset.pollId)));
++    });
++    results.querySelectorAll('[data-poll-id]').forEach(card => {
++      const pending = pollWrites.get(key(card.dataset.pollId));
++      const message = card.querySelector('[data-poll-pending]');
++      if(message) message.textContent = pending
++        ? (pending.phase === 'sending' ? '回答を送信しています…'
++          : pending.phase === 'rejected' ? '回答を受け付けられませんでした。状況を確認してください。'
++          : '回答が反映されたか確認できません。「投票の状況を確認する」で確認してください。再送はできません。')
++        : '';
++    });
++  };
++  refresh.onclick = () => { if (valid()&&!parentWritePending&&!reading) load(); };
+@@ -348 +373,29 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-    if (!valid() || buttons[0].disabled) return;
++    if (!valid() || buttons[0].disabled || parent&&(parentWritePending||reading||pollWrites.has(key(payload.p_poll)))) return;
++    if (parent) {
++      const entry = {phase:'sending', choices:[...payload.p_choices].sort((a,b)=>a-b)};
++      pollWrites.set(key(payload.p_poll),entry);
++      ++loadVersion;
++      parentWritePending=true;
++      status.textContent='';
++      syncParentActions();
++      let reload=false;
++      try {
++        const result=await rpc(action,payload);
++        if(result!==true) throw Error('Unexpected result');
++        entry.phase='acknowledged';reload=true;
++      } catch(error) {
++        entry.phase = error?.isAccessError || error?.code==='42501' || error?.code==='22023' ? 'rejected' : 'unknown';
++        if(valid()&&(error?.isAccessError||error?.code==='42501')){
++          ++loadVersion;
++          results.replaceChildren();
++          status.textContent='投票を表示できません。チームへの参加状況をご確認ください。';
++        }
++      } finally {
++        parentWritePending=false;
++        if(valid()) {
++          syncParentActions();
++          if(reload) await load();
++        }
++      }
++      return;
++    }
+@@ -364 +417 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-      message.textContent = error?.code==='22023' && action==='vote'
++      message.textContent = error?.code==='22023'&&action==='vote'
+@@ -408,2 +461,12 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-      .toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo'});
+-    card.append(el('h3',row.title),el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
++      .toLocaleDateString('ja-JP',parent
++        ? {year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tokyo'}
++        : {timeZone:'Asia/Tokyo'});
++    card.append(el('h3',row.title));
++    if(parent) {
++      card.dataset.pollId=row.id;
++      card.style.overflowWrap='anywhere';
++      const state=el('strong',row.closed?'締め切りました':row.myChoices.length?'回答済み':'まだ回答していません');
++      card.append(state,el('p','回答期限：'+deadline+'（日本時間） ／ 匿名'));
++      if(row.myChoices.length) card.append(el('p','送信済みの回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
++      const pending=el('p');pending.dataset.pollPending='';pending.setAttribute('role','status');card.append(pending);
++    } else card.append(el('p','匿名 ／ '+deadline+'まで（日本時間）'+(row.closed?' ／ 締切済み':'')));
+@@ -411 +474 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-      if(row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
++      if(!parent&&row.myChoices.length) card.append(el('p','自分の回答：'+row.myChoices.map(n=>row.options[n-1]).join('、')));
+@@ -420 +483,4 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-    group.append(el('legend',row.multiple?'複数回答可':'1つ選択'));
++    group.append(el('legend',parent
++      ? (row.multiple?'当てはまるものを選んでください（複数選べます）':'1つ選んでください')
++      : (row.multiple?'複数回答可':'1つ選択')));
++    if(parent)group.style.minWidth='0';
+@@ -424,0 +491,5 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
++      if(parent){
++        Object.assign(label.style,{display:'flex',alignItems:'center',gap:'.5em',minHeight:'44px'});
++        Object.assign(input.style,{width:'auto',margin:'0',flexShrink:'0'});
++        input.dataset.parentPollAction='';
++      }
+@@ -427 +498,2 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-    const save=button('回答を保存');save.type='submit';
++    const save=button(parent ? (row.myChoices.length?'回答の変更を送信する':'回答を送信する') : '回答を保存');
++    save.type='submit';
+@@ -429 +501,13 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-    form.append(group,save);
++    form.append(group);
++    if(parent){
++      save.style.minHeight=clear.style.minHeight='44px';
++      save.dataset.parentPollAction=clear.dataset.parentPollAction='';
++      const draft=el('p');draft.setAttribute('role','status');
++      form.append(draft);
++      group.onchange=()=>{
++        const chosen=options.flatMap((node,i)=>node.checked?[i+1]:[]);
++        draft.textContent=chosen.length!==row.myChoices.length||chosen.some(n=>!row.myChoices.includes(n))
++          ? 'この選択はまだ送信されていません。' : '';
++      };
++    }
++    form.append(save);
+@@ -446,0 +531 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
++    if(parent && (reading||parentWritePending)) return;
+@@ -447,0 +533 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
++    if(parent){reading=true;syncParentActions();}
+@@ -459 +545 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-    status.textContent='投票を取得中…';
++    status.textContent=parent?'投票を読み込んでいます…':'投票を取得中…';
+@@ -463,0 +550,19 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
++      if(parent){
++        if(!after) seen.clear();
++        const ids=new Set();
++        if(rows.length>31 || rows.some(row=>!row || typeof row.id!=='string' || !/^[A-Za-z0-9_-]+$/.test(row.id)
++          || typeof row.title!=='string' || !Number.isFinite(Date.parse(row.deadline)) || typeof row.closed!=='boolean'
++          || typeof row.multiple!=='boolean' || !Array.isArray(row.options)||row.options.length<2||row.options.length>10
++          || row.options.some(x=>typeof x!=='string') || !Array.isArray(row.myChoices)
++          || row.myChoices.some(n=>!Number.isInteger(n)||n<1||n>row.options.length)
++          || new Set(row.myChoices).size!==row.myChoices.length || (!row.multiple&&row.myChoices.length>1)
++          || (row.closed&&row.totals!=null&&(!Array.isArray(row.totals)||row.totals.length!==row.options.length||row.totals.some(n=>!Number.isInteger(n)||n<0)))
++          || seen.has(row.id)||ids.has(row.id)||(ids.add(row.id),false))
++          || (rows.length>30&&!Number.isFinite(Date.parse(rows[29].createdAt)))) throw Error('Unexpected poll page');
++        for(const row of rows.slice(0,30)){
++          seen.add(row.id);
++          const entry=pollWrites.get(key(row.id));
++          if(entry&&entry.phase!=='sending'&&(entry.phase==='rejected'
++            || (row.myChoices.length===entry.choices.length&&entry.choices.every(n=>row.myChoices.includes(n))))) pollWrites.delete(key(row.id));
++        }
++      }
+@@ -465,0 +571 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
++        if(parent)reading=false;
+@@ -476 +582,2 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-        more.onclick=()=>{if(!valid()||more.disabled)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
++        more.onclick=()=>{if(!valid()||more.disabled||parentWritePending||reading)return;more.disabled=true;load(rows[29],more).finally(()=>{more.disabled=false;});};
++        if(parent) more.dataset.parentPollAction='';
+@@ -479,2 +586,3 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-      status.textContent=rows.length||after?'':'チーム投票はまだありません。';
+-    } catch {
++      status.textContent=rows.length||after?'':parent?'回答できる投票はまだありません。':'チーム投票はまだありません。';
++      if(parent && [...pollWrites.keys()].some(k=>JSON.parse(k)[0]===team)) status.textContent='確認できていない回答があります。投票の状況を確認してください。';
++    } catch(error) {
+@@ -484 +592,2 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
+-        status.textContent='投票を取得できません。「投票を更新」で再確認してください。';
++        status.textContent=parent?(error?.isAccessError||error?.code==='42501'?'投票を見る権限を確認できません。所属をコーチにご確認ください。':'投票を読み込めませんでした。「投票の状況を確認する」からやり直せます。')
++          : '投票を取得できません。「投票を更新」で再確認してください。';
+@@ -485,0 +595,2 @@ function renderTeamPolls052(root, {request, team, coach, valid, el, button, publ
++    } finally {
++      if(parent&&step===loadVersion){reading=false;if(valid())syncParentActions();}

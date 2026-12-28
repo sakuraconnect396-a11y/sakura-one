@@ -26,6 +26,8 @@ aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
 <main>
 <header><strong>SAKURA ONE</strong><h1>保護者の投票デモ</h1><p>すべて架空です。ログインや実際の回答の送信はありません。</p></header>
 <label class="toggle"><input id="simulate-loss" type="checkbox">送信直後の通信切れを試す</label>
+<label class="toggle"><input id="simulate-delay" type="checkbox">反映が遅れる場合を試す</label>
+<button id="arrive" type="button" hidden>回答が届いた状態にする（見本）</button>
 <section id="polls"></section>
 </main>
 <script src="./team-notes-052.js"></script>
@@ -33,11 +35,13 @@ aside{border-top:1px solid #e5cfd9;padding-top:.8rem;margin-top:1.2rem}
 const root=document.querySelector('#polls');
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined) node.textContent=text;return node;};
 const button=label=>Object.assign(el('button',label),{type:'button',className:'soft'});
-let answer=[];
+let answer=[], delayed=null;
+const arrive=document.querySelector("#arrive");
+arrive.onclick=()=>{if(delayed){answer=delayed;delayed=null;arrive.hidden=true;}};
 const list=()=>[
-  {id:'next',title:'来月の親子練習会の希望日',deadline:'2026-12-23T15:00:00Z',closed:false,
+  {id:'next',createdAt:'2026-12-20T00:00:00Z',title:'来月の親子練習会の希望日',deadline:'2026-12-23T15:00:00Z',closed:false,
     multiple:false,myChoices:answer,options:['土曜日','日曜日']},
-  {id:'old',title:'前回の練習会の希望時間',deadline:'2026-12-18T15:00:00Z',closed:true,
+  {id:'old',createdAt:'2026-12-18T00:00:00Z',title:'前回の練習会の希望時間',deadline:'2026-12-18T15:00:00Z',closed:true,
     multiple:false,myChoices:[1],options:['午前','午後'],totals:null},
 ];
 renderTeamPolls052(root,{team:'fiction',parent:true,coach:false,valid:()=>true,el,button,publishing:new Map(),
@@ -46,6 +50,8 @@ renderTeamPolls052(root,{team:'fiction',parent:true,coach:false,valid:()=>true,e
     if(endpoint==='/rest/v1/rpc/team_poll_vote_052'){
       const {p_poll,p_choices}=JSON.parse(body);
       if(p_poll!=='next')throw Error('サンプル以外の投票は変更できません。');
+      const delay=document.querySelector('#simulate-delay');
+      if(delay.checked){delay.checked=false;delayed=p_choices.slice();arrive.hidden=false;throw Error('Fictional delayed answer');}
       answer=p_choices.slice();
       const simulation=document.querySelector('#simulate-loss');
       if(simulation.checked){simulation.checked=false;throw Error('Fictional connection interruption');}

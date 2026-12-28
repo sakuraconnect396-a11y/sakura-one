@@ -51,3 +51,7 @@ jobs:
         run: python -m pip install --quiet 'playwright==1.56.0'
       - name: Practice menu, invites, roles and offline start
         run: python tests/training_planner_browser.py
+      - name: Family course and age sharing browser verification
+        run: python tests/family_course_age_browser.py
+      - name: Scoped chat standalone demo browser verification
+        run: python tests/scoped_chat_demo_browser.py

@@ -44,8 +44,13 @@ class ParentFeeApi(TrainingApi):
             assert route.request.method == "GET"
             assert route.request.headers["authorization"] == "Bearer fixture-token"
             assert q["team_id"] == ["eq.fixture-team"]
+            if q['athlete_id'][0].startswith('in.'):
+                # Existing individual-history regression with a separate family overview outage.
+                # Full family-summary success/failure coverage is in beta129_parent_family_fees_browser.py.
+                assert q['athlete_id'] == ['in.(a,sibling)'] and q['billing_month'] == ['eq.2026-12-01'] and q['limit'] == ['3']
+                return route.fulfill(status=503, json={})
             common = "billing_month,amount,payment_method,due_date,payment_status"
-            extended = q["select"] == [common + ",base_amount,discount_amount,sibling_discount_amount"]
+            extended = q["select"] in ([common + ",base_amount,discount_amount,sibling_discount_amount"],[common + ",course_name,base_amount,discount_amount,sibling_discount_amount"])
             assert extended or self.legacy and q["select"] == [common]
             self.field_reads.append(extended)
             assert q["order"] == ["billing_month.desc"] and q["limit"] == ["24"]
@@ -100,7 +105,7 @@ def open_home(page, base):
     page.clock.set_fixed_time(datetime(2026, 12, 20, 1, tzinfo=timezone.utc))
     page.goto(base + "/index.html")
     login(page)
-    expect(page.get_by_role("heading", name="よく使うメニュー")).to_be_visible()
+    expect(page.locator("#familyQuickTitleV1")).to_be_visible()
 
 
 def test_parent(browser, base):

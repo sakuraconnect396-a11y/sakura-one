@@ -21,11 +21,11 @@ for(const [label,engine,device] of targets){
       window.openTeam=id=>app.open([{role:'athlete',teams:{id,name:id}}],()=>true);
       window.logout=()=>app.clear(true);
     });
-    const send=page.getByRole('button',{name:'チーム全体に送信'});
+    const send=page.getByRole('button',{name:/チーム全体に送信|同じメッセージを再送する/});
     const open=async team=>{
       await page.evaluate(id=>openTeam(id),team);
       await page.getByText('全体チャット',{exact:true}).click();
-      await send.waitFor();
+      await page.getByText('全体チャット',{exact:true}).waitFor();
     };
     const submit=async()=>{
       await page.getByLabel('メッセージ',{exact:true}).fill('架空の集合場所');
@@ -35,7 +35,7 @@ for(const [label,engine,device] of targets){
     await open('A');
     await submit();
     await open('B');
-    assert.ok(await send.isEnabled());
+    await send.waitFor();assert.ok(await send.isEnabled());
     await open('A');
     assert.ok(await send.isDisabled());
     await page.evaluate(()=>writes[0].reject());
@@ -72,22 +72,27 @@ for(const [label,engine,device] of targets){
     await edit();
     const withdraw=page.getByRole('button',{name:'メッセージを取り下げ'});
     assert.ok(await withdraw.isDisabled());
-    const refresh=page.getByRole('button',{name:'チャットを更新'});
+    const refresh=page.getByRole('button',{name:'チャットを読み直す'});
     await page.evaluate(()=>{messages[0].body='再取得済みの連絡'});
     await refresh.click();
     await page.getByText('再取得済みの連絡',{exact:true}).waitFor();
     assert.ok(await withdraw.isDisabled());
     await page.evaluate(()=>{messages=[];writes[4].resolve(false)});
-    await page.getByText('メッセージはまだありません。',{exact:true}).waitFor();
+    await page.getByText('このチームのチャットには、まだメッセージがありません。',{exact:true}).waitFor();
     assert.equal(await page.locator('article').count(),0);
     await seed();
     await open('A');
     await edit();
     await page.evaluate(()=>writes[5].reject({isAccessError:true}));
-    await page.getByText('チャットの閲覧権限を確認できません。',{exact:false}).waitFor();
+    await page.getByText('チャットを表示できません。',{exact:false}).waitFor();
     assert.equal(await page.locator('article').count(),0);
     assert.equal(await page.getByLabel('編集するメッセージ').count(),0);
     await refresh.click();
+    const clear=page.getByRole('button',{name:'未確認の表示を閉じる'});
+    await clear.waitFor();
+    assert.ok(await withdraw.isDisabled());
+    page.once('dialog',dialog=>dialog.accept());await clear.click();
+    await withdraw.waitFor();
     page.once('dialog',dialog=>dialog.accept());
     await withdraw.click();
     await page.getByText('メッセージを編集',{exact:true}).click();
@@ -95,8 +100,18 @@ for(const [label,engine,device] of targets){
     assert.ok(await save.isDisabled());
     await page.evaluate(()=>writes[6].reject(new Error('lost response')));
     await page.getByText('保存結果を確認できません。',{exact:false}).waitFor();
-    assert.ok(await save.isEnabled());
+    assert.equal(await page.locator('article').count(),0);
+    await refresh.click();await page.getByText('架空の旧連絡',{exact:true}).waitFor();
+    assert.ok(await withdraw.isDisabled());
+    page.once('dialog',dialog=>dialog.accept());await clear.click();
+    await withdraw.waitFor();assert.ok(await withdraw.isEnabled());
+    await open('A');await edit();
+    await page.evaluate(()=>{messages[0].body='架空の変更';messages[0].revision=2;writes[7].reject(Error('lost response'))});
+    await page.getByText('保存結果を確認できません。',{exact:false}).waitFor();
+    await open('B');await open('A');
+    await page.getByText('編集した内容を履歴で確認しました。',{exact:true}).waitFor();
     assert.ok(await withdraw.isEnabled());
+    assert.equal((await ids()).length,8);
     console.log('PASS',label,'chat edit conflict and permission loss remove stale messages');
     console.log('PASS',label,'chat retry ID, optional label and pending sends across sessions');
   }finally{await browser.close()}

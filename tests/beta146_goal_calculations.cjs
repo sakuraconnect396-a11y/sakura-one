@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync(process.argv[2]+'/index.html','utf8');
+const {parse,state,records}=vm.runInNewContext(html.slice(html.indexOf('const developmentUnits038='),html.indexOf('function developmentField038'))+'\n({parse:developmentTarget146,state:developmentGoalState146,records:developmentRecords038})',{formatResult56:String});
+for(const [input,unit,expected] of [['270','seconds',270],['４：３０．１２','seconds',270.12],['4分30秒','seconds',270],['2:30:00','seconds',9000],['2時間30分00秒','seconds',9000],['6.50','meters',6.5],['5500','points',5500],['4:60','seconds',null],['0','seconds',null],['NaN','seconds',null],['1e4','seconds',null],['4:30','meters',null],['1.1234','meters',null],['9999999999','points',null]])assert.equal(parse(input,unit),expected,input);
+const goal={event:'1500m',unit:'seconds',target:270,deadline:'2026-12-20'};
+const row=(day,result_value,extra={})=>({event:'1500m',result_unit:'seconds',result_value,competition_date:day,official:true,approval_status:'approved',...extra});
+const rs=records([row('2026-12-10',280),row('2026-12-21',269),row('2026-12-01',260,{approval_status:'pending'}),row('2026-12-18',260,{wind:3}),row('2026-12-30',240)]);
+let x=state(rs,goal,'2026-12-20');assert.equal(x.state,'挑戦中');assert.equal(x.pb.best,280);assert.equal(x.pb.gap,10);
+x=state(rs,goal,'2026-12-25');assert.equal(x.deadline.best,280);assert.equal(x.pb.best,269);assert.equal(x.state,'期限後達成');assert.equal(x.achieved,false);
+x=state(records([row('2026-12-20',270)]),goal,'2026-12-25');assert.equal(x.state,'期限内達成');assert.equal(x.pb.gap,0);
+assert.equal(state([],goal,'2026-12-19').state,'記録待ち');
+assert.equal(state([],goal,'2026-12-21').state,'期限終了・記録なし');
+console.log('PASS goal target formats, deadline and approved official records');

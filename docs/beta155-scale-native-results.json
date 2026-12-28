@@ -1,0 +1,1658 @@
+{
+  "fingerprint": "371:30da79c1292ff48991ebb5f1d2350668",
+  "sizes": {
+    "logs": 362160,
+    "teams": 6,
+    "athletes": 6018
+  },
+  "role_cases": 24,
+  "extra_cases": "anonymous denial, parent grant revocation, coach membership revocation; pre and post",
+  "before": {
+    "coach_roster_page_0": {
+      "median_ms": 16.413,
+      "samples_ms": [
+        15.646,
+        16.413,
+        17.812,
+        15.408,
+        17.77
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6126,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "athletes_team_id_user_id_key",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 10,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.222
+    },
+    "coach_roster_page_200": {
+      "median_ms": 18.588,
+      "samples_ms": [
+        18.588,
+        17.057,
+        18.393,
+        19.093,
+        18.657
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 400,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6126,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "athletes_team_id_user_id_key",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 10,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.85
+    },
+    "coach_roster_page_400": {
+      "median_ms": 21.272,
+      "samples_ms": [
+        17.235,
+        23.532,
+        31.159,
+        21.272,
+        17.834
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 600,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6126,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "athletes_team_id_user_id_key",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 10,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.007
+    },
+    "coach_roster_page_600": {
+      "median_ms": 18.443,
+      "samples_ms": [
+        18.443,
+        25.356,
+        21.181,
+        16.253,
+        16.28
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 800,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6126,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "athletes_team_id_user_id_key",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 10,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.827
+    },
+    "coach_roster_page_800": {
+      "median_ms": 16.468,
+      "samples_ms": [
+        17.014,
+        16.364,
+        16.466,
+        16.468,
+        17.197
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1000,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6126,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "athletes_team_id_user_id_key",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 10,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.864
+    },
+    "coach_roster_page_1000": {
+      "median_ms": 16.844,
+      "samples_ms": [
+        16.253,
+        16.844,
+        16.42,
+        17.405,
+        19.46
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 3,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6132,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6126,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "athletes_team_id_user_id_key",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 10,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.993
+    },
+    "coach_diary_first200": {
+      "median_ms": 36.321,
+      "samples_ms": [
+        38.732,
+        34.565,
+        36.839,
+        36.321,
+        34.349
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 4576,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 4576,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 201,
+          "Shared Hit Blocks": 4567,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 1809,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.528
+    },
+    "coach_diary_month": {
+      "median_ms": 10.602,
+      "samples_ms": [
+        10.195,
+        9.874,
+        10.602,
+        11.196,
+        11.872
+      ],
+      "plan": [
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 48,
+          "Shared Hit Blocks": 1210,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 48,
+          "Shared Hit Blocks": 1201,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 432,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.362
+    },
+    "parent_diary_first200": {
+      "median_ms": 38.163,
+      "samples_ms": [
+        38.163,
+        41.361,
+        37.354,
+        37.133,
+        46.924
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 7189,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 7189,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 201,
+          "Shared Hit Blocks": 7180,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 2814,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1206,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1206,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.095
+    },
+    "athlete_diary_first200": {
+      "median_ms": 46.989,
+      "samples_ms": [
+        46.016,
+        44.806,
+        49.166,
+        46.989,
+        47.373
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 8194,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 8194,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 201,
+          "Shared Hit Blocks": 8185,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1608,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 1608,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1608,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.803
+    }
+  },
+  "roster_only": {
+    "coach_roster_page_0": {
+      "median_ms": 4.256,
+      "samples_ms": [
+        4.272,
+        4.256,
+        4.865,
+        4.007,
+        4.185
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 1480,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Relation Name": "athletes",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 1480,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.068
+    },
+    "coach_roster_page_200": {
+      "median_ms": 17.878,
+      "samples_ms": [
+        18.403,
+        15.57,
+        17.622,
+        22.485,
+        17.878
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 400,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.095
+    },
+    "coach_roster_page_400": {
+      "median_ms": 16.19,
+      "samples_ms": [
+        16.19,
+        15.511,
+        17.236,
+        15.765,
+        20.56
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 600,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.035
+    },
+    "coach_roster_page_600": {
+      "median_ms": 17.911,
+      "samples_ms": [
+        19.458,
+        16.243,
+        17.911,
+        18.016,
+        16.639
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 800,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.908
+    },
+    "coach_roster_page_800": {
+      "median_ms": 17.464,
+      "samples_ms": [
+        18.045,
+        16.777,
+        17.948,
+        17.464,
+        15.895
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1000,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.187
+    },
+    "coach_roster_page_1000": {
+      "median_ms": 16.381,
+      "samples_ms": [
+        16.381,
+        17.628,
+        15.84,
+        18.115,
+        16.029
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 3,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.036
+    },
+    "coach_diary_first200": {
+      "median_ms": 32.851,
+      "samples_ms": [
+        31.733,
+        36.496,
+        36.953,
+        32.315,
+        32.851
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 4571,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 4571,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 201,
+          "Shared Hit Blocks": 4562,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 1809,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.217
+    },
+    "coach_diary_month": {
+      "median_ms": 10.455,
+      "samples_ms": [
+        10.588,
+        10.455,
+        11.226,
+        10.234,
+        9.772
+      ],
+      "plan": [
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 48,
+          "Shared Hit Blocks": 1205,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 48,
+          "Shared Hit Blocks": 1196,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 432,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.499
+    },
+    "parent_diary_first200": {
+      "median_ms": 39.485,
+      "samples_ms": [
+        39.715,
+        36.745,
+        42.99,
+        38.712,
+        39.485
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 7184,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 7184,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 201,
+          "Shared Hit Blocks": 7175,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 2814,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1206,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1206,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.231
+    },
+    "athlete_diary_first200": {
+      "median_ms": 45.221,
+      "samples_ms": [
+        42.857,
+        45.445,
+        67.59,
+        45.203,
+        45.221
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 8189,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Incremental Sort",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 8189,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "training_logs_athlete_date_idx",
+          "Relation Name": "training_logs",
+          "Actual Rows": 201,
+          "Shared Hit Blocks": 8180,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1608,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 1608,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1608,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.27
+    }
+  },
+  "both_indexes": {
+    "coach_roster_page_0": {
+      "median_ms": 3.862,
+      "samples_ms": [
+        3.831,
+        4.325,
+        3.872,
+        3.653,
+        3.862
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 1480,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Relation Name": "athletes",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 1480,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.93
+    },
+    "coach_roster_page_200": {
+      "median_ms": 17.197,
+      "samples_ms": [
+        17.197,
+        16.108,
+        25.185,
+        18.002,
+        17.064
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 400,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.939
+    },
+    "coach_roster_page_400": {
+      "median_ms": 18.965,
+      "samples_ms": [
+        18.965,
+        16.738,
+        23.373,
+        17.962,
+        19.663
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 600,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 1.158
+    },
+    "coach_roster_page_600": {
+      "median_ms": 15.917,
+      "samples_ms": [
+        15.781,
+        15.827,
+        17.027,
+        15.917,
+        16.259
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 800,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.849
+    },
+    "coach_roster_page_800": {
+      "median_ms": 17.611,
+      "samples_ms": [
+        20.848,
+        17.611,
+        18.007,
+        16.117,
+        16.524
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1000,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.851
+    },
+    "coach_roster_page_1000": {
+      "median_ms": 16.627,
+      "samples_ms": [
+        16.627,
+        18.105,
+        18.15,
+        16.319,
+        16.208
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 3,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Sort",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6128,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Heap Scan",
+          "Relation Name": "athletes",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 6122,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Bitmap Index Scan",
+          "Index Name": "bench_roster_team_name_id",
+          "Actual Rows": 1003,
+          "Shared Hit Blocks": 11,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Seq Scan",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 0.928
+    },
+    "coach_diary_first200": {
+      "median_ms": 33.456,
+      "samples_ms": [
+        33.514,
+        32.476,
+        32.92,
+        33.456,
+        37.166
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 4501,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "bench_diary_team_athlete_date_id",
+          "Relation Name": "training_logs",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 4501,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 1800,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.584
+    },
+    "coach_diary_month": {
+      "median_ms": 10.297,
+      "samples_ms": [
+        10.297,
+        9.887,
+        11.24,
+        9.682,
+        10.637
+      ],
+      "plan": [
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "bench_diary_team_athlete_date_id",
+          "Relation Name": "training_logs",
+          "Actual Rows": 48,
+          "Shared Hit Blocks": 1189,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 432,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 3.275
+    },
+    "parent_diary_first200": {
+      "median_ms": 40.063,
+      "samples_ms": [
+        40.431,
+        46.581,
+        40.063,
+        39.694,
+        38.484
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 7101,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "bench_diary_team_athlete_date_id",
+          "Relation Name": "training_logs",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 7101,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 2800,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1200,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1200,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 2.37
+    },
+    "athlete_diary_first200": {
+      "median_ms": 47.674,
+      "samples_ms": [
+        43.671,
+        45.331,
+        47.674,
+        55.564,
+        54.413
+      ],
+      "plan": [
+        {
+          "Node Type": "Limit",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 8101,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "bench_diary_team_athlete_date_id",
+          "Relation Name": "training_logs",
+          "Actual Rows": 200,
+          "Shared Hit Blocks": 8101,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1600,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 1600,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Scan",
+          "Index Name": "athletes_team_id_id_key",
+          "Relation Name": "athletes",
+          "Actual Rows": 1,
+          "Shared Hit Blocks": 1600,
+          "Shared Read Blocks": 0
+        },
+        {
+          "Node Type": "Index Only Scan",
+          "Index Name": "parent_links_pkey",
+          "Relation Name": "parent_links",
+          "Actual Rows": 0,
+          "Shared Hit Blocks": 0,
+          "Shared Read Blocks": 0
+        }
+      ],
+      "planning_ms": 3.02
+    }
+  },
+  "index_bytes": {
+    "diary": 28000256,
+    "roster": 425984
+  }
+}

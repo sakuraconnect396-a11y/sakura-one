@@ -67,7 +67,7 @@ for(const [label,engine,device] of targets){
 
   const member=await browser.newPage({...devices[device],serviceWorkers:'block'});
   member.setDefaultTimeout(7000);
-  const original={id:'old',log_date:'2026-12-01',detail:'既存日誌',intensity:3};
+  const original={id:'old',team_id:'team',athlete_id:'a',log_date:'2026-12-01',detail:'既存日誌',intensity:3};
   const rows=[original],writes=[],fatigueValues=new Map([['old',4]]);
   let healthUnavailable=false;
   await member.route('**/*',route=>{
@@ -76,7 +76,7 @@ for(const [label,engine,device] of targets){
    if(path==='/auth/v1/token')return route.fulfill({json:{access_token:'fixture',user:{id:'user'}}});
    if(path==='/rest/v1/team_members')return route.fulfill({json:[{role:'athlete',teams:{id:'team',name:'架空チーム'}}]});
    if(path==='/rest/v1/athletes')return route.fulfill({json:[{id:'a',user_id:'user',status:'active',name:'架空選手'}]});
-   if(path==='/rest/v1/training_logs')return route.fulfill({json:rows});
+   if(path==='/rest/v1/training_logs')return route.fulfill({json:[...rows].sort((a,b)=>(b.log_date+'|'+b.id).localeCompare(a.log_date+'|'+a.id))});
    if(path==='/rest/v1/rpc/read_health_040'){
     if(healthUnavailable)return route.fulfill({status:503,json:{}});
     return route.fulfill({json:[
@@ -87,8 +87,8 @@ for(const [label,engine,device] of targets){
    if(path==='/rest/v1/rpc/save_training_session_039'){
     const body=route.request().postDataJSON();writes.push(body);
     if(Object.hasOwn(body.p_scores,'fatigue'))fatigueValues.set(body.p_request_id,body.p_scores.fatigue);
-    const row={id:body.p_request_id,log_date:body.p_log_date,detail:body.p_detail,intensity:body.p_scores.intensity};
-    if(body.p_edit)Object.assign(original,row);else rows.unshift(row);
+    const row={id:body.p_request_id,team_id:'team',athlete_id:'a',log_date:body.p_log_date,detail:body.p_detail,intensity:body.p_scores.intensity};
+    if(body.p_edit){const target=rows.find(r=>r.id===body.p_request_id);assert.ok(target);Object.assign(target,row);}else rows.unshift(row);
     return route.fulfill({json:row.id});
    }
    if(path.startsWith('/rest/'))return route.fulfill({json:[]});

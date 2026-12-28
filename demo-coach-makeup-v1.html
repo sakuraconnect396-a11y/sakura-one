@@ -1,0 +1,39 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>SAKURA ONE｜コーチの振替申請確認</title><style>
+*{box-sizing:border-box}body{font:1rem/1.5 system-ui,sans-serif;background:#fff5f8;color:#30252c;padding:16px;margin:0;overflow-wrap:anywhere}main{max-width:520px;margin:auto}h1{font-size:1.3rem;color:#92043f}.notice{background:#fff0d7;border-radius:12px;padding:12px}.item{border:1px solid #edcbd8;border-radius:12px;background:white}button{font:inherit;width:100%;min-height:44px;border:1px solid #edcbd8;border-radius:8px;padding:8px;background:#a90b4d;color:white;margin-top:6px}button:disabled{opacity:.5}
+</style></head><body><main><h1>振替申請の確認</h1><p class="notice">コーチ画面の架空デモ。実際の承認・送信はされません。</p><p id="count">承認待ち 1件</p><div id="cards"></div></main><script>function makeupStatus82(status){return ({pending:'コーチの確認待ち（承認待ち）',approved:'承認済み',rejected:'見送り（否認）'})[status]||'状況を確認してください';}
+function makeupHistoryCard82(row,events,label){
+ const card=document.createElement('article'),status=document.createElement('strong');
+ card.className='item';card.dataset.makeupHistory=row.id;card.style.cssText='padding:12px;margin:8px 0;overflow-wrap:anywhere;min-width:0;';
+ status.textContent=makeupStatus82(row.status);status.style.cssText='display:block;color:'+(row.status==='approved'?'#245c3d':row.status==='pending'?'#765000':'#635760')+';';
+ card.append(status);
+ for(const [title,id] of [['欠席した練習',row.source_event_id],['振替で参加したい練習',row.target_event_id]]){
+  const line=document.createElement('p'),name=document.createElement('strong'),value=document.createElement('span');
+  line.style.cssText='margin:8px 0 0;';name.textContent=title;name.style.display='block';
+  const event=events.get(id);value.textContent=event?label(event):'予定の詳細を取得できません（申請履歴は残っています）';
+  line.append(name,value);card.append(line);
+ }
+ return card;
+}
+function makeupMatched82(attempt,history){
+ const matches=history.filter(r=>r.source_event_id===attempt.source&&r.target_event_id===attempt.target&&!attempt.known.has(r.id)&&(!attempt.returnedId||r.id===attempt.returnedId));
+ return matches.length===1?matches[0]:null;
+}
+function makeupCoachEventLabel83(event,sites){
+ const site=sites.get(event.calendar_location_id);
+ return [event.event_date,event.start_time?.slice(0,5),site,event.title,site===event.location?'':event.location].filter(Boolean).join(' ／ ');
+}
+function makeupCoachDecisionLabel83(status){
+ return status==='approved'?'承認済み':status==='rejected'?'見送り（否認）':status==='pending'?'未処理（承認待ち）':'処理状況を確認できません';
+}
+
+const events=new Map([['source',{event_date:'2026-12-20',start_time:'10:00',calendar_location_id:'s',title:'定例練習',location:'駒沢'}],['target',{event_date:'2026-12-26',start_time:'16:00',calendar_location_id:'y',title:'定例練習',location:'小机'}]]),sites=new Map([['s','世田谷'],['y','新横浜']]);
+const row={id:'r',source_event_id:'source',target_event_id:'target',status:'pending'};let phase='pending',intended='approved';const list=document.querySelector('#cards');
+function render(){const card=makeupHistoryCard82(row,events,e=>makeupCoachEventLabel83(e,sites)),name=document.createElement('h4');name.textContent='架空選手 A';card.prepend(name);
+ const status=document.createElement('p');status.setAttribute('role','status');card.append(status);
+ const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;card.append(b);};
+ if(phase==='pending'){action('承認',()=>{intended='approved';phase='unknown';render();});action('見送り',()=>{intended='rejected';phase='unknown';render();});}
+ if(phase==='unknown'){status.textContent='処理結果を確認できません。再送せず、処理状況を確認してください。';action('処理状況を確認する',()=>{phase='confirmed';row.status=intended;render();});}
+ if(phase==='confirmed'){status.textContent='最新の処理状況：'+makeupCoachDecisionLabel83(row.status);document.querySelector('#count').textContent='承認待ち 0件 ／ 確認した処理 1件';}
+ list.replaceChildren(card);}
+render();
+</script></body></html>

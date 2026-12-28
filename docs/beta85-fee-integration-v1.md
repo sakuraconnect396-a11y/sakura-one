@@ -1,0 +1,5 @@
+# β85 月謝限定差分隔離
+ランキング選手選択を改善した最新β85に、既存β75の月謝限定差分を新規隔離ディレクトリに適用。5モジュール不変。
+- 最新index SHA256 6aefe9e9a33d592dc58b929882d6bc6e56fdc7489e2773b691bcaa3e160bb8a5
+- 月謝限定差分後index SHA256 e9e02f3cb9b1060dd7ccb646bb94c6c430d6df22d3467724348c4357390125ca
+- scripts/prepare_beta85_fee_integration_v1.py は6元ファイルと限定patchのSHA厳密照合、異版適用不可。実βの月謝APIは追加未有効化。

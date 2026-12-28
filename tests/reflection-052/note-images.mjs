@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+const db=new PGlite();
+const id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
+const [team,other,coach,athlete,parent,outsider,unlinked,dual,former,studentA,studentB,studentC]=[1,2,11,12,13,14,15,16,17,21,22,23].map(id);
+const q=async(sql,args=[])=> (await db.query(sql,args)).rows;
+async function as(actor,fn){return db.transaction(async tx=>{await tx.exec('set local role '+(actor?'authenticated':'anon'));if(actor)await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[actor]);return fn(tx);});}
+const read=actor=>as(actor,async tx=>(await tx.query('select title,audience,revision from team_notes_052 where team_id=$1 order by title',[team])).rows);
+const titles=async actor=>(await read(actor)).map(x=>x.title);
+await db.exec(`create role anon;create role authenticated;create schema auth;grant usage on schema auth to authenticated,anon;
+create table auth.sessions(id uuid primary key,user_id uuid not null);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table public.teams(id uuid primary key);
+create table public.team_members(team_id uuid,user_id uuid,role text);
+create table public.athletes(id uuid primary key,team_id uuid,user_id uuid,status text);
+create table public.parent_links(team_id uuid,athlete_id uuid,parent_user_id uuid);
+create function public.is_team_coach(t uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.team_members where team_id=t and user_id=auth.uid() and role='coach')$$;
+grant select on team_members,athletes,parent_links to authenticated;
+insert into teams values ('${team}'),('${other}');
+insert into team_members values ('${team}','${coach}','coach'),('${team}','${athlete}','athlete'),('${team}','${parent}','parent'),('${other}','${outsider}','coach'),('${team}','${unlinked}','parent'),('${team}','${dual}','athlete'),('${team}','${dual}','parent'),('${team}','${former}','athlete');
+insert into athletes values ('${studentA}','${team}','${athlete}','active'),('${studentB}','${team}','${dual}','active'),('${studentC}','${team}','${former}','withdrawn');
+insert into parent_links values ('${team}','${studentA}','${parent}'),('${team}','${studentA}','${dual}'),('${team}','${studentC}','${unlinked}');
+`);
+await db.exec(await readFile(new URL('../../drafts/team_notes_052.sql',import.meta.url),'utf8'));
+const legacy=(await as(coach,tx=>tx.query("insert into team_notes_052(team_id,title,body,pinned) values($1,'A-common','legacy',true) returning id,revision,updated_at",[team]))).rows[0];
+await db.exec(await readFile(new URL('../../drafts/team_note_audience_v1.sql',import.meta.url),'utf8'));
+const create=(title,audience)=>as(coach,tx=>tx.query('insert into team_notes_052(team_id,title,body,audience) values($1,$2,$3,$4) returning id,revision',[team,title,'Synthetic',audience]));
+const a=(await create('Athlete','athlete')).rows[0],p=(await create('Parent','parent')).rows[0];
+await db.exec(`create role service_role;create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(bucket_id text,name text,version text,metadata jsonb);
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated,anon;
+grant select,insert,update,delete on storage.objects to authenticated,anon;
+create policy broad_fixture on storage.objects for all to public using(true) with check(true);
+`);
+await db.exec(await readFile(new URL('../../drafts/team_note_images_v1.sql',import.meta.url),'utf8'));
+const imageCatalogSql=await readFile(new URL('../../scripts/check_beta_note_images_v1.sql',import.meta.url),'utf8');
+const imageCatalog=async()=> (await db.exec(imageCatalogSql)).at(-1).rows;
+assert.deepEqual((await imageCatalog()).filter(r=>r.result!=='ok'),[]);
+await db.exec('grant select(content_sha256) on public.team_note_images_v1 to authenticated');
+assert.equal((await imageCatalog()).find(r=>r.check_name==='client digest access').result,'unsafe');
+await db.exec('revoke select(content_sha256) on public.team_note_images_v1 from authenticated');
+await db.exec('grant select on public.team_note_images_v1 to sakura_note_image_worker_v1');
+assert.equal((await imageCatalog()).find(r=>r.check_name==='worker direct-table access').result,'direct_access');
+await db.exec('revoke select on public.team_note_images_v1 from sakura_note_image_worker_v1');
+assert.deepEqual((await imageCatalog()).filter(r=>r.result!=='ok'),[]);
+
+const service=fn=>db.transaction(async tx=>{await tx.exec('set local role service_role');return fn(tx)});
+const worker=fn=>db.transaction(async tx=>{await tx.exec('set local role sakura_note_image_worker_v1');return fn(tx)});
+await assert.rejects(worker(tx=>tx.query('select * from public.team_note_images_v1')),{code:'42501'});
+await assert.rejects(worker(tx=>tx.query('select private.expire_note_image_reservations_v1(1)')),{code:'42501'});
+assert.equal((await worker(tx=>tx.query('select private.note_image_session_active_v1($1,$2) as active',[coach,id(100)]))).rows[0].active,false);
+
+const reserve=(actor,n,size=512,tid=team)=>service(async tx=>(await tx.query('select private.reserve_note_image_v1($1,$2,$3,$4,$5) as r',[actor,tid,n.id,n.revision,size])).rows[0].r);
+const begin=(actor,m)=>service(async tx=>(await tx.query('select private.begin_note_image_upload_v1($1,$2) as ok',[actor,m.id])).rows[0].ok);
+const withdraw=(actor,n,m,tid=team)=>service(async tx=>(await tx.query('select private.withdraw_note_image_v1($1,$2,$3,$4,$5) as ok',[actor,tid,n.id,n.revision,m.id])).rows[0].ok);
+const capacity=(actor,n)=>service(async tx=>(await tx.query('select private.note_image_capacity_v1($1,$2,$3) as r',[actor,team,n.id])).rows[0].r);
+const expire=limit=>service(async tx=>(await tx.query('select private.expire_note_image_reservations_v1($1) as r',[limit])).rows[0].r);
+const finish=(actor,m,v,digest='a'.repeat(64))=>service(async tx=>(await tx.query('select private.finalize_note_image_v1($1,$2,$3,$4) as ready',[actor,m.id,v,digest])).rows[0].ready);
+const obj=async(m,v,size=m.size)=>db.query('insert into storage.objects values($1,$2,$3,$4)', ['sakura-note-images-v1',m.path,v,JSON.stringify({size,mimetype:'image/jpeg'})]);
+const images=actor=>as(actor,async tx=>(await tx.query('select id,note_id from team_note_images_v1 order by id')).rows);
+const ai=await reserve(coach,a),pi=await reserve(coach,p);
+assert.equal(await begin(athlete,ai),false);assert.equal(await begin(coach,ai),true);assert.equal(await begin(coach,ai),false);assert.equal(await begin(coach,pi),true);
+await obj(ai,'a1');await obj(pi,'p1');
+assert.deepEqual(await images(coach),[]);
+assert.equal(await finish(coach,ai,'wrong'),false);
+assert.equal(await finish(coach,ai,'a1','invalid'),false);
+assert.deepEqual(await service(async tx=>(await tx.query('select * from private.note_image_storage_metadata_v1($1)',[ai.path])).rows),[{object_version:'a1',byte_size:512,mimetype:'image/jpeg'}]);
+await db.query('insert into auth.sessions values($1,$2)',[id(100),coach]);
+const sessionCheck=(u,s)=>service(async tx=>(await tx.query('select private.note_image_session_active_v1($1,$2) as active',[u,s])).rows[0].active);
+assert.equal(await sessionCheck(coach,id(100)),true);assert.equal(await sessionCheck(parent,id(100)),false);
+await db.query('delete from auth.sessions where id=$1',[id(100)]);assert.equal(await sessionCheck(coach,id(100)),false);
+await assert.rejects(as(coach,tx=>tx.query('select private.note_image_session_active_v1($1,$2)',[coach,id(100)])),{code:'42501'});
+await assert.rejects(as(coach,tx=>tx.query('select * from private.note_image_storage_metadata_v1($1)',[ai.path])),{code:'42501'});
+
+assert.equal(await finish(athlete,ai,'a1'),false);
+assert.equal(await finish(coach,ai,'a1'),true);
+assert.equal((await service(async tx=>(await tx.query('select * from private.note_image_object_v1($1,$2,$3)',[ai.id,team,a.id])).rows))[0].content_sha256,'a'.repeat(64));
+assert.equal(await finish(coach,pi,'p1'),true);
+assert.deepEqual(await images(athlete),[{id:ai.id,note_id:a.id}]);
+assert.deepEqual(await images(parent),[{id:pi.id,note_id:p.id}]);
+assert.equal((await images(dual)).length,2);
+for(const who of [outsider,unlinked,former])assert.deepEqual(await images(who),[]);
+await assert.rejects(images(null),{code:'42501'});
+await assert.rejects(as(coach,tx=>tx.query('select storage_path from team_note_images_v1')),{code:'42501'});
+await assert.rejects(as(coach,tx=>tx.query('select private.reserve_note_image_v1($1,$2,$3,$4,$5)',[coach,team,a.id,a.revision,1])),{code:'42501'});
+for(const who of [coach,athlete,parent,outsider,null]){
+ assert.equal((await as(who,tx=>tx.query("select * from storage.objects where bucket_id='sakura-note-images-v1'"))).rows.length,0);
+ await assert.rejects(as(who,tx=>tx.query("insert into storage.objects values('sakura-note-images-v1','forged','x','{}')")),{code:'42501'});
+}
+await assert.rejects(reserve(athlete,a),{code:'42501'});
+await assert.rejects(reserve(coach,a,512,other),{code:'42501'});
+await assert.rejects(reserve(coach,a,1048577));
+const stale=await reserve(coach,a);assert.equal(await begin(coach,stale),true);await obj(stale,'a2');
+const wrongSize=await reserve(coach,a);assert.equal(await begin(coach,wrongSize),true);await obj(wrongSize,'a3',99);
+assert.equal(await finish(coach,wrongSize,'a3'),false);
+await assert.rejects(reserve(coach,a),{code:'23514'});
+await as(coach,tx=>tx.query("update team_notes_052 set audience='parent' where id=$1",[a.id]));
+assert.deepEqual(await images(athlete),[]);
+assert.equal((await images(parent)).length,2);
+assert.equal(await finish(coach,stale,'a2'),false);
+await as(coach,tx=>tx.query('update team_notes_052 set archived=true where id=$1',[p.id]));
+assert.deepEqual(await images(parent),[{id:ai.id,note_id:a.id}]);
+// Withdrawal is precise and non-destructive; stale revision, wrong team and
+// non-coaches cannot remove the image. Re-read visibility after lost response.
+assert.equal(await withdraw(coach,a,ai),false);
+const current={...a,revision:a.revision+1};
+assert.equal(await withdraw(parent,current,ai),false);
+assert.equal(await withdraw(coach,current,ai,other),false);
+assert.equal(await withdraw(coach,current,ai),true);
+assert.equal(await withdraw(coach,current,ai),true);
+assert.deepEqual(await images(parent),[]);
+assert.equal((await q('select count(*)::int as n from storage.objects where name=$1',[ai.path]))[0].n,1);
+assert.deepEqual(await service(async tx=>(await tx.query('select * from private.note_image_object_v1($1,$2,$3)',[ai.id,team,a.id])).rows),[]);
+await assert.rejects(capacity(athlete,current),{code:'42501'});
+const clean=(await create('Cleanup fixture','all')).rows[0];
+const u=await reserve(coach,clean,300),claimed=await reserve(coach,clean,400),unclaimedObject=await reserve(coach,clean,500);
+assert.equal(await begin(coach,claimed),true);await obj(unclaimedObject,'orphan');
+const capBefore=await capacity(coach,clean);assert.equal(capBefore.slots,0);
+await db.query("update team_note_images_v1 set created_at=now()-interval '2 hours' where id in ($1,$2,$3)",[u.id,claimed.id,unclaimedObject.id]);
+assert.equal(await begin(coach,u),false);
+await assert.rejects(expire(101));
+await assert.rejects(as(coach,tx=>tx.query('select private.expire_note_image_reservations_v1(1)')),{code:'42501'});
+const r=await expire(100);assert.deepEqual(r,{expired:3,released:1});
+assert.equal(await begin(coach,u),false);assert.equal(await finish(coach,claimed,'late'),false);
+const capAfter=await capacity(coach,clean);assert.equal(capAfter.slots,3);assert.equal(capAfter.remaining-capBefore.remaining,300);assert.equal(capAfter.expiredHeld,2);
+assert.deepEqual(await expire(100),{expired:0,released:0});
+assert.equal((await q('select count(*)::int as n from storage.objects where name=$1',[unclaimedObject.path]))[0].n,1);
+// Each team has a hard cap including pending/withdrawn reservations. Create
+// quota fixture rows directly as the test owner, not as any application user.
+const remaining=(await q('select 26214400-coalesce(sum(byte_size) filter(where not quota_released),0)::int as bytes from team_note_images_v1 where team_id=$1',[team]))[0].bytes;
+const quotaNote=(await create('Quota fixture','all')).rows[0];
+await db.query(`insert into team_note_images_v1(team_id,note_id,uploader,note_revision,byte_size,state,withdrawn_at,withdrawn_by)
+select $1,$2,$3,1,least(1048576,$4-i*1048576),'withdrawn',now(),$3
+from generate_series(0,($4-1)/1048576) i`,[team,quotaNote.id,coach,remaining]);
+await assert.rejects(reserve(coach,quotaNote,1),{code:'23514'});
+// A deliberately broad storage permission for another bucket remains intact.
+await db.query("insert into storage.objects values('unrelated-fixture-bucket','synthetic','v1','{}')");
+assert.equal((await as(athlete,tx=>tx.query("select name from storage.objects where bucket_id='unrelated-fixture-bucket'"))).rows.length,1);
+await db.query('delete from parent_links where parent_user_id=$1',[parent]);
+assert.deepEqual(await images(parent),[]);
+await db.query('delete from team_members where user_id=$1',[coach]);
+assert.deepEqual(await images(coach),[]);
+assert.equal(await finish(coach,wrongSize,'a3'),false);
+console.log('PASS private image storage guards, pending/ready, size/version, restricted actor, role change/unlink/archive, invalid scope, per-note/team quota, unrelated bucket preserved, revocation, scoped non-destructive withdrawal, expired unclaimed quota recovery, held claimed bytes.');
+await db.close();

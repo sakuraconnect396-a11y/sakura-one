@@ -1,0 +1,212 @@
+diff --git a/dist/chat-push-settings-v1.mjs b/dist/chat-push-settings-v1.mjs
+new file mode 100644
+index 0000000..03cd605
+--- /dev/null
++++ b/dist/chat-push-settings-v1.mjs
+@@ -0,0 +1,106 @@
++// Candidate module; mount only when verified beta worker and push RPC are ready.
++// All browser subscription data stays in browser/API request memory.
++const keyPattern=/^[A-Za-z0-9_-]{87}$/;
++function decodeKey(value){
++ if(!keyPattern.test(value))throw Error('Invalid public key');
++ const decoded=Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
++ if(decoded.length!==65||decoded[0]!==4)throw Error('Invalid public key');
++ return decoded;
++}
++function statusValid(data){
++ return typeof data?.ready==='boolean'&&typeof data.enabled==='boolean'&&(!data.ready||keyPattern.test(data.public_key));
++}
++export function mountChatPushSettings(root,{request,getSession,onDevice=()=>{},device=globalThis,origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site'}){
++ const doc=root.ownerDocument,session=getSession(),loc=device.location;
++ const el=(tag,text)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
++ const button=text=>{const b=el('button',text);b.type='button';return b;};
++ const state=el('p'),help=el('p'),enable=button('この端末の通知をONにする'),disable=button('この端末の通知をOFFにする'),check=button('通知設定を確認する');
++ state.setAttribute('role','status');help.textContent='iPhoneではホーム画面に追加して、そこからSAKURA ONEを開いてください。通知には氏名やチャット本文を表示しません。';
++ const actions=el('div');actions.className='chat-push-actions-v1';actions.append(enable,disable,check);
++ root.replaceChildren(help,state,actions);
++ let disposed=false,busy=false,server=null,registration=null,browserSubscription=null,uncertain=false;
++ const current=()=>!disposed&&root.isConnected&&getSession()===session&&Boolean(session);
++ const supported=()=>device.isSecureContext&&loc.origin===origin&&typeof device.Notification?.requestPermission==='function'&&Boolean(device.navigator?.serviceWorker)&&Boolean(device.PushManager);
++ const controls=()=>{
++  enable.disabled=!current()||busy||uncertain||!server?.ready||!registration||server.enabled||device.Notification.permission==='denied';
++  disable.disabled=!current()||busy||!browserSubscription;
++  check.disabled=!current()||busy||!supported();
++ };
++ const rpc=(action,sub=null,publicKey=null)=>{
++  const json=sub?.toJSON?.(),endpoint=sub?.endpoint??null;
++  if(action!=='status'&&!endpoint)throw Error('Device subscription missing');
++  const payload={action,p_endpoint:endpoint};
++  if(action==='enable')Object.assign(payload,{p_p256dh:json?.keys?.p256dh,p_auth:json?.keys?.auth,p_vapid:publicKey});
++  return request('/rest/v1/rpc/chat_push_device_v1',{method:'POST',body:JSON.stringify(payload)});
++ };
++ async function ownRegistration(){
++  const sw=await device.navigator.serviceWorker.getRegistration();
++  if(!sw?.active||sw.scope!==new URL('./',loc.href).href||sw.active.scriptURL!==new URL('./sw.js',loc.href).href||!sw.pushManager)throw Error('Registration unavailable');
++  return sw;
++ }
++ async function read(){
++  if(!supported()){state.textContent='この画面ではプッシュ通知を利用できません。iPhoneはホーム画面から開き直してください。';controls();return;}
++  busy=true;controls();state.textContent='通知の設定を確認中…';
++  try{
++   const sw=await ownRegistration();if(!current())return;
++   const sub=await sw.pushManager.getSubscription();if(!current())return;
++   const data=await rpc('status',sub);if(!current())return;
++   if(!statusValid(data))throw Error('Invalid response');
++   registration=sw;browserSubscription=sub;onDevice(sub?.endpoint??null);server=data;uncertain=false;
++   state.textContent=!data.ready?'プッシュ通知はまだ利用できません。':device.Notification.permission==='denied'?'端末の通知設定がOFFです。端末の設定から変更してください。':
++    data.enabled&&sub?'通知ON（この端末）':data.enabled?'以前の端末登録が残っています。アプリを開き直し、端末の設定を確認してください。':'通知OFF（この端末）';
++  }catch{if(current()){server=null;uncertain=true;state.textContent='通知の設定を確認できません。通信を確認してください。';}}
++  finally{if(current()){busy=false;controls();}}
++ }
++ enable.onclick=async()=>{
++  if(enable.disabled||!current())return;
++  const publicKey=server.public_key,sw=registration;
++  busy=true;controls();
++  try{
++   // Permission request must be invoked synchronously from this explicit tap.
++   const permission=await device.Notification.requestPermission();
++   if(!current())return;
++   if(permission!=='granted'){state.textContent='通知は許可されていません。';return;}
++   const applicationServerKey=decodeKey(publicKey);
++   let sub=await sw.pushManager.getSubscription();if(!current())return;
++   if(sub?.options?.applicationServerKey){
++    const stored=new Uint8Array(sub.options.applicationServerKey);
++    if(stored.length!==applicationServerKey.length||stored.some((b,i)=>b!==applicationServerKey[i]))throw Error('Old subscription');
++   }
++   if(!sub)sub=await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
++   if(!current())return;
++   browserSubscription=sub;onDevice(sub.endpoint);
++   const result=await rpc('enable',sub,publicKey);if(!current())return;
++   if(!statusValid(result)||result.enabled!==true)throw Error('Unconfirmed enable');
++   const verified=await rpc('status',sub);if(!current())return;
++   if(!statusValid(verified)||verified.enabled!==true)throw Error('Unconfirmed enable');
++   server=verified;uncertain=false;state.textContent='通知ON（この端末）';
++  }catch{if(current()){uncertain=true;state.textContent='通知が有効になったか確認できません。「通知設定を確認する」を押してください。自動で再登録はしません。';}}
++  finally{if(current()){busy=false;controls();}}
++ };
++ disable.onclick=async()=>{
++  if(disable.disabled||!current())return;
++  busy=true;controls();
++  try{
++   const sub=browserSubscription;if(!sub)throw Error('Device subscription missing');
++   const result=await rpc('disable',sub);
++   if(!current())return;
++   if(!statusValid(result)||result.enabled!==false)throw Error('Unconfirmed disable');
++   const checked=await rpc('status',sub);if(!current())return;
++   if(!statusValid(checked)||checked.enabled!==false)throw Error('Unconfirmed disable');
++   server=checked;uncertain=false;
++   if(sub){
++    try{await sub.unsubscribe();}catch{/* verify browser state below */}
++    if(!current())return;
++    const remaining=await registration.pushManager.getSubscription();if(!current())return;
++    if(remaining){browserSubscription=remaining;state.textContent='サーバーの通知はOFFです。端末登録の解除を確認できません。もう一度OFFにしてください。';return;}
++   }
++   if(!current())return;
++   browserSubscription=null;onDevice(null);state.textContent='通知OFF（この端末）';
++  }catch{if(current()){uncertain=true;state.textContent='通知がOFFになったか確認できません。「通知設定を確認する」を押してください。';}}
++  finally{if(current()){busy=false;controls();}}
++ };
++ check.onclick=read;
++ if(supported())read();else{state.textContent='この画面ではプッシュ通知を利用できません。iPhoneはホーム画面から開き直してください。';enable.disabled=disable.disabled=check.disabled=true;}
++ return ()=>{disposed=true;root.replaceChildren();};
++}
+diff --git a/dist/index.html b/dist/index.html
+index 5313035..8867f4d 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -547,0 +548,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
++</style><style>
++#chatPushPanelV1{border:1px solid #e6dbe1;border-radius:14px;padding:12px;background:white;margin:8px 0}
++#chatPushPanelV1>summary{font-size:1rem;font-weight:700;color:#841b48;min-height:44px;padding:8px 0}
++#chatPushSettingsV1 p{overflow-wrap:anywhere;margin:6px 0;line-height:1.5;font-size:.9rem}
++.chat-push-actions-v1{display:grid;gap:8px}
++.chat-push-actions-v1 button{min-height:44px;font-size:.95rem;white-space:normal;margin:0}
++.chat-push-actions-v1 button:disabled{opacity:.65}
+@@ -596 +603 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-<div id="account20" hidden><aside id="chatIncomingAlertV1" hidden aria-label="新着チャット通知"><div role="status" aria-live="polite" id="chatIncomingTextV1"></div><div class="chat-incoming-actions-v1"><button type="button" id="chatIncomingOpenV1">連絡を確認</button><button type="button" id="chatIncomingDismissV1" class="soft">閉じる</button></div></aside><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡<span id="chatUnreadBadgeV1" hidden aria-hidden="true"></span></button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><button type="button" id="parentTeamNoticeJumpV1" class="soft" hidden style="min-height:44px">チームのお知らせへ</button><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><button type="button" id="chatUnreadHomeV1" class="soft" hidden style="min-height:44px;width:100%"></button><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
++<div id="account20" hidden><aside id="chatIncomingAlertV1" hidden aria-label="新着チャット通知"><div role="status" aria-live="polite" id="chatIncomingTextV1"></div><div class="chat-incoming-actions-v1"><button type="button" id="chatIncomingOpenV1">連絡を確認</button><button type="button" id="chatIncomingDismissV1" class="soft">閉じる</button></div></aside><nav id="cloudNav49" aria-label="クラウド画面"><button type="button" id="homeTab45"><span aria-hidden="true">⌂</span>ホーム</button><button type="button" id="scheduleTab49"><span aria-hidden="true">▦</span>予定</button><button type="button" id="recordsTab49"><span aria-hidden="true">▥</span>記録</button><button type="button" id="contactTab49"><span aria-hidden="true">✉</span>連絡<span id="chatUnreadBadgeV1" hidden aria-hidden="true"></span></button><button type="button" id="adminTab51" hidden><span aria-hidden="true">▤</span>管理</button><button type="button" id="manageTab45"><span aria-hidden="true">☰</span>その他</button></nav><div id="tabContent49" hidden><button type="button" id="parentTeamNoticeJumpV1" class="soft" hidden style="min-height:44px">チームのお知らせへ</button><section id="teamNotes052"></section></div><section id="home45"><section id="familyQuickV1" class="family-quick-v1" aria-labelledby="familyQuickTitleV1" hidden><h2 id="familyQuickTitleV1">よく使うメニュー</h2><div role="group" aria-label="よく使うメニュー"></div></section><button type="button" id="chatUnreadHomeV1" class="soft" hidden style="min-height:44px;width:100%"></button><details id="notices48"><summary><span id="noticeLabel48">お知らせ</span> <span id="noticeCount48"></span></summary><button type="button" class="soft" id="noticeRefresh48">更新</button><div id="noticeList48" role="status"></div></details><details id="chatPushPanelV1" hidden><summary>チャット通知の設定</summary><div id="chatPushSettingsV1"></div></details><h2>最新の練習メニュー</h2><div id="homeMenus45" role="status"></div></section><div id="manage45" hidden><button type="button" class="soft" id="weekSettings90" hidden>通う曜日の設定</button><div class="item"><h2>招待コードで参加</h2><form id="join22"><input id="code22" required placeholder="招待コード" autocomplete="off" autocapitalize="none"><button class="primary">参加する</button></form><p id="joinStatus22" role="status"></p></div><details id="formerArchiveRehearsalV1" class="item" hidden><summary>自分の過去の記録</summary><div id="formerArchivePanelV1"></div></details><details id="seasonSchedule037" class="diary036" hidden><summary>年間スケジュール・月間カレンダー</summary>
+@@ -791 +798 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新125）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新126）</footer>
+@@ -1338 +1345 @@ function signedIn31(active){
+-function reset(){clearChatUnreadV1();rankingSharePendingV1=new Map();reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){closeChatPushV1();chatPushDeviceV1=null;clearChatUnreadV1();rankingSharePendingV1=new Map();reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+@@ -2169,0 +2177,2 @@ function showCloudTab49(tab){
++ const push=$('chatPushPanelV1');push.hidden=tab!=='contact'||!token;
++ if(tab==='contact'&&token){extra.prepend(push);mountChatPushV1();}else closeChatPushV1();
+@@ -2171 +2180 @@ function showCloudTab49(tab){
+- if(tab==='contact'){extra.prepend(noticeJump,notices);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatLiveEnabledV1()?'archive':scopedChatRehearsalEnabledV1());}
++ if(tab==='contact'){extra.prepend(noticeJump,notices,push);notices.open=true;loadNotices48();const session=token;if(session)teamNotes052?.open(teamNotesMembership052,()=>session===token,scopedChatLiveEnabledV1()?'archive':scopedChatRehearsalEnabledV1());}
+@@ -2206,0 +2216,30 @@ $('parentTeamNoticeJumpV1').onclick=()=>{
++let chatPushMountGenerationV1=0,chatPushDisposeV1=null,chatPushMountSessionV1=null,chatPushDeviceV1=null;
++function closeChatPushV1(){
++ ++chatPushMountGenerationV1;chatPushDisposeV1?.();chatPushDisposeV1=null;chatPushMountSessionV1=null;
++ $('chatPushSettingsV1').replaceChildren();$('chatPushPanelV1').open=false;
++}
++async function mountChatPushV1(){
++ if(!token||!$('chatPushPanelV1').open||$('manage45').dataset.cloudTab!=='contact')return;
++ if(chatPushMountSessionV1===token)return;
++ closeChatPushV1();$('chatPushPanelV1').open=true;
++ const session=token,revision=authRevision,generation=++chatPushMountGenerationV1;
++ chatPushMountSessionV1=session;
++ try{
++  const {mountChatPushSettings}=await import('./chat-push-settings-v1.mjs');
++  if(generation!==chatPushMountGenerationV1||session!==token||revision!==authRevision||$('manage45').dataset.cloudTab!=='contact'||!$('chatPushPanelV1').open)return;
++  chatPushDisposeV1=mountChatPushSettings($('chatPushSettingsV1'),{
++   request,getSession:()=>token,
++   onDevice:endpoint=>{if(session===token&&revision===authRevision)chatPushDeviceV1=endpoint;}
++  });
++ }catch{
++  if(generation===chatPushMountGenerationV1&&session===token){
++   chatPushMountSessionV1=null;$('chatPushSettingsV1').textContent='通知設定を確認できません。閉じて開き直してください。';
++  }
++ }
++}
++$('chatPushPanelV1').ontoggle=()=>{if($('chatPushPanelV1').open)mountChatPushV1();else closeChatPushV1();};
++navigator.serviceWorker?.addEventListener('message',event=>{
++ if(event.source!==navigator.serviceWorker.controller||event.data?.kind!=='sakura-chat-open'||Object.keys(event.data).length!==1)return;
++ if(token&&teamNotesMembership052.length)chooseCloudTab49('contact');
++ else if(!token)history.replaceState(null,'',location.pathname+location.search+'#notices');
++});
+@@ -7735,0 +7775,5 @@ $('logout20').onclick=async()=>{
++  if(chatPushDeviceV1){
++    const endpoint=chatPushDeviceV1;
++    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
++    void request('/rest/v1/rpc/chat_push_device_v1',{method:'POST',body:JSON.stringify({action:'disable',p_endpoint:endpoint}),signal:controller.signal}).catch(()=>{}).finally(()=>clearTimeout(timer));
++  }
+diff --git a/dist/sw.js b/dist/sw.js
+index ed8cdb4..5952c0a 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui125", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui126", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+@@ -32,0 +33,28 @@ self.addEventListener('fetch',event=>{
++
++// Candidate fragment applied only to the beta origin after worker/RPC gates.
++self.addEventListener('push',event=>{
++ let payload;
++ try{payload=event.data?.json();}catch{return;}
++ if(!payload||Object.keys(payload).length!==1||payload.kind!=='sakura-chat-new')return;
++ event.waitUntil(self.registration.showNotification('SAKURA ONE',{
++  body:'新しいチャットが届きました。',
++  icon:new URL('./icon-192.png',self.location.href).href,
++  tag:'sakura-chat',data:{kind:'sakura-chat'}
++ }));
++});
++self.addEventListener('notificationclick',event=>{
++ event.notification.close();
++ if(event.notification.data?.kind!=='sakura-chat')return;
++ // Ignore external destinations and IDs. Focus an existing same-origin app
++ // rather than creating a second logged-out tab, otherwise go via login.
++ const url=new URL('./index.html#notices',self.location.href),base=new URL('./',self.location.href);
++ event.waitUntil((async()=>{
++  const clients=await self.clients.matchAll({type:'window',includeUncontrolled:false});
++  for(const client of clients){
++   const current=new URL(client.url);
++   if(current.origin!==base.origin||![base.pathname,new URL('index.html',base).pathname].includes(current.pathname))continue;
++   try{const focused=await client.focus();if(focused){focused.postMessage({kind:'sakura-chat-open'});return;}}catch{}
++  }
++  await self.clients.openWindow(url.href);
++ })());
++});

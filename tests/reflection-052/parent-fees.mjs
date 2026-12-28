@@ -35,13 +35,13 @@ for(const [label,engine,device] of targets){
         const athlete=url.searchParams.get('athlete_id');
         competitionReads.push([url.searchParams.get('team_id'),athlete]);
         return route.fulfill({json:recordsRevoked?[]:[{
-          competition_date:'2026-12-03',competition_name:'架空大会 '+athlete,event:'1500m',
+          id:'record',team_id:'team',athlete_id:athlete?.replace(/^eq\./,''),competition_date:'2026-12-03',competition_name:'架空大会 '+athlete,event:'1500m',
           result_unit:'seconds',result_value:280,official:true,approval_status:'approved'
         }]});
       }
       if(path==='/rest/v1/training_logs'){
         const id=url.searchParams.get('athlete_id');
-        return route.fulfill({json:diaryRevoked?[]:[{id:'log',log_date:'2026-12-10',detail:'練習内容 '+id}]});
+        return route.fulfill({json:diaryRevoked?[]:[{id:'log',team_id:'team',athlete_id:id?.replace(/^eq\./,''),log_date:'2026-12-10',detail:'練習内容 '+id}]});
       }
       if(path==='/rest/v1/team_events'&&url.searchParams.has('attendance_required')){
         return route.fulfill({json:[{id:'event',event_date:'2025-01-01',event_type:'practice',title:'欠席日'},
@@ -132,15 +132,15 @@ for(const [label,engine,device] of targets){
     diaryRevoked=true;
     await page.click('#recordsTab49');
     await panel.getByText('Bの練習日誌').click();
-    await panel.getByText('日誌はまだありません。').waitFor();
+    await panel.getByText('共有された日誌はありません。選手本人が許可した場合のみ表示されます。').waitFor();
     console.log('PASS',label,'sibling attendance and diary isolation after revocation');
     await panel.getByText('Bの競技記録').click();
-    await panel.getByText(/架空大会 eq.B ／ 1500m.*公式 ／ 承認済/).waitFor();
+    await panel.getByText('架空大会 eq.B',{exact:true}).waitFor();
     await selector.selectOption('A');
     assert.doesNotMatch(await panel.textContent(),/架空大会 eq.B/);
     const competition=panel.getByText('Aの競技記録',{exact:true});
     await competition.click();
-    await panel.getByText(/架空大会 eq.A ／ 1500m.*公式 ／ 承認済/).waitFor();
+    await panel.getByText('架空大会 eq.A',{exact:true}).waitFor();
     await page.click('#scheduleTab49');
     assert.doesNotMatch(await panel.textContent(),/架空大会/);
     recordsRevoked=true;
@@ -164,7 +164,7 @@ for(const [label,engine,device] of targets){
       await panel.getByText('申請結果を確認中…',{exact:true}).waitFor();
       assert.equal(await source.count(),0);
     }finally{complete()}
-    await panel.getByText(/欠席日 → 振替先 ／ 承認待ち/).waitFor();
+    await panel.getByText('コーチの確認待ち（承認待ち）',{exact:true}).waitFor();
     assert.equal(await source.locator('option[value="event"]').count(),0);
     assert.deepEqual(submissions,[{p_team:'team',p_athlete:'A',p_source:'event',p_target:'target'}]);
     console.log('PASS',label,'makeup submission survives reopening without duplicate selection');

@@ -1,0 +1,123 @@
+diff --git a/dist/index.html b/dist/index.html
+index 9ae92e7..1418b6a 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -737 +737 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新91）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新92）</footer>
+@@ -3023 +3023 @@ function refreshLogs92(){
+-function deleteLogButton92(team,athlete,row,current,done){
++function deleteLogButton92(team,athlete,row,current,done,busy=()=>{}){
+@@ -3030 +3030 @@ function deleteLogButton92(team,athlete,row,current,done){
+-  button.disabled=true;
++  button.disabled=true;busy(true);let deleted=false;
+@@ -3035 +3035 @@ function deleteLogButton92(team,athlete,row,current,done){
+-   refreshLogs92();done();
++   deleted=true;
+@@ -3036,0 +3037,2 @@ function deleteLogButton92(team,athlete,row,current,done){
++  finally{busy(false);}
++  if(deleted){refreshLogs92();done();}
+@@ -7874 +7876,12 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-  let viewGeneration=0, historyGeneration=0;
++  const more=document.createElement('button');more.type='button';more.className='soft';more.textContent='以前の日誌を30件表示';more.hidden=true;
++  retry.style.minHeight=more.style.minHeight='44px';
++  let viewGeneration=0, historyGeneration=0, historyBusy=false, deleting=false, cursor=null, nextExpected=null;
++  const seen=new Set();
++  const historyCurrent=()=>current()&&section.open&&!section.hidden;
++  const editOpen=()=>!!history.querySelector('form.diary-history-edit-v1')||[...history.querySelectorAll('form textarea')].some(input=>input.value.trim());
++  const syncHistoryActions=()=>{retry.disabled=more.disabled=historyBusy||deleting||editOpen();};
++  const resetHistory=()=>{history.replaceChildren();cursor=nextExpected=null;seen.clear();more.hidden=true;};
++  history.addEventListener('input',syncHistoryActions);history.addEventListener('toggle',()=>queueMicrotask(syncHistoryActions),true);history.addEventListener('click',()=>queueMicrotask(syncHistoryActions));
++  const pageCount=30;
++  const key=row=>row.log_date+'|'+row.id;
++  const dateValid=day=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&!Number.isNaN(Date.parse(day+'T00:00:00Z'))&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)===day;
+@@ -7877 +7890,2 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-  async function load(){
++  async function load(append=false){
++    if(!historyCurrent()||historyBusy||deleting||editOpen()||(append&&!nextExpected))return;
+@@ -7879 +7893 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-    const valid=()=>current()&&view===viewGeneration&&generation===historyGeneration;
++    const valid=()=>historyCurrent()&&view===viewGeneration&&generation===historyGeneration;
+@@ -7881 +7895,2 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-    history.replaceChildren();retry.hidden=true;status.textContent='日誌を読み込み中…';
++    if(!append)resetHistory();
++    historyBusy=true;history.inert=true;retry.hidden=true;syncHistoryActions();status.textContent='日誌を読み込み中…';
+@@ -7883 +7898,3 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-      const rows=await request('/rest/v1/training_logs?'+new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,log_date,detail,intensity,distance_km,location_id,weather,environment,session_kind,duration_minutes,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:'30'}));
++      const filters={team_id:'eq.'+team,athlete_id:'eq.'+athlete.id,select:'id,team_id,athlete_id,log_date,detail,intensity,distance_km,location_id,weather,environment,session_kind,duration_minutes,team_locations(name),training_metric_values(metric_id,value,training_metric_definitions(label,unit))',order:'log_date.desc,id.desc',limit:String(pageCount+1)};
++      if(append)filters.or='(log_date.lt.'+cursor.log_date+',and(log_date.eq.'+cursor.log_date+',id.lt.'+cursor.id+'))';
++      const page=await request('/rest/v1/training_logs?'+new URLSearchParams(filters));
+@@ -7885 +7902,7 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-      const dates=rows.map(r=>r.log_date).sort();
++      const ids=new Set();let previous=append?key(cursor):null;
++      if(!Array.isArray(page)||page.length>pageCount+1||(append&&(!page.length||key(page[0])!==nextExpected)))throw Error('日誌の取得結果が変わりました');
++      for(const row of page){
++        if(!row||row.team_id!==team||row.athlete_id!==athlete.id||!dateValid(row.log_date)||typeof row.id!=='string'||!/^[a-z0-9-]+$/.test(row.id)||(row.detail!=null&&typeof row.detail!=='string')||seen.has(row.id)||ids.has(row.id)||(previous!==null&&key(row)>=previous))throw Error('日誌の取得結果が一致しません');
++        ids.add(row.id);previous=key(row);
++      }
++      const rows=page.slice(0,pageCount),dates=rows.map(r=>r.log_date).sort(),pageIds=new Set(rows.map(r=>r.id));
+@@ -7888,0 +7912 @@ function appendMemberDiary40(panel,team,athlete,role,session){
++      if(append&&!healthLoaded)throw Error('共有項目を再確認できませんでした');
+@@ -7890 +7914,5 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-      for(const entry of health){const values=fieldsByLog.get(entry.id)||{};values[entry.field]=entry.numeric_value;fieldsByLog.set(entry.id,values);}
++      for(const entry of health){
++        if(!pageIds.has(entry.id)||!['diary_condition','diary_fatigue','diary_sleep'].includes(entry.field)||entry.numeric_value==null||entry.numeric_value===''||!Number.isFinite(Number(entry.numeric_value)))continue;
++        const values=fieldsByLog.get(entry.id)||{};values[entry.field]=entry.numeric_value;fieldsByLog.set(entry.id,values);
++      }
++      const firstNew=history.children.length;
+@@ -7892,2 +7920,2 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-        const healthFields=fieldsByLog.get(row.id)||{};row.condition=healthFields.diary_condition;row.fatigue=healthFields.diary_fatigue;
+-        const item=document.createElement('article');item.className='family-diary-card-v1';
++        row.detail=row.detail??'';const healthFields=fieldsByLog.get(row.id)||{};row.condition=healthFields.diary_condition;row.fatigue=healthFields.diary_fatigue;
++        const item=document.createElement('article');item.className='family-diary-card-v1';item.tabIndex=-1;item.dataset.diaryHistoryId=row.id;
+@@ -7918 +7946 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-        if(role==='athlete'&&athlete.user_id===uid)appendFeedback040(item,team,athlete.id,row.id,current);
++        if(role==='athlete'&&athlete.user_id===uid)appendFeedback040(item,team,athlete.id,row.id,()=>current()&&item.isConnected&&!section.hidden);
+@@ -7921,0 +7950 @@ function appendMemberDiary40(panel,team,athlete,role,session){
++            if(!historyCurrent()||historyBusy||deleting||editOpen())return;
+@@ -7930 +7959 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-            cancel.onclick=()=>{item.append(remove);form.remove();edit.disabled=false;};
++            cancel.onclick=()=>{item.append(remove);form.remove();edit.disabled=false;syncHistoryActions();};
+@@ -7940 +7969 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-            const scores=diaryScores64(row,healthLoaded);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name,place?.[1]);const environment=diaryEnvironment036(venue,row.environment||{});const sessionFields=sessionFields039(row);form.className='diary-form036';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,category98.wrap,detail,feeling.label,distance.root,environment.root,scores.root,fields,hint,save,remove,cancel,feedback);item.append(form);
++            const scores=diaryScores64(row,healthLoaded);const distance=diaryDistance035(row.distance_km);const venue=diaryVenue035(team,row.location_id,row.team_locations?.name,place?.[1]);const environment=diaryEnvironment036(venue,row.environment||{});const sessionFields=sessionFields039(row);form.className='diary-form036 diary-history-edit-v1';save.classList.add('diary-save036');form.append(date,...sessionFields.nodes,category98.wrap,detail,feeling.label,distance.root,environment.root,scores.root,fields,hint,save,remove,cancel,feedback);item.append(form);syncHistoryActions();
+@@ -7955 +7984 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-              ev.preventDefault();if(!current()||save.disabled||!detail.value.trim())return;
++              ev.preventDefault();if(!current()||deleting||save.disabled||!detail.value.trim())return;
+@@ -7961 +7990 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-                if(current()){refreshLogs92();await Promise.all([load(),loadTotals(),loadGraph()]);}
++                if(current()){item.append(remove);form.remove();edit.disabled=false;syncHistoryActions();if(section.hidden)section.open=false;refreshLogs92();await Promise.all([load(),loadTotals(),loadGraph()]);}
+@@ -7966 +7995,2 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-          const remove=deleteLogButton92(team,athlete,row,valid,()=>Promise.all([load(),loadTotals(),loadGraph()]));
++          let ownDeleting=false;
++          const remove=deleteLogButton92(team,athlete,row,()=>historyCurrent()&&item.isConnected&&!historyBusy&&(!deleting||ownDeleting)&&(!editOpen()||!!item.querySelector('form.diary-history-edit-v1')),()=>{item.querySelector('form.diary-history-edit-v1')?.remove();syncHistoryActions();return Promise.all([load(),loadTotals(),loadGraph()]);},value=>{deleting=ownDeleting=value;syncHistoryActions();});
+@@ -7969 +7999 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-        history.append(item);
++        history.append(item);seen.add(row.id);
+@@ -7971,2 +8001,6 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-      status.textContent=rows.length?'最新30件まで表示':role==='parent'?'共有された日誌はありません。選手本人が許可した場合のみ表示されます。':'日誌はまだありません。';
+-    }catch{if(valid()){status.textContent='日誌を取得できませんでした。';retry.hidden=false;}}
++      cursor=rows.at(-1)||null;nextExpected=page.length>pageCount?key(page[pageCount]):null;
++      more.hidden=!nextExpected;retry.hidden=false;retry.textContent='日誌を再取得';
++      status.textContent=seen.size?seen.size+'件の練習日誌を表示'+(nextExpected?'（以前の記録があります）':'（すべて表示）')+(healthLoaded?'':'。一部の共有項目を取得できませんでした。'):role==='parent'?'共有された日誌はありません。選手本人が許可した場合のみ表示されます。':'日誌はまだありません。';
++      if(append){history.inert=false;history.children[firstNew]?.focus();}
++    }catch(e){if(valid()){resetHistory();status.textContent=e?.isAccessError?'日誌を表示できません。共有設定や所属をご確認ください。':'日誌を取得できませんでした。再取得してください。';retry.hidden=false;}}
++    finally{if(generation===historyGeneration){historyBusy=false;history.inert=false;syncHistoryActions();}}
+@@ -7974 +8008,2 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-  retry.onclick=load;
++  retry.onclick=()=>load();
++  more.onclick=()=>load(true);
+@@ -8030,0 +8066 @@ function appendMemberDiary40(panel,team,athlete,role,session){
++  const historyGuide=scheduleElement037('p',role==='athlete'?'新しい日誌から30件ずつ表示します。編集を保存または取消してから、一覧を更新できます。':'新しい日誌から30件ずつ表示します。');
+@@ -8036 +8072 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-  section.append(summary,past,status,retry,history,statsPanel);panel.append(section);
++  section.append(summary,past,historyGuide,status,retry,history,more,statsPanel);panel.append(section);
+@@ -8039 +8075 @@ function appendMemberDiary40(panel,team,athlete,role,session){
+-      viewGeneration++;
++      viewGeneration++;historyGeneration++;historyBusy=false;history.inert=false;resetHistory();syncHistoryActions();
+@@ -8048,0 +8085,5 @@ function appendMemberDiary40(panel,team,athlete,role,session){
++  if(role!=='parent'){
++    const pause=()=>{viewGeneration++;historyGeneration++;historyBusy=false;history.inert=false;if(!editOpen())resetHistory();syncHistoryActions();};
++    clearParentView035.set(section,()=>{pause();if(!editOpen())section.open=false;});
++    section.addEventListener('toggle',()=>{if(!section.open)pause();});
++  }

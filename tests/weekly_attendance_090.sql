@@ -13,7 +13,14 @@ begin
   raise exception 'empty schedule accepted';
  exception when check_violation then null; end;
  insert into practice_week_090(team_id,athlete_id,course,days) values(t,a,'free',127);
- insert into practice_absence_090(team_id,athlete_id,practice_date,reason) values(t,a,current_date+7,'fixture');
+ -- Verify the actual JST date restriction without changing policy or clock.
+ begin
+  insert into practice_absence_090(team_id,athlete_id,practice_date,reason)
+  values(t,a,(now() at time zone 'Asia/Tokyo')::date-1,'past fixture');
+  raise exception 'past notice accepted';
+ exception when insufficient_privilege then null; end;
+ insert into practice_absence_090(team_id,athlete_id,practice_date,reason)
+ values(t,a,(now() at time zone 'Asia/Tokyo')::date+7,'fixture');
 end $$;
 set local request.jwt.claim.sub='10000000-0000-0000-0000-000000000005';
 do $$begin

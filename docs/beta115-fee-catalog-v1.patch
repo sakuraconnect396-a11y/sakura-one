@@ -1,0 +1,148 @@
+diff --git a/dist/coach-fee-enrollment-v1.mjs b/dist/coach-fee-enrollment-v1.mjs
+index 78b7647..a8465c6 100644
+--- a/dist/coach-fee-enrollment-v1.mjs
++++ b/dist/coach-fee-enrollment-v1.mjs
+@@ -109 +109 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
+-   setPriceResult(item);priceStatus.textContent='月額を変更しました。発行済みの月謝は変わりません。兄弟割の設定は開き直してください。';
++   setPriceResult(item);priceStatus.textContent='月額を変更しました。発行済みの月謝は変わりません。兄弟割のコース一覧も更新します。';
+@@ -127 +127 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
+-   priceStatus.textContent=item?.monthly_fee===attempt.newAmount?'指定した月額が登録されていることを確認しました。兄弟割の設定は開き直してください。':
++   priceStatus.textContent=item?.monthly_fee===attempt.newAmount?'指定した月額が登録されていることを確認しました。兄弟割のコース一覧も更新します。':
+@@ -189 +189 @@ export function mountCoachFeeEnrollment(root,{api,active,onChanged=()=>{}}){
+-  syncCourses();if(!priceAttempt)syncPriceCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割にも使う場合は、設定を開き直してください。';readStatus.textContent='';
++  syncCourses();if(!priceAttempt)syncPriceCourses();createStatus.textContent='「'+item.name+'」を追加しました。兄弟割のコース一覧も更新します。';readStatus.textContent='';
+diff --git a/dist/coach-sibling-fees-v1.mjs b/dist/coach-sibling-fees-v1.mjs
+index 729f8f8..ac877a1 100644
+--- a/dist/coach-sibling-fees-v1.mjs
++++ b/dist/coach-sibling-fees-v1.mjs
+@@ -35 +35 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+- let generation=0;
++ let generation=0,refreshCurrent=null,pendingCatalogRefresh=false;
+@@ -36,0 +37 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
++ const refreshCatalog=()=>{if(!active())return;pendingCatalogRefresh=true;refreshCurrent?.();};
+@@ -39 +40 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-  const n=++generation;root.replaceChildren();alert(root,'兄弟割の設定を読み込んでいます…');
++  const n=++generation;refreshCurrent=null;root.replaceChildren();alert(root,'兄弟割の設定を読み込んでいます…');
+@@ -44,0 +46 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
++   if(pendingCatalogRefresh)refreshCurrent?.();
+@@ -64,4 +66,7 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-  const courseMap=new Map(courses.filter(c=>c?.id).map(c=>[c.id,c]));
+-  const athleteMap=new Map(athletes.filter(a=>a?.id).map(a=>[a.id,a]));
+-  const athleteNames=new Map();
+-  for(const a of athleteMap.values())athleteNames.set(a.name,(athleteNames.get(a.name)||0)+1);
++  const courseMap=new Map(),athleteMap=new Map(),athleteNames=new Map();
++  function updateMaps(nextCourses,nextAthletes){
++   courseMap.clear();athleteMap.clear();athleteNames.clear();
++   for(const c of nextCourses)if(c?.id)courseMap.set(c.id,c);
++   for(const a of nextAthletes)if(a?.id){athleteMap.set(a.id,a);athleteNames.set(a.name,(athleteNames.get(a.name)||0)+1);}
++  }
++  updateMaps(courses,athletes);
+@@ -73,4 +78,8 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-   el(select,'option',map===courseMap?'月謝コースを選択':'選手を選択').value='';
+-   for(const entry of map.values())if(listed(entry)||entry.id===value)el(select,'option',format(entry)).value=entry.id;
+-   if(value&&!map.has(value))el(select,'option','現在は選べない登録（削除してください）').value=value;
+-   select.value=value||'';if(select.options.length===1)select.disabled=true;return select;
++   select.refreshSiblingChoice=(next=select.value)=>{
++    select.replaceChildren();
++    el(select,'option',map===courseMap?'月謝コースを選択':'選手を選択').value='';
++    for(const entry of map.values())if(listed(entry)||entry.id===next)el(select,'option',format(entry)).value=entry.id;
++    if(next&&!map.has(next))el(select,'option','現在は選べない登録（削除してください）').value=next;
++    select.value=next||'';select.disabled=select.options.length===1;
++   };
++   select.refreshSiblingChoice(value);return select;
+@@ -82,8 +91,5 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-   const available=isRule?courses.some(c=>c.active===true):athletes.filter(a=>a.status==='active').length>=2;
+-   if(!available){
+-    el(group,'p',isRule?'有効な月謝コースがありません。週1回・フリーなどの月謝コースを先に登録すると、兄弟割を設定できます。':'在籍選手が2人以上登録されると、きょうだいを設定できます。');
+-    if(isRule){
+-     if(openCourseSettings)button(group,'月謝コースの設定へ',openCourseSettings);
+-     else el(group,'p','現在のβ版ではコース登録機能の接続待ちです。登録済みの月謝・兄弟割は変更されません。');
+-     button(group,'コース一覧を読み直す（未保存の変更は破棄）',()=>load(true));
+-    }
++   const guide=el(group,'div');
++   el(guide,'p',isRule?'有効な月謝コースがありません。週1回・フリーなどの月謝コースを先に登録すると、兄弟割を設定できます。':'在籍選手が2人以上登録されると、きょうだいを設定できます。');
++   if(isRule){
++    if(openCourseSettings)button(guide,'月謝コースの設定へ',openCourseSettings);
++    else el(guide,'p','月謝コースを先に登録してください。登録済みの月謝・兄弟割は変更されません。');
+@@ -92 +98,6 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-   add.disabled=!available;add.hidden=!available;
++   function refresh(){
++    const available=isRule?[...courseMap.values()].some(c=>c.active===true):[...athleteMap.values()].filter(a=>a.status==='active').length>=2;
++    guide.hidden=available;add.disabled=!available;add.hidden=!available;
++    for(const [row,entry] of itemsByRow){entry.one.refreshSiblingChoice();entry.two.refreshSiblingChoice();row.updateSiblingTotal?.();}
++   }
++   refresh();
+@@ -127 +138 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-   return {values:()=>[...itemsByRow.values()]};
++   return {values:()=>[...itemsByRow.values()],refresh};
+@@ -135,0 +147,31 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
++  const catalogStatus=alert(root,'');
++  const catalogRecovery=el(root,'div');
++  const refreshButton=button(root,'コース・選手一覧を更新',refreshCatalog);
++  form.before(refreshButton,catalogStatus,catalogRecovery);
++  let refreshing=false,stale=false;
++  function syncCatalogState(){submit.disabled=stale||refreshing;refreshButton.disabled=refreshing||fields.disabled;}
++  refreshCurrent=async()=>{
++   if(!current(n))return;
++   stale=true;syncCatalogState();
++   if(fields.disabled){catalogStatus.textContent='保存結果を確認してから、コース・選手一覧を更新してください。';return;}
++   if(refreshing)return;
++   refreshing=true;pendingCatalogRefresh=false;syncCatalogState();catalogRecovery.replaceChildren();
++   catalogStatus.textContent='コース・選手一覧を確認中…（入力は保持します）';
++   try{
++    const data=await api.load();
++    if(!current(n))return;
++    if(!validState(data?.state)||!Array.isArray(data.courses)||!Array.isArray(data.athletes))throw Error();
++    if(data.state.revision!==state.revision||normalized(data.state)!==normalized(state)){
++     catalogStatus.textContent='別の兄弟割設定が保存されています。入力を確認してから、最新の設定を読み直してください。';
++     button(catalogRecovery,'未保存の入力を破棄して最新の設定を読み直す',()=>load(true));return;
++    }
++    updateMaps(data.courses,data.athletes);rules.refresh();pairs.refresh();stale=false;
++    catalogStatus.textContent='コース・選手一覧を更新しました。入力中の変更は保持しています。';
++   }catch(e){
++    if(!current(n))return;
++    if(e?.isAccessError){refreshCurrent=null;root.replaceChildren();alert(root,'現在は兄弟割の設定を確認できません。権限をご確認ください。');return;}
++    catalogStatus.textContent='一覧を更新できませんでした。入力は保持しています。もう一度更新してください。';
++   }finally{
++    if(current(n)){refreshing=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();}
++   }
++  };
+@@ -157 +199 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-   if(fields.disabled||!current(n))return;
++   if(fields.disabled||stale||refreshing||!current(n))return;
+@@ -162 +204 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-   onSaved();fields.disabled=true;message.textContent='保存しています…';message.focus();
++   onSaved();fields.disabled=true;syncCatalogState();message.textContent='保存しています…';message.focus();
+@@ -167 +209 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-    state=saved;onSaved();fields.disabled=false;message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
++    state=saved;onSaved();fields.disabled=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();message.textContent='兄弟割の設定を保存しました。発行済みの月謝は変わりません。';
+@@ -189 +231 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-       state=latest;onSaved();fields.disabled=false;recover.replaceChildren();
++       state=latest;onSaved();fields.disabled=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();recover.replaceChildren();
+@@ -193 +235 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+-       fields.disabled=false;recover.replaceChildren();
++       fields.disabled=false;syncCatalogState();if(pendingCatalogRefresh)refreshCurrent?.();recover.replaceChildren();
+@@ -208 +250,2 @@ export function mountCoachSiblingFees(root,{api,active,teamLabel,onSaved=()=>{},
+- return load();
++ const loaded=load();
++ return {loaded,refreshCatalog};
+diff --git a/dist/index.html b/dist/index.html
+index 42f920c..4c27b1d 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -767 +767 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+-</main><footer>SAKURA ONE · β版 0.52（更新114）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新115）</footer>
+@@ -5623 +5623 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
+-   mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
++   const siblingEditor=mountCoachSiblingFees(root,{active,teamLabel:$('team21').selectedOptions[0]?.textContent||'選択中のチーム',
+@@ -5648 +5648 @@ $('coachSiblingFeeV1').ontoggle=async()=>{
+-      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:clear});
++      api:coachFeeEnrollmentApi({rpc,team,list:scheduleRows037,active:setupActive}),onChanged:()=>{clear();siblingEditor.refreshCatalog();}});
+diff --git a/dist/sw.js b/dist/sw.js
+index 6a607e1..5bb0107 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -2 +2 @@
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui114", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui115", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";

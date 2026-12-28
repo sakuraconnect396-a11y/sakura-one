@@ -232,13 +232,6 @@ begin
    and i.used_at is null and i.revoked_at is null and i.expires_at>action_time;
  get diagnostics invite_count = row_count;
 
- delete from public.parent_links l
- where l.team_id=p_team and l.athlete_id=p_athlete;
- get diagnostics linked_count = row_count;
- if linked_count is distinct from (impact->>'guardian_links')::integer
-    or invite_count is distinct from (impact->>'pending_invites')::integer then
-  raise exception 'Exit impact changed; review again' using errcode='40001';
- end if;
 
  -- Vet the original account even for withdrawals. Later corrections must
  -- not infer an account from a mutable roster field or historical raw data.
@@ -263,6 +256,20 @@ begin
  if representative is not null and beneficiary is distinct from saved_account then
   raise exception 'Exit account changed; review again' using errcode='40001';
  end if;
+ -- The reviewed terminal status must be set BEFORE unlinking guardians.
+ -- If historical consent is installed, its status trigger can freeze the
+ -- exact current consenting athlete/guardians while the roster lock and
+ -- original receipt are still held. If it is absent, the same transaction
+ -- simply removes the target's links as before. Any failed unlink/count
+ -- check rolls back status, receipt, invites and any frozen permission.
+ delete from public.parent_links l
+ where l.team_id=p_team and l.athlete_id=p_athlete;
+ get diagnostics linked_count = row_count;
+ if linked_count is distinct from (impact->>'guardian_links')::integer
+    or invite_count is distinct from (impact->>'pending_invites')::integer then
+  raise exception 'Exit impact changed; review again' using errcode='40001';
+ end if;
+
  -- Preserve the original award record, even if a later decision revokes
  -- its effect. The effective check uses the latest recorded decision.
  if p_status='graduated' and vetted_beneficiary is not null then

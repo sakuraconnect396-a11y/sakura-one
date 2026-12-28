@@ -1,0 +1,34 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; object-src 'none'"><title>SAKURA ONE｜通い方・対象区分の共有</title>
+<style>
+*{box-sizing:border-box}body{font:1rem/1.5 system-ui;margin:0;background:#fff4f8;color:#241b20}main{max-width:36rem;margin:auto;padding:1rem}h1{font-size:1.45rem;color:#8a1650}fieldset,section{border:1px solid #ead7e0;border-radius:12px;padding:12px;margin:12px 0;min-width:0;background:white}label{display:block;margin:.65rem 0}label select,button{font:inherit;min-height:44px;padding:8px;border:1px solid #9c6487;border-radius:8px;max-width:100%}label select{display:block;width:100%}button{background:white;color:#8a1650}button[aria-pressed=true],button.primary{background:#99134f;color:white;font-weight:bold}fieldset label{display:inline-flex;gap:6px;align-items:center;margin:4px;min-height:44px}input{width:18px;height:18px}fieldset{display:flex;flex-wrap:wrap;gap:6px}p{overflow-wrap:anywhere}button:disabled{opacity:.5}
+</style></head><body><main><header><b>SAKURA ONE</b><h1>通い方・対象区分の共有</h1><p>架空の選手・保護者のデモです。実際の契約や月謝は変更されません。</p></header>
+<div role="group" aria-label="表示する画面"><button id="athlete" aria-pressed="true">選手画面</button> <button id="parent" aria-pressed="false">保護者画面</button></div>
+<section id="view"></section></main>
+<script type="module">
+const state={a:{name:'見本選手 A',course:'weekly',age:'elementary',days:4},b:{name:'見本選手 B',course:'free',age:'secondary_plus',days:36}};
+const el=(tag,txt)=>{const x=document.createElement(tag);if(txt)x.textContent=txt;return x;};
+const field=(label,choices,val)=>{const wrap=el('label',label),input=el('select');for(const [v,t] of choices)input.add(new Option(t,v));input.value=val;wrap.append(input);return {wrap,input};};
+const ageNames={elementary:'小学生',secondary_plus:'中学生以上'},courseNames={weekly:'週1',free:'フリーコース'};
+let role='athlete',child='a';const root=document.querySelector('#view');
+function render(message=''){
+ root.replaceChildren();const row=state[child];
+ if(role==='parent'){
+  const picker=field('表示するお子さん',Object.entries(state).map(([id,item])=>[id,item.name]),child);
+  picker.input.onchange=()=>{child=picker.input.value;render();};root.append(picker.wrap);
+ }
+ root.append(el('h2',role==='athlete'?'自分の通い方':'お子さんの通い方'),el('p',row.name+' ／ '+courseNames[row.course]+'・'+ageNames[row.age]));
+ const course=field('通い方（必須）',Object.entries(courseNames),row.course),age=field('対象区分',Object.entries(ageNames),row.age);
+ const days=el('fieldset'),save=el('button','曜日を保存');save.className='primary';save.type='button';
+ const status=el('p',message);status.setAttribute('role','status');
+ const drawDays=()=>{days.replaceChildren(el('legend',course.input.value==='weekly'?'通う曜日を1つ選択':'通う曜日を選択（複数可）'));
+  for(const i of [1,2,3,4,5,6,0]){const label=el('label'),input=el('input');input.type=course.input.value==='weekly'?'radio':'checkbox';input.name='weekday';input.value=1<<i;input.checked=course.input.value===row.course&&Boolean(row.days&(1<<i));label.append(input,el('span',['日','月','火','水','木','金','土'][i]+'曜'));days.append(label);}
+ };
+ course.input.onchange=drawDays;drawDays();
+ save.onclick=()=>{const mask=[...days.querySelectorAll(':checked')].reduce((m,b)=>m|+b.value,0);if(!mask){status.textContent='通う曜日を選択してください。';return;}Object.assign(row,{course:course.input.value,age:age.input.value,days:mask});render('保存しました。もう一方の画面にも反映されます。');};
+ root.append(course.wrap,age.wrap,days,save,status,el('p','通い方・対象区分は選手本人と紐付け済み保護者で共有します。月謝の請求・契約はコーチが管理します。'));
+ if(role==='parent'){
+  const billing=el('section');billing.append(el('h3','発行済み月謝（見本）'),el('p',child==='a'?'10,000円（12月分）':'20,000円（12月分）'),el('p','既に発行済みの金額は通い方の変更では変わりません。'));root.append(billing);
+ }
+}
+for(const name of ['athlete','parent'])document.getElementById(name).onclick=()=>{role=name;if(role==='athlete')child='a';for(const id of ['athlete','parent'])document.getElementById(id).setAttribute('aria-pressed',String(id===role));render();};render();
+</script></body></html>

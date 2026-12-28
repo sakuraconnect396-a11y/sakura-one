@@ -29,8 +29,8 @@ summary{padding:.5rem}
 <script>
 const root=document.getElementById('contact');
 const example=i=>({
-  id:'fixture-chat-'+i,role:'coach',label:'架空の担当コーチ',revision:1,
-  body:i===0?'今週の集合はいつもの入口です（架空）。':i===30?'前回の集合場所のご案内（架空）。':'過去の練習連絡 '+i+'（架空）',
+  id:'fixture-chat-'+i,role:'coach',label:'架空の担当コーチ',mine:false,revision:1,
+  body:i===0?'今週の集合はいつもの入口です（架空）。':i===30?'前回の集合場所のご案内（架空）。'+('長い架空の連絡。'.repeat(20)):'過去の練習連絡 '+i+'（架空）',
   sentAt:new Date(Date.UTC(2026,11,19-i,16,30)).toISOString()
 });
 let fail=false;
@@ -42,6 +42,7 @@ const contact=createTeamNotes052(root,async(path,options)=>{
     if(fail){fail=false;document.getElementById('fixtureStatus').textContent='';throw Error('Fixture offline');}
     return {read_only:true,messages:JSON.parse(options.body).p_before?[example(30)]:Array.from({length:31},(_,i)=>example(i))};
   }
+  if(path.startsWith('/rest/v1/team_notes_052?')&&new URL(path,'https://fixture.invalid').searchParams.get('select')==='audience')throw {code:'42703'};
   if(path.startsWith('/rest/v1/team_notes_052?')||path==='/rest/v1/rpc/team_poll_list_052')return [];
   throw Error('No writes in this preview');
 });

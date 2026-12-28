@@ -1,0 +1,37 @@
+const {PGlite} = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite');
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const db=new PGlite();
+const t='00000000-0000-0000-0000-000000000001',other='00000000-0000-0000-0000-000000000002';
+const coach='00000000-0000-0000-0000-000000000011',parent='00000000-0000-0000-0000-000000000012',outsider='00000000-0000-0000-0000-000000000013';
+const site='00000000-0000-0000-0000-000000000101',second='00000000-0000-0000-0000-000000000102',foreign='00000000-0000-0000-0000-000000000103';
+const a='00000000-0000-0000-0000-000000000201',b='00000000-0000-0000-0000-000000000202',c='00000000-0000-0000-0000-000000000203',d='00000000-0000-0000-0000-000000000204',e='00000000-0000-0000-0000-000000000205',f='00000000-0000-0000-0000-000000000206';
+await db.exec(`create role anon;create role authenticated; create schema auth;grant usage on schema auth to authenticated,anon;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table public.team_members(team_id uuid,user_id uuid,role text); create function public.is_team_coach(t uuid) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.team_members where team_id=t and user_id=auth.uid() and role='coach')$$;
+insert into public.team_members values ('${t}','${coach}','coach'),('${t}','${parent}','parent'),('${other}','${outsider}','coach');
+create table public.team_locations(id uuid,team_id uuid,is_active boolean,practice_days integer);insert into public.team_locations values('${site}','${t}',true,8),('${second}','${t}',true,8),('${foreign}','${other}',true,8);
+create table public.athletes(id uuid,team_id uuid,status text);insert into public.athletes values('${a}','${t}','active'),('${b}','${t}','active'),('${c}','${t}','active'),('${d}','${t}','paused'),('${e}','${t}','active'),('${f}','${other}','active');
+create table public.athlete_locations(team_id uuid,athlete_id uuid,location_id uuid);insert into public.athlete_locations values('${t}','${a}','${site}'),('${t}','${a}','${site}'),('${t}','${b}','${site}'),('${t}','${c}','${site}'),('${t}','${d}','${site}'),('${t}','${e}','${site}'),('${t}','${e}','${second}'),('${other}','${f}','${foreign}');
+create table public.practice_week_090(team_id uuid,athlete_id uuid,days integer);insert into public.practice_week_090 values('${t}','${a}',8),('${t}','${d}',8),('${t}','${e}',8),('${other}','${f}',8);
+create table public.practice_absence_090(team_id uuid,athlete_id uuid,practice_date date);
+create table public.team_events(team_id uuid,calendar_closure boolean,cancelled boolean,calendar_location_id uuid,event_date date,end_date date);
+-- Coach has no direct table SELECT; private function may aggregate only after authenticating role.
+revoke all on all tables in schema public from public, anon, authenticated;
+`);
+await db.exec(await readFile(new URL('../drafts/coach_regular_practice_counts_v1.sql',import.meta.url),'utf8'));
+const query=(team=t)=>db.query('select public.coach_regular_practice_counts_v1($1,$2) as result',[team,'2026-12-23']);
+async function role(name,uid){await db.exec(`reset role;set role ${name};set request.jwt.claim.sub='${uid}'`)}
+await role('authenticated',coach);
+let rows=(await query()).rows[0].result, r=rows.find(x=>x.site_id===site&&x.practice_date==='2026-12-23');
+assert.deepEqual(r,{site_id:site,practice_date:'2026-12-23',attending_count:1,absent_count:0,ambiguous_count:1});
+assert.equal(rows.find(x=>x.site_id===second&&x.practice_date==='2026-12-23').attending_count,0);
+assert(!rows.some(x=>x.site_id===foreign));assert(!rows.some(x=>x.practice_date==='2026-12-24'));assert.equal(rows.length,10);
+await assert.rejects(()=>query(other),/Access denied/);await assert.rejects(()=>db.query('select * from practice_week_090'),/permission denied/);
+await role('authenticated',parent);await assert.rejects(()=>query(),/Access denied/);
+await role('authenticated',outsider);await assert.rejects(()=>query(),/Access denied/);
+await role('anon',coach);await assert.rejects(()=>query(),/permission denied/);
+await db.exec(`reset role;insert into public.practice_absence_090 values('${t}','${a}','2026-12-23');insert into public.team_events values('${t}',true,false,'${site}','2026-12-30',null)`);
+await role('authenticated',coach);rows=(await query()).rows[0].result;r=rows.find(x=>x.site_id===site&&x.practice_date==='2026-12-23');assert.equal(r.attending_count,0);assert.equal(r.absent_count,1);assert(!rows.some(x=>x.site_id===site&&x.practice_date==='2026-12-30'));
+await db.exec(`reset role;delete from public.team_members where team_id='${t}' and user_id='${coach}'`);await role('authenticated',coach);await assert.rejects(()=>query(),/Access denied/);
+console.log('PASS: one configured Wednesday athlete; missing days, paused and duplicate links excluded; multi-site ambiguity; absence and closure; coach only, unrelated team/parent/anon/revocation denied; no direct plan-grant');await db.close();

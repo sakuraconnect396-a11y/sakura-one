@@ -1,0 +1,2 @@
+# β99 月謝統合候補（隔離環境のみ）
+以前のβ75限定月謝パッチは不変。scripts/prepare_beta99_fee_integration_v1.py は実β99 index hash abc3caf6f959f7d324e5e14d58cf0c9aa3410e02f6f03b81dc2895e7e528fe11 の場合のみ差分適用し、結果 41fc78c204742ab4b0c025b9e41f67caf7ac7efc32287f3a38e523cc1f824b62 を検証。他ファイル不変。実DB未適用、実請求・コース登録なし。

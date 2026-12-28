@@ -21,25 +21,87 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
  const roleFor=id=>['coach','athlete','parent'].find(role=>membership().some(x=>x.teams.id===id&&x.role===role));
  for(const m of membership())if(!Array.from(teams.options).some(opt=>opt.value===m.teams.id))
   teams.add(option(m.teams.id,m.teams.name));
- root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p',intro),teams,frame);
+ const teamLabel=el('label','チーム');teamLabel.append(teams);
+ root.replaceChildren(el('h3','新しい連絡（検証用）'),el('p',intro),teamLabel,frame);
  let generation=0;
  const rpc=(name,payload)=>request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(payload)});
- function open(){
+ function open(notice=""){
   const g=++generation,team=teams.value,role=roleFor(team);
   const current=()=>g===generation&&root.isConnected&&getSession()===session&&teams.value===team&&role===roleFor(team);
   frame.replaceChildren();if(!session||!role){frame.append('利用できる所属がありません。');return;}
-  const refresh=button('新しい連絡を更新'),older=button('以前の連絡を表示'),inbox=el('div'),status=live();
+  const refresh=button('新しい連絡を更新'),older=button('以前の連絡を表示'),inbox=el('div'),status=live(),pendingPanel=el('section'),noticeLine=live();
+  noticeLine.textContent=typeof notice==='string'?notice:'';
+  frame.append(noticeLine,pendingPanel);
+  const currentPending=()=>[...pending.entries()].find(([,entry])=>entry.team===team);
+  const blocked=()=>Boolean(currentPending());
+  const controlsListeners=new Set(),inboxControls=new Set();
+  const notifyControls=()=>{for(const f of [...controlsListeners,...inboxControls])f();};
+  function clearAttempt(key,attempt){if(pending.get(key)===attempt){pending.delete(key);notifyControls();showPending();}}
+  function beginAttempt(key,name,args,description){
+   if(blocked())return null;
+   const attempt={id:crypto.randomUUID(),team,name,args:null,saving:true,description};
+   attempt.args=Object.freeze({...args,p_id:attempt.id});
+   pending.set(key,attempt);notifyControls();showPending();return attempt;
+  }
+  function settleAttempt(key,attempt){
+   if(pending.get(key)===attempt){attempt.saving=false;notifyControls();showPending();}
+  }
+  function showPending(){
+   if(!current())return;
+   pendingPanel.replaceChildren();const entry=currentPending();
+   if(!entry)return;
+   const [key,attempt]=entry;
+   if(attempt.saving){pendingPanel.append(el('p','送信処理中です。'));return;}
+   const feedback=live(),check=button('送信結果を確認する'),retry=button('同じ内容・宛先で再試行する');
+   retry.hidden=true;
+   const savedBody=el('p',attempt.args.p_body);savedBody.style.whiteSpace='pre-wrap';savedBody.style.overflowWrap='anywhere';
+   pendingPanel.append(el('p','前回の送信結果が未確認です。新しく送信する前に確認してください。'),el('strong',attempt.description),savedBody,check,retry,feedback);
+   const alive=()=>current()&&pending.get(key)===attempt&&check.isConnected;
+   check.onclick=async()=>{
+    if(!alive()||check.disabled)return;check.disabled=true;retry.hidden=true;feedback.textContent='送信履歴を確認中…';
+    try{
+     const confirmed=await rpc('get_chat_dispatch_receipt_v1',{p_team:team,p_id:attempt.id});
+     if(!alive())return;
+     if(confirmed===true){pending.delete(key);open('送信済みと確認できました。もう一度送る必要はありません。');return;}
+     if(confirmed!==false)throw Error('Invalid receipt');
+     feedback.textContent='送信済みの記録を確認できませんでした。時間を置いて確認するか、同じ内容と宛先で再試行できます。自動では再送しません。';
+     retry.hidden=false;
+    }catch{if(alive())feedback.textContent='送信結果を確認できません。通信や所属権限を確認してください。';}
+    finally{if(alive())check.disabled=false;}
+   };
+   retry.onclick=async()=>{
+    if(!alive()||retry.hidden||retry.disabled||check.disabled)return;
+    retry.disabled=check.disabled=true;attempt.saving=true;feedback.textContent='同じ内容・宛先で再試行中…';
+    try{
+     const sent=await rpc(attempt.name,attempt.args);
+     if(sent===true){if(pending.get(key)===attempt)pending.delete(key);if(current())open('送信済みと確認できました。');return;}
+     if(alive())feedback.textContent='送信結果を確認できませんでした。再度、送信履歴を確認してください。';
+    }catch(err){if(alive()){
+     if(err?.code==='40001'){pending.delete(key);open('宛先が変わりました。送信先を選び直してください。');return;}
+     feedback.textContent='送信結果を確認できませんでした。再度、送信履歴を確認してください。';
+    }}finally{if(pending.get(key)===attempt)attempt.saving=false;if(alive()){retry.hidden=true;retry.disabled=check.disabled=false;}}
+   };
+  }
+  showPending();
   older.hidden=true;
   const displayed=new Set();
-  let cursor=null,feed=0;
+  let cursor=null,lookahead=null,feed=0;
+  const timeKey=v=>{const ms=Date.parse(v),digits=/\.(\d{1,6})(?:Z|[+-]\d{2}:?\d{2})$/i.exec(v)?.[1]??'';return ms*1000+Number(digits.padEnd(6,'0').slice(3));};
+  const before=(a,b)=>timeKey(a.created_at)>timeKey(b.created_at)||(timeKey(a.created_at)===timeKey(b.created_at)&&a.id>b.id);
   async function loadInbox(append=false){
    const turn=++feed,tail=append?cursor:null,visible=()=>current()&&turn===feed;
    refresh.disabled=older.disabled=true;status.textContent='取得中…';
-   if(!append){inbox.replaceChildren();displayed.clear();cursor=null;older.hidden=true;}
+   if(!append){inbox.replaceChildren();inboxControls.clear();displayed.clear();cursor=null;lookahead=null;older.hidden=true;}
    try{
     const rows=await rpc('list_chat_dispatch_v1',{p_team:team,p_before:tail?.created_at??null,p_cursor:tail?.id??null});
     if(!visible())return;
-    if(!Array.isArray(rows)||rows.length>31||rows.some(row=>!uuid.test(row?.id)||typeof row.body!=='string'||!Number.isFinite(Date.parse(row.created_at))))throw Error('Invalid messages');
+    if(!Array.isArray(rows)||rows.length>31||rows.some(row=>!uuid.test(row?.id)||typeof row.body!=='string'||!Number.isFinite(Date.parse(row.created_at))
+      ||(!Object.hasOwn(scopesV1,row.scope)&&!['coach_reply','group_reply'].includes(row.scope))
+      ||!['coach','athlete','parent'].includes(row.author_role)||typeof row.mine!=='boolean'
+      ||(row.team_id!=null&&row.team_id!==team)||displayed.has(row.id)))throw Error('Invalid messages');
+    if(new Set(rows.map(r=>r.id)).size!==rows.length||rows.some((r,i)=>i>0&&!before(rows[i-1],r))
+      ||(append&&(!rows.length||!lookahead||rows[0].id!==lookahead.id||rows[0].created_at!==lookahead.created_at||!before(tail,rows[0]))))throw Error('Invalid history continuation');
+    lookahead=rows[30]??null;
     const visibleRows=rows.slice(0,30);
     for(const row of visibleRows){
      if(displayed.has(row.id))continue;
@@ -48,27 +110,27 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
      const text=el('p',row.body);text.style.whiteSpace='pre-wrap';text.style.overflowWrap='anywhere';
      card.append(el('h4',kind+(row.target_label?' ／ '+row.target_label:'')),el('p',(row.mine?'自分':row.author_label??({coach:'コーチ',athlete:'選手',parent:'保護者'})[row.author_role]??'送信者')+' ／ '+timestamp.format(new Date(row.created_at))),
       text);
-     if(row.mine)for(const [key,value] of pending)if(value.id===row.id)pending.delete(key);
+
      if(role!=='coach'&&row.can_reply===true&&!row.mine&&row.author_role==='coach'&&!row.reply_to){
       const details=el('details'),summary=el('summary','送信元コーチに個別返信');
       const form=el('form'),entry=el('textarea'),submit=el('button','コーチだけに返信する'),feedback=live();
       form.addEventListener('submit',async e=>{
        e.preventDefault();const body=entry.value.trim(),activeCard=()=>current()&&card.isConnected;
-       if(!activeCard()||!bodyValid(body)||submit.disabled)return;
+       if(!activeCard()||!bodyValid(body)||submit.disabled||blocked())return;
        const key=JSON.stringify([team,'reply',row.id,body]);
-       const attempt=pending.get(key)??{id:crypto.randomUUID()};
-       pending.set(key,attempt);entry.disabled=submit.disabled=true;feedback.textContent='送信中…';
+       const attempt=beginAttempt(key,'reply_chat_dispatch_v1',{p_team:team,p_to:row.id,p_body:body},'送信元コーチへの個別返信');if(!attempt)return;
+       entry.disabled=submit.disabled=true;feedback.textContent='送信中…';
        try{
         const result=await rpc('reply_chat_dispatch_v1',{p_team:team,p_to:row.id,p_id:attempt.id,p_body:body});
-        if(result===true)pending.delete(key);
+        if(result===true)clearAttempt(key,attempt);
         if(!activeCard())return;
         if(result!==true)throw Error('Unconfirmed reply');
         entry.value='';feedback.textContent='コーチだけに返信しました。';
-       }catch{if(activeCard())feedback.textContent='返信結果を確認できません。内容を変えずに再試行できます。';}
-       finally{if(activeCard())entry.disabled=submit.disabled=false;}
+       }catch{if(activeCard())feedback.textContent='返信結果を確認できません。上の「送信結果を確認する」から確認してください。';}
+       finally{settleAttempt(key,attempt);if(activeCard()){entry.disabled=false;submit.disabled=blocked();}}
       });
       entry.required=true;entry.maxLength=2000;entry.setAttribute('aria-label','コーチへの個別返信');submit.type='submit';
-      form.append(entry,submit,feedback);details.append(summary,form);card.append(details);
+      form.append(entry,submit,feedback);details.append(summary,form);card.append(details);inboxControls.add(()=>{if(card.isConnected)submit.disabled=blocked();});submit.disabled=blocked();
      }
      if(row.can_group_reply===true&&groupScope(row.scope)&&!row.reply_to){
       const details=el('details'),summary=el('summary','このグループに返信'),form=el('form');
@@ -76,9 +138,9 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
       const args={p_team:team,p_to:row.id};
       const alive=()=>current()&&card.isConnected&&details.open;
       let audience=null,busy=false,revision=0;
-      const controls=()=>{entry.disabled=verify.disabled=busy;send.disabled=busy||!audience||!bodyValid(entry.value.trim());};
+      const controls=()=>{entry.disabled=verify.disabled=busy;send.disabled=busy||blocked()||!audience||!bodyValid(entry.value.trim());};
       entry.required=true;entry.maxLength=2000;entry.setAttribute('aria-label','グループへの返信');
-      send.type='submit';controls();entry.oninput=controls;
+      send.type='submit';inboxControls.add(()=>{if(card.isConnected)controls();});controls();entry.oninput=controls;
       details.ontoggle=()=>{if(!details.open){revision++;audience=null;feedback.textContent='';controls();}};
       verify.onclick=async()=>{
        if(!alive()||busy)return;
@@ -95,22 +157,22 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
       form.onsubmit=async e=>{
        e.preventDefault();
        if(!alive()||send.disabled)return;
-       const body=entry.value.trim(),key=JSON.stringify([team,'group',row.id,body]),attempt=pending.get(key)??{id:crypto.randomUUID(),stamp:audience};
-       if(attempt.stamp!==audience){feedback.textContent='前回の結果が不明です。送信履歴を確認してください。';return;}
+       const body=entry.value.trim(),key=JSON.stringify([team,'group',row.id,body]);
+       const attempt=beginAttempt(key,'reply_chat_group_v1',{...args,p_body:body,p_stamp:audience},'役割別グループへの返信');if(!attempt)return;
        const turn=revision;
-       pending.set(key,attempt);busy=true;controls();feedback.textContent='送信中…';
+       busy=true;controls();feedback.textContent='送信中…';
        try{
-        const sent=await rpc('reply_chat_group_v1',{...args,p_id:attempt.id,p_body:body,p_stamp:attempt.stamp});
-        if(sent===true)pending.delete(key);
+        const sent=await rpc(attempt.name,attempt.args);
+        if(sent===true)clearAttempt(key,attempt);
         if(!alive()||turn!==revision)return;
         if(sent!==true)throw Error('Unconfirmed group reply');
         entry.value='';audience=null;feedback.textContent='グループに返信しました。';
        }catch(err){
-        if(err?.code==='40001')pending.delete(key);
+        if(err?.code==='40001')clearAttempt(key,attempt);
         if(!alive()||turn!==revision)return;
         if(err?.code==='40001'){audience=null;feedback.textContent='グループの宛先が変わりました。送信前に再確認してください。';}
-        else feedback.textContent='返信結果を確認できません。内容を変えずに再試行できます。';
-       }finally{busy=false;if(current()&&card.isConnected)controls();}
+        else feedback.textContent='返信結果を確認できません。上の「送信結果を確認する」から確認してください。';
+       }finally{settleAttempt(key,attempt);busy=false;if(current()&&card.isConnected)controls();}
       };
       form.append(entry,verify,send,feedback);details.append(summary,form);card.append(details);
      }
@@ -133,24 +195,25 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
     }
     cursor=visibleRows.at(-1)??tail;older.hidden=rows.length<=30;
     status.textContent=displayed.size?'':'新しい連絡はありません。';
-   }catch{if(visible()){inbox.replaceChildren();displayed.clear();cursor=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';}}
+   }catch{if(visible()){inbox.replaceChildren();inboxControls.clear();displayed.clear();cursor=null;lookahead=null;older.hidden=true;status.textContent='連絡を取得できませんでした。更新して確認してください。';}}
    finally{if(visible())refresh.disabled=older.disabled=false;}
   }
-  refresh.onclick=()=>loadInbox(false);older.onclick=()=>loadInbox(true);
+  refresh.onclick=()=>{showPending();notifyControls();loadInbox(false);};older.onclick=()=>loadInbox(true);
 
   if(role==='coach'){
    const form=el('form'),scope=select('送信先の種類'),target=select('個人または拠点'),moreTargets=button('次の候補を読み込む');
+   const scopeLabel=el('label','送信先の種類'),targetLabel=el('label','個人または拠点'),messageLabel=el('label','連絡文');scopeLabel.append(scope);targetLabel.append(target);
    const allow=el('input'),allowLabel=el('label');allow.type='checkbox';allowLabel.hidden=true;
    allowLabel.append(allow,doc.createTextNode('この連絡にグループ返信を許可する'));
    const message=el('textarea'),verify=button('宛先を確認する'),send=el('button','確認した宛先へ送信'),info=live(),result=live();
    scope.add(option('','送信先を選択'));
    for(const [k,label] of Object.entries(scopesV1))scope.add(option(k,label));
-   target.hidden=moreTargets.hidden=true;send.disabled=true;send.type='submit';
-   message.setAttribute('aria-label','連絡文');message.required=true;message.maxLength=2000;
+   targetLabel.hidden=target.hidden=moreTargets.hidden=true;send.disabled=true;send.type='submit';
+   message.setAttribute('aria-label','連絡文');message.required=true;message.maxLength=2000;messageLabel.append(message);
    let stamp=null,targetCursor=null,turn=0,busy=false,targetLoading=false,checking=false;
    const payload=()=>({p_team:team,p_scope:scope.value,p_subject:needsTarget(scope.value)?target.value:null});
    const valid=()=>Object.hasOwn(scopesV1,scope.value)&&(!needsTarget(scope.value)||uuid.test(target.value));
-   const canSend=()=>valid()&&stamp&&bodyValid(message.value.trim())&&!busy&&!targetLoading&&!checking;
+   const canSend=()=>valid()&&stamp&&bodyValid(message.value.trim())&&!busy&&!targetLoading&&!checking&&!blocked();
    function controls(){
     scope.disabled=target.disabled=message.disabled=allow.disabled=busy;
     moreTargets.disabled=busy||targetLoading;
@@ -159,7 +222,7 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
    }
    function clearAudience(){++turn;stamp=null;targetLoading=checking=false;info.textContent='';controls();}
    async function loadTargets(append=false){
-    target.hidden=!needsTarget(scope.value);
+    targetLabel.hidden=target.hidden=!needsTarget(scope.value);
     if(!append){target.replaceChildren(option('','選択してください'));targetCursor=null;moreTargets.hidden=true;}
     if(target.hidden)return;
     const t=turn,s=scope.value,visible=()=>current()&&turn===t&&scope.value===s;
@@ -198,26 +261,25 @@ export function mountScopedChatRehearsal(root,{request,getSession,getMemberships
     if(!current()||!canSend())return;
     const args=payload(),body=message.value.trim(),discussion=groupScope(args.p_scope)&&allow.checked;
     const key=JSON.stringify([team,args.p_scope,args.p_subject,body,discussion]);
-    const attempt=pending.get(key)??{id:crypto.randomUUID(),stamp};
-    if(attempt.stamp!==stamp){result.textContent='前回の結果が不明です。送信履歴を確認してください。';return;}
-    pending.set(key,attempt);busy=true;controls();result.textContent='送信中…';
+    const attempt=beginAttempt(key,'send_chat_dispatch_v1',{...args,p_body:body,p_stamp:stamp,p_discussion:discussion},scopesV1[args.p_scope]+(args.p_subject?' ／ '+target.selectedOptions[0].textContent:''));if(!attempt)return;
+    busy=true;controls();result.textContent='送信中…';
     try{
-     const sent=await rpc('send_chat_dispatch_v1',{...args,p_id:attempt.id,p_body:body,p_stamp:attempt.stamp,p_discussion:discussion});
-     if(sent===true)pending.delete(key);
+     const sent=await rpc(attempt.name,attempt.args);
+     if(sent===true)clearAttempt(key,attempt);
      if(!current())return;
      if(sent!==true)throw Error('Unconfirmed send');
      message.value='';clearAudience();result.textContent='送信しました。';loadInbox(false);
     }catch(err){
-     if(err?.code==='40001')pending.delete(key);
+     if(err?.code==='40001')clearAttempt(key,attempt);
      if(!current())return;
      if(err?.code==='40001'){clearAudience();result.textContent='宛先が変わったため送信していません。もう一度、宛先を確認してください。';}
-     else result.textContent='送信結果を確認できません。内容を変えずに再試行できます。';
-    }finally{if(current()){busy=false;controls();}}
+     else result.textContent='送信結果を確認できません。上の「送信結果を確認する」から確認してください。';
+    }finally{settleAttempt(key,attempt);if(current()){busy=false;controls();}}
    };
-   form.append(scope,target,moreTargets,allowLabel,verify,info,message,send,result);frame.append(form);controls();
+   form.append(scopeLabel,targetLabel,moreTargets,allowLabel,verify,info,messageLabel,send,result);frame.append(form);controlsListeners.add(controls);controls();
   }
   frame.append(refresh,status,inbox,older);loadInbox();
  }
- teams.onchange=open;open();
+ teams.onchange=()=>open();open();
  return ()=>{generation++;teams.onchange=null;root.replaceChildren();};
 }

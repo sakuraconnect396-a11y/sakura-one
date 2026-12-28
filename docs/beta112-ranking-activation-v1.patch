@@ -1,0 +1,155 @@
+diff --git a/dist/index.html b/dist/index.html
+index 44905be..fdf8db4 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -424,7 +424,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ #loginHeading31[hidden],#cloudHeading31[hidden],#login20[hidden],#signup23[hidden],#account20[hidden]{display:none!important}
+ @media(max-width:350px){.login-brand31 p{gap:.38rem;margin-bottom:1.35rem}.login-brand31 p::before,.login-brand31 p::after{max-width:12px}.login-demo31 p{font-size:.82rem}}
+ </style>
+-<style>#cloudNav49{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:100;display:flex;justify-content:space-around;background:white;border-top:1px solid #ddd;padding:8px 4px calc(8px + env(safe-area-inset-bottom));gap:2px}#cloudNav49 button{flex:1;min-width:0;font-size:12px;padding:12px 2px}#cloudNav49 button[aria-pressed=true]{color:#b91c69;font-weight:bold}#account20{padding-bottom:85px}#planner26[data-cloud-tab=records]>:not(#rankingMenuV1):not(#ranking41):not(#diary39):not(#competition56):not(#teamRanking68):not(#historicalRanking68){display:none!important}#planner26[data-cloud-tab=schedule]>#ranking41,#planner26[data-cloud-tab=schedule]>#diary39{display:none!important}#manage45:not([data-cloud-tab=admin]) #athleteFilters30{display:none!important}#account20 [hidden]{display:none!important}</style><style>body.signed-in31:not(.demo20){background:#fff;isolation:isolate;min-height:100svh}body.signed-in31:not(.demo20)::before,body.signed-in31:not(.demo20)::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}body.signed-in31:not(.demo20)::before{background:radial-gradient(ellipse 450px 190px at 305px 200px,transparent 97%,#fee9f2 97.5% 100%,transparent 100.5%) top left/345px 168px no-repeat,radial-gradient(ellipse 470px 200px at 310px 200px,transparent 96%,#f8a8ca 96.5% 100%,#fde8f1 100.5%) top left/340px 155px no-repeat;mask-image:linear-gradient(130deg,#000,transparent 280px)}body.signed-in31:not(.demo20)::after{background:radial-gradient(ellipse 585px 198px at 5% 0,transparent 95%,#fde5ef 95.4% 98%,#f378aa 98.4% 101%,#fff 101.4% 102.5%,#e91463 103%) right bottom/460px 200px no-repeat;mask-image:linear-gradient(320deg,#000,transparent 340px)}.signed-in31 #cloud20{max-width:640px;margin:auto;padding:12px 14px 110px}.signed-in31 #cloudCard31{background:transparent;border:0;box-shadow:none;padding:0}.signed-in31 .login-brand31 img{width:min(100%,230px)}.signed-in31 .login-brand31 p{display:none}.signed-in31 #cloudHeading31{display:none}.signed-in31 .homeCard52,.signed-in31 #manage45>.item,.signed-in31 #dashboard51,.signed-in31 #notices48,.signed-in31 #planner26,.signed-in31 #events46{background:#fff;border:1px solid #f1edf0;border-radius:22px;box-shadow:0 9px 27px #4e163814;padding:16px}.signed-in31 #cloudNav49{background:#fff;border-top:1px solid #f1dce7;box-shadow:0 -5px 20px #4e16380d}.signed-in31 #cloudNav49 button{background:transparent;color:#60535b;border:0;box-shadow:none}.signed-in31 #cloudNav49 button[aria-pressed=true]{color:#d91263;background:#fff0f6;border-radius:12px}.signed-in31 #account20 button.primary:not(#cloudNav49 button){background:linear-gradient(100deg,#bd004b,#e41563 57%,#d60054);color:white}.signed-in31 #account20 input,.signed-in31 #account20 select,.signed-in31 #account20 textarea{border-radius:12px;border:1px solid #ded4db}</style><style>#planner26[data-cloud-tab=schedule]>#competition56,#planner26[data-cloud-tab=schedule]>#teamRanking68,#planner26[data-cloud-tab=schedule]>#historicalRanking68{display:none!important}#competitionPB56{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}</style><style>
++<style>#cloudNav49{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:100;display:flex;justify-content:space-around;background:white;border-top:1px solid #ddd;padding:8px 4px calc(8px + env(safe-area-inset-bottom));gap:2px}#cloudNav49 button{flex:1;min-width:0;font-size:12px;padding:12px 2px}#cloudNav49 button[aria-pressed=true]{color:#b91c69;font-weight:bold}#account20{padding-bottom:85px}#planner26[data-cloud-tab=records]>:not(#rankingMenuV1):not(#ranking41):not(#diary39):not(#competition56):not(#teamRanking68):not(#rankingShareCoachV1):not(#historicalRanking68){display:none!important}#planner26[data-cloud-tab=schedule]>#ranking41,#planner26[data-cloud-tab=schedule]>#diary39{display:none!important}#manage45:not([data-cloud-tab=admin]) #athleteFilters30{display:none!important}#account20 [hidden]{display:none!important}</style><style>body.signed-in31:not(.demo20){background:#fff;isolation:isolate;min-height:100svh}body.signed-in31:not(.demo20)::before,body.signed-in31:not(.demo20)::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}body.signed-in31:not(.demo20)::before{background:radial-gradient(ellipse 450px 190px at 305px 200px,transparent 97%,#fee9f2 97.5% 100%,transparent 100.5%) top left/345px 168px no-repeat,radial-gradient(ellipse 470px 200px at 310px 200px,transparent 96%,#f8a8ca 96.5% 100%,#fde8f1 100.5%) top left/340px 155px no-repeat;mask-image:linear-gradient(130deg,#000,transparent 280px)}body.signed-in31:not(.demo20)::after{background:radial-gradient(ellipse 585px 198px at 5% 0,transparent 95%,#fde5ef 95.4% 98%,#f378aa 98.4% 101%,#fff 101.4% 102.5%,#e91463 103%) right bottom/460px 200px no-repeat;mask-image:linear-gradient(320deg,#000,transparent 340px)}.signed-in31 #cloud20{max-width:640px;margin:auto;padding:12px 14px 110px}.signed-in31 #cloudCard31{background:transparent;border:0;box-shadow:none;padding:0}.signed-in31 .login-brand31 img{width:min(100%,230px)}.signed-in31 .login-brand31 p{display:none}.signed-in31 #cloudHeading31{display:none}.signed-in31 .homeCard52,.signed-in31 #manage45>.item,.signed-in31 #dashboard51,.signed-in31 #notices48,.signed-in31 #planner26,.signed-in31 #events46{background:#fff;border:1px solid #f1edf0;border-radius:22px;box-shadow:0 9px 27px #4e163814;padding:16px}.signed-in31 #cloudNav49{background:#fff;border-top:1px solid #f1dce7;box-shadow:0 -5px 20px #4e16380d}.signed-in31 #cloudNav49 button{background:transparent;color:#60535b;border:0;box-shadow:none}.signed-in31 #cloudNav49 button[aria-pressed=true]{color:#d91263;background:#fff0f6;border-radius:12px}.signed-in31 #account20 button.primary:not(#cloudNav49 button){background:linear-gradient(100deg,#bd004b,#e41563 57%,#d60054);color:white}.signed-in31 #account20 input,.signed-in31 #account20 select,.signed-in31 #account20 textarea{border-radius:12px;border:1px solid #ded4db}</style><style>#planner26[data-cloud-tab=schedule]>#competition56,#planner26[data-cloud-tab=schedule]>#teamRanking68,#planner26[data-cloud-tab=schedule]>#historicalRanking68{display:none!important}#competitionPB56{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}</style><style>
+ #teamReports046 table,#reportPrint046 table{width:100%;border-collapse:collapse}
+ #teamReports046 td,#teamReports046 th,#reportPrint046 td,#reportPrint046 th{padding:.35rem;border:1px solid #aaa;text-align:left}
+ #reportPrint046{width:min(92vw,720px);max-height:90dvh;overflow:auto}
+@@ -643,7 +643,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ </form>
+ <p id="menuSaveStatus24" role="status"></p>
+ </details>
+-<details id="rankingMenuV1" open><summary><span>チームランキング</span></summary><div class="rank-menu-body-v1"><p class="rank-menu-notice-v1">選手への公開設定：接続準備中。現時点では、この画面で公開・非公開を変更できません。</p><details id="teamRanking68"><summary><span class="rank-menu-name-v1">競技記録</span><span class="rank-menu-help-v1">現役選手の自己ベスト・種目別順位</span></summary><p class="muted">種目・所属・男女で絞り込めます。現役選手の公式・承認済み自己ベストが対象です。種目規格と風条件の完全判定は未対応です。</p><div id="teamRankRows68" role="status"></div></details><details id="ranking41"><summary><span class="rank-menu-name-v1">練習量・走行距離</span><span class="rank-menu-help-v1">期間・種目別の項目・全拠点／拠点別（コーチ用）</span></summary>
++<details id="rankingMenuV1" open><summary><span>チームランキング</span></summary><div class="rank-menu-body-v1"><details id="rankingShareCoachV1"><summary>選手へのランキング公開設定</summary><div></div></details><details id="teamRanking68"><summary><span class="rank-menu-name-v1">競技記録</span><span class="rank-menu-help-v1">現役選手の自己ベスト・種目別順位</span></summary><p class="muted">種目・所属・男女で絞り込めます。現役選手の公式・承認済み自己ベストが対象です。種目規格と風条件の完全判定は未対応です。</p><div id="teamRankRows68" role="status"></div></details><details id="ranking41"><summary><span class="rank-menu-name-v1">練習量・走行距離</span><span class="rank-menu-help-v1">期間・種目別の項目・全拠点／拠点別（コーチ用）</span></summary>
+ <form id="rankingForm41"><label>集計項目<select id="rankingMetric41" required aria-describedby="rankingMetricNoteV1"><option value="">読み込み中</option></select></label><p class="rank-v1-caption" id="rankingMetricNoteV1" role="status">走行距離は標準項目です。</p><label>集計する拠点<select id="rankingScope58"><option value="">全拠点</option></select></label><p class="muted" id="rankingScopeNote58">拠点別には、日誌にその拠点が記録された練習だけを含めます。</p><div class="rank-v1-controls" id="rankingQuickPeriodV1"><button type="button" class="soft" data-rank-period="week">今週</button><button type="button" class="soft" data-rank-period="month">今月</button><button type="button" class="soft" data-rank-period="year">今年</button></div><label>開始日<input type="date" id="rankingFrom41" required></label><label>終了日（当日含む）<input type="date" id="rankingTo41" required></label><p id="rankingRosterCountV1" class="rank-v1-caption" role="status">在籍選手全員を集計します。</p><p id="rankingRunHintV1" class="rank-v1-caption" aria-live="polite"></p><button type="submit" id="rankingRun41" class="primary" aria-describedby="rankingRunHintV1" disabled>ランキングを更新</button></form><div id="rankingResult41" role="status"></div><p>練習量は競技力の順位ではありません。</p></details><details id="historicalRanking68"><summary><span class="rank-menu-name-v1">チーム歴代記録</span><span class="rank-menu-help-v1">公開の準備中</span></summary><p>公開同意の管理と権限検証が完了するまで表示を停止しています。</p></details></div></details>
+ <details id="competition56"><summary><span class="record-menu-name-v1">競技記録・自己ベスト</span><span class="record-menu-help-v1">選手別の記録・自己ベストを確認</span></summary><label>選手名で検索<input id="competitionAthleteSearch56" type="search" placeholder="氏名の一部を入力" autocomplete="off" disabled></label><button type="button" id="competitionAthleteReset56" disabled>検索をクリア</button><p id="competitionAthleteCount56" role="status" class="muted"></p><label>選手<select id="competitionAthlete56" disabled></select></label><p id="competitionAthleteCurrent56" class="muted" role="status"></p><div id="competitionPB56" class="homeStats52"></div><div id="competitionRows56" role="status"></div></details><details id="diary39">
+ <summary><span class="record-menu-name-v1">選手の練習日誌</span><span class="record-menu-help-v1">選手と日付を選んで練習内容を入力</span></summary>
+@@ -764,7 +764,7 @@ body:not(.demo20):not(.signed-in31)>footer{position:static;margin-top:auto;borde
+ <div class="card"><h2>選手データの外部保存</h2><p class="muted">退会後も本人の競技記録を残せるよう、選手ごとのデータを出力できます。</p><label>選手を選択</label><select id="exportAthlete"></select><div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button class="primary" onclick="exportAthlete('json')">JSON保存</button><button class="soft" onclick="exportAthlete('csv')">CSV保存</button><button class="soft" onclick="printAthlete()">PDF / 印刷</button></div><p class="muted">PDFは印刷画面で「PDFとして保存」を選んでください。保護者・選手への直接共有やログイン機能は、今後サーバー連携を実装した段階で対応します。</p></div>
+ <div class="card"><h2>この試作品について</h2><p class="muted">SAKURA ONE / 端末内デモ。表示モード切替は動作確認用で、本人確認を伴うログイン・実際の権限管理ではありません。データは利用中のブラウザ内に保存されます。ブラウザのデータ削除や端末故障に備え、定期的にJSONバックアップを保存してください。</p><button class="danger" onclick="if(confirm('この端末のSAKURA ONEデータをすべて削除します。バックアップはありますか？')){safeStore.removeItem(KEY);location.reload()}">この端末のデータを全削除</button></div>
+ </section>
+-</main><footer>SAKURA ONE · β版 0.52（更新111）</footer>
++</main><footer>SAKURA ONE · β版 0.52（更新112）</footer>
+ <script>
+ if (location.origin !== "https://sakura-one-beta.sproutingchicory65.chatgpt.site") {document.body.replaceChildren(document.createTextNode("確認版の接続先を確認できません。指定されたURLから開いてください。"));throw new Error("Beta site origin mismatch");}
+
+@@ -1311,7 +1311,7 @@ function signedIn31(active){
+   showPassword31(false);
+ }
+
+-function reset(){reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
++function reset(){rankingSharePendingV1=new Map();reflectionFeedbackPending052=new Map();reflectionSavePending052=new Map();reflectionSettingsPending052=new Map();reflectionPrivacyPending052=new Map();reflectionDeadlinePending052=new Map();reflectionAssignmentPending052=new Map();competitionPending66.clear();clearCompetition56();closeFormerArchiveRehearsalV1();closeScopedChatRehearsalV1();scopedChatRetryV1.clear();closeBetaChatV1();teamNotesMembership052=[];clearStaffPanel040();teamNotes052?.clear(true);clearReflectionCoach052();closeFinance041();$('staffDashboard040').open=false;$('staffDashboardBody040').replaceChildren();teamSettings039.clear();$('development038').open=false;$('developmentBody038').replaceChildren();clearSchedule037();homeMonth51=null;homeGeneration45++;$('home45').prepend($('notices48'));makeupGeneration50++;$('makeupList50').replaceChildren();$('makeupCoach50').open=false;noticeGeneration48++;parentNoticeWritesV1.clear();parentInboxFilterV1={revision:-1,unreadOnly:false};$('noticeList48').replaceChildren();$('noticeCount48').textContent='';$('notices48').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;eventsGeneration46++;$('eventsList46').replaceChildren();$('homeMenus45').replaceChildren();diaryRetryIds42.clear();pendingMakeup50.clear();decidingMakeup50.clear();token=null;uid=null;sessionInvites32.length=0;issuingInvites32.clear();signedIn31(false);clearAthleteFilters30();clearMenus23();$('signup23').hidden=false;$('member22').replaceChildren();$('join22').reset();$('join22').querySelector('button').disabled=false;$('joinStatus22').textContent='';epoch++;$('athletes21').hidden=true;$('list21').replaceChildren();$('team21').replaceChildren();clear21();$('account20').hidden=true;$('login20').hidden=false;$('teams20').replaceChildren();$('password20').value='';}
+ $('login20').onsubmit=async event=>{
+   event.preventDefault();
+   const button=event.currentTarget.querySelector('button[type=submit]');
+@@ -2079,7 +2079,7 @@ function showCloudTab49(tab){
+
+  if(tab==='contact'){openScopedChatRehearsalV1();openBetaChatV1();}
+  if(admin)loadFinanceTab041();else closeFinance041();
+- if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();else if(tab!=='records'){clearCompetitionRankingV1();clearRanking41();}if(tab==='home')loadHome45();if(admin){loadLocations58();}
++ if(tab==='records'&&coach&&$('teamRanking68').open)loadTeamRanking68();else if(tab!=='records'){clearRankingShareCoachV1();clearCompetitionRankingV1();clearRanking41();}if(tab==='home')loadHome45();if(admin){loadLocations58();}
+ }
+ $('adminTab51').onclick=()=>chooseCloudTab49('admin');
+ $('gradeReview71').addEventListener('toggle',()=>{if($('gradeReview71').open)loadGradeReview71();});$('gradeReviewRefresh71').onclick=loadGradeReview71;
+@@ -2475,6 +2475,7 @@ async function loadHome45(){
+  await Promise.all([loadAttendance(),loadMenus()]);
+ }
+ const clearParentView035=new WeakMap();
++let rankingSharePendingV1=new Map();
+ function updateMemberTab035(panel,tab){
+  for(const holder of panel.querySelectorAll('[data-ranking-team]')){holder.hidden=tab!=='records';if(holder.hidden){const d=holder.querySelector('details');if(d)d.open=false;}}
+  for(const detail of panel.querySelectorAll(':scope > details, :scope > [data-parent-athlete] > details')){
+@@ -2520,7 +2521,7 @@ function appendMemberAthlete035(panel,team,athlete,role,session){
+   link.type='button';link.className='soft';link.textContent='振替の申請・確認へ';link.style.minHeight='44px';
+   link.onclick=()=>openMakeup();
+   section.insertBefore(link,root);
+-  appendRankingPreference57(panel,team,athlete,session);
++  appendRankingShareV1(panel,team,athlete,role,session);
+  }
+ }
+ function appendParentAccessHelpV1(panel,session){
+@@ -5967,7 +5968,7 @@ async function membership22(){
+  await Promise.allSettled([...new Set(rows.map(r=>r.teams.id))].map(trainingSettings039));if(!current())return false;
+  $('teams20').replaceChildren();for(const r of rows){const p=document.createElement('p');p.textContent=(r.teams?.name||'チーム名取得不可')+' ／ '+({coach:'コーチ',athlete:'選手',parent:'保護者'}[r.role]||r.role);$('teams20').append(p);}if(!rows.length)$('teams20').textContent='所属チームがありません。';$('login20').hidden=true;$('signup23').hidden=true;$('signup23').open=false;$('register23').reset();$('registerStatus23').textContent='';$('account20').hidden=false;if(!rows.length)$('homeMenus45').textContent='チームに参加してください。';signedIn31(true);$('status20').textContent='ログイン・所属情報取得成功';$('athletes21').hidden=true;$('team21').replaceChildren();for(const r of rows.filter(r=>r.role==='coach'&&r.teams?.id)){const o=document.createElement('option');o.value=r.teams.id;o.textContent=r.teams.name;$('team21').append(o);}if($('team21').options.length){$('athletes21').hidden=false;loadMenus23();await load21();}if(!current())return false;
+  const panel=$('member22'),emptyParentTeams=[];panel.replaceChildren();for(const r of rows.filter(r=>r.role!=='coach'&&r.teams?.id)){const list=await request('/rest/v1/athletes?select=id,user_id,name,grade,event,status&team_id=eq.'+encodeURIComponent(r.teams.id));if(!current())return false;
+- const h=document.createElement('h3');h.textContent=r.teams.name+'：'+(r.role==='parent'?'お子さんの記録':'自分の記録');panel.append(h);if(!panel.querySelector('[data-ranking-team="'+r.teams.id+'"]')){const holder=document.createElement('div');holder.dataset.rankingTeam=r.teams.id;panel.append(holder);appendSharedDistance035(holder,r.teams.id,session);}
++ const h=document.createElement('h3');h.textContent=r.teams.name+'：'+(r.role==='parent'?'お子さんの記録':'自分の記録');panel.append(h);
+  if(r.role==='parent'){
+   const links=await request('/rest/v1/parent_links?'+new URLSearchParams({team_id:'eq.'+r.teams.id,parent_user_id:'eq.'+uid,select:'athlete_id'}));
+   if(!current())return false;
+@@ -6745,31 +6746,26 @@ function rankingListV1(out,rows,render,empty='該当する記録はありませ
+ }
+ function rankingFilterV1(control,label){const l=document.createElement('label');l.textContent=label;l.append(control);return l;}
+
+-function appendSharedDistance035(panel,team,session){
+- const root=document.createElement('details'),heading=document.createElement('summary'),form=document.createElement('form'),out=document.createElement('div');
+- heading.textContent='走行距離ランキング';out.setAttribute('role','status');
+- const field=(label,options)=>{const l=document.createElement('label'),s=document.createElement('select');l.textContent=label;for(const [v,n] of options)s.add(new Option(n,v));l.append(s);form.append(l);return s;};
+- const period=field('集計期間',[['month','今月'],['week','今週'],['year','今年']]);
+- const school=field('学年区分',[['all','全体'],['elementary','小学生'],['junior','中学生'],['senior','高校生']]);
+- const category=field('競技区分',[['all','全体'],['male','男子'],['female','女子']]);
+- const venue=field('実際の練習拠点',[['','全拠点']]);
+- const run=document.createElement('button');run.type='submit';run.textContent='ランキングを表示';form.append(run);
+- const hint=document.createElement('p');hint.textContent='本人・関係保護者全員が氏名公開に同意した選手のみ表示します。匿名希望は現在非表示です。拠点不明の記録は全拠点にのみ含まれます。';
+- root.append(heading,form,hint,out);panel.append(root);
+- const current=()=>session===token&&root.isConnected;let generation=0;
+- watchLocations58(venue,team,items=>syncOptions58(venue,items,true));
+- root.addEventListener('toggle',async()=>{if(!root.open||!current()){generation++;out.replaceChildren();run.disabled=false;return;}try{const rows=await request('/rest/v1/team_locations?'+new URLSearchParams({team_id:'eq.'+team,select:'id,name,is_active',order:'name.asc'}));if(!current())return;const previous=venue.value;venue.replaceChildren(new Option('全拠点',''));for(const r of rows)venue.add(new Option(r.name+(r.is_active?'':'（停止中）'),r.id));venue.value=[...venue.options].some(o=>o.value===previous)?previous:'';}catch(e){if(current())out.textContent='拠点一覧を取得できませんでした。';}});
+- for(const s of [period,school,category,venue])s.onchange=()=>{generation++;out.replaceChildren();run.disabled=false;};
+- form.onsubmit=async e=>{e.preventDefault();if(!current()||run.disabled)return;const g=++generation;run.disabled=true;out.textContent='集計中…';const now=new Date(),from=new Date(now.getFullYear(),now.getMonth(),1),to=new Date(now.getFullYear(),now.getMonth()+1,0);if(period.value==='week'){from.setMonth(now.getMonth(),now.getDate()-((now.getDay()+6)%7));to.setTime(from.getTime());to.setDate(from.getDate()+6);}if(period.value==='year'){from.setMonth(0,1);to.setMonth(11,31);}
+- try{const rows=await request('/rest/v1/rpc/shared_distance_ranking',{method:'POST',body:JSON.stringify({p_team:team,p_from:plannerIso26(from),p_to:plannerIso26(to),p_school:school.value,p_category:category.value,p_location:venue.value||null})});if(!current()||g!==generation)return;out.replaceChildren();if(!rows.length){out.textContent='公開可能な集計データがありません。';return;}rankingListV1(out,rows,r=>rankingCardV1(r.rank,r.display_name,r.distance_km+' km'));}catch(e){if(current()&&g===generation)out.textContent='ランキングを取得できませんでした。';}finally{if(current()&&g===generation)run.disabled=false;}};
+-}
+-function appendRankingPreference57(panel,team,athlete,session){
+- const root=document.createElement('details'),heading=document.createElement('summary'),label=document.createElement('label'),select=document.createElement('select'),save=document.createElement('button'),status=document.createElement('p');
+- heading.textContent='ランキング公開設定：'+athlete.name;label.textContent='走行距離ランキング';for(const [value,name] of [['excluded','参加しない'],['anonymous','匿名希望（現在は共有されません）'],['named','名前を表示']])select.add(new Option(name,value));label.append(select);save.type='button';save.textContent='設定を保存';status.setAttribute('role','status');root.append(heading,label,save,status);panel.append(root);select.disabled=save.disabled=true;
+- const current=()=>session===token&&root.isConnected;const query=new URLSearchParams({team_id:'eq.'+team,athlete_id:'eq.'+athlete.id});let existing=false,busy=false;
+- async function load(){if(!current()||busy)return;busy=true;select.disabled=save.disabled=true;status.textContent='取得中…';try{const rows=await request('/rest/v1/training_ranking_preferences?'+query+'&select=visibility');if(!current())return;if(rows.length>1)throw Error('Unexpected preference count');existing=rows.length===1;select.value=existing?rows[0].visibility:'excluded';select.disabled=save.disabled=false;status.textContent='本人の希望設定です。共有ランキングへの反映には関係者の同意が必要です。';}catch(e){if(current())status.textContent='公開設定を取得できませんでした。時間をおいて再度お試しください。';}finally{busy=false;}}
+- root.addEventListener('toggle',()=>{if(root.open)load();});
+- save.onclick=async()=>{if(!current()||busy||save.disabled)return;busy=true;select.disabled=save.disabled=true;const visibility=select.value;try{const rows=await request('/rest/v1/training_ranking_preferences'+(existing?'?'+query:''),{method:existing?'PATCH':'POST',prefer:'return=representation',body:JSON.stringify(existing?{visibility}:{team_id:team,athlete_id:athlete.id,visibility})});if(!current())return;if(!Array.isArray(rows)||rows.length!==1)throw Error('Save not confirmed');existing=true;status.textContent='希望設定を保存しました。共有ランキングへの反映には関係者の同意が必要です。';}catch(e){if(current())status.textContent='保存を確認できません。設定を開き直してください。';return;}finally{busy=false;}if(current())select.disabled=save.disabled=false;};
++function mountRankingSectionV1(detail,scope,memberSession=null){
++ let dispose=null,revision=0;const body=detail.lastElementChild;
++ const clear=()=>{revision++;dispose?.();dispose=null;body.replaceChildren();detail.open=false;};
++ clearParentView035.set(detail,clear);
++ detail.addEventListener('toggle',async()=>{
++  const g=++revision;dispose?.();dispose=null;body.replaceChildren();
++  if(!detail.open||detail.hidden||!token)return;
++  const selected=scope(),session=token,auth=authRevision,membership=membershipGeneration22;
++  const current=()=>g===revision&&detail.isConnected&&detail.open&&!detail.hidden&&token===session&&auth===authRevision&&membership===membershipGeneration22&&(!memberSession||memberSession===session)&&selected.team===scope().team&&selected.athlete===scope().athlete&&selected.role===scope().role&&$('manage45').dataset.cloudTab==='records';
++  const call=(path,opts)=>{if(!current())throw Error('Inactive ranking scope');return request(path,opts);};
++  try{const {mountRankingShareV1}=await import('./ranking-share-v1.mjs');if(current())dispose=mountRankingShareV1(body,{...selected,call,current,card:rankingCardV1,list:rankingListV1,format:formatResult56,writePending:rankingSharePendingV1});}
++  catch{if(current())body.textContent='ランキングを開けませんでした。開き直してお試しください。';}
++ });
++ return clear;
++}
++const clearRankingShareCoachV1=mountRankingSectionV1($('rankingShareCoachV1'),()=>({team:$('team21').value,role:'coach'}));
++function appendRankingShareV1(panel,team,athlete,role,session){
++ const detail=document.createElement('details'),h=document.createElement('summary'),body=document.createElement('div');
++ h.textContent=role==='parent'?'お子さんのランキング共有設定':'チームランキング・自分の共有設定';detail.append(h,body);panel.append(detail);
++ mountRankingSectionV1(detail,()=>({team,athlete:athlete.id,role}),session);
+ }
+ function appendCorrection55(root,row,team,athlete,current,reload,controls){
+  const history=document.createElement('details'),heading=document.createElement('summary'),list=document.createElement('div');heading.textContent='修正履歴';history.append(heading,list);root.append(history);
+@@ -7498,7 +7494,7 @@ async function load21(){
+     status.textContent='選手一覧をすべて取得できませんでした。「一覧を更新」で再取得してください。';
+   }
+ }
+-$('team21').onchange=()=>{if($('staffDashboard040').open&&!$('staffDashboard040').hidden)openStaffDashboard040();if($('seasonSchedule037').open)openSchedule037();if($('competition56').open)loadCompetition56();else clearCompetition56();clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
++$('team21').onchange=()=>{clearRankingShareCoachV1();if($('staffDashboard040').open&&!$('staffDashboard040').hidden)openStaffDashboard040();if($('seasonSchedule037').open)openSchedule037();if($('competition56').open)loadCompetition56();else clearCompetition56();clearReflectionCoach052();gradeReviewGeneration71++;$('gradeReviewRows71').replaceChildren();$('gradeReview71').open=false;$('eventForm47').reset();$('eventStatus47').textContent='';$('eventCreate47').open=false;clear21();clearAthleteFilters30();clearMenus23();load21();loadMenus23();loadHome45()};$('refresh21').onclick=()=>{clear21();load21()};$('cancel21').onclick=clear21;
+ function matchesAthleteWriteV1(attempt,rows){
+  return Array.isArray(rows)&&rows.length===1&&rows[0]?.id===attempt.id;
+ }
+@@ -7771,6 +7767,7 @@ $('menuForm24').onsubmit=async event=>{
+   }
+ };
+ function clearMenus23(){
++  clearRankingShareCoachV1();
+   clearCompetitionRankingV1();
+   clearRanking41();
+   clearDiary39();
+diff --git a/dist/sw.js b/dist/sw.js
+index b97577e..9831dc3 100644
+--- a/dist/sw.js
++++ b/dist/sw.js
+@@ -1,5 +1,5 @@
+ // Used by the beta builder only. Never cache a logged-in page or an API response.
+-const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui111", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
++const SITE="https://sakura-one-beta.sproutingchicory65.chatgpt.site", CACHE="sakura-beta-ueyiqauadzsghsvwchhj-offline-e0a4f43fc24f-ui112", PREFIX="sakura-beta-ueyiqauadzsghsvwchhj-";
+ if(self.location.origin!==SITE)throw new Error('Beta site origin mismatch');
+ const root=new URL('./',self.location.href);
+ const offline=new URL('offline.html',root).href;

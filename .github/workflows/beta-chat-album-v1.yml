@@ -5,11 +5,12 @@ on:
     paths:
       - 'drafts/beta_chat_album*'
       - 'drafts/beta_album*'
-      - 'drafts/album-reader-v1.mjs'
-      - 'drafts/album-upload-v1.mjs'
-      - 'drafts/album-server-signature-v1.mjs'
-      - 'drafts/album-server-finalize-v1.mjs'
+      - 'drafts/album-*.mjs'
+      - 'drafts/album_photo_*'
+      - 'scripts/*album_photo*'
+      - 'supabase/functions/album-photos-v3/**'
       - 'drafts/beta-promotion-manifest-v1.mjs'
+      - 'scripts/check_album_team_photo_v3.sh'
       - 'scripts/promotion_*_v1.mjs'
       - 'scripts/*_beta_promotion_v1.mjs'
       - 'drafts/chat-transport-v1.mjs'
@@ -19,18 +20,36 @@ permissions:
   contents: read
 jobs:
   rehearsal:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Run disposable PostgreSQL rehearsal
         run: bash tests/run_beta_chat_album_isolated.sh
 
+      - name: Verify team-only photo access in disposable database
+        run: bash scripts/check_album_team_photo_v3.sh "$(pg_config --bindir)"
+
+      - name: Verify exact guarded album migration generator
+        run: python scripts/generate_album_photo_guard_v3.py /tmp/album-guarded-v3.sql && cmp /tmp/album-guarded-v3.sql drafts/album_photo_guarded_beta_20261225.sql
+
       - name: Verify offline catalog comparison
         run: bash tests/test_v1_catalog_compare.sh
 
-      - name: Run private album reader unit tests
-        run: node --test tests/album-reader-v1.test.mjs tests/album-upload-v1.test.mjs tests/album-server-signature-v1.test.mjs tests/album-server-finalize-v1.test.mjs
+      - name: Install pinned JPEG fixture dependency
+        run: npm ci --prefix tests/reflection-052 --ignore-scripts --no-audit --no-fund
+
+      - name: Run all isolated album candidate tests
+        run: node --test tests/album-*.test.mjs
+
+      - name: Install isolated Chromium
+        run: tests/reflection-052/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Verify team album mobile gallery
+        run: node tests/album_photo_gallery_browser_v3.mjs
+
+      - name: Verify authenticated photo hub through isolated HTTP Edge
+        run: node tests/album-photo-hub-browser-v3.mjs
 
       - name: Verify beta promotion continuity manifest
         run: node --test tests/beta-promotion-manifest-v1.test.mjs
