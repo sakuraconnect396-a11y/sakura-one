@@ -1,10 +1,10 @@
-"""Apply the review-only attendance overlay to the pinned local beta265–289 invite fixture."""
+"""Apply the review-only attendance overlay to the pinned local beta265–290 invite fixture."""
 from pathlib import Path
 from hashlib import sha256
 
 def apply(page):
     raw=page.read_bytes()
-    modern=sha256(raw).hexdigest()=="d9e58eba23f43953706aa1d713085655f383f32cf87a88851db0c52b3f68b7bc"
+    modern=sha256(raw).hexdigest()=="cc99c09db1387d2cf38092c8df3afe9d2d14ad91725a090482c37ec6e5c036ba" or sha256(raw).hexdigest()=="d9e58eba23f43953706aa1d713085655f383f32cf87a88851db0c52b3f68b7bc"
     linked=modern or sha256(raw).hexdigest()=='0182caf88f22cd1dcf762f1267a39bac434f82429d1cc730937b3faaf4107f01' or sha256(raw).hexdigest()=='873868080b37ae826f1b4332e997a878ae3b892709381c2724119cc0bb18f7e4'
     joint=linked or sha256(raw).hexdigest()=='97d1c7aa54f5b08ad2f44b5148220251dddcd89f43fc4c939b56ccc6a62613bc'
     if not joint and sha256(raw).hexdigest()!='29d71f63e113b7898c809bfbd52c3d294c1e3b97f99a903ecab0d61fb87d3319':
