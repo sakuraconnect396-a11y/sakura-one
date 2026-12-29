@@ -2,6 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,13 +11,27 @@ HERE = Path(__file__).resolve().parent
 OUTPUT_HASH = '5b6525e93f01702f3cb4ee08134a3f900c32b39198eb8dc93f3a75110cfe4baf'
 
 
+def check_local_modules(directory):
+    """Validate literal relative JS imports in the pinned static candidate."""
+    fixtures = {'chat-scoped-rehearsal-v1.mjs', 'drafts/chat-contact-integration-v1.mjs'}
+    imports = re.compile(r"""(?:import\s*\(\s*|from\s+|import\s+)['"]\./([^'"]+\.m?js)['"]""")
+    for file in directory.iterdir():
+        if file.suffix not in {'.html', '.js', '.mjs'}:
+            continue
+        for name in imports.findall(file.read_text()):
+            if file.name == 'index.html' and name in fixtures:
+                continue  # Local rehearsal and legacy chat are disabled in this beta.
+            if Path(name).name != name or not (directory/name).is_file() or (directory/name).is_symlink():
+                raise ValueError(f'Missing or unsafe module: {file.name} -> {name}')
+
+
 def stage(source, destination, *, version=240):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError('Choose a new candidate directory')
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp) / 'candidate'
         work.mkdir()
-        if version not in (240,241,242,248,249,260,261,265,268,269,272,289,290,299):
+        if version not in (240,241,242,248,249,260,261,265,268,269,272,289,290,299,314):
             raise ValueError('Unsupported beta')
         manifest = f'v1_rc{version}.sha256'
         for line in (HERE/manifest).read_text().splitlines():
@@ -28,7 +43,9 @@ def stage(source, destination, *, version=240):
                 raise ValueError(f'Unreviewed asset: {name}')
             (work/name).write_bytes(content)
         expected = OUTPUT_HASH
-        if version == 299:
+        if version == 314:
+            expected = '9384d904afd42ffa4e414bea8985ae7797e7e10f1f48df1d8082e90a60883b1d'
+        elif version == 299:
             expected = '8443893ff7254a02fe632967840ee6495109302373172f6979062c82f171ceac'
         elif version == 290:
             expected = '2dbb663e1fb3716dde6c81f7894cb4ba9ec6e9f4d89f4d2a3b3c2e950501981f'
@@ -55,20 +72,22 @@ def stage(source, destination, *, version=240):
         elif version == 241:
             expected = 'bed2176e1b343d75b305651e8a0e7e409f97edde4ceab8d6a4660cf177489193'
         subprocess.run([sys.executable, HERE/'prepare_v1_invite_readback.py', work], check=True)
-        if version in (265,268,269,272,289,290,299):
+        if version in (265,268,269,272,289,290,299,314):
             from prepare_v1_attendance import apply
             apply(work/'index.html')
         if sha256((work/'index.html').read_bytes()).hexdigest() != expected:
             raise ValueError('Unexpected integration result')
-        if version in (272,289,290,299):
+        if version in (272,289,290,299,314):
             if (work/'index.html').read_text().count('data-coach-memo-v2="disabled"') != 1 or [
                 f.name for f in work.glob('private-lesson*.mjs')
             ] != ['private-lesson-memo-270.mjs']:
                 raise ValueError('Expected only the disabled v2 coach memo')
+        if version == 314:
+            check_local_modules(work)
         os.rename(work, destination)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242'], ['--beta248'], ['--beta249'], ['--beta260'], ['--beta261'], ['--beta265'], ['--beta268'], ['--beta269'], ['--beta272'], ['--beta289'], ['--beta290'], ['--beta299']):
-        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242|--beta248|--beta249|--beta260|--beta261|--beta265|--beta268|--beta269|--beta272|--beta289|--beta290|--beta299]')
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ['--beta241'], ['--beta242'], ['--beta248'], ['--beta249'], ['--beta260'], ['--beta261'], ['--beta265'], ['--beta268'], ['--beta269'], ['--beta272'], ['--beta289'], ['--beta290'], ['--beta299'], ['--beta314']):
+        raise SystemExit('usage: stage_v1_rc240.py SNAPSHOT NEW_TEST_DIRECTORY [--beta241|--beta242|--beta248|--beta249|--beta260|--beta261|--beta265|--beta268|--beta269|--beta272|--beta289|--beta290|--beta299|--beta314]')
     stage(Path(sys.argv[1]), Path(sys.argv[2]), version=int(sys.argv[3][6:]) if len(sys.argv)>3 else 240)
