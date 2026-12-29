@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright,expect
 import diary_history_v1_browser as suite
 ROOT=Path(sys.argv[1])
 candidate='memberReply226' in (ROOT/'index.html').read_text()
+auto='diaryCommentReceipt309' in (ROOT/'index.html').read_text()
 class API(suite.API):
  def __init__(self,role):
   super().__init__(role);self.posts=[];self.receipts=[];self.messages=[]
@@ -18,7 +19,10 @@ class API(suite.API):
     return r.fulfill(status=503,json={})
    if q.get('author'):return r.fulfill(json=[])
    assert q['team_id']==['eq.fixture-team'] and q['athlete_id']==['eq.a'] and q['log_id']==['eq.log-065']
-   return r.fulfill(json=[dict(id='coach-comment',author='coach-1',body='架空の指導コメント',created_at='2026-12-11T01:00:00Z',feedback_receipts_040=[]),*self.messages])
+   rows=[dict(id='coach-comment',author='coach-1',body='架空の指導コメント',created_at='2026-12-11T01:00:00Z',feedback_receipts_040=[{'reader':'fixture-user'}] if self.receipts else []),*self.messages]
+   rows=[dict(row,team_id='fixture-team',athlete_id='a',log_id='log-065') for row in rows]
+   if q.get('id'):rows=[row for row in rows if q['id']==['eq.'+row['id']]]
+   return r.fulfill(json=rows)
   if u.path=='/rest/v1/feedback_receipts_040' and r.request.method=='POST':
    self.receipts.append(r.request.post_data_json);return r.fulfill(json=[])
   return super().respond(r)
@@ -29,6 +33,9 @@ def run(b,role):
  thread=card.locator('details').filter(has=p.get_by_text('コーチのコメント・返信',exact=True))
  if role!='athlete':expect(thread).to_have_count(0);assert not a.posts and not a.receipts;p.close();print('PASS parent read-only',flush=True);return
  summary=thread.locator(':scope>summary');summary.click();expect(thread.get_by_text('架空の指導コメント')).to_be_visible()
+ if auto:
+  thread.get_by_text('架空の指導コメント').scroll_into_view_if_needed();expect(thread.get_by_text('既読 1件',exact=True)).to_be_visible()
+  assert a.receipts==[{'message_id':'coach-comment'}]
  field=thread.get_by_role('textbox',name='コメント・返信');field.fill('架空の未送信入力')
  summary.click()
  if not candidate:
@@ -38,7 +45,9 @@ def run(b,role):
  expect(thread.get_by_text('入力中の返信があります。',exact=False)).to_be_visible()
  expect(n.get_by_role('button',name='日誌を再取得')).to_be_disabled()
  p.locator('#homeTab45').click();p.locator('#recordsTab49').click();expect(field).to_have_value('架空の未送信入力');assert not a.posts
- thread.get_by_role('button',name='既読にする').click();expect(field).to_have_value('架空の未送信入力');assert not a.receipts
+ if auto:expect(thread.get_by_text('既読 1件',exact=True)).to_be_visible();assert a.receipts==[{'message_id':'coach-comment'}]
+ else:thread.get_by_role('button',name='既読にする').click();assert not a.receipts
+ expect(field).to_have_value('架空の未送信入力')
  cancel=thread.get_by_role('button',name='入力を取り消す')
  p.once('dialog',lambda d:d.dismiss());cancel.click();expect(field).to_have_value('架空の未送信入力')
  p.once('dialog',lambda d:d.accept());cancel.click();expect(field).to_have_value('')
@@ -51,7 +60,7 @@ def run(b,role):
  check.click();expect(thread.get_by_text('架空の返信',exact=True)).to_be_visible();expect(field).to_have_value('');assert len(a.posts)==1
  expect(n.get_by_role('button',name='日誌を再取得')).to_be_enabled()
  field.fill('未送信の別返信');p.locator('#logout20').click();expect(p.locator('#member22')).to_be_empty()
- assert len(a.posts)==1 and not a.receipts;p.close();print('PASS draft/cancel/unknown send exact readback/no resend/logout',role,flush=True)
+ assert len(a.posts)==1 and a.receipts==([{'message_id':'coach-comment'}] if auto else []);p.close();print('PASS draft/cancel/unknown send exact readback/no resend/logout',role,flush=True)
 if __name__=='__main__':
  with sync_playwright() as pw:
   engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}

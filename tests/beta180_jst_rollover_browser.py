@@ -48,6 +48,10 @@ def member(b,role,tz):
  if role=='athlete':open_details(stats.locator(':scope > details'))
  period=diary.get_by_label('集計期間',exact=True);period.select_option('week');wait_calls(p,a.totals,'2026-12-28','2027-01-04');period.select_option('year');wait_calls(p,a.totals,'2027-01-01','2028-01-01')
  p.locator('#homeTab45').click();p.locator('#familyQuickV1').get_by_role('button',name='自己ベストを入力' if role=='athlete' else 'お子さんの自己ベストを確認',exact=True).click()
+ if role=='parent':
+  # Since beta236 the guardian with multiple linked children explicitly chooses one.
+  chooser=p.get_by_role('group',name='競技記録を確認するお子さん',exact=True)
+  if chooser.is_visible():chooser.get_by_role('button',name='架空 Ａ ／ fixture-team',exact=True).click()
  comp=p.locator('#member22 [data-member-competition169="'+role+'"]');expect(comp).to_have_js_property('open',True)
  if role=='athlete':
   form=comp.locator('.competitionEntry165 form');expect(form.locator('[name=date]')).to_have_value('2027-01-01');expect(form.locator('[name=date]')).to_have_attribute('max','2027-01-01')
