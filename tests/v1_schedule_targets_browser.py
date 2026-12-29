@@ -109,6 +109,17 @@ def run(b,role):
  expect(f.get_by_text('再送せず',exact=False)).to_be_visible()
  expect(f.locator('button.primary[type=submit]').last).to_be_disabled()
  assert len(api.posts)==before+1
+ if 'function begin314()' in (root/'index.html').read_text():
+  pending=cal.locator('[data-direct-schedule-pending311]')
+  expect(pending).to_contain_text('対象者ごとの予定')
+  cal.get_by_role('button',name='予定を作成',exact=True).click()
+  expect(pending).to_be_visible()
+  expect(f.locator('button.primary[type=submit]').last).to_be_disabled()
+  pending.get_by_text('入力を閉じて予定を再取得').click()
+  expect(pending).to_be_hidden()
+  expect(f).to_have_count(0)
+  assert len(api.posts)==before+1
+  print('PASS uncertain batch stays locked until explicit close without replay',flush=True)
  print('PASS coach multi-site, grades, search, manual inclusion/exclusion, deduplication, scoped POST, lost ACK',flush=True);p.close()
 
 with sync_playwright() as pw:

@@ -1,11 +1,12 @@
-"""Apply the review-only attendance overlay to the pinned local beta265–299 invite fixture."""
+"""Apply the review-only attendance overlay to the pinned local beta265–314 invite fixture."""
 from pathlib import Path
 from hashlib import sha256
 
 def apply(page):
     raw=page.read_bytes()
     digest=sha256(raw).hexdigest()
-    modern=digest in {
+    paginated=digest=="5e11f05f28e18c9c9ab857b056e3c29641ccfe727a1dd342bce4d504f2e14bc5"
+    modern=paginated or digest in {
         '786c5153bd1ae56a92962d0c7e9c4d3150c363370010a52def21ad748621ad6f',  # 299
         'cc99c09db1387d2cf38092c8df3afe9d2d14ad91725a090482c37ec6e5c036ba',  # 290
         'd9e58eba23f43953706aa1d713085655f383f32cf87a88851db0c52b3f68b7bc',  # 289
@@ -122,8 +123,13 @@ def apply(page):
             before("   const parts=eventParts47(r.menu?'menu':r.kind,r.notes);"+chr(10)+"   if(!parentView||weekly.participating",Path(__file__).with_name('joint_editor_289.js').read_text())
             rep("if(!r.menu)card.append(scheduleButton037('一括編集", "if(!r.menu&&!r.joint_ids_v1)card.append(scheduleButton037('一括編集")
             before(' const days=[];'+chr(10)+' for(const e of events){',' await readJoint289(events,current,team);')
-            rep("const rows=(await request('/rest/v1/event_attendance?'+new URLSearchParams({","const rows=(await jointAnswers289(await request('/rest/v1/event_attendance?'+new URLSearchParams({")
-            rep("}))).filter(a=>a.team_events.event_type", "})),current,team)).filter(a=>a.team_events.event_type")
+            if paginated:
+                # Validate all pages and composite attendance keys before loading roster scopes.
+                rep("const rows=(await scheduleRows037('event_attendance',{", "const rows=(await jointAnswers289(await scheduleRows037('event_attendance',{")
+                rep("},current)).filter(a=>a.team_events.event_type", "},current),current,team)).filter(a=>a.team_events.event_type")
+            else:
+                rep("const rows=(await request('/rest/v1/event_attendance?'+new URLSearchParams({","const rows=(await jointAnswers289(await request('/rest/v1/event_attendance?'+new URLSearchParams({")
+                rep("}))).filter(a=>a.team_events.event_type", "})),current,team)).filter(a=>a.team_events.event_type")
             before('   profile=policy;week=profile?.plan||null;', '   await jointAnswers289(attendance,valid,team);if(!valid())return;')
         else:
             before('   rows=common.sort((a,b)=>Number(a.cancelled)',"""   // Never require a new schema for an ordinary calendar.
@@ -157,4 +163,29 @@ def apply(page):
 
         rep('if(!e.calendar_location_id&&isJoint107(e.title)&&key)return true;', 'if(!e.calendar_location_id&&isJoint107(e.title)&&key)return false;')
         rep('coach&&!athlete||r.joint_ids_v1.includes(athlete)','coach&&!athlete&&r.joint_ids_v1.length||r.joint_ids_v1.includes(athlete)')
+    if paginated:
+        # Do not change historical pinned candidates.
+        begin=html.index('function scheduleTargetsV1(')
+        end=html.index(' // Joint practice opens the picker',begin)
+        body=html[begin:end]
+        if body.count('let sent=false;')!=1 or body.count('await done(')!=2:
+            raise ValueError('Review target save lifecycle')
+        guard=Path(__file__).with_name('target_write_314.js').read_text()
+        body=body.replace('  let sent=false;',guard+'  let sent=false;')
+        body=body.replace('if(JSON.stringify(people)!==JSON.stringify(fresh))throw Error();',
+                          'if(JSON.stringify(people)!==JSON.stringify(fresh))throw Error();'+chr(10)+'   if(!begin314())return;')
+        body=body.replace('await done(', 'finish314(true);await done(')
+        body=body.replace('}catch(error){', """}catch(error){
+   if(sent&&(directScheduleRejected311(error)||['PGRST202','22023'].includes(error?.code))){
+    finish314(true);sent=false;
+   }""")
+        body=body.replace('}finally{form.inert=false;saving=false;', '}finally{finish314(false);form.inert=false;saving=false;')
+        html=html[:begin]+body+html[end:]
+        before("  const close=()=>{if(live())onClose();};", """  if(tx.batch314){
+   root.append(el('p',tx.days+'回・各'+tx.count+'人。対象者ごとの予定を確認してから次の登録に進んでください。'),
+    btn('入力を閉じて予定を再取得',()=>{
+     if(valid()&&confirm('保存結果は未確認です。再送せずに入力を閉じて予定を再取得しますか？'))onClose();
+    }));
+   return;
+  }""")
     page.write_text(html)
