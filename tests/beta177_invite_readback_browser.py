@@ -25,7 +25,7 @@ class API(DiaryCalendarAPI):
    assert r.request.method=='POST' and r.request.post_data_json=={'p_code':INVITE_CODE}
    self.accept_calls+=1
    if self.mode=='denied' and self.accept_calls==1:return r.fulfill(status=400,json={'code':'P0001'})
-   if self.mode=='no_commit' and self.accept_calls==1:return r.abort()
+   if self.mode in ('no_commit','delayed') and self.accept_calls==1:return r.abort()
    self.joined=True
    if self.mode=='sibling':self.linked_sibling=True
    if self.mode=='ack_fail':self.fail_read=True;return r.fulfill(status=204)
@@ -33,7 +33,9 @@ class API(DiaryCalendarAPI):
    return r.fulfill(status=204)
   return super().respond(r)
 
-def test(b,role,mode):
+def test(b,role,mode,guarded=None):
+ if guarded is None:
+  guarded='受付結果は未確認です。時間をおいて参加状況を再確認してください。' in (ROOT/'index.html').read_text()
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,service_workers='block')
  p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')")
  a=API(role,mode)
@@ -70,9 +72,18 @@ def test(b,role,mode):
    expect(field).to_have_value(INVITE_CODE);a.fail_read=True;action.click();expect(status).to_contain_text('参加状況を確認できませんでした');expect(submit).to_be_disabled();expect(action).to_be_enabled();assert a.accept_calls==1
   if mode=='ack_fail':expect(field).to_have_value('')
   before=a.membership_reads;action.click();assert a.accept_calls==1
-  if mode=='no_commit':
+  if mode=='no_commit' and not guarded:
    expect(status).to_contain_text('参加中のチームはまだありません');expect(submit).to_be_enabled();expect(action).to_be_hidden();expect(field).to_have_value(INVITE_CODE)
    submit.click();expect(action).to_have_text('ホームで確認する');assert a.accept_calls==2
+  elif mode in ('no_commit','delayed'):
+   expect(status).to_contain_text('参加中のチームはまだありません')
+   expect(submit).to_be_disabled();expect(action).to_be_visible();expect(field).to_have_value(INVITE_CODE)
+   reset=p.locator('#joinReset214');expect(reset).to_be_visible()
+   if mode=='delayed':
+    a.joined=True;action.click();expect(action).to_have_text('ホームで確認する');assert a.accept_calls==1
+   else:
+    reset.click();expect(field).to_have_value('');expect(submit).to_be_enabled()
+    field.fill(INVITE_CODE);submit.click();expect(action).to_have_text('ホームで確認する');assert a.accept_calls==2
   else:
    expect(action).to_have_text('ホームで確認する');expect(status).to_contain_text('表示を更新しました');assert a.membership_reads>before;assert a.accept_calls==1
  expect(action).to_be_enabled();assert action.bounding_box()['height']>=44

@@ -61,6 +61,16 @@ try {
     assert.equal(calls,requests);
     assert.equal(await scalar('select status from public.push_delivery_queue where id=$1',[id]),expected);
     assert.equal((await client.rpc('claim_push_deliveries',{p_limit:10})).data.length,0);
+    if (scenario==='preparation failed') {
+      // Advance only this fictional job past its backoff, without sleeping.
+      await db.query("update public.push_delivery_queue set next_attempt_at=now()-interval '1 second' where id=$1",[id]);
+      const prepare=()=>()=>{calls++;return {status:201};};
+      assert.equal((await runPushBatch({client,prepare})).sent,1);
+      assert.equal((await runPushBatch({client,prepare})).sent,0);
+      assert.equal(calls,1);
+      assert.deepEqual((await db.query('select status,attempt_count from public.push_delivery_queue where id=$1',[id])).rows,
+        [{status:'sent',attempt_count:2}]);
+    }
     console.log('PASS isolated push worker:',scenario);
   }
 } finally {
