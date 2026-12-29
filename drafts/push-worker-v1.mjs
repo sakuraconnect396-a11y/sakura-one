@@ -44,13 +44,13 @@ export async function runPushBatch({client, prepare, limit = 10, timeout = 10000
   const counts = {sent: 0, cancelled: 0, deferred: 0, denied: 0, unresolved: 0};
   const seen = new Set();
   for (const job of jobs) {
-    if (job?.status !== 'processing' || !uuid.test(job.id) ||
-        !uuid.test(job.subscription_id) || !Number.isInteger(job.attempt_count) ||
-        job.attempt_count < 1 || job.attempt_count > 5 || seen.has(job.id)) {
+    if (job?.status !== 'processing' || typeof job.id !== 'string' || !uuid.test(job.id) ||
+        typeof job.subscription_id !== 'string' || !uuid.test(job.subscription_id) || !Number.isInteger(job.attempt_count) ||
+        job.attempt_count < 1 || job.attempt_count > 5 || seen.has(job.id.toLowerCase())) {
       counts.unresolved++;
       continue;
     }
-    seen.add(job.id);
+    seen.add(job.id.toLowerCase());
     const args = {p_id: job.id, p_attempt: job.attempt_count};
     const finish = async sent => {
       const saved = await rpc('finish_push_delivery_v1', {...args, p_sent: sent});

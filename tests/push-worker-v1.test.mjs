@@ -87,3 +87,12 @@ test('expired authorization response does not send even if it later resolves',as
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(names(),[claim,auth]);
 });
+test('UUID case variants share one attempt and array IDs cannot authorize',async()=>{
+  const id='aaaaaaaa-0000-0000-0000-000000000001';
+  const data=[{...job,id:[job.id]},{...job,id},{...job,id:id.toUpperCase()}];
+  const {run,names}=fixture({[claim]:()=>({data,error:null})});
+  const result=await run();
+  assert.equal(result.unresolved,2);
+  assert.equal(result.sent,1);
+  assert.deepEqual(names(),[claim,auth,'send',finish]);
+});

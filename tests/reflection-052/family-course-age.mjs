@@ -71,6 +71,15 @@ try{
  // A client using the pre-upgrade field list cannot clear the new age choice.
  await query(athlete,"update public.practice_week_090 set days=8,revision=$1 where athlete_id=$2",[uid(4,3),a]);
  assert.equal((await readWeek(parent))[0].age_band,'secondary_plus');
+ // Check exact identities, including the second team, before and after unlink.
+ const visible=async who=>(await query(who,'select id from public.athletes order by id')).map(row=>row.id);
+ for(const [who,ids] of [[coach,[a,b]],[athlete,[a]],[siblingUser,[b]],[parent,[a,b]],[unlinked,[]],[foreignCoach,[c]]])
+  assert.deepEqual(await visible(who),ids);
+ for(const table of ['athletes','monthly_fees','athlete_fee_settings','fee_courses']){
+  try{assert.deepEqual(await query(null,'select * from public.'+table),[]);}
+  catch(error){if(error.code!=='42501')throw error;}
+ }
+ assert.equal((await query(coach,'select amount from public.monthly_fees')).length,2);
  // Monetary visibility is enforced by the SQL policies, not by hiding elements.
  for(const who of [athlete,siblingUser,unlinked,foreignCoach]){
   assert.deepEqual(await query(who,'select amount from public.monthly_fees where team_id=$1',[team]),[]);
@@ -80,6 +89,7 @@ try{
  assert.deepEqual(await query(parent,'select amount from public.monthly_fees where team_id=$1 order by athlete_id',[team]),[{amount:10000},{amount:10000}]);
  assert.equal((await query(coach,'select monthly_fee from public.fee_courses where team_id=$1',[team]))[0].monthly_fee,10000);
  await db.query('delete from public.parent_links where team_id=$1 and athlete_id=$2 and parent_user_id=$3',[team,a,parent]);
+ assert.deepEqual(await visible(parent),[b]);
  assert.deepEqual((await readWeek(parent)).map(r=>r.athlete_id),[b]);
  assert.deepEqual(await query(parent,"update public.practice_week_090 set age_band='elementary' where athlete_id=$1 returning age_band",[a]),[]);
  assert.deepEqual(await query(parent,'select amount from public.monthly_fees where athlete_id=$1',[a]),[]);
@@ -87,6 +97,8 @@ try{
  assert.deepEqual(await readWeek(parent),[]);
  assert.deepEqual(await query(parent,'select monthly_fee from public.fee_courses where team_id=$1',[team]),[]);
  await db.query('delete from public.team_members where team_id=$1 and user_id=$2',[team,coach]);
+ assert.deepEqual(await visible(coach),[]);
+ assert.deepEqual(await query(coach,'select amount from public.monthly_fees'),[]);
  await assert.rejects(coachRead(coach,team,a),e=>e.code==='42501');
  assert.deepEqual((await db.query('select * from public.monthly_fees order by athlete_id')).rows,prior);
  assert.deepEqual((await db.query('select * from public.athlete_fee_settings order by athlete_id')).rows,priorSettings);

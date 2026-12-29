@@ -18,7 +18,7 @@ class API(WeekAPI):
    self.reads257+=1
    if self.exclusion_error:return r.fulfill(status=503,json={})
    return r.fulfill(json=[['wed','a','2026-12-09'],['sunday','c','2026-12-06']])
-  if u.path=='/rest/v1/event_attendance' and q.get('status')==['eq.attending'] and q.get('select')==['team_id,event_id,athlete_id,status']:
+  if u.path=='/rest/v1/event_attendance' and q.get('status') in (['eq.attending'],['in.(attending,undecided)']) and q.get('select')==['team_id,event_id,athlete_id,status']:
    assert self.role=='coach' and q['team_id']==['eq.fixture-team'] and q['athlete_id']==['eq.a']
    assert q['event_id'][0].startswith('in.(')
    ids=q['event_id'][0][4:-1].split(',');self.roster_calls.append(ids)

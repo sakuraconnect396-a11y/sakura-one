@@ -45,3 +45,44 @@ assert.equal(provider,1);assert.deepEqual(calls,['auth','begin_chat_push_sender_
 mode='denied';calls=[];assert.equal((await handler(req())).status,202);await Promise.all(jobs);jobs=[];assert.deepEqual(calls,['auth','begin_chat_push_sender_v1']);assert.equal(provider,1);
 mode='bootstrap';calls=[];assert.equal((await handler(req({action:'bootstrap',team}))).status,202);await Promise.all(jobs);assert.deepEqual(calls,['auth','begin_chat_push_sender_bootstrap_v1','finish_chat_push_sender_bootstrap_v1']);assert.equal(provider,1);
 console.log('PASS sender wake Edge: fixed origin, bearer verification, strict request, server-only exact scoped run, generic reply, background delivery and one-time bootstrap (isolated crypto)');
+
+// Exercise the deployed wake -> scoped RPC adapter as well as the worker.
+// Capture outcomes outside the handler, which intentionally swallows faults.
+for(const scenario of ['duplicate','revoked','auth-lost','offline','busy','gone','finish-lost']){
+ const requests=[],receipts=[],pending=[];
+ let sends=0;
+ const fake=async(url,options)=>{
+  if(url===PROJECT+'/auth/v1/user')return json({id:actor});
+  if(url===endpoint){
+   sends++;
+   if(scenario==='offline')throw Error('provider response lost');
+   return new Response(null,{status:scenario==='busy'?503:scenario==='gone'?410:201});
+  }
+  const rpc=url.split('/').pop();
+  requests.push(rpc);
+  switch(rpc){
+   case 'begin_chat_push_sender_v1':return json({run,...key});
+   case 'claim_chat_push_sender_v1':{
+    const first='abcdef01-0000-4000-8000-000000000001';
+    return json(scenario==='duplicate'?[{ticket_id:first},{ticket_id:first.toUpperCase()}]:[{ticket_id:ticket}]);
+   }
+   case 'authorize_chat_push_sender_v1':
+    if(scenario==='auth-lost')throw Error('authorization unknown');
+    return json(scenario==='revoked'?null:{endpoint,p256dh:subscriber.publicKey,auth,vapid_key:key.publicKey});
+   case 'finish_chat_push_v1':
+    receipts.push(JSON.parse(options.body));
+    if(scenario==='finish-lost')throw Error('receipt lost');
+    return json(true);
+   default:throw Error('unexpected RPC');
+  }
+ };
+ const wake=createChatPushSenderEdge({project:PROJECT,serviceKey:service,webPush,fetchImpl:fake,waitUntil:p=>pending.push(p)});
+ assert.equal((await wake(req())).status,202);
+ await Promise.all(pending);
+ const attempted=!['duplicate','revoked','auth-lost'].includes(scenario);
+ assert.equal(sends,Number(attempted),scenario);
+ assert.deepEqual(requests,['begin_chat_push_sender_v1','claim_chat_push_sender_v1',
+  ...(scenario==='duplicate'?[]:['authorize_chat_push_sender_v1']),...(attempted?['finish_chat_push_v1']:[])]);
+ assert.deepEqual(receipts,attempted?[{p_ticket:ticket,p_sent:scenario==='finish-lost',p_expired:scenario==='gone'}]:[]);
+ console.log('PASS isolated sender',scenario);
+}

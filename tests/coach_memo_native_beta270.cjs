@@ -1,6 +1,5 @@
 /* Disposable PG17 only. Fixture schema and data, no live URL or credentials. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {Client}=require(process.env.PG_NODE_CLIENT||'pg');
 const root=path.join(__dirname,'..');
 const config={host:'127.0.0.1',port:55441,user:'postgres',database:'postgres'};
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -25,6 +24,8 @@ insert into team_members values ('${t}','${c}','coach'),('${t}','${otherCoach}',
 insert into parent_links values ('${t}','${a}','${parent}'),('${t}','${b}','${otherParent}');
 insert into auth.sessions(id,user_id) values ${[c,otherCoach,ath,otherAth,parent,unlinked,otherParent,outsider].map(u=>"('"+session(u)+"','"+u+"')").join(',')};
 `;
+if(require.main!==module){module.exports=fixture;return}
+const {Client}=require(process.env.PG_NODE_CLIENT||"pg");
 async function connect(){const p=new Client(config);await p.connect();return p}
 async function as(u,fn,role='authenticated',sid=session(u),anonymous=false){const p=await connect();try{await p.query('begin');await p.query('set local role '+role);await p.query("select set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claim.session_id',$2,true),set_config('request.jwt.claim.is_anonymous',$3,true)",[u,sid,String(anonymous)]);const v=await fn(p);await p.query('commit');return v}catch(e){await p.query('rollback');throw e}finally{await p.end()}}
 const read=(u,team=t,child=null)=>as(u,async p=>(await p.query('select public.coach_lesson_bookings_read_v2($1,$2,$3,$4) as v',[team,child,from,to])).rows[0].v);

@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright,expect
 source=Path(__file__).with_name('parent_inbox_beta87_browser.py')
 ns={'__file__':str(source),'__name__':'fixture'}
 exec(compile(source.read_text().split('with sync_playwright() as pw:')[0],str(source),'exec'),ns)
-root=Path(sys.argv[1]);candidate=(root/'parent-inbox-212.mjs').exists()
+root=Path(sys.argv[1]);candidate=any(f'parent-inbox-{v}.mjs' in (root/'index.html').read_text() for v in (212,237))
 def run(b,role):
  p,a=ns['mount'](b,role);n=p.locator('#notices48');cards=n.locator('article')
  if n.get_attribute('open') is None:n.locator(':scope>summary').click()

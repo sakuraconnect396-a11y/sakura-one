@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright,expect
 from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import login
 root=Path(sys.argv[1]).resolve()
-base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if 'beta' in str(root) else 'https://example.invalid'
+base='https://sakura-one-beta.sproutingchicory65.chatgpt.site' if "const base='https://ueyiqauadzsghsvwchhj.supabase.co'" in (root/'index.html').read_text() else 'https://example.invalid'
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__(role);self.rows_history=[dict(id=f'log-{i:03}',team_id='fixture-team',athlete_id='a',log_date=str(date(2026,12,20)-timedelta(days=(66-i)//2)),detail=f'【練習種別：ジョグ】\n架空メニュー{i}\n\n【選手の感想】\n架空感想{i}',session_kind='early' if i%2 else 'evening',distance_km=0 if i==65 else None if i==64 else 5.5,duration_minutes=0 if i==65 else None if i==64 else 30,intensity=None if i==64 else 5,times='1000m 3:30' if i==65 else None,training_metric_values=[]) for i in range(65,0,-1)]

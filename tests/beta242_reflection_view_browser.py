@@ -33,6 +33,7 @@ def coach(b):
 
 def athlete(b):
  p,a,n=history.mount(b,'athlete');expect(n.locator(':scope > summary')).to_have_text('振り返り');expect(n.get_by_text('提出済みの振り返りと保存済みメモを確認できます。')).to_be_visible();n.get_by_role('button',name='履歴を読み直す').click();expect(n.locator('[data-history-id]')).to_have_count(30);assert not a.writes;p.close();print('PASS athlete history unchanged')
-with sync_playwright() as pw:
- engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
- with getattr(pw,engine).launch(**opts) as b:parent(b);coach(b);athlete(b)
+if __name__=="__main__":
+ with sync_playwright() as pw:
+  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+  with getattr(pw,engine).launch(**opts) as b:parent(b);coach(b);athlete(b)

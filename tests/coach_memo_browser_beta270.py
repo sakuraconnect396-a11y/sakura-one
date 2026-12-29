@@ -43,17 +43,17 @@ class LessonAPI(API):
     s.fail_after=False;return route.fulfill(status=503,json={})
    return route.fulfill(json=copy(r))
   return super().respond(route)
-def mount(b,role,s,enabled=True):
+def mount(b,role,s,enabled=True,api_cls=LessonAPI,select_day=True):
  p=b.new_page(viewport={'width':390 if os.environ.get('SAKURA_MEMO_SHOT') or os.environ.get('SAKURA_LARGE')=='1' else 320,'height':844},is_mobile=True,has_touch=True,service_workers='block')
  p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='"+('200%' if os.environ.get('SAKURA_LARGE')=='1' else '100%' if os.environ.get('SAKURA_MEMO_SHOT') else '125%')+"')")
  p.on('dialog',lambda d:d.accept())
  if enabled:p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.dataset.coachMemoV2='enabled')")
- a=LessonAPI(role,s);cal=fixture(p,a,ROOT,True)
+ a=api_cls(role,s);cal=fixture(p,a,ROOT,True)
  if role=='parent':p.locator('#member22 select[data-child-team="fixture-team"]').select_option('a')
  cal.get_by_role('button',name='翌月',exact=True).click()
  panel=cal.locator('.private-lesson-panel-v1')
  if role=='coach' and enabled and not s.missing:expect(panel.get_by_role('button',name='この日に予定メモを登録')).to_be_visible()
- cal.locator('[data-log-date="2027-01-10"]').click()
+ if select_day: cal.locator('[data-log-date="2027-01-10"]').click()
  return p,cal,panel
 def main(b):
  s=Lessons()

@@ -5,7 +5,9 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 import beta171_chat_compact_browser as suite
 from beta171_chat_compact_browser import uid,team,other
-ROOT=Path(sys.argv[1]).resolve();CANDIDATE=(ROOT/'chat-scoped-foreground-207.mjs').exists()
+ROOT=Path(sys.argv[1]).resolve()
+html=(ROOT/'index.html').read_text()
+CANDIDATE=any(f'chat-scoped-foreground-{version}.mjs' in html for version in (207,211))
 class API(suite.API):
  def __init__(self,role):
   super().__init__(role);self.direct_enabled=True;self.mode_send='conflict';self.deny=False;self.hold_send=False;self.held_send=None;self.target_reads=[];self.list_reads=0
