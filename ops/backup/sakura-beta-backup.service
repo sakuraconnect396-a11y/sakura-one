@@ -1,0 +1,12 @@
+[Unit]
+Description=SAKURA ONE beta encrypted logical backup (owner workstation only)
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+LimitCORE=0
+TimeoutStartSec=45min
+Environment=PATH=/usr/lib/postgresql/17/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/sakura-backup/public.conf
+ExecStart=/usr/bin/python3 -B %h/.local/lib/sakura-backup/periodic_backup_v1.py --output %h/.local/share/sakura-backup --ca %h/.config/sakura-backup/ca.crt --passfile %h/.config/sakura-backup/pgpass --keyring %h/.config/sakura-backup/public-keys --recipient ${RECIPIENT}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily owner backup of SAKURA ONE beta
+[Timer]
+OnCalendar=*-*-* 19:00:00 UTC
+Persistent=true
+Unit=sakura-beta-backup.service
+[Install]
+WantedBy=timers.target
