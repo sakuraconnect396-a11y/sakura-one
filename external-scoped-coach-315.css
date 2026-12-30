@@ -1,0 +1,26 @@
+#scopedCoachEntry315{width:100%;min-height:44px}
+#scopedCoach315{min-width:0;overflow-wrap:anywhere}
+#scopedCoach315 select{width:100%;max-width:100%;min-width:0}
+#scopedCoach315 button{min-height:44px;white-space:normal;max-width:100%;margin:.25rem 0}
+#scopedCoach315 .scoped-tabs315,#scopedCoach315 .scoped-month315{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
+#scopedCoach315 .scoped-tabs315 button{flex:1 1 auto}
+#scopedCoach315 article p{white-space:pre-wrap}
+#account20[data-scoped-open315] > :not(#scopedCoach315):not(#logout20){display:none!important}
+#scopedCoach315 form{display:grid;gap:.5rem;margin:.5rem 0}
+#scopedCoach315 form label{display:grid;gap:.2rem;min-width:0}
+#scopedCoach315 form input,#scopedCoach315 form textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;font:inherit;min-height:44px}
+#scopedCoach315 details summary{min-height:44px;display:list-item;align-content:center;cursor:pointer}
+#scopedCoach315 .scoped-response315{border-top:1px solid #dbb8c5;padding:.25rem 0}
+#scopedCoach315 .scoped-response315 form{padding:.3rem}
+#scopedCoach315 .scoped-response315 label[hidden]{display:none!important}
+#scopedCoach315 fieldset{min-width:0;border:1px solid #dbb8c5;border-radius:.7rem;padding:.4rem}
+#scopedCoach315 .scoped-menu-targets315{max-height:16rem;overflow:auto}
+#scopedCoach315 .scoped-menu-targets315 label{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.2rem .35rem}
+#scopedCoach315 .scoped-menu-targets315 input{width:22px;height:22px;min-height:0;flex:none}
+#scopedCoach315 .scoped-practice-edit315{border-top:1px solid #dbb8c5;margin-top:.35rem}
+#scopedCoach315 .scoped-practice-edit315 form{padding:.3rem;gap:.45rem}
+#scopedCoach315 .scoped-practice-edit315 form label{margin:0;gap:.15rem}
+#scopedCoach315 .scoped-practice-edit315 form input,#scopedCoach315 .scoped-practice-edit315 form textarea{margin:0}
+#scopedCoach315 .scoped-practice-edit315 p:empty{display:none}
+#scopedCoach315 .scoped-practice-edit315 .cancel-practice315{width:100%;border:1px solid #9c3159;border-radius:.65rem;color:#8a1746;font-weight:700;background:#fff5f8}
+#scopedCoach315 .scoped-practice-edit315 input:disabled{opacity:.7}
