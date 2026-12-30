@@ -7,11 +7,11 @@ from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import login,TEST_TIME
 ROOT=Path(__file__).resolve().parents[1];DIST=Path(sys.argv[1]);BASE='https://sakura-one-beta.sproutingchicory65.chatgpt.site'
 def uid(n):return f'00000000-0000-4000-8000-{n:012d}'
-TEAM1=uid(401);TEAM2=uid(402);SITE1=uid(11);SITE2=uid(12);A=uid(21);B=uid(22);E=uid(31)
+TEAM1=uid(401);TEAM2=uid(402);SITE1=uid(11);SITE2=uid(12);A=uid(21);B=uid(22);E=uid(31);SITE3=uid(13);C=uid(26);D=uid(27)
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__('coach' if role=='scoped' else 'parent' if role=='mixed' else role)
-  self.kind=role;self.calls=[];self.revoked=False;self.bad=False;self.held=None;self.hold=False;self.created=[];self.write_mode='ok';self.writes=[];self.hide_new=False;self.responses={};self.response_writes=[];self.response_mode="ok"
+  self.kind=role;self.calls=[];self.revoked=False;self.bad=False;self.held=None;self.hold=False;self.created=[];self.write_mode='ok';self.writes=[];self.hide_new=False;self.responses={};self.response_writes=[];self.response_mode="ok";self.menu_mode="ok";self.menu_writes=[];self.published=[];self.extra_roster=False;self.menu_wrong=False
   self.scoped=[dict(team_id=TEAM1,team_name='架空短距離クラブ',locations=[dict(id=SITE1,name='東拠点')]),
                dict(team_id=TEAM2,team_name='別の担当クラブ',locations=[dict(id=SITE2,name='西拠点')])] if role in ['scoped','mixed'] else []
  def respond(self,r):
@@ -29,6 +29,8 @@ class API(DiaryCalendarAPI):
    site=SITE1 if team==TEAM1 else SITE2;athlete=A if team==TEAM1 else B;name='東選手' if team==TEAM1 else '西選手';location='東拠点' if team==TEAM1 else '西拠点'
    if 'roster' in u.path:
     values=[dict(athlete_id=athlete,athlete_name=name,grade='中1',event='100m',status='active',location_id=SITE2 if self.bad and team==TEAM1 else site,location_name=location)]
+    if self.extra_roster and team==TEAM1:
+     values.extend([dict(athlete_id=C,athlete_name='東追加選手',grade='中2',event='200m',status='active',location_id=SITE1,location_name='東拠点'),dict(athlete_id=D,athlete_name='休会選手',grade='中2',event='200m',status='paused',location_id=SITE1,location_name='東拠点'),dict(athlete_id=B,athlete_name='第三拠点選手',grade='中3',event='400m',status='active',location_id=SITE3,location_name='第三拠点')])
     if self.hold:self.held=(r,values);return
     return r.fulfill(json=values)
    if 'create_practice' in u.path:
@@ -61,8 +63,22 @@ class API(DiaryCalendarAPI):
     assert d['p_event']==E
     a=self.responses.setdefault(team,dict(athlete_id=uid(23 if team==TEAM1 else 24),athlete_name='編集選手',response_status='attending',reason=None,related_event_id=None,related_event_restricted=False,updated_at='2026-12-11T03:00:00Z',editable=True))
     return r.fulfill(json=[dict(athlete_id=athlete,athlete_name=name,response_status='absent',reason=None,related_event_id=None,related_event_restricted=True,updated_at='2026-12-11T03:00:00Z',editable=False),a,dict(athlete_id=uid(25),athlete_name='振替選手',response_status='attending',reason=None,related_event_id=None,related_event_restricted=False,updated_at='2026-12-11T03:00:00Z',editable=False)])
+   if 'publish_menu' in u.path:
+    assert d['p_location']==site and d['p_date']>='2026-12-11' and d['p_athletes']==sorted(d['p_athletes'])
+    assert d['p_athletes'] in ([[A],[C],[A,C]] if team==TEAM1 else [[B]])
+    self.menu_writes.append(d)
+    if self.menu_mode=='denied':return r.fulfill(status=403,json={'code':'42501'})
+    if self.menu_mode=='invalid':return r.fulfill(status=409,json={'code':'PT409'})
+    if self.menu_mode=='unknown':return r.fulfill(status=503,json={})
+    self.published.append(dict(team_id=team,menu_id=d['p_menu'],location_id=d['p_location'],training_date=d['p_date'],detail=d['p_detail'],notes=d['p_notes'],target_ids=d['p_athletes']))
+    if self.menu_mode=='lost':return r.fulfill(status=503,json={})
+    return r.fulfill(json=d['p_menu'])
+   if 'menu_status' in u.path:
+    result=[{k:v for k,v in row.items() if k!='team_id'} for row in self.published if row['team_id']==team and row['menu_id']==d['p_menu']]
+    if self.menu_wrong and result:result[0]=dict(result[0],target_ids=[D])
+    return r.fulfill(json=result)
    if 'menus' in u.path:
-    return r.fulfill(json=[dict(menu_id=uid(41),training_date='2026-12-11',detail='60m×5本',notes='休憩3分',draft=False)])
+    return r.fulfill(json=[dict(menu_id=uid(41),training_date='2026-12-11',detail='60m×5本',notes='休憩3分',draft=False)]+[dict(menu_id=row['menu_id'],training_date=row['training_date'],detail=row['detail'],notes=row['notes'],draft=False) for row in self.published if row['team_id']==team and d['p_first']<=row['training_date']<=d['p_last']])
    raise AssertionError(u.path)
   # Scope team identifiers must never be used by legacy raw table endpoints.
   assert TEAM1 not in r.request.url and TEAM2 not in r.request.url
@@ -178,6 +194,69 @@ def run(browser,kind,w,scale):
  expect(panel.get_by_text('西選手',exact=True)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)
  panel.get_by_role('button',name='練習メニュー',exact=True).click()
  expect(panel.get_by_text('60m×5本')).to_be_visible()
+ if kind=='scoped':
+  api.extra_roster=True
+  api.scoped[0]['locations'].append(dict(id=SITE3,name='第三拠点'))
+  panel.get_by_label('担当チーム').select_option(TEAM1)
+  expect(panel.get_by_text('練習メニューを配信',exact=True)).to_be_visible()
+  def open_menu(site,title,mode):
+   api.menu_mode=mode
+   panel.get_by_text('練習メニューを配信',exact=True).click()
+   panel.get_by_label('配信拠点').select_option(site)
+   panel.get_by_label('メニュー日').fill('2026-12-12')
+   panel.get_by_label('練習内容').fill(title)
+   panel.get_by_label('備考（任意）').fill('架空の備考')
+   expect(panel.get_by_role('button',name='選択した選手に配信')).to_be_disabled()
+  def publish():panel.get_by_role('button',name='選択した選手に配信').click()
+  open_menu(SITE1,'架空メニュー1','ok')
+  expect(panel.get_by_text('休会選手',exact=False)).to_have_count(0)
+  panel.get_by_label('東選手（中1）').check()
+  panel.get_by_label('配信拠点').select_option(SITE3)
+  expect(panel.get_by_label('第三拠点選手（中3）')).to_be_visible()
+  expect(panel.get_by_label('東選手（中1）')).to_have_count(0)
+  expect(panel.get_by_role('button',name='選択した選手に配信')).to_be_disabled()
+  panel.get_by_label('配信拠点').select_option(SITE1)
+  expect(panel.get_by_label('東選手（中1）')).not_to_be_checked()
+  panel.get_by_label('東選手（中1）').check()
+  panel.get_by_label('東追加選手（中2）').check()
+  expect(panel.get_by_text('2名選択')).to_be_visible()
+  assert panel.evaluate('(x)=>x.scrollWidth<=x.clientWidth+2')
+  publish()
+  expect(panel.get_by_text('練習メニューを配信しました。')).to_be_visible()
+  expect(panel.get_by_text('架空メニュー1',exact=True)).to_be_visible()
+  assert api.menu_writes[-1]['p_athletes']==[A,C]
+  open_menu(SITE1,'架空メニュー2','lost');panel.get_by_label('東追加選手（中2）').check();publish()
+  expect(panel.get_by_text('練習メニューを配信しました。')).to_be_visible()
+  expect(panel.get_by_text('架空メニュー2',exact=True)).to_be_visible()
+  open_menu(SITE1,'架空メニュー3','invalid');panel.get_by_label('東選手（中1）').check();publish()
+  expect(panel.get_by_text('配信できませんでした。対象選手・重複メニューをご確認ください。')).to_be_visible()
+  api.menu_wrong=True
+  open_menu(SITE1,'架空メニュー4','ok');panel.get_by_label('東選手（中1）').check();publish()
+  expect(panel.get_by_text('メニューの配信結果が未確定です。',exact=False)).to_be_visible()
+  expect(panel.get_by_text('練習メニューを配信',exact=True)).to_have_count(0)
+  panel.get_by_role('button',name='配信状況を確認').click()
+  expect(panel.get_by_text('メニューの配信結果が未確定です。',exact=False)).to_be_visible()
+  assert len(api.menu_writes)==4
+  api.menu_wrong=False;panel.get_by_role('button',name='配信状況を確認').click()
+  expect(panel.get_by_text('練習メニューを配信しました。')).to_be_visible()
+  open_menu(SITE1,'架空メニュー5','unknown');panel.get_by_label('東選手（中1）').check();publish()
+  expect(panel.get_by_text('メニューの配信結果が未確定です。',exact=False)).to_be_visible()
+  page.evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'))")
+  page.evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))")
+  panel.get_by_role('button',name='担当情報を再確認').click()
+  panel.get_by_role('button',name='練習メニュー',exact=True).click()
+  expect(panel.get_by_text('メニューの配信結果が未確定です。',exact=False)).to_be_visible()
+  panel.get_by_label('担当チーム').select_option(TEAM2)
+  expect(panel.get_by_text('練習メニューを配信',exact=True)).to_be_visible()
+  open_menu(SITE2,'権限外メニュー','denied');panel.get_by_label('西選手（中1）').check();publish()
+  expect(panel.get_by_text('配信できませんでした。担当拠点',exact=False)).to_be_visible()
+  panel.get_by_role('button',name='担当情報を再確認').click()
+  panel.get_by_label('担当チーム').select_option(TEAM1)
+  expect(panel.get_by_text('メニューの配信結果が未確定です。',exact=False)).to_be_visible()
+  assert len(api.menu_writes)==6
+  # Reset synthetic expanded roster *only* for the existing late response tests.
+  api.extra_roster=False;api.scoped[0]['locations'].pop()
+  panel.get_by_label('担当チーム').select_option(TEAM2)
  if kind=='mixed':
   panel.get_by_role('button',name='通常画面に戻る').click()
   expect(panel).to_be_hidden();expect(page.locator('#cloudNav49')).to_be_visible();entry.click()

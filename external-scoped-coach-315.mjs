@@ -15,15 +15,19 @@ export function scopedCoachApi315({request}){
   menus:(team,first,last)=>rpc('external_location_menus_315',{p_team:team,p_first:first,p_last:last}),
   responses:(team,event)=>rpc('external_location_responses_315',{p_team:team,p_event:event}),
   createPractice:payload=>rpc('external_location_create_practice_315',payload),
-  setResponse:payload=>rpc('external_location_set_response_315',payload)
+  setResponse:payload=>rpc('external_location_set_response_315',payload),
+  publishMenu:payload=>rpc('external_location_publish_menu_315',payload),
+  menuStatus:(team,menu)=>rpc('external_location_menu_status_315',{p_team:team,p_menu:menu})
  };
 }
-export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=()=>{},initial=[],pending=new Map(),notice=new Map(),responsePending=new Map(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}){
+export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=()=>{},initial=[],pending=new Map(),notice=new Map(),responsePending=new Map(),menuPending=new Map(),menuNotice=new Map(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}){
  const doc=root.ownerDocument;
  const el=(p,tag,content)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=content;p.append(n);return n;};
  const btn=(p,name,fn)=>{const b=el(p,'button',name);b.type='button';b.className='soft';b.onclick=fn;return b;};
  let generation=0,team=initial[0]?.team_id,tab='events',month=today.slice(0,7),disposed=false;
  const alive=n=>!disposed&&active()&&n===generation;
+ const rosterValid=(rows,sites)=>Array.isArray(rows)&&unique(rows,r=>r.athlete_id+':'+r.location_id)&&rows.every(r=>uuid(r.athlete_id)&&text(r.athlete_name)&&sites.has(r.location_id)&&text(r.location_name)&&text(r.status));
+ const menuVerified=(rows,p)=>Array.isArray(rows)&&rows.length===1&&rows[0].menu_id===p.p_menu&&rows[0].location_id===p.p_location&&rows[0].training_date===p.p_date&&rows[0].detail===p.p_detail&&rows[0].notes===p.p_notes&&Array.isArray(rows[0].target_ids)&&rows[0].target_ids.every(uuid)&&unique(rows[0].target_ids,x=>x)&&[...rows[0].target_ids].sort().join(',')===p.p_athletes.join(',');
  const timestamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
  const comparable=(a,b)=>a.updated_at===b.p_expected_updated_at&&a.response_status===b.p_expected_status&&a.reason===b.p_expected_reason;
  const verified=(rows,p)=>rows.some(r=>r.event_id===p.p_event&&r.location_id===p.p_location&&r.event_date===p.p_date&&r.end_date===p.p_date&&r.event_type==='practice'&&r.title===p.p_title&&r.start_time?.slice(0,8)===p.p_start+':00'&&r.end_time?.slice(0,8)===p.p_end+':00'&&r.notes===p.p_notes&&r.attendance_required===true&&!r.cancelled&&!r.calendar_closure);
@@ -43,6 +47,7 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
    const teams=await api.teams();if(!alive(n))return;
    for(const [key,entry] of pending){if(!teams.some(q=>q.team_id===key&&q.locations.some(l=>l.id===entry.data.p_location))){pending.delete(key);notice.delete(key);}}
    for(const [id,entry] of responsePending){if(!teams.some(q=>q.team_id===entry.data.p_team&&q.locations.some(l=>l.id===entry.site))){responsePending.delete(id);}}
+   for(const [key,entry] of menuPending){if(!teams.some(q=>q.team_id===key&&q.locations.some(l=>l.id===entry.data.p_location))){menuPending.delete(key);menuNotice.delete(key);}}
    if(!teams.length){fail('現在利用できる担当コーチの所属がありません。管理者にご確認ください。');return;}
    if(!teams.some(r=>r.team_id===team))team=teams[0].team_id;
    const t=teams.find(r=>r.team_id===team);const siteSet=new Set(t.locations.map(l=>l.id));const scope=[team,[...siteSet].sort().join(',')].join(':');
@@ -213,6 +218,81 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
     }
    }else{
     if(rows.some(r=>!uuid(r.menu_id)||!day(r.training_date)||!text(r.detail)||r.draft===true)||!unique(rows,r=>r.menu_id))throw Error('Invalid menu');
+    const key=team;
+    const scopeMatches=values=>values.some(q=>q.team_id===key&&q.locations.map(l=>l.id).sort().join(',')===[...siteSet].sort().join(','));
+    const held=menuPending.get(key);
+    if(held&&!held.running){
+     let result;
+     try{result=await api.menuStatus(key,held.data.p_menu);}
+     catch(err){if(!alive(n))return;if(authDenied(err)){fail('利用権限を確認できません。再確認してください。');return;}}
+     if(!alive(n))return;
+     const now=await api.teams();if(!alive(n))return;
+     if(!scopeMatches(now)){fail('担当拠点が変更されました。再確認してください。');return;}
+     if(menuVerified(result,held.data)){
+      menuPending.delete(key);menuNotice.set(key,'練習メニューを配信しました。');
+     }
+    }
+    el(body,'p',menuNotice.get(key)||'').setAttribute('role','status');
+    const outstanding=menuPending.get(key);
+    if(outstanding){
+     el(body,'p',outstanding.running?'メニューを保存中です。':'メニューの配信結果が未確定です。同じ内容を再送せず、配信状況を確認してください。').setAttribute('role','status');
+     if(!outstanding.running)btn(body,'配信状況を確認',()=>{month=outstanding.data.p_date.slice(0,7);void load();});
+    }else{
+     const roster=await api.roster(key);if(!alive(n))return;
+     const now=await api.teams();if(!alive(n))return;
+     if(!scopeMatches(now)){fail('担当拠点が変更されました。再確認してください。');return;}
+     if(!rosterValid(roster,siteSet))throw Error('Outside scope');
+     const create=el(body,'details');el(create,'summary','練習メニューを配信');const form=el(create,'form');
+     const field=(name,tag,type)=>{const l=el(form,'label',name);const x=el(l,tag);x.setAttribute('aria-label',name);if(type)x.type=type;return x;};
+     const site=field('配信拠点','select');const empty=el(site,'option','拠点を選択');empty.value='';
+     for(const l of t.locations){const o=el(site,'option',l.name);o.value=l.id;}
+     site.required=true;if(t.locations.length===1)site.value=t.locations[0].id;
+     const date=field('メニュー日','input','date');date.min=today;date.value=today.startsWith(month)?today:first;date.required=true;
+     const detail=field('練習内容','textarea');detail.required=true;detail.maxLength=10000;
+     const notes=field('備考（任意）','textarea');notes.maxLength=2000;
+     const targets=el(form,'fieldset');el(targets,'legend','対象選手');const count=el(targets,'p');count.setAttribute('aria-live','polite');
+     const options=el(targets,'div');options.className='scoped-menu-targets315';
+     const selected=()=>[...options.querySelectorAll('input:checked')].map(x=>x.value).sort();
+     const msg=el(form,'p');msg.setAttribute('role','status');
+     el(form,'p','選択した選手と紐付け済みの保護者だけに配信します。');
+     const save=el(form,'button','選択した選手に配信');save.type='submit';save.className='primary';
+     const update=()=>{const n=selected().length;count.textContent=n+'名選択';save.disabled=n===0;};
+     const populate=()=>{options.replaceChildren();msg.textContent='';
+      const people=roster.filter(r=>r.location_id===site.value&&r.status==='active');
+      if(!people.length)el(options,'p',site.value?'この拠点の在籍選手がいません。':'先に拠点を選択してください。');
+      for(const p of people){
+       const l=el(options,'label');const c=el(l,'input');c.type='checkbox';c.value=p.athlete_id;
+       el(l,'span',p.athlete_name+(p.grade?'（'+p.grade+'）':''));
+       c.onchange=update;
+      }
+      update();
+     };
+     site.onchange=populate;populate();
+     form.onsubmit=async ev=>{
+      ev.preventDefault();if(!alive(n)||menuPending.has(key))return;
+      const ids=selected(),bodyText=detail.value.trim(),memo=notes.value.trim()||null;
+      if(!siteSet.has(site.value)||!day(date.value)||date.value<today||!bodyText||bodyText.length>10000||memo?.length>2000||!ids.length||!unique(ids,x=>x)){msg.textContent='拠点・日付・練習内容・対象選手を確認してください。';return;}
+      const data={p_request:crypto.randomUUID(),p_menu:crypto.randomUUID(),p_team:key,p_location:site.value,p_date:date.value,p_detail:bodyText,p_notes:memo,p_athletes:ids};
+      const entry={data,running:true};menuPending.set(key,entry);menuNotice.delete(key);save.disabled=true;msg.textContent='配信中…';
+      let sent=false;
+      try{
+       const fresh=await api.roster(key);if(!alive(n)){menuPending.delete(key);if(!disposed&&active()&&team===key)void load();return;}
+       const scopeNow=await api.teams();if(!alive(n)){menuPending.delete(key);if(!disposed&&active()&&team===key)void load();return;}
+       if(!scopeMatches(scopeNow)||!rosterValid(fresh,siteSet)||ids.some(id=>!fresh.some(r=>r.athlete_id===id&&r.location_id===data.p_location&&r.status==='active'))){menuPending.delete(key);fail('担当拠点または対象選手の設定が変更されました。再確認してください。');return;}
+       sent=true;
+       const result=await api.publishMenu(data);
+       if(result!==data.p_menu)throw Error('Unconfirmed menu receipt');
+      }catch(e){
+       if(authDenied(e)){menuPending.delete(key);if(alive(n))fail('配信できませんでした。担当拠点・対象選手・権限を管理者にご確認ください。');return;}
+       if(!sent||['22023','PT409','23505'].includes(e?.code)){
+        menuPending.delete(key);menuNotice.set(key,!sent?'対象選手を確認できず配信していません。':'配信できませんでした。対象選手・重複メニューをご確認ください。');
+        if(!disposed&&active()&&team===key)void load();return;
+       }
+      }
+      entry.running=false;
+      if(!disposed&&active()&&team===key){month=data.p_date.slice(0,7);void load();}
+     };
+    }
     if(!rows.length)el(body,'p','この月の担当練習メニューはありません。');
     for(const r of rows){const card=el(body,'article');card.className='item';el(card,'strong',r.training_date);el(card,'p',r.detail);if(r.notes)el(card,'p',r.notes);}
    }

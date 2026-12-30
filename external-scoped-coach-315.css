@@ -13,3 +13,7 @@
 #scopedCoach315 .scoped-response315{border-top:1px solid #dbb8c5;padding:.25rem 0}
 #scopedCoach315 .scoped-response315 form{padding:.3rem}
 #scopedCoach315 .scoped-response315 label[hidden]{display:none!important}
+#scopedCoach315 fieldset{min-width:0;border:1px solid #dbb8c5;border-radius:.7rem;padding:.4rem}
+#scopedCoach315 .scoped-menu-targets315{max-height:16rem;overflow:auto}
+#scopedCoach315 .scoped-menu-targets315 label{display:flex;align-items:center;gap:.55rem;min-height:44px;padding:.2rem .35rem}
+#scopedCoach315 .scoped-menu-targets315 input{width:22px;height:22px;min-height:0;flex:none}
