@@ -21,8 +21,8 @@ wait_event() {
 uid() { printf "%s" "$(printf '00000000-0000-4000-8000-%012d' "$1")"; }
 q() { printf "'%s'" "$(uid "$1")"; }
 ns=sakura_external_provision_315
-for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql tests/external_team_scoped_menu_315_fixture.sql; do sql -f "$f"; done
-for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
+for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql tests/external_team_scoped_menu_315_fixture.sql tests/external_team_scoped_makeup_315_fixture.sql; do sql -f "$f"; done
+for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql drafts/external_team_scoped_makeup_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
 day="((now() at time zone 'Asia/Tokyo')::date+7)"
 bit="(1<<extract(dow from $day)::int)"
 sql -c "select $ns.provision($(q 401),$(q 402),$(q 101),'架空'); insert into team_locations values($(q 410),$(q 402),'A',true,$bit); insert into athletes(id,team_id,name,status,user_id) values($(q 501),$(q 402),'架空選手','active',$(q 103)); insert into athlete_locations values($(q 402),$(q 501),$(q 410)); insert into practice_week_090 values($(q 402),$(q 501),$bit); insert into team_members(team_id,user_id,role) values($(q 402),$(q 103),'athlete'),($(q 402),$(q 106),'parent'); insert into parent_links values($(q 402),$(q 501),$(q 106));"
@@ -121,3 +121,41 @@ must "$(actor 101) $change" 1
 must "$(actor 302) select public.external_location_create_practice_315($(q 805),$(q 705),$(q 402),$(q 411),$day,'B練習','09:00','10:30','集合')" "$(uid 705)"
 must "select athlete_id from event_attendance where event_id=$(q 705)" "$(uid 502)"
 echo 'PASS native scope change: old site concurrent write denied, audited new scope and replay'
+
+# Current manager approves the same source absence only once. The target's
+# deferred practice-location constraint is the exact live definition, so the
+# matching approved request must exist at commit, not just at API receipt.
+must "$(actor 103) update event_attendance set status='absent',reason='架空欠席' where team_id=$(q 402) and event_id=$(q 701) and athlete_id=$(q 501) returning status" absent
+request="$(sql -c "$(actor 106) select public.submit_makeup_request($(q 402),$(q 501),$(q 701),$(q 705))")"
+approval="select public.decide_makeup_request($(q 402),'$request',true)"
+PGAPPNAME=makeup_first sql -c "begin; $(actor 101) $approval; select pg_sleep(4); commit" >"$d/makeup-first" 2>&1 & first=$!
+wait_event makeup_first "wait_event='PgSleep'"
+PGAPPNAME=makeup_retry sql -c "$(actor 101) $approval" >"$d/makeup-retry" 2>&1 & retry=$!
+wait_event makeup_retry "wait_event_type='Lock'"
+wait "$first"
+if wait "$retry"; then echo 'Concurrent approval succeeded twice' >&2; exit 1; fi
+grep -F 'No pending request' "$d/makeup-retry"
+must "select count(*) from $ns.makeup_receipts where request_id='$request'" 1
+must "select count(*) from $ns.event_targets where request_id=$(q 805)" 1
+must "select count(*) from event_attendance where event_id=$(q 705) and status='attending'" 2
+must "select count(*) from notifications where reference_id='$request' and title='振替申請が承認されました'" 2
+must "$(actor 103) select count(*) from team_events where id=$(q 705)" 1
+must "$(actor 302) select count(*) from public.external_location_responses_315($(q 402),$(q 705))" 2
+
+# A parent link removed while approval waits invalidates the pending request.
+must "$(actor 301) $(create 806 706 '東練習2')" "$(uid 706)"
+must "$(actor 302) select public.external_location_create_practice_315($(q 807),$(q 707),$(q 402),$(q 411),$day,'B練習2','09:00','10:30','集合')" "$(uid 707)"
+must "$(actor 103) update event_attendance set status='absent',reason='架空欠席' where team_id=$(q 402) and event_id=$(q 706) and athlete_id=$(q 501) returning status" absent
+request2="$(sql -c "$(actor 106) select public.submit_makeup_request($(q 402),$(q 501),$(q 706),$(q 707))")"
+PGAPPNAME=makeup_unlink sql -c "begin; delete from parent_links where team_id=$(q 402) and athlete_id=$(q 501) and parent_user_id=$(q 106); select pg_sleep(4); commit" >"$d/makeup-unlink" 2>&1 & unlink=$!
+wait_event makeup_unlink "wait_event='PgSleep'"
+PGAPPNAME=makeup_denied sql -c "$(actor 101) select public.decide_makeup_request($(q 402),'$request2',true)" >"$d/makeup-denied" 2>&1 & writer=$!
+wait_event makeup_denied "wait_event_type='Lock'"
+wait "$unlink"
+if wait "$writer"; then echo 'Approval from revoked parent request succeeded' >&2; exit 1; fi
+grep -F '42501' "$d/makeup-denied"
+must "select status from makeup_requests where id='$request2'" pending
+must "select count(*) from $ns.makeup_receipts where request_id='$request2'" 0
+must "select count(*) from event_attendance where event_id=$(q 707)" 1
+must "select count(*) from notifications where reference_id='$request2' and title='振替申請が承認されました'" 0
+echo 'PASS native scoped makeup: observed concurrent approval and parent-link revocation, approved guest/receipt/notifications exactly once'
