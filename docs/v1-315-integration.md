@@ -106,6 +106,24 @@ SupabaseのDBダンプにはStorageのファイル本体が含まれない。Aut
 - `notifications` の既存トリガー `notification_preference_check` と `enqueue_push_after_notification` は有効。関数定義ハッシュは前回照合結果と同一。315関数は引き続き0件。既存通知処理と315の実行共存は本番未検証で、書き込みを伴う試験を本番で行わない。
 - バックアップ補助スクリプトの接続先選択と認証入力は架空資格情報で試験。合成テーブルのPG17ダンプを別クラスタへ復元するローカル試験も合格。Supabaseの実データ取得・全Storageファイルの保全・本番と同じAuth設定を用いた復元は未実施。実DBバックアップの完了とは扱わない。
 
+### 2027年1月1日 実データ保全の準備
+
+- 管理者から受け取った `prod-ca-2021.crt` をDownloadsからGit外のWindows AppData内専用フォルダへ移動。フォルダと証明書は本人およびSYSTEMのみ許可する保護ACLを確認。CA期限2031年4月。CAは公開証明書で、DBパスワードは含まない。
+- `scripts/backup_production_owner_v1.py` は、本番DBをTLS `verify-full`・read-onlyで接続し、PG17 `pg_dump` とパスワードなしロール定義をGPG AES-256へ直接ストリームする。平文ダンプはディスクへ作らない。暗号化パスフレーズ（20文字以上）とDBパスワードは端末の隠しプロンプトで入力し、共有しない。DBアーカイブは `pg_restore --list` まで自動検証する。
+- 保存先はGit外の `~/.local/share/sakura-one-private`（所有者のみアクセス、0700）。外側のSHA-256は破損検出用。GPGパスフレーズを別の安全な場所に保管し、紛失時には復号できない。
+- 合成PG17ダンプの暗号化・復号検証と隔離復元は合格。実DBのバックアップは管理者による2つの隠し入力後、Storage実体・Auth設定・本番と同じ内容の隔離復元はその後も未完了。BitLocker状態は当作業権限で確認できず、復元データをディスクに置く前に管理者PCで暗号化状態を確認する。費用のかかるPITRやプラン変更は行わない。
+
+所有者PCでの取得コマンド（DBパスワードは含めない）:
+
+```sh
+install -d -m 700 ~/.local/share/sakura-one-private
+python3 -B scripts/backup_production_owner_v1.py \
+  --output ~/.local/share/sakura-one-private \
+  --ca '/mnt/c/Users/<Windowsユーザー名>/AppData/Local/SAKURA-ONE/private/prod-ca-2021.crt'
+```
+
+実行時は新しい暗号化パスフレーズ（20文字以上）と本番DBパスワードをそれぞれ非表示プロンプトに入力する。ログ、コマンド引数、チャット、Gitへ書かない。ここで作るのは暗号化済みDBアーカイブとパスワードなしロール定義のみで、Storageのファイル本文・Auth/SMTP/Redirect設定・Vaultの復号鍵は含まれない。
+
 ## iPhone実機からの報告と通知の判定
 
 既存β314でホーム画面追加、単独起動、機内モードでの案内表示、再接続後の復帰を確認。実機確認サイトの静的資産39件を照合済み。315とは通知設定、オフライン画面、サービスワーカーが同一。外部チーム機能を含む315の入口は未配信のため、上の315専用記録欄には転記しない。

@@ -1,0 +1,191 @@
+"""Owner-run, read-only production export; PostgreSQL output is GPG-encrypted as a stream."""
+import argparse
+import getpass
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import warnings
+from datetime import datetime, timezone
+
+import backup_beta_owner_v1 as owner
+
+
+def prompt_archive_passphrase():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        secret = getpass.getpass("New backup encryption passphrase (hidden): ")
+    if len(secret) < 20 or any(c in secret for c in ("\n", "\r", "\0")):
+        raise ValueError("Use at least 20 characters; keep it private and store it safely")
+    return secret
+
+
+def secret_fd(secret):
+    if not hasattr(os, "memfd_create") or not Path("/proc/self/fd").is_dir():
+        raise RuntimeError("Linux memfd and procfs are required")
+    fd = os.memfd_create("sakura-gpg-passphrase")
+    os.fchmod(fd, 0o600)
+    os.write(fd, secret.encode("utf-8") + b"\n")
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
+
+
+def gpg_command(fd, home, *args):
+    return ["gpg", "--no-options", "--homedir", str(home), "--batch", "--no-tty",
+            "--pinentry-mode", "loopback", "--passphrase-fd", str(fd), *args]
+
+
+def encrypted_stream(source_args, env, output, passfd, home, pass_fds=()):
+    pg = subprocess.Popen(source_args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          env=env, pass_fds=pass_fds)
+    created = False
+    try:
+        with output.open("xb") as target:
+            created = True
+            gpg = subprocess.Popen(
+                gpg_command(passfd, home, "--output", "-", "--symmetric", "--cipher-algo", "AES256",
+                            "--s2k-digest-algo", "SHA512"),
+                stdin=pg.stdout, stdout=target, stderr=subprocess.DEVNULL,
+                env={"PATH": os.environ["PATH"]}, pass_fds=(passfd,))
+            pg.stdout.close()
+            try:
+                gpg_status = gpg.wait()
+            finally:
+                if gpg.poll() is None:
+                    gpg.kill()
+                    gpg.wait()
+            pg_status = pg.wait()
+            target.flush()
+            os.fsync(target.fileno())
+        if pg_status != 0 or gpg_status != 0 or not output.stat().st_size:
+            raise RuntimeError("Export or encryption failed; no archive accepted")
+    except Exception:
+        if pg.poll() is None:
+            pg.kill()
+        pg.wait()
+        if created:
+            output.unlink(missing_ok=True)
+        raise
+
+
+def verify_database_archive(path, passfd, home):
+    os.lseek(passfd, 0, os.SEEK_SET)
+    gpg = subprocess.Popen(gpg_command(passfd, home, "--decrypt", str(path)),
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           env={"PATH": os.environ["PATH"]}, pass_fds=(passfd,))
+    restore_list = subprocess.Popen(["pg_restore", "--list"], stdin=gpg.stdout,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    env={"PATH": os.environ["PATH"]})
+    gpg.stdout.close()
+    try:
+        restore_status = restore_list.wait()
+        gpg_status = gpg.wait()
+        if restore_status != 0 or gpg_status != 0:
+            raise RuntimeError(f"Encrypted database archive failed restore-list verification (GPG {gpg_status}, pg_restore {restore_status})")
+    finally:
+        for proc in (restore_list, gpg):
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+
+def verify_roles_archive(path, passfd, home):
+    os.lseek(passfd, 0, os.SEEK_SET)
+    with open(os.devnull, "wb") as sink:
+        proc = subprocess.run(gpg_command(passfd, home, "--decrypt", str(path)),
+                              stdout=sink, stderr=subprocess.DEVNULL,
+                              env={"PATH": os.environ["PATH"]}, pass_fds=(passfd,))
+    if proc.returncode != 0:
+        raise RuntimeError("Encrypted roles archive authentication failed")
+
+
+def encrypt_database(env, output, passfd, home):
+    encrypted_stream(["pg_dump", "-w", "-Fc", "--lock-wait-timeout=5s", "postgres"],
+                     env, output, passfd, home, (int(env["PGPASSFILE"].rsplit("/", 1)[1]),))
+    verify_database_archive(output, passfd, home)
+
+
+def encrypt_roles(env, output, passfd, home):
+    encrypted_stream(["pg_dumpall", "-w", "--roles-only", "--no-role-passwords"],
+                     env, output, passfd, home, (int(env["PGPASSFILE"].rsplit("/", 1)[1]),))
+    verify_roles_archive(output, passfd, home)
+
+
+def checksum(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True, help="owner-only directory outside Git")
+    parser.add_argument("--ca", type=Path, required=True, help="Supabase root CA certificate")
+    parser.add_argument("--host", help="Optional exact Session pooler hostname from Connect")
+    args = parser.parse_args()
+    os.umask(0o077)
+    root = args.output.resolve(strict=True)
+    if not root.is_dir() or root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+        parser.error("Output directory must be canonical, owner-only, and outside Git")
+    if any((p / ".git").exists() for p in (root, *root.parents)):
+        parser.error("Keep backups outside Git")
+    ca = args.ca.resolve(strict=True)
+    if not ca.is_file() or ca.is_symlink():
+        parser.error("CA certificate file not found or unsafe")
+    if subprocess.check_output(["findmnt", "-n", "-o", "FSTYPE", "-T", "/dev/shm"], text=True).strip() != "tmpfs":
+        parser.error("Private GPG state requires tmpfs")
+    for tool in ("psql", "pg_dump", "pg_dumpall", "pg_restore", "gpg"):
+        version = subprocess.check_output([tool, "--version"], text=True)
+        if tool.startswith("pg_") and "PostgreSQL) 17." not in version:
+            parser.error("PostgreSQL 17 client tools required")
+    env = owner.connection(args.host or f"db.{owner.PROJECTS['production']}.supabase.co", str(ca), "production")
+    env["PATH"] = os.environ["PATH"]
+    env["PGOPTIONS"] = "-c default_transaction_read_only=on"
+    passphrase = prompt_archive_passphrase()
+    fd = secret_fd(passphrase)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    db_file = root / f"sakura-production-{stamp}-database.dump.gpg"
+    roles_file = root / f"sakura-production-{stamp}-roles.sql.gpg"
+    manifest = root / f"sakura-production-{stamp}-SHA256SUMS"
+    created = set()
+    with tempfile.TemporaryDirectory(prefix="sakura-gpg-", dir="/dev/shm") as home_name:
+        home = Path(home_name)
+        os.chmod(home, 0o700)
+        try:
+            with owner.prompt_credentials(env, "production") as db_env:
+                for tool in ("psql", "pg_dump", "pg_dumpall", "pg_restore"):
+                    version = subprocess.check_output([tool, "--version"], text=True, env=db_env)
+                    if "PostgreSQL) 17." not in version:
+                        raise RuntimeError("PostgreSQL 17 client tools required")
+                state = subprocess.check_output(
+                    ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c",
+                     "select current_setting('server_version_num')::int/10000, "
+                     "current_setting('transaction_read_only'), current_database()"],
+                    text=True, env=db_env)
+                if state.strip() != "17|on|postgres":
+                    raise RuntimeError("Unexpected source version, transaction mode or database")
+                encrypt_database(db_env, db_file, fd, home)
+                created.add(db_file)
+                encrypt_roles(db_env, roles_file, fd, home)
+                created.add(roles_file)
+            lines = f"{checksum(db_file)}  {db_file.name}\n{checksum(roles_file)}  {roles_file.name}\n"
+            with manifest.open("x", encoding="ascii") as stream:
+                created.add(manifest)
+                stream.write(lines)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            for path in created:
+                path.unlink(missing_ok=True)
+            raise
+        finally:
+            subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    os.close(fd)
+    print("Encrypted database and password-free role archives verified.")
+    print(f"Files: {db_file.name}, {roles_file.name}, {manifest.name}")
+    print("Storage object bodies and Auth/SMTP settings remain separate backup items.")
+
+
+if __name__ == "__main__":
+    main()
