@@ -123,7 +123,24 @@ case "${1:-synthetic}" in
     sql "$source_db" postgres < tests/fixtures/legacy_catalog_platform.sql
     sql "$source_db" postgres < tests/fixtures/legacy_catalog_schema.sql
     sql "$source_db" postgres < tests/fixtures/legacy_table_grants_v1.sql
+    if [[ ${SAKURA_TEST_315_DRIFT:-0} == 1 ]]; then
+      # Disposable fixture only. Reproduce observed legacy ACLs and trigger timing.
+      # Neither trigger reads settings, sends a message or calls a real handler.
+      sql "$source_db" postgres <<'SQL'
+grant execute on function public.update_attendance_time() to anon,authenticated;
+create function public.fixture_notification_315() returns trigger
+language plpgsql as $$begin return new; end$$;
+create trigger notification_preference_check before insert on public.notifications
+for each row execute function public.fixture_notification_315();
+create trigger enqueue_push_after_notification after insert on public.notifications
+for each row execute function public.fixture_notification_315();
+SQL
+    fi
     legacy_metadata=$(sql "$source_db" postgres -At -f - < scripts/v1_catalog_fingerprint.sql)
+    if [[ ${SAKURA_TEST_315_DRIFT:-0} == 1 ]]; then
+      grep -q '^function_access|34|bf0ef0fe8e078d383725e63a7f70074259309efb415a1c3a32c25403cff3ecc8$' <<<"$legacy_metadata"
+      grep -q '^notification_triggers|2|' <<<"$legacy_metadata"
+    fi
     grep -q '^client_memberships|2|' <<<"$legacy_metadata"
     grep -q '^client_role_security|2|' <<<"$legacy_metadata"
     grep -q '^table_access|37|' <<<"$legacy_metadata"
@@ -189,6 +206,12 @@ fi
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
 printf '%s\n' 'Pre-migration archive restored in a separate PostgreSQL cluster with identical existing data.'
 
+if [[ ${1:-synthetic} == catalog && ${SAKURA_TEST_315_DRIFT:-0} == 1 ]]; then
+  # Reconcile only the disposable upgrade target. Keep the rollback copy unchanged.
+  sql "$restore_db" legacy_restore -c 'revoke execute on function public.update_attendance_time() from public,anon,authenticated'
+  sql "$restore_db" legacy_restore -At -f - < scripts/v1_catalog_fingerprint.sql |
+    grep -q '^function_access|34|1bf0bc2d5cf0ffb28f44e3ea3effb9cc048ebbc6e0d25b280cf7749a3c35ffba$'
+fi
 python3 tests/build_release_035_sql.py >"$work/035.sql"
 sql "$restore_db" legacy_restore <"$work/035.sql"
 test "$(fingerprint "$restore_db" legacy_restore)" = "$expected"
@@ -249,6 +272,13 @@ printf '%s\n' 'Post-migration restore preserved health records, grants, consent,
 
 if [[ "${1:-synthetic}" == catalog ]]; then
   test "$(sql "$restore_db" upgraded_restore -At -c "$invite_rows")" = "$invited"
+  if [[ ${SAKURA_TEST_315_DRIFT:-0} == 1 ]]; then
+    restore prior_release_315 "$work/legacy.dump"
+    check_stage prior_release_315 legacy
+    test "$(fingerprint "$restore_db" prior_release_315)" = "$(fingerprint "$source_db" postgres)"
+    test "$(sql "$restore_db" prior_release_315 -At -f - < scripts/v1_catalog_fingerprint.sql)" = "$legacy_metadata"
+    echo 'PASS separate prior-release restore after upgrade, original rows and catalog preserved'
+  fi
   rpc_state() {
     sql "$restore_db" upgraded_restore -At -f - < tests/recovery_v1_rpc_fingerprint.sql
   }

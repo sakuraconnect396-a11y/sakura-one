@@ -125,7 +125,7 @@ def verify_permissions(db, users):
 
 
 # Optional v12.2.12 Linux static binary, isolated namespace only.
-def verify_rest(db,d,key,users):
+def verify_rest(db,d,key,users,accounts):
     from urllib.error import HTTPError
     binary=Path(os.environ['TEST_POSTGREST'])
     assert sha256(binary.read_bytes()).hexdigest()=='16dbc82fd830db6a28a03231ec99fcd28139fd4558bebe402586d9534376cec1'
@@ -172,6 +172,14 @@ def verify_rest(db,d,key,users):
                 call(n,rpc,payload,403 if n else 401)
             for n,count in [(101,15),(301,0),(1101,1),(1201,1),(1199,0),(1299,0)]:
                 assert len(call(n,'training_logs?select=id&team_id=eq.'+team))==count
+            if os.environ.get('BROWSER_PY'):
+                for n in [101,301,1101,1102,1201,1199,1299]:
+                    assert len(call(n,'diary_parent_grants?select=athlete_id'))==int(n==1101)
+                with serve(d,key), TemporaryDirectory(prefix='browser315-') as home:
+                    run([os.environ['BROWSER_PY'],ROOT/'tests/external_team_api_315_browser.py'],
+                        env=dict(os.environ,HOME=home),input=json.dumps({n:accounts[n] for n in (301,101,1101,1201)}).encode(),check=True)
+                assert db.execute("select count(*) from staff_feedback_040 where body=%s and author=%s",
+                                  ('架空の連携試験',users[301]['id'])).fetchone()==(2,)
             db.execute('delete from auth.sessions where id=%s',(users[301]['session'],))
             call(301,rpc,payload,403)
             print('PASS restored GoTrue via PostgREST: roster, progress, diary RLS, session revocation')
@@ -196,6 +204,21 @@ def main():
         fixture = json.dumps(dict(socket=d, marker=marker, users=users)).encode()
         run(['node',ROOT/'tests/reflection-052/external-team-pilot-archive-315.mjs','--native-fixture'],
             input=fixture,check=True)
+        if os.environ.get('BROWSER_PY'):
+            # The older pilot archive predates this calendar RPC. Keep its beta definition intact.
+            source=(ROOT/'tests/calendar_314_beta_functions.sql').read_text()
+            name='public.coach_practice_exclusions_118'
+            start=source.index('create or replace function '+name+'(')
+            end=source.index(';',source.index('grant execute on function '+name,start))
+            db.execute(source[start:end+1])
+            # The ranking fixture originally simulated consent only through the owner role.
+            # Reproduce the beta owner policy and column grants on this disposable cluster.
+            db.execute('''create policy diary_owner_only on public.diary_parent_grants
+                for all to authenticated using (owner_id=auth.uid() and public.is_team_member(team_id)
+                and exists(select from public.athletes a where a.team_id=diary_parent_grants.team_id
+                and a.id=diary_parent_grants.athlete_id and a.user_id=auth.uid() and a.status='active'));
+                grant select(team_id,athlete_id,owner_id), insert(team_id,athlete_id,owner_id), delete
+                on public.diary_parent_grants to authenticated''')
         before = fingerprint(db)
         roles = db.execute("""select rolname,rolbypassrls from pg_roles
             where rolname not like 'pg_%' and rolname<>'postgres'""").fetchall()
@@ -219,7 +242,7 @@ def main():
                     users[n]['access'] = result['access_token']
         verify_permissions(db,users)
         if os.environ.get('TEST_POSTGREST'):
-            verify_rest(db,d,key,users)
+            verify_rest(db,d,key,users,accounts)
         print('PASS restored GoTrue re-login and identical UUIDs:',len(users))
 
 

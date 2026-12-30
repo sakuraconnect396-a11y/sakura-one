@@ -13,18 +13,20 @@ for i in {1..30}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/
 psql_fixture -c 'create schema if not exists auth; create extension if not exists pgcrypto;'
 mail=$(docker run -d --rm --network "container:$db" axllent/mailpit:v1.35.0)
 template=$(docker run -d --rm --network "container:$db" -v "$PWD/tests/fixtures/recovery_otp_candidate.html:/srv/recovery.html:ro" python:3.12-alpine python -m http.server 18767 --bind 127.0.0.1 --directory /srv)
-key=isolated-recovery-otp-fixture-jwt-not-for-production
+GOTRUE_JWT_SECRET=$(openssl rand -hex 32)
+export GOTRUE_JWT_SECRET
 auth=$(docker run -d --rm --network "container:$db" \
  -e API_EXTERNAL_URL=http://127.0.0.1:9999 -e GOTRUE_API_HOST=127.0.0.1 -e GOTRUE_API_PORT=9999 \
  -e GOTRUE_SITE_URL=http://127.0.0.1:18766/ -e GOTRUE_URI_ALLOW_LIST=http://127.0.0.1:18766/ \
  -e GOTRUE_DB_DRIVER=postgres -e GOTRUE_DB_NAMESPACE=auth \
  -e 'GOTRUE_DB_DATABASE_URL=postgres://postgres@127.0.0.1/postgres?sslmode=disable&search_path=auth' \
- -e GOTRUE_JWT_SECRET="$key" -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
+ -e GOTRUE_JWT_SECRET -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
  -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_MAILER_AUTOCONFIRM=false \
  -e GOTRUE_SMTP_HOST=127.0.0.1 -e GOTRUE_SMTP_PORT=1025 -e GOTRUE_SMTP_ADMIN_EMAIL=fixture@example.invalid \
  -e GOTRUE_RATE_LIMIT_EMAIL_SENT=10 -e GOTRUE_MAILER_SUBJECTS_RECOVERY="Reset Password" -e GOTRUE_SMTP_MAX_FREQUENCY=1s -e GOTRUE_MAILER_OTP_LENGTH="$otp_length" \
  -e GOTRUE_MAILER_TEMPLATES_RECOVERY=http://127.0.0.1:18767/recovery.html \
  supabase/gotrue:v2.177.0)
+unset GOTRUE_JWT_SECRET
 for i in {1..30}; do if docker exec "$db" wget -Y off -qO /dev/null http://127.0.0.1:9999/health 2>/dev/null; then break; fi; sleep 1; done
 if [[ ${1:-} == --family ]]; then
   ids=$(docker run --pull=never --rm --network "container:$db" \
