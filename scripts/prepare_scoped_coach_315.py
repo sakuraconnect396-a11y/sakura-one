@@ -21,14 +21,14 @@ function closeScopedCoach315(){
  scopedCoachGeneration315++;scopedCoachDispose315?.dispose();scopedCoachDispose315=null;
  $('account20').removeAttribute('data-scoped-open315');$('scopedCoach315').hidden=true;$('scopedCoach315').replaceChildren();
 }
-function resetScopedCoach315(){closeScopedCoach315();scopedCoachEntryState315=null;$('scopedCoachEntry315').hidden=true;}
+function resetScopedCoach315(){closeScopedCoach315();scopedCoachEntryState315?.pending.clear();scopedCoachEntryState315?.notice.clear();scopedCoachEntryState315=null;$('scopedCoachEntry315').hidden=true;}
 function openScopedCoach315(state){
  if(!state||state.session!==token||state.owner!==uid||state.revision!==authRevision)return;
  closeScopedCoach315();const n=scopedCoachGeneration315,root=$('scopedCoach315');
  const active=()=>state.session===token&&state.owner===uid&&state.revision===authRevision&&n===scopedCoachGeneration315&&scopedCoachEntryState315===state;
  if(!active())return;
  root.hidden=false;$('account20').setAttribute('data-scoped-open315','');
- scopedCoachDispose315=state.module.mountScopedCoach315(root,{api:state.api,active,allowReturn:state.allowReturn,initial:state.teams,onClose:closeScopedCoach315});
+ scopedCoachDispose315=state.module.mountScopedCoach315(root,{api:state.api,active,allowReturn:state.allowReturn,initial:state.teams,pending:state.pending,notice:state.notice,onClose:closeScopedCoach315});
 }
 async function discoverScopedCoach315(rows,staffAllowed,current,session,revision){
  resetScopedCoach315();
@@ -36,7 +36,7 @@ async function discoverScopedCoach315(rows,staffAllowed,current,session,revision
   const module=await import('./external-scoped-coach-315.mjs');if(!current())return false;
   const api=module.scopedCoachApi315({request});const teams=await api.teams();if(!current())return false;
   if(!teams.length)return false;
-  const state={module,api,teams,session,owner:uid,revision,allowReturn:rows.length>0||staffAllowed};
+  const state={module,api,teams,session,owner:uid,revision,pending:new Map(),notice:new Map(),allowReturn:rows.length>0||staffAllowed};
   scopedCoachEntryState315=state;const button=$('scopedCoachEntry315');button.hidden=false;button.onclick=()=>openScopedCoach315(state);
   if(!state.allowReturn)openScopedCoach315(state);
   return true;

@@ -6,3 +6,7 @@
 #scopedCoach315 .scoped-tabs315 button{flex:1 1 auto}
 #scopedCoach315 article p{white-space:pre-wrap}
 #account20[data-scoped-open315] > :not(#scopedCoach315):not(#logout20){display:none!important}
+#scopedCoach315 form{display:grid;gap:.5rem;margin:.5rem 0}
+#scopedCoach315 form label{display:grid;gap:.2rem;min-width:0}
+#scopedCoach315 form input,#scopedCoach315 form textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;font:inherit;min-height:44px}
+#scopedCoach315 details summary{min-height:44px;display:list-item;align-content:center;cursor:pointer}
