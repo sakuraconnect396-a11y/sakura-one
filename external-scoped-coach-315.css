@@ -1,0 +1,8 @@
+#scopedCoachEntry315{width:100%;min-height:44px}
+#scopedCoach315{min-width:0;overflow-wrap:anywhere}
+#scopedCoach315 select{width:100%;max-width:100%;min-width:0}
+#scopedCoach315 button{min-height:44px;white-space:normal;max-width:100%;margin:.25rem 0}
+#scopedCoach315 .scoped-tabs315,#scopedCoach315 .scoped-month315{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
+#scopedCoach315 .scoped-tabs315 button{flex:1 1 auto}
+#scopedCoach315 article p{white-space:pre-wrap}
+#account20[data-scoped-open315] > :not(#scopedCoach315):not(#logout20){display:none!important}

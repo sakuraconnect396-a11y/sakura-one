@@ -18,6 +18,7 @@ class API(DiaryCalendarAPI):
   self.writes=[];self.manager_reads=[];self.mode='lost';self.fail_read=False;self.hold_manager=False;self.held_manager=[]
  def respond(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
+  if u.path.endswith('/rpc/external_my_location_teams_315'):return r.fulfill(json=[])
   if u.path.endswith('/rpc/external_manager_location_coaches_315'):
    data=r.request.post_data_json;self.manager_reads.append(data)
    if self.role!='coach' or data['p_team']!='fixture-team':return r.fulfill(status=403,json={'code':'42501'})
