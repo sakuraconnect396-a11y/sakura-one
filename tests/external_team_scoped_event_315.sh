@@ -22,7 +22,7 @@ uid() { printf "%s" "$(printf '00000000-0000-4000-8000-%012d' "$1")"; }
 q() { printf "'%s'" "$(uid "$1")"; }
 ns=sakura_external_provision_315
 for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql tests/external_team_scoped_menu_315_fixture.sql tests/external_team_scoped_makeup_315_fixture.sql; do sql -f "$f"; done
-for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql drafts/external_team_scoped_makeup_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
+for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql drafts/external_team_scoped_makeup_315_review.sql drafts/external_team_scoped_event_edit_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
 day="((now() at time zone 'Asia/Tokyo')::date+7)"
 bit="(1<<extract(dow from $day)::int)"
 sql -c "select $ns.provision($(q 401),$(q 402),$(q 101),'架空'); insert into team_locations values($(q 410),$(q 402),'A',true,$bit); insert into athletes(id,team_id,name,status,user_id) values($(q 501),$(q 402),'架空選手','active',$(q 103)); insert into athlete_locations values($(q 402),$(q 501),$(q 410)); insert into practice_week_090 values($(q 402),$(q 501),$bit); insert into team_members(team_id,user_id,role) values($(q 402),$(q 103),'athlete'),($(q 402),$(q 106),'parent'); insert into parent_links values($(q 402),$(q 501),$(q 106));"
@@ -159,3 +159,70 @@ must "select count(*) from $ns.makeup_receipts where request_id='$request2'" 0
 must "select count(*) from event_attendance where event_id=$(q 707)" 1
 must "select count(*) from notifications where reference_id='$request2' and title='振替申請が承認されました'" 0
 echo 'PASS native scoped makeup: observed concurrent approval and parent-link revocation, approved guest/receipt/notifications exactly once'
+
+# Scoped event edits: concurrent replay/stale update, cancellation versus
+# new makeup in both lock orders, and scope revocation during an edit.
+must "$(actor 301) $(create 808 708 '東編集練習')" "$(uid 708)"
+edit() {
+ printf "select public.external_location_update_practice_315(%s,%s,%s,%s,'%s','%s','%s','%s',%s)" "$(q "$1")" "$(q 402)" "$(q "$2")" "$3" "$4" "$5" "$6" "$7" "$8"
+}
+call="$(edit 951 708 0 '東変更' '09:30' '11:00' '新集合' false)"
+PGAPPNAME=edit_first sql -c "begin; $(actor 301) $call; select pg_sleep(4); commit" >"$d/edit-first" 2>&1 & first=$!
+wait_event edit_first "wait_event='PgSleep'"
+PGAPPNAME=edit_retry sql -c "$(actor 301) $call" >"$d/edit-retry" 2>&1 & retry=$!
+wait_event edit_retry "wait_event_type='Lock'"
+PGAPPNAME=edit_stale sql -c "$(actor 301) $(edit 952 708 0 '旧変更' '09:00' '10:00' '旧集合' false)" >"$d/edit-stale" 2>&1 & stale=$!
+wait_event edit_stale "wait_event_type='Lock'"
+wait "$first"; wait "$retry"
+grep -Fx 1 "$d/edit-retry"
+if wait "$stale"; then echo 'Stale concurrent edit succeeded' >&2; exit 1; fi
+grep -F 'PT409' "$d/edit-stale"
+must "select revision from $ns.event_edit_versions where event_id=$(q 708)" 1
+must "select count(*) from $ns.event_edit_receipts where event_id=$(q 708)" 1
+must "select count(*) from notifications where reference_id=$(q 708) and title='予定の変更'" 2
+must "select count(*) from event_attendance where event_id=$(q 708)" 1
+
+# Source and target locks serialize cancellation versus pending request.
+must "$(actor 302) select public.external_location_create_practice_315($(q 809),$(q 709),$(q 402),$(q 411),$day,'B編集練習','09:00','10:30','集合')" "$(uid 709)"
+must "$(actor 103) update event_attendance set status='absent',reason='架空欠席' where event_id=$(q 708) and athlete_id=$(q 501) returning status" absent
+request_edit="select public.submit_makeup_request($(q 402),$(q 501),$(q 708),$(q 709))"
+PGAPPNAME=edit_submit_first sql -c "begin; $(actor 103) $request_edit; select pg_sleep(4); commit" >"$d/edit-submit-first" 2>&1 & first=$!
+wait_event edit_submit_first "wait_event='PgSleep'"
+# Existing manager's broad update is guarded as well as the new scoped API.
+PGAPPNAME=edit_manager_cancel sql -c "$(actor 101) update team_events set cancelled=true where id=$(q 709)" >"$d/edit-manager-cancel" 2>&1 & cancel=$!
+wait_event edit_manager_cancel "wait_event_type='Lock'"
+PGAPPNAME=edit_coach_cancel sql -c "$(actor 301) $(edit 953 708 1 '東変更' '09:30' '11:00' '新集合' true)" >"$d/edit-coach-cancel" 2>&1 & cancel_coach=$!
+wait_event edit_coach_cancel "wait_event_type='Lock'"
+wait "$first"
+for pid in "$cancel" "$cancel_coach"; do if wait "$pid"; then echo 'Cancellation orphaned a pending makeup' >&2; exit 1; fi; done
+grep -F '22023' "$d/edit-manager-cancel"
+grep -F '22023' "$d/edit-coach-cancel"
+must "select count(*) from makeup_requests where source_event_id=$(q 708) and target_event_id=$(q 709) and status='pending'" 1
+must "select count(*) from team_events where id in ($(q 708),$(q 709)) and cancelled" 0
+
+# Reverse order: canceled target is not eligible for a newly submitted request.
+must "$(actor 301) $(create 810 710 '東編集練習2')" "$(uid 710)"
+must "$(actor 302) select public.external_location_create_practice_315($(q 811),$(q 711),$(q 402),$(q 411),$day,'B編集練習2','09:00','10:30','集合')" "$(uid 711)"
+must "$(actor 103) update event_attendance set status='absent',reason='架空欠席' where event_id=$(q 710) and athlete_id=$(q 501) returning status" absent
+PGAPPNAME=edit_cancel_first sql -c "begin; $(actor 302) $(edit 954 711 0 'B編集練習2' '09:00' '10:30' '集合' true); select pg_sleep(4); commit" >"$d/edit-cancel-first" 2>&1 & first=$!
+wait_event edit_cancel_first "wait_event='PgSleep'"
+PGAPPNAME=edit_submit_later sql -c "$(actor 103) select public.submit_makeup_request($(q 402),$(q 501),$(q 710),$(q 711))" >"$d/edit-submit-later" 2>&1 & submit=$!
+wait_event edit_submit_later "wait_event_type='Lock'"
+wait "$first"
+if wait "$submit"; then echo 'Makeup on cancelled target succeeded' >&2; exit 1; fi
+grep -E 'Invalid target|Invalid scoped target' "$d/edit-submit-later"
+must "select count(*) from makeup_requests where target_event_id=$(q 711)" 0
+must "select cancelled from team_events where id=$(q 711)" t
+must "$(actor 302) $(edit 954 711 0 'B編集練習2' '09:00' '10:30' '集合' true)" 1
+must "select count(*) from event_attendance where event_id=$(q 711)" 1
+
+PGAPPNAME=edit_revoke sql -c "begin; select $ns.revoke_coach($(q 601),$(q 402),$(q 101),$(q 301)); select pg_sleep(4); commit" >"$d/edit-revoke" 2>&1 & first=$!
+wait_event edit_revoke "wait_event='PgSleep'"
+PGAPPNAME=edit_revoked sql -c "$(actor 301) $(edit 955 710 0 '失効後変更' '09:00' '10:30' '集合' false)" >"$d/edit-revoked" 2>&1 & edit_revoked=$!
+wait_event edit_revoked "wait_event_type='Lock'"
+wait "$first"
+if wait "$edit_revoked"; then echo 'Revoked edit succeeded' >&2; exit 1; fi
+grep -F '42501' "$d/edit-revoked"
+must "select title from team_events where id=$(q 710)" 東編集練習2
+must "select count(*) from $ns.event_edit_receipts where request_id=$(q 955)" 0
+echo 'PASS native scoped event edit: concurrent replay/stale rejection, pending makeup cancellation locks both ways, revocation'
