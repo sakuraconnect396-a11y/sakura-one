@@ -14,15 +14,18 @@ export function scopedCoachApi315({request}){
   events:(team,first,last)=>rpc('external_location_events_315',{p_team:team,p_first:first,p_last:last}),
   menus:(team,first,last)=>rpc('external_location_menus_315',{p_team:team,p_first:first,p_last:last}),
   responses:(team,event)=>rpc('external_location_responses_315',{p_team:team,p_event:event}),
-  createPractice:payload=>rpc('external_location_create_practice_315',payload)
+  createPractice:payload=>rpc('external_location_create_practice_315',payload),
+  setResponse:payload=>rpc('external_location_set_response_315',payload)
  };
 }
-export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=()=>{},initial=[],pending=new Map(),notice=new Map(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}){
+export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=()=>{},initial=[],pending=new Map(),notice=new Map(),responsePending=new Map(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}){
  const doc=root.ownerDocument;
  const el=(p,tag,content)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=content;p.append(n);return n;};
  const btn=(p,name,fn)=>{const b=el(p,'button',name);b.type='button';b.className='soft';b.onclick=fn;return b;};
  let generation=0,team=initial[0]?.team_id,tab='events',month=today.slice(0,7),disposed=false;
  const alive=n=>!disposed&&active()&&n===generation;
+ const timestamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+ const comparable=(a,b)=>a.updated_at===b.p_expected_updated_at&&a.response_status===b.p_expected_status&&a.reason===b.p_expected_reason;
  const verified=(rows,p)=>rows.some(r=>r.event_id===p.p_event&&r.location_id===p.p_location&&r.event_date===p.p_date&&r.end_date===p.p_date&&r.event_type==='practice'&&r.title===p.p_title&&r.start_time?.slice(0,8)===p.p_start+':00'&&r.end_time?.slice(0,8)===p.p_end+':00'&&r.notes===p.p_notes&&r.attendance_required===true&&!r.cancelled&&!r.calendar_closure);
  function windowFor(){const [y,m]=month.split('-').map(Number);return [month+'-01',month+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0')];}
  const moveMonth=n=>{const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+n,1));month=d.toISOString().slice(0,7);void load();};
@@ -39,6 +42,7 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
   try{
    const teams=await api.teams();if(!alive(n))return;
    for(const [key,entry] of pending){if(!teams.some(q=>q.team_id===key&&q.locations.some(l=>l.id===entry.data.p_location))){pending.delete(key);notice.delete(key);}}
+   for(const [id,entry] of responsePending){if(!teams.some(q=>q.team_id===entry.data.p_team&&q.locations.some(l=>l.id===entry.site))){responsePending.delete(id);}}
    if(!teams.length){fail('現在利用できる担当コーチの所属がありません。管理者にご確認ください。');return;}
    if(!teams.some(r=>r.team_id===team))team=teams[0].team_id;
    const t=teams.find(r=>r.team_id===team);const siteSet=new Set(t.locations.map(l=>l.id));const scope=[team,[...siteSet].sort().join(',')].join(':');
@@ -139,20 +143,72 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
      if(uuid(r.event_id)&&r.attendance_required&&!r.cancelled&&!r.calendar_closure){
       const details=el(card,'details');el(details,'summary','登録済みの出欠を確認');const sub=el(details,'div');
       let v=0;
-      details.ontoggle=async()=>{
+      const loadResponses=async()=>{
        const k=++v;sub.replaceChildren();if(!details.open||!alive(n))return;
        const check=()=>alive(n)&&k===v&&details.open;
+       const eventTeam=team;
+       const scopeMatches=rows=>rows.some(t=>t.team_id===eventTeam&&t.locations.map(l=>l.id).sort().join(',')===[...siteSet].sort().join(','));
        el(sub,'p','確認中…').setAttribute('role','status');
        try{
-        const data=await api.responses(team,r.event_id);if(!check())return;
+        const data=await api.responses(eventTeam,r.event_id);if(!check())return;
         const after=await api.teams();if(!check())return;
-        if(!after.some(t=>t.team_id===team&&t.locations.map(l=>l.id).sort().join(',')===[...siteSet].sort().join(','))){fail('担当拠点が変更されました。再確認してください。');return;}
-        if(!Array.isArray(data)||!unique(data,a=>a.athlete_id)||data.some(a=>!uuid(a.athlete_id)||!text(a.athlete_name)||!['attending','absent','undecided'].includes(a.response_status)||typeof a.related_event_restricted!=='boolean'||(a.related_event_restricted&&(a.reason!==null||a.related_event_id!==null))))throw Error();
+        if(!scopeMatches(after)){fail('担当拠点が変更されました。再確認してください。');return;}
+        if(!Array.isArray(data)||!unique(data,a=>a.athlete_id)||data.some(a=>!uuid(a.athlete_id)||!text(a.athlete_name)||!['attending','absent','undecided'].includes(a.response_status)||typeof a.related_event_restricted!=='boolean'||typeof a.editable!=='boolean'||!timestamp(a.updated_at)||(a.reason!==null&&!text(a.reason))||(a.related_event_id!==null&&!uuid(a.related_event_id))||(a.related_event_restricted&&(a.reason!==null||a.related_event_id!==null||a.editable))||(a.editable&&a.related_event_id!==null)))throw Error();
         sub.replaceChildren();el(sub,'p','登録済みの回答だけを表示します。参加予定総数・実際の出席記録ではありません。');
-        for(const a of data){const line=el(sub,'p',a.athlete_name+'：'+({attending:'参加予定',absent:'欠席',undecided:'回答未確定'}[a.response_status]));if(a.reason)el(line,'small',' '+a.reason);if(a.related_event_restricted)el(line,'small','（他拠点の関連情報は非表示）');}
+        btn(sub,'出欠を再確認',loadResponses);
+        for(const a of data){
+         const row=el(sub,'div');row.className='scoped-response315';
+         const line=el(row,'p',a.athlete_name+'：'+({attending:'参加予定',absent:'欠席',undecided:'回答未確定'}[a.response_status]));
+         if(a.reason)el(line,'small',' '+a.reason);
+         if(a.related_event_restricted)el(line,'small','（他拠点の関連情報は非表示）');
+         const rowKey=[eventTeam,r.event_id,a.athlete_id].join(':');
+         let held=responsePending.get(rowKey);
+         if(held&&!held.running){
+          if(held.rejected||!comparable(a,held.data)){
+           const desired=a.response_status===held.data.p_status&&a.reason===held.data.p_reason;
+           const exact=held.receipt===a.updated_at&&desired;
+           el(row,'p',held.rejected?'変更できませんでした。最新の回答を表示しています。':exact?'出欠を更新しました。':desired?'現在の回答が入力内容と一致していることを確認しました。':'別の更新があります。最新の回答を確認してください。').setAttribute('role','status');
+           responsePending.delete(rowKey);held=null;
+          }
+         }
+         if(held){el(row,'p',held.running?'出欠を保存中です。':'出欠の保存結果が未確定です。再送せず「出欠を再確認」を押してください。').setAttribute('role','status');continue;}
+         if(!a.editable||r.event_type!=='practice'||r.event_date<today||a.related_event_id!==null||a.related_event_restricted)continue;
+         const edit=el(row,'details');el(edit,'summary','出欠を変更');const form=el(edit,'form');
+         const field=(name,tag)=>{const l=el(form,'label',name);const x=el(l,tag);x.setAttribute('aria-label',name);return x;};
+         const choice=field('参加予定','select');
+         for(const [val,label] of [['attending','参加予定'],['absent','欠席']]){const o=el(choice,'option',label);o.value=val;}
+         choice.value=a.response_status==='absent'?'absent':'attending';
+         const reason=field('欠席理由','textarea');reason.maxLength=500;reason.value=a.reason||'';
+         const updateReason=()=>{reason.parentElement.hidden=choice.value!=='absent';reason.required=choice.value==='absent';};choice.onchange=updateReason;updateReason();
+         const save=el(form,'button','出欠を保存');save.type='submit';save.className='primary';
+         const message=el(form,'p');message.setAttribute('role','status');
+         form.onsubmit=async e=>{
+          e.preventDefault();if(!check()||responsePending.has(rowKey))return;
+          const value=choice.value,newReason=value==='absent'?reason.value.trim():null;
+          if(!['attending','absent'].includes(value)||(value==='absent'&&(!newReason||newReason.length>500))){message.textContent='欠席理由を入力してください。';return;}
+          if(value===a.response_status&&newReason===a.reason){message.textContent='変更はありません。';return;}
+          const payload={p_team:eventTeam,p_event:r.event_id,p_athlete:a.athlete_id,p_expected_updated_at:a.updated_at,p_expected_status:a.response_status,p_expected_reason:a.reason,p_status:value,p_reason:newReason};
+          const entry={data:payload,site:r.location_id,running:true};responsePending.set(rowKey,entry);save.disabled=true;message.textContent='保存中…';
+          let sent=false;
+          try{
+           const latest=await api.teams();
+           if(!check()){responsePending.delete(rowKey);return;}
+           if(!scopeMatches(latest)){responsePending.delete(rowKey);fail('担当拠点が変更されました。再確認してください。');return;}
+           sent=true;
+           const receipt=await api.setResponse(payload);
+           if(timestamp(receipt))entry.receipt=receipt;
+          }catch(err){
+           if(authDenied(err)){responsePending.delete(rowKey);if(check())fail('出欠を変更できませんでした。振替・担当権限は管理者にご確認ください。');return;}
+           if(!sent||['PT409','22023','23505'].includes(err?.code))entry.rejected=true;
+          }
+          entry.running=false;
+          if(check())void loadResponses();
+         };
+        }
         if(!data.length)el(sub,'p','登録済みの回答はありません。');
        }catch(e){if(!check())return;if(authDenied(e))fail('利用権限を確認できません。再確認してください。');else{sub.replaceChildren();el(sub,'p','出欠を取得できませんでした。いったん閉じて開き直してください。');}}
       };
+      details.ontoggle=loadResponses;
      }
     }
    }else{

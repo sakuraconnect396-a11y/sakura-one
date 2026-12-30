@@ -11,7 +11,7 @@ TEAM1=uid(401);TEAM2=uid(402);SITE1=uid(11);SITE2=uid(12);A=uid(21);B=uid(22);E=
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__('coach' if role=='scoped' else 'parent' if role=='mixed' else role)
-  self.kind=role;self.calls=[];self.revoked=False;self.bad=False;self.held=None;self.hold=False;self.created=[];self.write_mode='ok';self.writes=[];self.hide_new=False
+  self.kind=role;self.calls=[];self.revoked=False;self.bad=False;self.held=None;self.hold=False;self.created=[];self.write_mode='ok';self.writes=[];self.hide_new=False;self.responses={};self.response_writes=[];self.response_mode="ok"
   self.scoped=[dict(team_id=TEAM1,team_name='架空短距離クラブ',locations=[dict(id=SITE1,name='東拠点')]),
                dict(team_id=TEAM2,team_name='別の担当クラブ',locations=[dict(id=SITE2,name='西拠点')])] if role in ['scoped','mixed'] else []
  def respond(self,r):
@@ -42,10 +42,25 @@ class API(DiaryCalendarAPI):
     return r.fulfill(json=d['p_event'])
    if 'events' in u.path:
     assert 'p_first' in d and 'p_last' in d
-    return r.fulfill(json=[dict(event_id=E,title='短距離練習',event_date='2026-12-11',end_date='2026-12-11',start_time='09:00:00',end_time='10:00:00',location_id=site,location_name=location,notes='集合場所',attendance_required=True,cancelled=False,calendar_closure=False)]+[e for e in self.created if e['location_id']==site and d['p_first']<=e['event_date']<=d['p_last'] and not self.hide_new])
+    return r.fulfill(json=[dict(event_id=E,title='短距離練習',event_type='practice',event_date='2026-12-11',end_date='2026-12-11',start_time='09:00:00',end_time='10:00:00',location_id=site,location_name=location,notes='集合場所',attendance_required=True,cancelled=False,calendar_closure=False)]+[e for e in self.created if e['location_id']==site and d['p_first']<=e['event_date']<=d['p_last'] and not self.hide_new])
+   if 'set_response' in u.path:
+    assert d['p_event']==E and d['p_athlete']==uid(athlete==A and 23 or 24)
+    a=self.responses[team]
+    assert (d['p_expected_updated_at'],d['p_expected_status'],d['p_expected_reason'])==(a['updated_at'],a['response_status'],a['reason'])
+    self.response_writes.append(d)
+    if self.response_mode=='denied':return r.fulfill(status=403,json={'code':'42501'})
+    if self.response_mode=='unknown':return r.fulfill(status=503,json={})
+    stamp=f'2026-12-11T03:00:{len(self.response_writes):02d}Z'
+    if self.response_mode=='stale':
+     a.update(updated_at=stamp,response_status='absent',reason='別端末で変更')
+     return r.fulfill(status=409,json={'code':'PT409'})
+    a.update(updated_at=stamp,response_status=d['p_status'],reason=d['p_reason'])
+    if self.response_mode=='lost':return r.fulfill(status=503,json={})
+    return r.fulfill(json=stamp)
    if 'responses' in u.path:
     assert d['p_event']==E
-    return r.fulfill(json=[dict(athlete_id=athlete,athlete_name=name,response_status='absent',reason=None,related_event_id=None,related_event_restricted=True,updated_at='2026-12-11T03:00:00Z')])
+    a=self.responses.setdefault(team,dict(athlete_id=uid(23 if team==TEAM1 else 24),athlete_name='編集選手',response_status='attending',reason=None,related_event_id=None,related_event_restricted=False,updated_at='2026-12-11T03:00:00Z',editable=True))
+    return r.fulfill(json=[dict(athlete_id=athlete,athlete_name=name,response_status='absent',reason=None,related_event_id=None,related_event_restricted=True,updated_at='2026-12-11T03:00:00Z',editable=False),a,dict(athlete_id=uid(25),athlete_name='振替選手',response_status='attending',reason=None,related_event_id=None,related_event_restricted=False,updated_at='2026-12-11T03:00:00Z',editable=False)])
    if 'menus' in u.path:
     return r.fulfill(json=[dict(menu_id=uid(41),training_date='2026-12-11',detail='60m×5本',notes='休憩3分',draft=False)])
    raise AssertionError(u.path)
@@ -83,7 +98,41 @@ def run(browser,kind,w,scale):
  panel.get_by_text('登録済みの出欠を確認').click()
  expect(panel.get_by_text('東選手：欠席',exact=False)).to_be_visible()
  expect(panel.get_by_text('他拠点の関連情報は非表示',exact=False)).to_be_visible()
+ expect(panel.get_by_text('出欠を変更',exact=True)).to_have_count(1)
  if kind=='scoped':
+  def response(status,reason,mode):
+   api.response_mode=mode
+   panel.get_by_text('出欠を変更',exact=True).click()
+   panel.get_by_label('参加予定',exact=True).select_option(status)
+   if status=='absent':panel.get_by_label('欠席理由').fill(reason)
+   panel.get_by_role('button',name='出欠を保存').click()
+  response('absent','架空理由','ok')
+  expect(panel.get_by_text('出欠を更新しました。')).to_be_visible()
+  expect(panel.get_by_text('編集選手：欠席',exact=False)).to_be_visible()
+  response('attending',None,'lost')
+  expect(panel.get_by_text('現在の回答が入力内容と一致していることを確認しました。')).to_be_visible()
+  expect(panel.get_by_text('編集選手：参加予定',exact=False)).to_be_visible()
+  response('absent','上書きしない','stale')
+  expect(panel.get_by_text('変更できませんでした。最新の回答を表示しています。')).to_be_visible()
+  expect(panel.get_by_text('別端末で変更')).to_be_visible()
+  response('attending',None,'unknown')
+  expect(panel.get_by_text('出欠の保存結果が未確定です。',exact=False)).to_be_visible()
+  expect(panel.get_by_text('出欠を変更',exact=True)).to_have_count(0)
+  panel.get_by_role('button',name='出欠を再確認').click()
+  expect(panel.get_by_text('出欠の保存結果が未確定です。',exact=False)).to_be_visible()
+  assert len(api.response_writes)==4
+  page.evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});document.dispatchEvent(new Event('visibilitychange'))")
+  expect(panel.get_by_role('button',name='担当情報を再確認')).to_be_visible()
+  page.evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))")
+  panel.get_by_role('button',name='担当情報を再確認').click()
+  panel.get_by_text('登録済みの出欠を確認').click()
+  expect(panel.get_by_text('出欠の保存結果が未確定です。',exact=False)).to_be_visible()
+  panel.get_by_label('担当チーム').select_option(TEAM2)
+  panel.get_by_text('登録済みの出欠を確認').click()
+  response('absent','権限拒否','denied')
+  expect(panel.get_by_text('出欠を変更できませんでした。',exact=False)).to_be_visible()
+  panel.get_by_role('button',name='担当情報を再確認').click()
+  panel.get_by_label('担当チーム').select_option(TEAM1)
   def register(title,mode):
    api.write_mode=mode
    panel.get_by_text('練習予定を登録',exact=True).click()

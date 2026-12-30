@@ -51,19 +51,27 @@ end $body$;
 -- identifying data about another site); clearly mark the link as restricted.
 create function public.external_location_responses_315(p_team uuid,p_event uuid)
 returns table(athlete_id uuid,athlete_name text,response_status text,reason text,related_event_id uuid,
- related_event_restricted boolean,updated_at timestamptz)
+ related_event_restricted boolean,updated_at timestamptz,editable boolean)
 language plpgsql stable security definer set search_path='' as $body$
-declare v_manager boolean; v_sites uuid[]; v_site uuid;
+declare v_manager boolean; v_sites uuid[]; v_site uuid; v_editable_event boolean;
 begin
  select sc.is_manager,sc.sites into strict v_manager,v_sites from sakura_external_provision_315.read_scope(p_team) sc;
- select e.calendar_location_id into v_site from public.team_events e
+ select e.calendar_location_id,
+  coalesce(not v_manager and e.event_type='practice' and not e.cancelled and not e.calendar_closure
+   and e.attendance_required and e.event_date>=(now() at time zone 'Asia/Tokyo')::date,false)
+ into v_site,v_editable_event from public.team_events e
  where e.team_id=p_team and e.id=p_event and (v_manager or (e.calendar_location_id=any(v_sites)
  and coalesce(to_jsonb(e)->>'joint_v1','false')='false'));
  if not found then raise exception 'Access unavailable' using errcode='42501'; end if;
  return query select a.id,a.name,r.status,
  case when hidden.value then null else r.reason end,
  case when hidden.value then null else r.related_event_id end,
- hidden.value,r.updated_at
+ hidden.value,r.updated_at,
+ -- This is only an advisory capability. The write RPC independently locks,
+ -- rechecks session/assignment/athlete/event/makeup and compares the old row.
+ coalesce(v_editable_event and a.status='active' and r.related_event_id is null
+ and not exists(select from public.makeup_requests m where m.team_id=r.team_id and m.athlete_id=r.athlete_id
+  and r.event_id in (m.source_event_id,m.target_event_id) and m.status in ('pending','approved')),false)
  from public.event_attendance r join public.athletes a on a.team_id=r.team_id and a.id=r.athlete_id
  left join public.team_events rel on rel.team_id=r.team_id and rel.id=r.related_event_id
  cross join lateral (select (not v_manager and r.related_event_id is not null and not coalesce(

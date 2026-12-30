@@ -8,6 +8,7 @@ create table public.event_attendance(team_id uuid not null,event_id uuid not nul
  related_event_id uuid,updated_at timestamptz not null default now(),primary key(team_id,event_id,athlete_id),
  foreign key(team_id,event_id) references public.team_events(team_id,id), foreign key(team_id,athlete_id) references public.athletes(team_id,id),
  foreign key(team_id,related_event_id) references public.team_events(team_id,id));
+create table public.makeup_requests(id uuid primary key default gen_random_uuid(),team_id uuid not null,athlete_id uuid not null,source_event_id uuid not null,target_event_id uuid not null,status text not null check(status in ('pending','approved','rejected')));
 create table public.training_menus(id uuid primary key,team_id uuid not null references public.teams,training_date date not null,detail text not null,notes text,draft boolean not null default false,unique(team_id,id));
 create table public.training_targets(team_id uuid not null,menu_id uuid not null,athlete_id uuid not null,primary key(team_id,menu_id,athlete_id),
  foreign key(team_id,menu_id) references public.training_menus(team_id,id),foreign key(team_id,athlete_id) references public.athletes(team_id,id));

@@ -4,7 +4,6 @@ alter table public.event_attendance add column updated_by uuid references auth.u
 alter table public.event_attendance add check(status in ('attending','absent','undecided'));
 alter table public.event_attendance add check(status<>'absent' or length(btrim(reason))>0 and reason is not null);
 create table public.parent_links(team_id uuid not null,athlete_id uuid not null,parent_user_id uuid not null,primary key(team_id,athlete_id,parent_user_id));
-create table public.makeup_requests(id uuid primary key default gen_random_uuid(),team_id uuid not null,athlete_id uuid not null,source_event_id uuid not null,target_event_id uuid not null,status text not null check(status in ('pending','approved','rejected')));
 create table private.attendance_history_v1(id bigint generated always as identity primary key,team_id uuid not null,event_id uuid not null,athlete_id uuid not null,changed_at timestamptz not null default clock_timestamp(),actor_id uuid,actor_role text not null check(actor_role in ('athlete','parent','coach','system','unknown')),previous_status text not null,status text not null,reason text);
 alter table private.attendance_history_v1 enable row level security;
 revoke all on private.attendance_history_v1 from public,anon,authenticated,service_role;

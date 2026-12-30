@@ -68,6 +68,20 @@ const row=(athlete_name,response_status,reason,related_event_id,related_event_re
 await actor('authenticated',301,responses(402,701),[row('共通選手','absent',null,null,true),row('A選手','attending',null,null,false)]);
 await actor('authenticated',303,responses(402,701),[row('共通選手','absent','Bへ振替',uid(702),false),row('A選手','attending',null,null,false)]);
 await actor('authenticated',101,responses(402,701),[row('共通選手','absent','Bへ振替',uid(702),false),row('A選手','attending',null,null,false),row('B選手','attending','担当外',null,false),row('未設定','undecided','拠点なし',null,false)]);
+// Editable is a minimal advisory bit, not a write grant or a makeup detail.
+const edit=who=>actor('authenticated',who,`select athlete_name,editable from public.external_location_responses_315(${lit(402)},${lit(701)})`,who===101?[{athlete_name:'共通選手',editable:false},{athlete_name:'A選手',editable:false},{athlete_name:'B選手',editable:false},{athlete_name:'未設定',editable:false}]:[{athlete_name:'共通選手',editable:false},{athlete_name:'A選手',editable:true}]);
+await db.exec(`update team_events set event_date=(now() at time zone 'Asia/Tokyo')::date+1 where id=${lit(701)}`);
+await edit(301);await edit(101);
+const canEdit=expected=>actor('authenticated',301,`select editable from public.external_location_responses_315(${lit(402)},${lit(701)}) where athlete_id=${lit(502)}`,[{editable:expected}]);
+await db.exec(`insert into makeup_requests(team_id,athlete_id,source_event_id,target_event_id,status) values(${lit(402)},${lit(502)},${lit(701)},${lit(702)},'pending')`);
+await canEdit(false);
+await db.exec("update makeup_requests set status='approved'");await canEdit(false);
+await db.exec("update makeup_requests set status='rejected'");await canEdit(true);
+await db.exec(`update athletes set status='paused' where id=${lit(502)}`);await canEdit(false);
+await db.exec(`update athletes set status='active' where id=${lit(502)};update team_events set cancelled=true where id=${lit(701)}`);await canEdit(false);
+await db.exec(`update team_events set cancelled=false,event_type='competition' where id=${lit(701)}`);await canEdit(false);
+await db.exec(`update team_events set event_type='practice',event_date=(now() at time zone 'Asia/Tokyo')::date-1 where id=${lit(701)}`);await canEdit(false);
+await db.exec(`update team_events set event_date='2027-01-11' where id=${lit(701)}`);
 for(const event of [702,703,704,705,708,709])await actor('authenticated',301,responses(402,event),'42501');
 for(const who of [7,8,102,310])await actor('authenticated',who,events(402),'42501');
 for(const role of ['anon','service_role'])await actor(role,301,events(402),'42501');
