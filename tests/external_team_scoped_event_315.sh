@@ -21,8 +21,8 @@ wait_event() {
 uid() { printf "%s" "$(printf '00000000-0000-4000-8000-%012d' "$1")"; }
 q() { printf "'%s'" "$(uid "$1")"; }
 ns=sakura_external_provision_315
-for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql; do sql -f "$f"; done
-for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
+for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql tests/external_team_scoped_menu_315_fixture.sql; do sql -f "$f"; done
+for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
 day="((now() at time zone 'Asia/Tokyo')::date+7)"
 bit="(1<<extract(dow from $day)::int)"
 sql -c "select $ns.provision($(q 401),$(q 402),$(q 101),'架空'); insert into team_locations values($(q 410),$(q 402),'A',true,$bit); insert into athletes(id,team_id,name,status,user_id) values($(q 501),$(q 402),'架空選手','active',$(q 103)); insert into athlete_locations values($(q 402),$(q 501),$(q 410)); insert into practice_week_090 values($(q 402),$(q 501),$bit); insert into team_members(team_id,user_id,role) values($(q 402),$(q 103),'athlete'),($(q 402),$(q 106),'parent'); insert into parent_links values($(q 402),$(q 501),$(q 106));"
@@ -67,6 +67,41 @@ if wait "$writer"; then echo 'Revoked creator succeeded' >&2; exit 1; fi
 grep -F '42501' "$d/revoked"
 check_one
 echo 'PASS native scoped event: concurrent replay, duplicate and revoked creation; single event/roster and three notices'
+
+# Menu publish uses one transaction and a team-level advisory lock, so two
+# scoped coaches cannot send the same selected menu twice.
+menu() {
+ printf "select public.external_location_publish_menu_315(%s,%s,%s,%s,%s,'%s','休憩',array[%s]::uuid[])" "$(q "$1")" "$(q "$2")" "$(q 402)" "$(q 410)" "$day" "$3" "$(q 501)"
+}
+call=$(menu 901 751 '60m×5')
+PGAPPNAME=menu_first sql -c "begin; $(actor 301) $call; select pg_sleep(4); commit" >"$d/menu-first" 2>&1 & first=$!
+wait_event menu_first "wait_event='PgSleep'"
+PGAPPNAME=menu_retry sql -c "$(actor 301) $call" >"$d/menu-retry" 2>&1 & retry=$!
+wait_event menu_retry "wait_event_type='Lock'"
+PGAPPNAME=menu_duplicate sql -c "$(actor 302) $(menu 902 752 '60m×5')" >"$d/menu-duplicate" 2>&1 & duplicate=$!
+wait_event menu_duplicate "wait_event_type='Lock'"
+wait "$first"
+wait "$retry"
+grep -Fx "$(uid 751)" "$d/menu-retry"
+if wait "$duplicate"; then echo 'Concurrent duplicate menu succeeded' >&2; exit 1; fi
+grep -F '23505' "$d/menu-duplicate"
+must "select count(*) from $ns.menu_receipts" 1
+must "select count(*) from training_menus where not draft" 1
+must "select count(*) from training_targets" 1
+must "select count(*) from notifications where reference_id=$(q 751)" 2
+must "select count(*) from notifications where reference_id=$(q 751) and user_id not in ($(q 103),$(q 106))" 0
+sql -c "select $ns.assign_location_coach($(q 604),$(q 402),$(q 101),$(q 304),array[$(q 410)]::uuid[])"
+PGAPPNAME=menu_revoke sql -c "begin; select $ns.revoke_coach($(q 604),$(q 402),$(q 101),$(q 304)); select pg_sleep(4); commit" >"$d/menu-revoke" 2>&1 & rev=$!
+wait_event menu_revoke "wait_event='PgSleep'"
+PGAPPNAME=menu_revoked sql -c "$(actor 304) $(menu 903 753 '別メニュー')" >"$d/menu-revoked" 2>&1 & writer=$!
+wait_event menu_revoked "wait_event_type='Lock'"
+wait "$rev"
+if wait "$writer"; then echo 'Revoked menu creator succeeded' >&2; exit 1; fi
+grep -F '42501' "$d/menu-revoked"
+must "select count(*) from $ns.menu_receipts" 1
+must "select count(*) from training_menus" 1
+must "select count(*) from notifications where reference_id=$(q 751)" 2
+echo 'PASS native scoped menu: concurrent replay, duplicate and revoked publish; single menu/target and two notices'
 
 # A manager moves a coach to another site while the old-site writer waits.
 sql -c "insert into team_locations values($(q 411),$(q 402),'B',true,$bit); insert into athletes(id,team_id,name,status) values($(q 502),$(q 402),'架空B選手','active'); insert into athlete_locations values($(q 402),$(q 502),$(q 411)); insert into practice_week_090 values($(q 402),$(q 502),$bit);"
