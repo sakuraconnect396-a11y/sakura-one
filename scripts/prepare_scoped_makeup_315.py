@@ -2,7 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 import shutil,sys
-ALLOWED={'5920b6965b06678258cb5cc73d9df7ae950d2ff24144eb00c8336e8be2f3941d','782aaad4e3d0d9f1ba0ae2e7042b938dd59f2e0f06732972c7165ef4a2c12a79'}
+ALLOWED={'074ab717c13cb40b549eba0de33072fa4e23df7222e6223e22b39a87fd71c803', 'd8c021459369efddccc87e3433414bb942f9810e46bc31d63e0350671d35dba4'}
 def patch(src,dst):
  raw=src.read_bytes()
  if sha256(raw).hexdigest() not in ALLOWED:raise ValueError('Review exact scoped coach candidate first')

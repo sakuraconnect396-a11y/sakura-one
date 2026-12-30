@@ -17,10 +17,12 @@ export function scopedCoachApi315({request}){
   createPractice:payload=>rpc('external_location_create_practice_315',payload),
   setResponse:payload=>rpc('external_location_set_response_315',payload),
   publishMenu:payload=>rpc('external_location_publish_menu_315',payload),
-  menuStatus:(team,menu)=>rpc('external_location_menu_status_315',{p_team:team,p_menu:menu})
+  menuStatus:(team,menu)=>rpc('external_location_menu_status_315',{p_team:team,p_menu:menu}),
+  practiceEditState:(team,event,request=null)=>rpc('external_location_practice_edit_state_315',{p_team:team,p_event:event,p_request:request}),
+  updatePractice:payload=>rpc('external_location_update_practice_315',payload)
  };
 }
-export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=()=>{},initial=[],pending=new Map(),notice=new Map(),responsePending=new Map(),menuPending=new Map(),menuNotice=new Map(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}){
+export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=()=>{},initial=[],pending=new Map(),notice=new Map(),responsePending=new Map(),menuPending=new Map(),menuNotice=new Map(),editPending=new Map(),editNotice=new Map(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}){
  const doc=root.ownerDocument;
  const el=(p,tag,content)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=content;p.append(n);return n;};
  const btn=(p,name,fn)=>{const b=el(p,'button',name);b.type='button';b.className='soft';b.onclick=fn;return b;};
@@ -48,6 +50,8 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
    for(const [key,entry] of pending){if(!teams.some(q=>q.team_id===key&&q.locations.some(l=>l.id===entry.data.p_location))){pending.delete(key);notice.delete(key);}}
    for(const [id,entry] of responsePending){if(!teams.some(q=>q.team_id===entry.data.p_team&&q.locations.some(l=>l.id===entry.site))){responsePending.delete(id);}}
    for(const [key,entry] of menuPending){if(!teams.some(q=>q.team_id===key&&q.locations.some(l=>l.id===entry.data.p_location))){menuPending.delete(key);menuNotice.delete(key);}}
+   for(const [id,entry] of editPending){if(!teams.some(q=>q.team_id===entry.data.p_team&&q.locations.some(l=>l.id===entry.site))){editPending.delete(id);editNotice.delete(id);}}
+   for(const [id,entry] of editNotice){if(!teams.some(q=>q.team_id===entry.team&&q.locations.some(l=>l.id===entry.site)))editNotice.delete(id);}
    if(!teams.length){fail('現在利用できる担当コーチの所属がありません。管理者にご確認ください。');return;}
    if(!teams.some(r=>r.team_id===team))team=teams[0].team_id;
    const t=teams.find(r=>r.team_id===team);const siteSet=new Set(t.locations.map(l=>l.id));const scope=[team,[...siteSet].sort().join(',')].join(':');
@@ -142,15 +146,26 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
     }
    if(!rows.length)el(body,'p','この月の予定はありません。');
     for(const r of rows){
-     const card=el(body,'article');card.className='item';el(card,'strong',r.event_date+(r.end_date&&r.end_date!==r.event_date?'〜'+r.end_date:'')+' '+r.title+(r.cancelled?'（中止）':''));
-     if(r.location_name)el(card,'p',[r.start_time?.slice(0,5),r.end_time?.slice(0,5),r.location_name].filter(Boolean).join(' ／ '));
-     if(r.notes)el(card,'p',r.notes);
+     const card=el(body,'article');card.className='item';const headline=el(card,'strong');
+     const when=el(card,'p'),memo=el(card,'p');
+     const updateCard=a=>{
+      Object.assign(r,{title:a.title,start_time:a.start_time,end_time:a.end_time,notes:a.notes,cancelled:a.cancelled});
+      headline.textContent=r.event_date+(r.end_date&&r.end_date!==r.event_date?'〜'+r.end_date:'')+' '+r.title+(r.cancelled?'（中止）':'');
+      when.hidden=!r.location_name;when.textContent=[r.start_time?.slice(0,5),r.end_time?.slice(0,5),r.location_name].filter(Boolean).join(' ／ ');
+      memo.hidden=!r.notes;memo.textContent=r.notes||'';
+      if(r.cancelled)card.querySelector('.scoped-attendance315')?.remove();
+     };updateCard(r);
+     const editKey=[team,r.event_id].join(':');
+     if(uuid(r.event_id)&&r.event_type==='practice'&&r.attendance_required&&!r.calendar_closure&&siteSet.has(r.location_id)&&
+       ((!r.cancelled&&r.event_date>=today)||editPending.has(editKey)||editNotice.has(editKey))){
+      mountPracticeEdit(card,r,editKey,team,siteSet,n,updateCard);
+     }
      if(uuid(r.event_id)&&r.attendance_required&&!r.cancelled&&!r.calendar_closure){
-      const details=el(card,'details');el(details,'summary','登録済みの出欠を確認');const sub=el(details,'div');
+      const details=el(card,'details');details.className='scoped-attendance315';el(details,'summary','登録済みの出欠を確認');const sub=el(details,'div');
       let v=0;
       const loadResponses=async()=>{
        const k=++v;sub.replaceChildren();if(!details.open||!alive(n))return;
-       const check=()=>alive(n)&&k===v&&details.open;
+       const check=()=>alive(n)&&k===v&&details.open&&details.isConnected;
        const eventTeam=team;
        const scopeMatches=rows=>rows.some(t=>t.team_id===eventTeam&&t.locations.map(l=>l.id).sort().join(',')===[...siteSet].sort().join(','));
        el(sub,'p','確認中…').setAttribute('role','status');
@@ -297,6 +312,122 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
     for(const r of rows){const card=el(body,'article');card.className='item';el(card,'strong',r.training_date);el(card,'p',r.detail);if(r.notes)el(card,'p',r.notes);}
    }
   }catch(e){if(alive(n))fail(authDenied(e)?'利用権限を確認できません。管理者にご確認ください。':'担当情報を取得できませんでした。再確認してください。');}
+ }
+ // The detail is requested explicitly; legacy practice rows are read-only
+ // here. The same-session pending receipt survives tab/background changes,
+ // and is cleared at logout or scope loss by the parent integration.
+ function mountPracticeEdit(card,r,key,eventTeam,siteSet,n,updateCard){
+  const details=el(card,'details');details.className='scoped-practice-edit315';el(details,'summary','予定の変更・中止');const sub=el(details,'div');
+  let turn=0;
+  const scopeMatches=rows=>rows.some(t=>t.team_id===eventTeam&&t.locations.map(l=>l.id).sort().join(',')===[...siteSet].sort().join(','));
+  const timeraw=v=>v===null||(typeof v==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?$/.test(v));
+  const normalized=v=>v===null?null:(v.length===5?v+':00':v).replace(/(\.\d*?[1-9])0+$/,'$1').replace(/\.0+$/,'');
+  const sameTime=(a,b)=>normalized(a)===normalized(b);
+  const sameDesired=(a,p)=>a.title===p.p_title&&sameTime(a.start_time,p.p_start)&&sameTime(a.end_time,p.p_end)&&a.notes===p.p_notes&&a.cancelled===p.p_cancel;
+  const stateValid=a=>a&&a.event_id===r.event_id&&a.location_id===r.location_id&&a.event_date===r.event_date&&text(a.title)&&timeraw(a.start_time)&&timeraw(a.end_time)&&
+   (a.notes===null||text(a.notes))&&Number.isSafeInteger(a.revision)&&a.revision>=0&&[a.cancelled,a.editable,a.time_editable,a.cancellable,a.confirmed_request].every(v=>typeof v==='boolean')&&
+   (!a.cancelled||(!a.editable&&!a.time_editable&&!a.cancellable))&&(!a.time_editable||a.editable);
+  const matches=(a,b)=>a.revision===b.revision&&sameDesired(a,{p_title:b.title,p_start:b.start_time,p_end:b.end_time,p_notes:b.notes,p_cancel:b.cancelled});
+  const remember=message=>editNotice.set(key,{team:eventTeam,site:r.location_id,message});
+  const read=async(request=null)=>api.practiceEditState(eventTeam,r.event_id,request);
+  const loadEdit=async()=>{
+   const k=++turn;sub.replaceChildren();if(!details.open||!alive(n))return;
+   const check=()=>alive(n)&&k===turn&&details.open;
+   el(sub,'p','予定を確認しています…').setAttribute('role','status');
+   try{
+    let held=editPending.get(key);const rows=await read(held?.data.p_request||null);if(!check())return;
+    const scopes=await api.teams();if(!check())return;
+    if(!scopeMatches(scopes)){fail('担当拠点が変更されました。再確認してください。');return;}
+    if(!Array.isArray(rows)||rows.length>1||(rows.length===1&&!stateValid(rows[0])))throw Error('Invalid edit state');
+    sub.replaceChildren();
+    if(!rows.length){el(sub,'p',held?'保存結果を確認できません。管理者にご確認ください。':'この予定の変更・中止は管理者にご相談ください。').setAttribute('role','status');if(held)btn(sub,'保存結果を再確認',loadEdit);return;}
+    const a=rows[0];let draft=null,showState=true;
+    if(a.confirmed_request&&!held)throw Error('Unrequested edit confirmation');
+    const confirmed=held&&a.confirmed_request&&a.revision===held.data.p_expected_revision+1&&sameDesired(a,held.data)&&
+     (held.receipt===undefined||held.receipt===a.revision);
+    if(a.confirmed_request&&!confirmed)showState=false;
+    if(held&&!held.running){
+     if(confirmed){
+      editPending.delete(key);remember(held.data.p_cancel?'練習を中止しました。':'予定を変更しました。');held=null;
+     }else if(a.confirmed_request){showState=false;}else if(held.rejected||a.revision>held.data.p_expected_revision){
+      draft=held.data;editPending.delete(key);remember(held.rejected?'変更できませんでした。最新の予定をご確認ください。':'別の更新があります。最新の予定をご確認ください。');held=null;
+     }
+    }
+    if(showState)updateCard(a);
+    if(editNotice.has(key)){el(sub,'p',editNotice.get(key).message).setAttribute('role','status');editNotice.delete(key);}
+    if(held){
+     el(sub,'p',held.running?'予定を保存中です。':'予定の保存結果が未確定です。再送せず、保存結果を再確認してください。').setAttribute('role','status');
+     if(!held.running)btn(sub,'保存結果を再確認',loadEdit);
+     return;
+    }
+    if(a.cancelled){el(sub,'p','中止済みの予定です。');return;}
+    if(a.event_date<today){el(sub,'p','過去の予定は変更できません。');return;}
+    el(sub,'p','日付・拠点と出欠・振替は維持します。');
+    if(!a.time_editable&&a.editable)el(sub,'p','振替の申請中は時間を変更できません。');
+    if(!a.cancellable)el(sub,'p','振替の申請・承認状況などを管理者にご確認ください。中止はできません。');
+    let busy=false;
+    const submit=async(payload,msg,button)=>{
+     if(!check()||busy||editPending.has(key))return;
+     if(sameDesired(a,payload)){msg.textContent='変更はありません。';return;}
+     busy=true;button.disabled=true;msg.textContent='最新の予定を確認しています…';
+     let sent=false;
+     const entry={data:payload,site:r.location_id,running:true};
+     editPending.set(key,entry);editNotice.delete(key);
+     try{
+      const before=await api.teams();if(!check()){if(editPending.get(key)===entry)editPending.delete(key);return;}
+      if(!scopeMatches(before)){editPending.delete(key);fail('担当拠点が変更されました。再確認してください。');return;}
+      const fresh=await read();if(!check()){if(editPending.get(key)===entry)editPending.delete(key);return;}
+      const after=await api.teams();if(!check()){if(editPending.get(key)===entry)editPending.delete(key);return;}
+      if(!scopeMatches(after)){editPending.delete(key);fail('担当拠点が変更されました。再確認してください。');return;}
+      if(!Array.isArray(fresh)||fresh.length!==1||!stateValid(fresh[0])||fresh[0].confirmed_request||!matches(fresh[0],a)||
+       (payload.p_cancel?!fresh[0].cancellable:(!fresh[0].editable||(!fresh[0].time_editable&&(!sameTime(payload.p_start,a.start_time)||!sameTime(payload.p_end,a.end_time)))))){
+       entry.rejected=true;throw Error('Practice changed');
+      }
+      sent=true;msg.textContent='保存中…';
+      const receipt=await api.updatePractice(payload);
+      if(Number.isSafeInteger(receipt)&&receipt===payload.p_expected_revision+1)entry.receipt=receipt;
+     }catch(err){
+      if(authDenied(err)){if(editPending.get(key)===entry)editPending.delete(key);if(check())fail('予定を変更できません。担当権限を管理者にご確認ください。');return;}
+      if(!sent||['22023','PT409','23505'].includes(err?.code))entry.rejected=true;
+     }
+     entry.running=false;busy=false;
+     if(editPending.get(key)!==entry)return;
+     if(check())void load();
+     else if(!disposed&&active()&&team===eventTeam)void load();
+    };
+    const base=()=>({p_request:crypto.randomUUID(),p_team:eventTeam,p_event:r.event_id,p_expected_revision:a.revision});
+    if(a.editable){
+     const form=el(sub,'form');
+     const field=(name,tag,type)=>{const l=el(form,'label',name.replace(/^変更後の/,''));const x=el(l,tag);x.setAttribute('aria-label',name);if(type)x.type=type;return x;};
+     const title=field('変更後の予定名','input','text');title.maxLength=120;title.required=true;title.value=a.title;
+     const start=field('変更後の開始時刻','input','time'),end=field('変更後の終了時刻','input','time');
+     for(const [field,value] of [[start,a.start_time],[end,a.end_time]]){field.step='any';field.value=value||'';field.required=a.time_editable;field.disabled=!a.time_editable;}
+     const originalStart=start.value,originalEnd=end.value;
+     const notes=field('変更後のメモ（任意）','textarea');notes.maxLength=2000;notes.value=a.notes||'';
+     if(draft&&!draft.p_cancel)btn(form,'入力内容を戻す',()=>{
+      title.value=draft.p_title;notes.value=draft.p_notes||'';
+      if(a.time_editable){start.value=draft.p_start||'';end.value=draft.p_end||'';}
+     });
+     const save=el(form,'button','変更を保存');save.type='submit';save.className='primary';
+     const message=el(form,'p');message.setAttribute('role','status');
+     form.onsubmit=e=>{
+      e.preventDefault();
+      const value=title.value.trim(),pstart=start.value===originalStart?a.start_time:normalized(start.value),pend=end.value===originalEnd?a.end_time:normalized(end.value);
+      if(!value||!pstart||!pend||normalized(pend)<=normalized(pstart)){message.textContent='予定名と開始・終了時刻をご確認ください。';return;}
+      void submit({...base(),p_title:value,p_start:pstart,p_end:pend,p_notes:notes.value.trim()||null,p_cancel:false},message,save);
+     };
+    }
+    if(a.cancellable){
+     const cancel=el(sub,'details');el(cancel,'summary','練習を中止');el(cancel,'p','対象の選手・保護者に中止を通知します。中止後は元に戻せません。');
+     const message=el(cancel,'p');message.setAttribute('role','status');
+     const b=btn(cancel,'中止を確定',()=>submit({...base(),p_title:a.title,p_start:a.start_time,p_end:a.end_time,p_notes:a.notes,p_cancel:true},message,b));b.classList.add('cancel-practice315');
+    }
+    if(!a.editable&&!a.cancellable)el(sub,'p','この予定は現在変更できません。');
+    btn(sub,'最新の予定を再確認',()=>load());
+   }catch(err){if(!check())return;if(authDenied(err))fail('利用権限を確認できません。再確認してください。');else{sub.replaceChildren();el(sub,'p','予定を取得できませんでした。').setAttribute('role','status');btn(sub,'予定を再確認',loadEdit);}}
+  };
+  details.ontoggle=loadEdit;
+  if(editPending.has(key)||editNotice.has(key))details.open=true;
  }
  function dispose(){disposed=true;generation++;root.replaceChildren();}
  void load();

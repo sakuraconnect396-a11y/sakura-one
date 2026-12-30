@@ -274,8 +274,9 @@ def run(browser,kind,w,scale):
  expect(panel.get_by_text('現在利用できる担当コーチの所属がありません。',exact=False)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)
  page.locator('#logout20').click();expect(panel).to_be_hidden();expect(entry).to_be_hidden()
  page.close();print(f'PASS {kind} {w}px {scale}% scoped login, role isolation, multi-team, list/menu/response, stale and revoked')
-with sync_playwright() as pw:
- engine=os.environ.get('SAKURA_TEST_ENGINE','chromium'); opts={'executable_path':os.environ.get('SAKURA_TEST_CHROMIUM','/usr/bin/chromium'),'args':['--no-sandbox']} if engine=='chromium' else {}
- with getattr(pw,engine).launch(**opts) as browser:
-  for w,scale in [(320,125),(390,200)]:
-   for role in ['scoped','mixed','coach','athlete','parent']:run(browser,role,w,scale)
+if __name__=='__main__':
+ with sync_playwright() as pw:
+  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium'); opts={'executable_path':os.environ.get('SAKURA_TEST_CHROMIUM','/usr/bin/chromium'),'args':['--no-sandbox']} if engine=='chromium' else {}
+  with getattr(pw,engine).launch(**opts) as browser:
+   for w,scale in [(320,125),(390,200)]:
+    for role in ['scoped','mixed','coach','athlete','parent']:run(browser,role,w,scale)

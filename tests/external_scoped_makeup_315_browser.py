@@ -167,6 +167,7 @@ def run(b,role,w,scale):
  print('PASS',role,w,scale,'scoped candidate, source/race/refresh/stamp/preflight/revocation/sibling/one-write/approved guest',flush=True)
 if __name__=='__main__':
  with sync_playwright() as pw:
-  with pw.chromium.launch(executable_path=os.environ['SAKURA_TEST_CHROMIUM'],args=['--no-sandbox']) as b:
+  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM'],'args':['--no-sandbox']} if engine=='chromium' else {}
+  with getattr(pw,engine).launch(**opts) as b:
    for w,scale in [(320,125),(390,200)]:
     for role in ('athlete','parent','coach'):run(b,role,w,scale)
