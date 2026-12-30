@@ -79,7 +79,7 @@ SAKURA_RECOVERY_BACKEND=local SAKURA_TEST_315_DRIFT=1 bash tests/run_release_rec
 
 ## 実DBバックアップの未完了項目
 
-2027年1月1日にSupabase管理APIでプロジェクト識別子、状態、PostgreSQL版とカタログ定義だけを確認した。本番 `svpuclllwqcyqyvfsrse` とβ `ueyiqauadzsghsvwchhj` はどちらもPG17.12。管理APIには完全なアーカイブの取得・ダウンロード手段がない。SQL接続には管理者が持つDBパスワードが必要で、こちらでは保持していない。行データは参照していない。実データのバックアップも復元も未実施。
+2026年12月31日にSupabase管理APIでプロジェクト識別子、状態、PostgreSQL版とカタログ定義だけを確認した。本番 `svpuclllwqcyqyvfsrse` とβ `ueyiqauadzsghsvwchhj` はどちらもPG17.12。管理APIには完全なアーカイブの取得・ダウンロード手段がない。SQL接続には管理者が持つDBパスワードが必要で、こちらでは保持していない。行データは参照していない。実データのバックアップも復元も未実施。
 
 ### 管理者PCで行うDB取得
 
@@ -100,13 +100,13 @@ SupabaseのDBダンプにはStorageのファイル本体が含まれない。Aut
 
 **保全前提** チャッピーまたは管理者が書込み・ジョブ停止の方法と保全時刻を決める。停止時間調整、本番差分の適用、本番向け切替、正式公開はいずれも別の明示承認後に限定する。
 
-### 2027年1月1日 追加照合
+### 2026年12月31日 追加照合
 
 - Supabase管理APIのPG17.12表示と、DBカタログのPG17を確認。旧版16表・137列は `137|[]` で一致。旧版の定義フィンガープリントは前回と同じで、`function_access` だけ不一致（ハッシュ `bf0ef0fe…`）。差分は `update_attendance_time()` を `anon` と `authenticated` が直接実行できる点。関数はトリガー用途だが、付与の由来・必要性は未確定なので権限変更をしない。
 - `notifications` の既存トリガー `notification_preference_check` と `enqueue_push_after_notification` は有効。関数定義ハッシュは前回照合結果と同一。315関数は引き続き0件。既存通知処理と315の実行共存は本番未検証で、書き込みを伴う試験を本番で行わない。
 - バックアップ補助スクリプトの接続先選択と認証入力は架空資格情報で試験。合成テーブルのPG17ダンプを別クラスタへ復元するローカル試験も合格。Supabaseの実データ取得・全Storageファイルの保全・本番と同じAuth設定を用いた復元は未実施。実DBバックアップの完了とは扱わない。
 
-### 2027年1月1日 実データ保全の準備
+### 2026年12月31日 実データ保全の準備
 
 - 管理者から受け取った `prod-ca-2021.crt` をDownloadsからGit外のWindows AppData内専用フォルダへ移動。フォルダと証明書は本人およびSYSTEMのみ許可する保護ACLを確認。CA期限2031年4月。CAは公開証明書で、DBパスワードは含まない。
 - `scripts/backup_production_owner_v1.py` は、本番DBをTLS `verify-full`・read-onlyで接続し、PG17 `pg_dump` とパスワードなしロール定義をGPG AES-256へ直接ストリームする。平文ダンプはディスクへ作らない。暗号化パスフレーズ（20文字以上）とDBパスワードは端末の隠しプロンプトで入力し、共有しない。DBアーカイブは `pg_restore --list` まで自動検証する。
