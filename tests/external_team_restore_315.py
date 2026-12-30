@@ -129,6 +129,9 @@ def verify_rest(db,d,key,users,accounts):
     from urllib.error import HTTPError
     binary=Path(os.environ['TEST_POSTGREST'])
     assert sha256(binary.read_bytes()).hexdigest()=='16dbc82fd830db6a28a03231ec99fcd28139fd4558bebe402586d9534376cec1'
+    if os.environ.get('PUSH_PY'):
+        import external_push_315
+        external_push_315.prepare(db)
     db.execute('create role fixture_gateway login noinherit;grant anon,authenticated to fixture_gateway')
     env=dict(PGRST_DB_URI=f'postgres://fixture_gateway@localhost/postgres?host={d}&sslmode=disable',
              PGRST_DB_SCHEMAS='public',PGRST_DB_ANON_ROLE='anon',PGRST_JWT_SECRET=key,
@@ -162,6 +165,9 @@ def verify_rest(db,d,key,users,accounts):
                     time.sleep(.1)
             else:
                 raise RuntimeError('REST readiness timeout')
+            if os.environ.get('PUSH_PY'):
+                external_push_315.verify(db,call,team,users)
+                return
             for n,count in [(101,15),(301,8),(302,15)]:
                 rows=call(n,'rpc/external_location_roster_315',dict(p_team=team))
                 assert len({x['athlete_id'] for x in rows})==count

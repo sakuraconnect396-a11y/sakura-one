@@ -9,7 +9,9 @@ browser=()
 if [[ -n ${4:-} ]]; then
   test -n "$rest"
   test -x "$4"
-  browser=(BROWSER_PY="$(realpath -s "$4")" SAKURA_BETA_DIST="$(realpath "${SAKURA_BETA_DIST:?candidate directory}")"
+  mode=BROWSER_PY
+  if [[ ${5:-} == --push ]]; then mode=PUSH_PY; fi
+  browser=("$mode"="$(realpath -s "$4")" SAKURA_BETA_DIST="$(realpath "${SAKURA_BETA_DIST:?candidate directory}")"
     SAKURA_TEST_CHROMIUM="${SAKURA_TEST_CHROMIUM:?local Chromium}" PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-}"
     FONTCONFIG_FILE="${FONTCONFIG_FILE:-}" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
     PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS="${PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS:-0}")
