@@ -48,7 +48,17 @@ begin
   return p_coach;
  end if;
  if exists(select from sakura_external_provision_315.coach_receipts where team_id=p_team and coach_id=p_coach) then
-  raise exception 'Independent or historical assignment already exists' using errcode='PT409'; end if;
+  -- Only a newly issued, verified invitation may begin a new appointment.
+  if to_regclass('sakura_external_provision_315.coach_invites') is null then
+   raise exception 'Historical assignment' using errcode='PT409'; end if;
+  if not exists(select from sakura_external_provision_315.coach_invites i join auth.users u on u.id=p_coach
+   where i.request_id=p_request and i.manager_id=p_manager and i.team_id=p_team
+   and auth.uid()=p_coach and i.intended_email=lower(btrim(u.email)) and i.location_ids=v_locations
+   and i.accepted_at is null and i.revoked_at is null and i.expires_at>clock_timestamp()
+   and not exists(select from sakura_external_provision_315.coach_receipts h where h.team_id=p_team and h.coach_id=p_coach
+    and (h.access_kind<>'location_coach' or h.revoked_at is null or h.revoked_at>=i.created_at))) then
+   raise exception 'Fresh invitation required' using errcode='PT409'; end if;
+ end if;
  insert into sakura_external_provision_315.coach_receipts(request_id,team_id,manager_id,coach_id,access_kind)
   values(p_request,p_team,p_manager,p_coach,'location_coach');
  insert into sakura_external_provision_315.coach_location_scope(request_id,location_id)

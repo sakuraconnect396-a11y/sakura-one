@@ -1,4 +1,5 @@
 // Isolated scoped-coach review. All data and authorization come from narrow RPCs.
+import {mountCoachInviteAcceptance315} from './external-coach-invite-315.mjs';
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
 const text=v=>typeof v==='string';
@@ -10,6 +11,9 @@ export function scopedCoachApi315({request}){
   teams:async()=>{const rows=await rpc('external_my_location_teams_315');
    if(!Array.isArray(rows)||!unique(rows,r=>r.team_id)||rows.some(r=>!uuid(r.team_id)||!text(r.team_name)||!Array.isArray(r.locations)||!unique(r.locations,l=>l.id)||r.locations.some(l=>!uuid(l.id)||!text(l.name))))throw Error('Invalid scoped teams');
    return rows;},
+  join:(root,options)=>mountCoachInviteAcceptance315(root,{...options,request}),
+  progress:(team,athlete)=>rpc('external_location_progress_315',{p_team:team,p_athlete:athlete}),
+  guide:payload=>rpc('external_location_guide_315',payload),
   roster:team=>rpc('external_location_roster_315',{p_team:team}),
   events:(team,first,last)=>rpc('external_location_events_315',{p_team:team,p_first:first,p_last:last}),
   menus:(team,first,last)=>rpc('external_location_menus_315',{p_team:team,p_first:first,p_last:last}),
@@ -61,6 +65,19 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
    select.onchange=()=>{team=select.value;void load();};
    el(root,'p','担当拠点：'+(t.locations.map(l=>l.name).join('、')||'利用中の拠点なし'));
    btn(root,'担当情報を更新',()=>load());
+   const join=el(root,'details');el(join,'summary','別のチームの招待を受ける');
+   const joinBody=el(join,'div');let stopJoin;
+   join.ontoggle=()=>{
+    stopJoin?.dispose();joinBody.replaceChildren();
+    if(!join.open||!alive(n))return;
+    stopJoin=api.join(joinBody,{active:()=>alive(n)&&join.open,onAccepted:async id=>{
+     if(!alive(n))return;
+     const current=await api.teams();
+     if(!alive(n))return;
+     if(!current.some(r=>r.team_id===id)){fail('担当チームを確認できません。再確認してください。');return;}
+     team=id;tab='events';await load();
+    }});
+   };
    const nav=el(root,'div');nav.className='scoped-tabs315';
    for(const [key,name] of [['events','予定'],['roster','選手'],['menus','練習メニュー']]){
     const b=btn(nav,name,()=>{tab=key;void load();});b.setAttribute('aria-pressed',String(tab===key));b.className=tab===key?'primary':'soft';
@@ -86,6 +103,7 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
     for(const r of rows){const p=people.get(r.athlete_id)||{...r,sites:[]};p.sites.push(r.location_name);people.set(r.athlete_id,p);}
     el(body,'h3','担当選手 '+people.size+'名');for(const p of people.values()){
      const card=el(body,'article');card.className='item';el(card,'strong',p.athlete_name);el(card,'p',[p.grade,p.event,({active:'在籍',paused:'休会',graduated:'卒業',withdrawn:'退会'}[p.status]||'状態未確認')].filter(Boolean).join(' ／ '));el(card,'p',p.sites.join('、'));
+     if(p.status==='active')mountGuidance(card,p.athlete_id,n,team);
     }
    }else if(tab==='events'){
     if(rows.some(r=>!day(r.event_date)||!text(r.title)||typeof r.cancelled!=='boolean'||typeof r.calendar_closure!=='boolean'||(!siteSet.has(r.location_id)&&!(r.event_id===null&&r.location_id===null&&r.title==='チーム休み'&&r.calendar_closure===true&&r.notes===null)))||!unique(rows.filter(r=>r.event_id),r=>r.event_id))throw Error('Outside scope');
@@ -316,6 +334,49 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
  // The detail is requested explicitly; legacy practice rows are read-only
  // here. The same-session pending receipt survives tab/background changes,
  // and is cleared at logout or scope loss by the parent integration.
+ function mountGuidance(card,athlete,n,key){
+  const panel=el(card,'details');el(panel,'summary','練習日誌・競技記録と指導');
+  const content=el(panel,'div');let turn=0;
+  panel.ontoggle=async()=>{
+   const seq=++turn,current=()=>alive(n)&&key===team&&seq===turn&&panel.open;
+   content.replaceChildren();if(!current())return;
+   content.textContent='記録を確認しています…';
+   try{
+    const rows=await api.progress(key,athlete);
+    if(!current())return;
+    if(!Array.isArray(rows)||!unique(rows,r=>r.kind+':'+r.item_id)||rows.some(r=>
+      r.team_id!==key||r.athlete_id!==athlete||!uuid(r.item_id)||!uuid(r.grant_id)||
+      r.grant_id!==rows[0].grant_id||!['diary','record'].includes(r.kind)||!day(r.day)||!text(r.summary)))throw Error('Scope');
+    content.replaceChildren();
+    if(!rows.length){content.textContent='表示できる記録がありません。';return;}
+    el(content,'p','直近の練習日誌と承認済みの競技記録を各30件まで表示します。');
+    for(const r of rows){
+     const item=el(content,'details');
+     el(item,'summary',r.day+' ／ '+(r.kind==='diary'?'練習日誌':'競技記録'));
+     el(item,'p',r.summary);
+     const field=el(el(item,'label','選手への指導コメント'),'textarea');field.maxLength=1600;
+     const status=el(item,'p');status.setAttribute('role','status');
+     let payload=null;
+     const send=btn(item,'コメントを送る',async()=>{
+      if(!current()||send.disabled||!field.value.trim())return;
+      payload??={p_team:key,p_athlete:athlete,p_grant:r.grant_id,p_kind:r.kind,p_item:r.item_id,
+       p_body:field.value.trim(),p_request:crypto.randomUUID()};
+      send.disabled=true;field.readOnly=true;
+      try{
+       const receipt=await api.guide(payload);if(!current())return;
+       if(receipt!==payload.p_request)throw Error('Receipt');
+       status.textContent='指導コメントを送りました。';
+      }catch(e){
+       if(!current())return;
+       if(authDenied(e)){fail('担当権限を確認できません。');return;}
+       status.textContent='送信結果を確認できません。同じ内容で再確認できます。';
+       send.textContent='同じ送信を再確認';send.disabled=false;
+      }
+     });
+    }
+   }catch{if(current())fail('担当選手の記録を確認できません。');}
+  };
+ }
  function mountPracticeEdit(card,r,key,eventTeam,siteSet,n,updateCard){
   const details=el(card,'details');details.className='scoped-practice-edit315';el(details,'summary','予定の変更・中止');const sub=el(details,'div');
   let turn=0;
@@ -418,7 +479,7 @@ export function mountScopedCoach315(root,{api,active,allowReturn=false,onClose=(
      };
     }
     if(a.cancellable){
-     const cancel=el(sub,'details');el(cancel,'summary','練習を中止');el(cancel,'p','対象の選手・保護者に中止を通知します。中止後は元に戻せません。');
+     const cancel=el(sub,'details');el(cancel,'summary','練習を中止');el(cancel,'p','対象の選手・保護者に中止を通知します。中止後は元に戻せません。振替先が中止になっても承認・欠席の履歴は残ります。');
      const message=el(cancel,'p');message.setAttribute('role','status');
      const b=btn(cancel,'中止を確定',()=>submit({...base(),p_title:a.title,p_start:a.start_time,p_end:a.end_time,p_notes:a.notes,p_cancel:true},message,b));b.classList.add('cancel-practice315');
     }

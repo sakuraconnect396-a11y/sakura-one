@@ -107,9 +107,14 @@ await actor('authenticated',301,`select athlete_id from public.external_location
 await actor('authenticated',301,accept(),'42501');
 await actor('authenticated',301,accepted(),'42501');
 await actor('authenticated',101,issue(607,707,'scoped-301@example.invalid',[410]),[{id:uid(607)}]);
-await actor('authenticated',301,accept(707),'PT409');
+await actor('authenticated',301,accept(707),[{team:uid(402)}]);
+await actor('authenticated',301,accept(707),[{team:uid(402)}]);
+await actor('authenticated',301,accept(),'42501');
+await actor('authenticated',101,revokeGrant(301,1),'PT409');
+await scalar(`select scope_revision::int from ${ns}.coach_receipts where request_id=${lit(607)}`,2);
+await actor('authenticated',101,revokeGrant(301,2),[{ok:true}]);
 await scalar(`select count(*) from ${ns}.coach_receipts where revoked_at is null`,2);
-await scalar(`select count(*) from ${ns}.coach_invites where accepted_at is not null`,3);
+await scalar(`select count(*) from ${ns}.coach_invites where accepted_at is not null`,4);
 await scalar(`select count(*) from team_members where team_id=${lit(402)} and role='coach'`,1);
 console.log('PASS scoped coach invitations: verified email/session, three separate recipients, multi-site, expiry/revoke, rollback, receipt/revision, independent roles, no broad membership');
 await db.close();

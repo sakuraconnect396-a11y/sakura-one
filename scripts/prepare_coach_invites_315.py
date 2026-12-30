@@ -15,10 +15,17 @@ def patch(src,dst):
  one('<div id="externalManagerBody315"></div>','<details id="coachInviteManager315" hidden><summary>コーチを招待・管理</summary><div id="coachInviteManagerBody315"></div></details><div id="externalManagerBody315"></div>')
  one('<details id="formerArchiveRehearsalV1" class="item" hidden>','<details id="coachInviteJoin315" class="item" hidden><summary>担当コーチとして参加</summary><div id="coachInviteJoinBody315"></div></details><details id="formerArchiveRehearsalV1" class="item" hidden>')
  one('<summary>新規登録（選手・保護者）</summary>','<summary>新規登録（選手・保護者・コーチ）</summary>')
- one('<form id="register23">','<form id="register23"><label>登録する区分<select id="registerRole315"><option value="family">選手・保護者</option><option value="coach">担当コーチ</option></select></label>')
+ one('<form id="register23">','<form id="register23"><label>登録する区分<select id="registerRole315"><option value="family">選手・保護者</option><option value="coach">担当コーチ</option><option value="manager">初代管理者（運営確認用）</option></select></label>')
  one('<label>招待コード<input id="registerInvite34"', '<label><span id="registerInviteLabel315">招待コード</span><input id="registerInvite34"')
  one('function activateIncomingInvite196(code){','''function syncCoachRegister315(){
- const coach=$('registerRole315').value==='coach';
+ const coach=$('registerRole315').value==='coach',manager=$('registerRole315').value==='manager';
+ const code=$('registerInvite34');
+ code.required=!manager;code.disabled=manager;code.closest('label').hidden=manager;
+ if(manager){
+  $('betaSignupInvite052').textContent='登録だけではチームは作成されません。メール確認後、運営が代表者の本人確認とチーム発行を行います。';
+  $('registrationEmailGuide227').textContent='運営に届け出たご本人のメールアドレスで登録してください。';
+  return;
+ }
  $('registerInviteLabel315').textContent=coach?'コーチ専用招待コード':'招待コード';
  $('betaSignupInvite052').textContent=coach?'管理者から届いたコーチ専用コードが必要です。登録後のメール確認とログインを済ませ、「担当コーチとして参加」で入力します。':'選手・保護者の初回登録には、それぞれ専用の招待コードが必要です。コーチにお尋ねください。すでに登録済みの方は、上のログインから進めます。';
  $('registrationEmailGuide227').textContent=coach?'招待されたメールアドレスで、ご本人のアカウントを作成してください。':'確認メールを受け取れるメールアドレス（Gmail以外も可）で登録してください。選手と保護者は別々のアカウントです。';
@@ -29,11 +36,11 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 function activateIncomingInvite196(code){
  $('registerRole315').value='family';syncCoachRegister315();''')
  one("  const invite=$('registerInvite34').value.trim(),fromLink196=!!incomingInvite196&&incomingInvite196.code===invite,intent213=inviteIntent213;",
- "  const coachMode315=$('registerRole315').value==='coach';\n  const invite=$('registerInvite34').value.trim(),fromLink196=!coachMode315&&!!incomingInvite196&&incomingInvite196.code===invite,intent213=inviteIntent213;")
- one("  if(!inviteCodePattern32.test(invite)){","  if(!inviteCodePattern32.test(invite)||(coachMode315&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invite))){")
+ "  const managerMode315=$('registerRole315').value==='manager',coachMode315=$('registerRole315').value==='coach';\n  const invite=$('registerInvite34').value.trim(),fromLink196=!coachMode315&&!!incomingInvite196&&incomingInvite196.code===invite,intent213=inviteIntent213;")
+ one("  if(!inviteCodePattern32.test(invite)){","  if(!managerMode315&&(!inviteCodePattern32.test(invite)||(coachMode315&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(invite)))){")
  one("    signupInvite34=inviteChanged213?{email:email.toLowerCase(),conflict213:true}:invite?{email:email.toLowerCase(),code:invite,fromLink196}:null;",
- "    signupInvite34=coachMode315?null:(inviteChanged213?{email:email.toLowerCase(),conflict213:true}:invite?{email:email.toLowerCase(),code:invite,fromLink196}:null);")
- one("    if(inviteChanged213)status.textContent+=","    if(coachMode315)status.textContent+=' ログイン後、「その他」または「参加手続き」の「担当コーチとして参加」を開き、コーチ専用コードを入力してください。まだチームには参加していません。';\n    else if(inviteChanged213)status.textContent+=")
+ "    signupInvite34=managerMode315||coachMode315?null:(inviteChanged213?{email:email.toLowerCase(),conflict213:true}:invite?{email:email.toLowerCase(),code:invite,fromLink196}:null);")
+ one("    if(inviteChanged213)status.textContent+=","    if(managerMode315)status.textContent+=' 運営の本人確認・チーム発行が完了した後にログインしてください。';\n    else if(coachMode315)status.textContent+=' ログイン後、「その他」または「参加手続き」の「担当コーチとして参加」を開き、コーチ専用コードを入力してください。まだチームには参加していません。';\n    else if(inviteChanged213)status.textContent+=")
  one('</head>','<link rel="stylesheet" href="./external-coach-invite-315.css"></head>')
  one('let externalManagerGeneration315=0,externalManagerDispose315=null;', '''let externalManagerGeneration315=0,externalManagerDispose315=null;
 let coachInviteManagerDispose315=null,coachInviteManagerGen315=0,coachInviteJoinDispose315=null,coachInviteJoinGen315=0;

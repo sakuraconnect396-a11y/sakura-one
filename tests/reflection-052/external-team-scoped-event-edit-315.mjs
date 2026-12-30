@@ -82,7 +82,7 @@ await actor('authenticated',101,`insert into team_events(id,team_id,title,event_
 await actor('authenticated',301,get(710),[]);
 await actor('authenticated',301,edit(905,710),'42501');
 await actor('authenticated',301,`select * from ${ns}.event_edit_receipts`,'42501');
-// Active makeup protects both ends. Text/time updates still notify current
+// Pending makeup protects both ends. Text/time updates still notify current
 // original and approved guest, never the other site's uninvolved families.
 await actor('authenticated',103,`update event_attendance set status='absent',reason='架空欠席' where event_id=${lit(701)} and athlete_id=${lit(501)} returning status`,[{status:'absent'}]);
 const [{id:rid}]=await actor('authenticated',106,`select public.submit_makeup_request(${lit(402)},${lit(501)},${lit(701)},${lit(702)}) id`,null);
@@ -98,8 +98,12 @@ await scalar(`select count(*) from notifications where reference_id=${lit(702)} 
 await scalar(`select count(*) from notifications where reference_id=${lit(702)} and title='予定の変更' and user_id in (${lit(103)},${lit(106)})`,2);
 await scalar(`select count(*) from event_attendance where event_id=${lit(702)} and status='attending'`,2);
 await scalar(`select status from event_attendance where event_id=${lit(701)} and athlete_id=${lit(501)}`,'absent');
-await actor('authenticated',302,edit(909,702,1,'西練習変更','10:00','11:30','新集合',true),'22023');
-await actor('authenticated',101,`update team_events set cancelled=true where id=${lit(701)} returning id`,'22023');
+await actor('authenticated',302,edit(909,702,1,'西練習変更','10:00','11:30','新集合',true),[{revision:2}]);
+await scalar(`select count(*) from notifications where reference_id=${lit(702)} and title='予定の中止'`,5);
+await actor('authenticated',101,`update team_events set cancelled=true where id=${lit(701)} returning id`,[{id:uid(701)}]);
+await scalar(`select status from makeup_requests where id='${rid}'`,'approved');
+await scalar(`select status from event_attendance where event_id=${lit(701)} and athlete_id=${lit(501)}`,'absent');
+await actor('authenticated',101,`update event_attendance set status='attending' where event_id=${lit(701)} and athlete_id=${lit(501)}`,'42501');
 // Standalone practice cancellation keeps response rows and sends one notice
 // per original target/guardian/manager. Retry reads exact receipt, never reopens.
 await actor('authenticated',301,edit(910,703,0,'重複練習','09:00','10:30','集合',true),[{revision:1}]);

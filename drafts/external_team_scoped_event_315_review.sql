@@ -15,7 +15,7 @@ do $guard$ begin
   raise exception 'Event trigger ACL drift'; end if;
 end $guard$;
 create table sakura_external_provision_315.event_receipts(
- request_id uuid primary key,event_id uuid not null unique,team_id uuid not null,actor_id uuid not null,
+ request_id uuid primary key,event_id uuid not null unique,team_id uuid not null,grant_id uuid not null references sakura_external_provision_315.coach_receipts(request_id),actor_id uuid not null,
  location_id uuid not null,practice_date date not null,title text not null,start_time time not null,end_time time not null,notes text
 );
 create table sakura_external_provision_315.event_targets(
@@ -209,7 +209,7 @@ begin
  if not found then raise exception 'Configured active practice weekday required' using errcode='42501'; end if;
  select * into v_prev from sakura_external_provision_315.event_receipts r where r.request_id=p_request for update;
  if found then
-  if (v_prev.event_id,v_prev.team_id,v_prev.actor_id,v_prev.location_id,v_prev.practice_date,v_prev.title,v_prev.start_time,v_prev.end_time,v_prev.notes)
+  if v_prev.grant_id is distinct from v_request or (v_prev.event_id,v_prev.team_id,v_prev.actor_id,v_prev.location_id,v_prev.practice_date,v_prev.title,v_prev.start_time,v_prev.end_time,v_prev.notes)
   is distinct from (p_event,p_team,v_user,p_location,p_date,v_title,p_start,p_end,v_notes)
   or not exists(select from public.team_events e where e.team_id=p_team and e.id=p_event and not e.cancelled
     and e.title=v_title and e.notes is not distinct from v_notes and e.start_time=p_start and e.end_time=p_end)
@@ -241,7 +241,7 @@ begin
  select sc.is_manager,sc.sites into strict v_manager,v_sites from sakura_external_provision_315.read_scope(p_team) sc;
  if v_manager or not p_location=any(v_sites) or not exists(select from auth.sessions s where s.user_id=v_user and s.id::text=auth.jwt()->>'session_id' and (s.not_after is null or s.not_after>clock_timestamp()))
  then raise exception 'Access unavailable' using errcode='42501'; end if;
- insert into sakura_external_provision_315.event_receipts values(p_request,p_event,p_team,v_user,p_location,p_date,v_title,p_start,p_end,v_notes);
+ insert into sakura_external_provision_315.event_receipts values(p_request,p_event,p_team,v_request,v_user,p_location,p_date,v_title,p_start,p_end,v_notes);
  insert into sakura_external_provision_315.event_targets select p_request,x from unnest(v_athletes) x;
  insert into public.team_events(id,team_id,title,event_type,event_date,end_date,start_time,end_time,calendar_location_id,location,notes,attendance_required,cancelled,calendar_closure)
  values(p_event,p_team,v_title,'practice',p_date,p_date,p_start,p_end,p_location,v_name,v_notes,true,false,false);

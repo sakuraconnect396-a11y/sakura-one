@@ -20,10 +20,10 @@ create table sakura_external_provision_315.coach_receipts (
   membership_created_at timestamptz,
   created_at timestamptz not null default now(),
   revoked_at timestamptz,
-  unique(team_id,coach_id),
   check(manager_id<>coach_id),
   check((access_kind='full_coach')=(membership_created_at is not null))
 );
+create unique index one_active_coach_315 on sakura_external_provision_315.coach_receipts(team_id,coach_id) where revoked_at is null;
 alter table sakura_external_provision_315.coach_receipts enable row level security;
 revoke all on sakura_external_provision_315.coach_receipts from public,anon,authenticated,service_role;
 

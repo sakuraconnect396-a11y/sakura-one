@@ -30,6 +30,8 @@ begin
  join auth.users u on u.id=r.coach_id
  left join sakura_external_provision_315.coach_location_scope s on s.request_id=r.request_id
  where r.team_id=p_team and r.manager_id=auth.uid() and r.access_kind='location_coach'
+ and not exists(select from sakura_external_provision_315.coach_receipts newer where newer.team_id=r.team_id
+  and newer.coach_id=r.coach_id and newer.scope_revision>r.scope_revision)
  group by r.coach_id,u.email,r.scope_revision,r.revoked_at order by r.coach_id;
 end $body$;
 revoke all on function public.external_manager_location_coaches_315(uuid) from public,anon,authenticated,service_role;

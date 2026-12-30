@@ -8,7 +8,7 @@ do $guard$ begin
  then raise exception 'Isolated menu review only; check trigger drift'; end if;
 end $guard$;
 create table sakura_external_provision_315.menu_receipts(
- request_id uuid primary key,menu_id uuid not null unique,team_id uuid not null,actor_id uuid not null,location_id uuid not null,
+ request_id uuid primary key,menu_id uuid not null unique,team_id uuid not null,grant_id uuid not null references sakura_external_provision_315.coach_receipts(request_id),actor_id uuid not null,location_id uuid not null,
  training_date date not null,detail text not null,notes text,target_ids uuid[] not null
 );
 alter table sakura_external_provision_315.menu_receipts enable row level security;
@@ -151,7 +151,7 @@ begin
  then raise exception 'Access unavailable' using errcode='42501'; end if;
  select * into v_prev from sakura_external_provision_315.menu_receipts r where r.request_id=p_request for update;
  if found then
-  if (v_prev.menu_id,v_prev.team_id,v_prev.actor_id,v_prev.location_id,v_prev.training_date,v_prev.detail,v_prev.notes,v_prev.target_ids)
+  if v_prev.grant_id is distinct from v_request or (v_prev.menu_id,v_prev.team_id,v_prev.actor_id,v_prev.location_id,v_prev.training_date,v_prev.detail,v_prev.notes,v_prev.target_ids)
   is distinct from (p_menu,p_team,v_user,p_location,p_date,v_detail,v_notes,v_ids)
   or not exists(select from public.training_menus m where m.id=p_menu and m.team_id=p_team and not m.draft and m.training_date=p_date and m.detail=v_detail and m.notes is not distinct from v_notes
   and (select array_agg(t.athlete_id order by t.athlete_id) from public.training_targets t where t.team_id=p_team and t.menu_id=m.id)=v_ids)
@@ -162,7 +162,7 @@ begin
  if exists(select from public.training_menus m where m.team_id=p_team and m.training_date=p_date and m.detail=v_detail and m.notes is not distinct from v_notes
  and (select array_agg(t.athlete_id order by t.athlete_id) from public.training_targets t where t.team_id=p_team and t.menu_id=m.id)=v_ids)
  then raise exception 'Duplicate targeted menu' using errcode='23505'; end if;
- insert into sakura_external_provision_315.menu_receipts values(p_request,p_menu,p_team,v_user,p_location,p_date,v_detail,v_notes,v_ids);
+ insert into sakura_external_provision_315.menu_receipts values(p_request,p_menu,p_team,v_request,v_user,p_location,p_date,v_detail,v_notes,v_ids);
  insert into public.training_menus(id,team_id,training_date,detail,notes,draft) values(p_menu,p_team,p_date,v_detail,v_notes,true);
  insert into public.training_targets(team_id,menu_id,athlete_id) select p_team,p_menu,x from unnest(v_ids) x;
  update public.training_menus set draft=false where team_id=p_team and id=p_menu;
@@ -206,6 +206,7 @@ begin
  cross join lateral (select array_agg(t.athlete_id order by t.athlete_id) ids
  from public.training_targets t where t.team_id=m.team_id and t.menu_id=m.id) targets
  where r.team_id=p_team and r.menu_id=p_menu and r.actor_id=auth.uid() and r.location_id=any(v_sites)
+ and exists(select from sakura_external_provision_315.coach_receipts g where g.request_id=r.grant_id and g.revoked_at is null)
  and not m.draft and coalesce(cardinality(targets.ids),0)>0
  and not exists(select from unnest(targets.ids) x where not exists(select from public.athletes a
  join public.athlete_locations al on al.team_id=a.team_id and al.athlete_id=a.id

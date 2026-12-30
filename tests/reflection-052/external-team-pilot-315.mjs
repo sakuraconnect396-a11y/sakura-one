@@ -113,13 +113,14 @@ try{
  await actor(302,`select editable from public.external_location_responses_315(${lit(402)},${lit(902)}) where athlete_id=${lit(501)}`,[false]);
  await scalar(`select count(*) from notifications where reference_id='${req}' and title='振替申請が承認されました'`,2);
  console.log('PASS cross-site approved makeup adds one guest without roster expansion; original absence, distinct sibling rows and two recipient confirmations preserved');
- // Real operational gap: rain cancellation requires a safe terminal state.
- // Deliberately assert rejection, NOT claim cancellation works.
- await actor(101,`update team_events set cancelled=true where id=${lit(902)} returning id`,'22023');
- await actor(302,`select public.external_location_update_practice_315(${lit(821)},${lit(402)},${lit(902)},0,'西短距離','09:00','10:30','集合',true)`,'22023');
- await scalar(`select cancelled from team_events where id=${lit(902)}`,false);
+ // An identical retry cannot notify a family twice.
+ for(let i=0;i<2;i++) await actor(302,`select public.external_location_update_practice_315(${lit(821)},${lit(402)},${lit(902)},0,'西短距離','09:00','10:30','集合',true)`,[1]);
+ await scalar(`select cancelled from team_events where id=${lit(902)}`,true);
  await scalar(`select status from makeup_requests where id='${req}'`,'approved');
- console.log('EXPECTED BLOCKER: rain cancellation of approved makeup day needs an explicit audited cancellation/reassignment flow; no mutation');
+ await scalar(`select count(*) from event_attendance where event_id=${lit(902)}`,8);
+ await scalar(`select status from event_attendance where event_id=${lit(901)} and athlete_id=${lit(501)}`,'absent');
+ await scalar(`select count(*) from notifications where reference_id=${lit(902)} and title='予定の中止' and user_id=${lit(parent(501))}`,1);
+ console.log('PASS scoped rain cancellation and exact retry preserve approved makeup and attendance');
  await actor(101,`select public.external_manager_change_locations_315(${lit(831)},${lit(402)},${lit(302)},0,array[${lit(411)},${lit(410)}]::uuid[])`,[1]);
  await actor(302,roster(402),athletes.map(uid));await actor(301,roster(402),east.map(uid));
  await actor(101,`select public.external_manager_revoke_location_coach_315(${lit(402)},${lit(301)},0)`,[true]);

@@ -136,7 +136,7 @@ create table sakura_external_provision_315.event_edit_versions(
 );
 create table sakura_external_provision_315.event_edit_receipts(
  request_id uuid primary key, event_id uuid not null references sakura_external_provision_315.event_receipts(event_id),
- team_id uuid not null, actor_id uuid not null, expected_revision bigint not null,
+ team_id uuid not null, grant_id uuid not null references sakura_external_provision_315.coach_receipts(request_id), actor_id uuid not null, expected_revision bigint not null,
  old_title text not null,old_start time,old_end time,old_notes text,old_cancelled boolean not null,
  title text not null,start_time time,end_time time,notes text,cancelled boolean not null,
  result_revision bigint not null, created_at timestamptz not null default clock_timestamp()
@@ -145,11 +145,6 @@ alter table sakura_external_provision_315.event_edit_versions enable row level s
 alter table sakura_external_provision_315.event_edit_receipts enable row level security;
 revoke all on sakura_external_provision_315.event_edit_versions,sakura_external_provision_315.event_edit_receipts from public,anon,authenticated,service_role;
 
-create function sakura_external_provision_315.event_has_open_makeup(t uuid,e uuid)
-returns boolean language sql volatile security invoker set search_path='' as $body$
- select exists(select from public.makeup_requests m where m.team_id=t and m.status in ('pending','approved') and (m.source_event_id=e or m.target_event_id=e))
-$body$;
-revoke all on function sakura_external_provision_315.event_has_open_makeup(uuid,uuid) from public,anon,authenticated,service_role;
 create function sakura_external_provision_315.event_has_pending_makeup(t uuid,e uuid)
 returns boolean language sql volatile security invoker set search_path='' as $body$
  select exists(select from public.makeup_requests m where m.team_id=t and m.status='pending' and (m.source_event_id=e or m.target_event_id=e))
@@ -157,15 +152,18 @@ $body$;
 revoke all on function sakura_external_provision_315.event_has_pending_makeup(uuid,uuid) from public,anon,authenticated,service_role;
 create index scoped_event_edit_makeup_source_315 on public.makeup_requests(team_id,source_event_id) where status in ('pending','approved');
 create index scoped_event_edit_makeup_target_315 on public.makeup_requests(team_id,target_event_id) where status in ('pending','approved');
--- Reject cancellation of either end of an open/approved makeup; a manager
--- must resolve it explicitly rather than orphan the approved guest. The
--- source/target row locks in scoped submit/approval serialize this check.
+-- Either practice can be cancelled after approval. A cancellation does
+-- not rescind the approval or mutate attendance at either end. The existing
+-- source/target locks serialize pending applications with cancellation.
 create function sakura_external_provision_315.track_scoped_event_edit()
 returns trigger language plpgsql security definer set search_path='' as $body$
 begin
  if not exists(select from sakura_external_provision_315.event_receipts r where r.team_id=old.team_id and r.event_id=old.id) then return new; end if;
+ if not old.cancelled and new.cancelled and
+   (old.title,old.start_time,old.end_time,old.notes) is distinct from (new.title,new.start_time,new.end_time,new.notes)
+ then raise exception 'Cancel without changing details' using errcode='22023'; end if;
  if old.cancelled and not new.cancelled then raise exception 'Cancelled practice cannot be reopened' using errcode='22023'; end if;
- if not old.cancelled and new.cancelled and sakura_external_provision_315.event_has_open_makeup(old.team_id,old.id) then
+ if not old.cancelled and new.cancelled and sakura_external_provision_315.event_has_pending_makeup(old.team_id,old.id) then
   raise exception 'Resolve active makeup requests before cancellation' using errcode='22023'; end if;
  -- Pending applicants cannot yet see the other site's full event; silently
  -- changing its time would change the appointment they requested.
@@ -198,9 +196,9 @@ begin
   eligible.now_editable and not sakura_external_provision_315.event_has_pending_makeup(p_team,p_event)
   and not exists(select from public.team_events c where c.team_id=p_team and c.calendar_closure and not c.cancelled
   and (c.calendar_location_id is null or c.calendar_location_id=r.location_id) and e.event_date between c.event_date and coalesce(c.end_date,c.event_date)),
-  eligible.now_editable and not sakura_external_provision_315.event_has_open_makeup(p_team,p_event),
+  eligible.now_editable and not sakura_external_provision_315.event_has_pending_makeup(p_team,p_event),
   exists(select from sakura_external_provision_315.event_edit_receipts x where x.request_id=p_request and x.team_id=p_team and x.event_id=p_event
-   and x.actor_id=auth.uid() and x.result_revision=coalesce(v.revision,0) and
+   and x.actor_id=auth.uid() and exists(select from sakura_external_provision_315.coach_receipts g where g.request_id=x.grant_id and g.revoked_at is null) and x.result_revision=coalesce(v.revision,0) and
    (x.title,x.start_time,x.end_time,x.notes,x.cancelled) is not distinct from (e.title,e.start_time,e.end_time,e.notes,e.cancelled))
  from sakura_external_provision_315.event_receipts r join public.team_events e on e.team_id=r.team_id and e.id=r.event_id
  join public.team_locations l on l.team_id=r.team_id and l.id=r.location_id and l.is_active
@@ -256,7 +254,7 @@ begin
   raise exception 'Invalid practice' using errcode='22023'; end if;
  select * into v_prev from sakura_external_provision_315.event_edit_receipts r where r.request_id=p_request;
  if found then
-  if (v_prev.team_id,v_prev.event_id,v_prev.actor_id,v_prev.expected_revision,v_prev.title,v_prev.start_time,v_prev.end_time,v_prev.notes,v_prev.cancelled)
+  if v_prev.grant_id is distinct from v_grant or (v_prev.team_id,v_prev.event_id,v_prev.actor_id,v_prev.expected_revision,v_prev.title,v_prev.start_time,v_prev.end_time,v_prev.notes,v_prev.cancelled)
   is distinct from (p_team,p_event,v_user,p_expected_revision,v_title,p_start,p_end,v_notes,p_cancel)
   or v_prev.result_revision<>v_revision or
   (v_event.title,v_event.start_time,v_event.end_time,v_event.notes,v_event.cancelled) is distinct from (v_title,p_start,p_end,v_notes,p_cancel)
@@ -267,7 +265,7 @@ begin
  if v_event.cancelled or v_event.event_date<(now() at time zone 'Asia/Tokyo')::date then raise exception 'Practice is not editable' using errcode='22023'; end if;
  if p_cancel then
   if (v_event.title,v_event.start_time,v_event.end_time,v_event.notes) is distinct from (v_title,p_start,p_end,v_notes) then raise exception 'Cancel without changing details' using errcode='22023'; end if;
-  if sakura_external_provision_315.event_has_open_makeup(p_team,p_event) then raise exception 'Resolve active makeup requests before cancellation' using errcode='22023'; end if;
+  if sakura_external_provision_315.event_has_pending_makeup(p_team,p_event) then raise exception 'Resolve active makeup requests before cancellation' using errcode='22023'; end if;
  else
   perform pg_advisory_xact_lock(hashtextextended(p_team::text,37));
   if exists(select from public.team_events c where c.team_id=p_team and c.calendar_closure and not c.cancelled
@@ -278,8 +276,8 @@ begin
   update public.team_events set title=v_title,start_time=p_start,end_time=p_end,notes=v_notes,cancelled=p_cancel where team_id=p_team and id=p_event;
  end if;
  select coalesce((select revision from sakura_external_provision_315.event_edit_versions where event_id=p_event),0) into v_result;
- insert into sakura_external_provision_315.event_edit_receipts(request_id,event_id,team_id,actor_id,expected_revision,old_title,old_start,old_end,old_notes,old_cancelled,title,start_time,end_time,notes,cancelled,result_revision)
- values(p_request,p_event,p_team,v_user,p_expected_revision,v_event.title,v_event.start_time,v_event.end_time,v_event.notes,v_event.cancelled,v_title,p_start,p_end,v_notes,p_cancel,v_result);
+ insert into sakura_external_provision_315.event_edit_receipts(request_id,event_id,team_id,grant_id,actor_id,expected_revision,old_title,old_start,old_end,old_notes,old_cancelled,title,start_time,end_time,notes,cancelled,result_revision)
+ values(p_request,p_event,p_team,v_grant,v_user,p_expected_revision,v_event.title,v_event.start_time,v_event.end_time,v_event.notes,v_event.cancelled,v_title,p_start,p_end,v_notes,p_cancel,v_result);
  return v_result;
 end $body$;
 revoke all on function public.external_location_practice_edit_state_315(uuid,uuid,uuid),public.external_location_update_practice_315(uuid,uuid,uuid,bigint,text,time,time,text,boolean) from public,anon,authenticated,service_role;

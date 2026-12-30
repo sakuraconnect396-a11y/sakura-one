@@ -131,6 +131,10 @@ $body$;
 create or replace function sakura_external_provision_315.guard_scoped_event_response() returns trigger
 language plpgsql security definer set search_path='' as $body$
 begin
+ if tg_op<>'DELETE' and exists(select from sakura_external_provision_315.event_receipts r where r.team_id=new.team_id and r.event_id=new.event_id) then
+  perform 1 from public.team_events e where e.team_id=new.team_id and e.id=new.event_id and not e.cancelled for share;
+  if not found then raise exception 'Cancelled practice attendance is frozen' using errcode='42501'; end if;
+ end if;
  if tg_op='DELETE' then
   if exists(select from sakura_external_provision_315.event_receipts r where r.team_id=old.team_id and r.event_id=old.event_id) then
    raise exception 'Scoped response must not be deleted' using errcode='42501'; end if;

@@ -17,18 +17,21 @@ class API(DiaryCalendarAPI):
  def respond(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
   if u.path=='/auth/v1/signup':
-   payload=r.request.post_data_json;assert set(payload)=={'email','password'} and self.kind=='new'
+   payload=r.request.post_data_json;assert set(payload)=={'email','password'} and self.kind in ['new','founder']
    self.signups_coach.append(payload['email']);return r.fulfill(json={'user':{'id':uid(901)}})
-  if self.kind in ['new','unknown'] and u.path in ['/rest/v1/team_members','/rest/v1/staff_permissions_040']:return r.fulfill(json=[])
+  if self.kind in ['new','unknown','second'] and u.path in ['/rest/v1/team_members','/rest/v1/staff_permissions_040']:return r.fulfill(json=[])
   if u.path.endswith('/rpc/external_my_location_teams_315'):
-   return r.fulfill(json=[dict(team_id=TEAM,team_name='架空短距離クラブ',locations=[dict(id=S1,name='東拠点')])] if self.accepted else [])
+   teams=[dict(team_id=uid(402),team_name='架空既存クラブ',locations=[dict(id=S2,name='西拠点')])] if self.kind=='second' else []
+   if self.accepted:teams.append(dict(team_id=TEAM,team_name='架空短距離クラブ',locations=[dict(id=S1,name='東拠点')]))
+   return r.fulfill(json=teams)
   if '/rpc/external_location_' in u.path:
+   if self.kind=='second' and r.request.post_data_json['p_team']==uid(402):return r.fulfill(json=[])
    assert self.accepted and r.request.post_data_json['p_team']==TEAM
    return r.fulfill(json=[])
   if u.path.endswith('/rpc/external_accept_coach_invite_315'):
    data=r.request.post_data_json;assert set(data)=={'p_token'};self.accept_calls.append(data)
-   if self.kind not in ['new','unknown'] or data['p_token']!=CODE:return r.fulfill(status=403,json={'code':'42501'})
-   if self.kind=='new':self.accepted=True
+   if self.kind not in ['new','unknown','second'] or data['p_token']!=CODE:return r.fulfill(status=403,json={'code':'42501'})
+   if self.kind in ['new','second']:self.accepted=True
    return r.fulfill(status=503,json={})
   if u.path.endswith('/rpc/external_coach_invite_acceptance_315'):
    assert r.request.post_data_json['p_token']==CODE
@@ -80,6 +83,17 @@ def run(browser,kind,w,scale):
  p.add_init_script("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>{window.fixtureClipboard315=v;}}})")
  p.add_init_script(f"document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='{scale}%')")
  p.goto(BASE+'/index.html')
+ if kind=='founder':
+  p.locator('#signup23 > summary').click()
+  p.locator('#registerRole315').select_option('manager')
+  expect(p.locator('#registerInvite34')).to_be_disabled()
+  p.locator('#registerEmail23').fill('founder@example.invalid')
+  p.locator('#registerPassword23').fill(uid(810))
+  p.locator('#register23 button[type=submit]').click()
+  expect(p.locator('#registerStatus23')).to_contain_text('運営の本人確認')
+  assert api.signups_coach==['founder@example.invalid'] and not api.issue_calls and not api.accept_calls
+  expect(p.locator('#externalManager315')).to_be_hidden()
+  p.close();print('PASS founder signup without membership',w);return
  if kind=='new':
   p.locator('#signup23 > summary').click()
   p.locator('#registerRole315').select_option('coach')
@@ -98,7 +112,19 @@ def run(browser,kind,w,scale):
  join=p.locator('#coachInviteJoin315')
  def secure(code):
   assert p.evaluate("(v)=>!location.href.includes(v)&&!JSON.stringify(localStorage).includes(v)&&!JSON.stringify(sessionStorage).includes(v)",code)
- if kind=='manager':
+ if kind=='second':
+  scoped=p.locator('#scopedCoach315')
+  expect(scoped.get_by_label('担当チーム')).to_have_value(uid(402))
+  scoped.get_by_text('別のチームの招待を受ける').click()
+  scoped.get_by_label('コーチ専用招待コード').fill(CODE)
+  scoped.get_by_role('button',name='担当コーチとして参加').click()
+  expect(scoped.get_by_label('担当チーム')).to_have_value(TEAM)
+  expect(scoped.get_by_text('担当拠点：東拠点')).to_be_visible()
+  expect(scoped.get_by_label('コーチ専用招待コード')).to_have_count(0)
+  scoped.get_by_label('担当チーム').select_option(uid(402))
+  expect(scoped.get_by_text('担当拠点：西拠点')).to_be_visible()
+  assert len(api.accept_calls)==1;secure(CODE)
+ elif kind=='manager':
   p.locator('#adminTab51').click();expect(outer).to_be_visible(timeout=12000);outer.locator(':scope > summary').click();expect(panel).to_be_visible()
   panel.locator(':scope > summary').click()
   entry=panel.get_by_label('コーチの登録メールアドレス');expect(entry).to_be_visible(timeout=12000)
@@ -163,4 +189,4 @@ with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ.get('SAKURA_TEST_CHROMIUM','/usr/bin/chromium'),'args':['--no-sandbox']} if engine=='chromium' else {}
  with getattr(pw,engine).launch(**opts) as browser:
   for w,scale in [(320,125),(390,200)]:
-   for kind in ['manager','new','unknown','parent','athlete']:run(browser,kind,w,scale)
+   for kind in ['second','founder','manager','new','unknown','parent','athlete']:run(browser,kind,w,scale)

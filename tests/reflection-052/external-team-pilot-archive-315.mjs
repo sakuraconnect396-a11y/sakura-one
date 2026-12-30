@@ -9,12 +9,13 @@ import {fileURLToPath} from 'node:url';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {readFile} from 'node:fs/promises';
-const db=new PGlite({extensions:{pgcrypto}}), uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0'),lit=n=>"'"+uid(n)+"'",ns='sakura_external_provision_315';
+const native=process.argv.includes('--native-fixture')?await (await import('./external-team-native-315.mjs')).nativeFixture():null;
+const db=native?.db??new PGlite({extensions:{pgcrypto}}), uid=n=>native?.users[n]?.id??'81000000-0000-4000-8000-'+String(n).padStart(12,'0'),lit=n=>"'"+uid(n)+"'",ns='sakura_external_provision_315';
 const read=p=>readFile(new URL('../../'+p,import.meta.url),'utf8');
 async function actor(id,sql,expected,session=id,role='authenticated'){
  let result;
  try{await db.transaction(async tx=>{
-  await tx.exec(`set local role ${role}; set local request.jwt.claim.sub='${id?uid(id):''}'; set local request.jwt.claims='${JSON.stringify({session_id:session?uid(session):null,is_anonymous:false})}'`);
+  await tx.exec(`set local role ${role}; set local request.jwt.claim.sub='${id?uid(id):''}'; set local request.jwt.claims='${JSON.stringify({session_id:session?(native?.users[session]?.session??uid(session)):null,is_anonymous:false})}'`);
   if(typeof expected==='string'){await assert.rejects(tx.query(sql),e=>e.code===expected,sql);return;}
   result=(await tx.query(sql)).rows.map(r=>Object.values(r)[0]);if(expected!==null)assert.deepEqual(result,expected,sql);
  });}catch(e){if(typeof expected==='string'&&e.code==='25P02')return;throw e;}
@@ -23,11 +24,30 @@ async function actor(id,sql,expected,session=id,role='authenticated'){
 const scalar=async(q,v)=>assert.deepEqual((await db.query(q)).rows.map(r=>Object.values(r)[0]),[v],q);
 try{
  const statements=JSON.parse(execFileSync('python3',[fileURLToPath(new URL('../../tests/external_pilot_archive_315.py',import.meta.url))],{encoding:'utf8',maxBuffer:8*1024*1024}));
+ if(native){
+  // Real disposable GoTrue replaces the provider stubs. Keep the
+  // archived access policies, functions and definition guards unchanged.
+  assert.match(statements[0],/create function auth\.uid/);
+  statements[0]=statements[0].replace(/create function auth\.uid\(\)[^]*?\$\$;/,'');
+  assert.match(statements[64],/create function auth\.jwt/);
+  statements[64]=statements[64].replace(/do \$auth_fixture\$[^]*?end \$auth_fixture\$;/,'');
+  // The real sessions table has triggers and defaults in auth. Its fixture
+  // owner needs schema usage; this grants nothing to API roles.
+  statements[55]='grant usage on schema auth to supabase_auth_admin;\n'+statements[55];
+  for(const definition of ['create schema auth;','create table auth.users(id uuid primary key, raw_user_meta_data jsonb);',
+   'create table auth.sessions(id uuid not null primary key,user_id uuid not null);',
+   'alter table auth.sessions add column not_after timestamptz;']){
+   const hits=statements.flatMap((s,i)=>s.includes(definition)?[i]:[]);
+   assert.equal(hits.length,1);
+   statements[hits[0]]=statements[hits[0]].replace(definition,'');
+  }
+ }
  for(const s of statements)await db.exec(s);
  // The archived platform intentionally omits Auth account metadata. Supply
  // only the verified live column shapes to the fictional provider fixture.
  // No function or RLS body is patched to make a test pass.
- await db.exec(`alter table auth.users add column email varchar,add column email_confirmed_at timestamptz,
+ if(native)await db.exec("set sakura.isolated_external_team_test='yes'");
+ else await db.exec(`alter table auth.users add column email varchar,add column email_confirmed_at timestamptz,
  add column banned_until timestamptz,add column deleted_at timestamptz,add column is_anonymous boolean not null default false;
  set sakura.isolated_external_team_test='yes'`);
  const installed=['provision','coaches','location_coaches','scope_entry','scoped_schedule','scoped_write','scope_change','coach_invites'];
@@ -67,12 +87,20 @@ try{
  }
  await db.exec(makeupDraft);await db.exec(await read('drafts/external_team_scoped_event_edit_315_review.sql'));
  console.log('PASS exact three #120 beta fixture definitions reconcile guarded makeup and event-edit in archived rehearsal');
+ await db.exec(await read('drafts/external_team_guidance_315_review.sql'));
  const athletes=Array.from({length:15},(_,i)=>501+i),east=athletes.slice(0,8),west=athletes.slice(8);
  const player=a=>a+600,parent=a=>a===509?1201:a+700;
  const users=[101,102,301,302,...new Set(athletes.flatMap(a=>[player(a),parent(a)])),1199,1299];
- await db.exec(`insert into auth.users(id,email,email_confirmed_at) values ${users.map(u=>`(${lit(u)},'pilot-${u}@example.invalid',now())`).join(',')};
+ if(native)assert.ok(users.every(id=>native.users[id]?.session));
+ else await db.exec(`insert into auth.users(id,email,email_confirmed_at) values ${users.map(u=>`(${lit(u)},'pilot-${u}@example.invalid',now())`).join(',')};
  insert into auth.sessions(id,user_id) values ${users.map(u=>`(${lit(u)},${lit(u)})`).join(',')};`);
- await scalar(`select ${ns}.provision(${lit(401)},${lit(402)},${lit(101)},'架空短距離クラブ')`,uid(402));
+ const provision=email=>`select ${ns}.provision_verified(${lit(401)},${lit(402)},${lit(101)},'架空短距離クラブ','${email}')`;
+ await actor(101,provision('pilot-101@example.invalid'),'42501');
+ await assert.rejects(db.query(provision('pilot-102@example.invalid')),e=>e.code==='42501');
+ await db.exec(`update auth.users set email_confirmed_at=null where id=${lit(101)}`);
+ await assert.rejects(db.query(provision('pilot-101@example.invalid')),e=>e.code==='42501');
+ await db.exec(`update auth.users set email_confirmed_at=now() where id=${lit(101)}`);
+ await scalar(provision('pilot-101@example.invalid'),uid(402));
  await scalar(`select ${ns}.provision(${lit(403)},${lit(404)},${lit(102)},'別架空クラブ')`,uid(404));
  // The actual archived RLS includes manager writes to team locations and
  // athlete memberships. Only fixture Auth identities are seeded by operator.
@@ -131,8 +159,13 @@ try{
  await scalar(`select status from event_attendance where event_id=${lit(901)} and athlete_id=${lit(501)}`,'absent');
  await actor(302,`select athlete_id from external_location_responses_315(${lit(402)},${lit(902)}) order by athlete_id`,[501,...west].map(uid));
  await actor(302,roster,west.map(uid));
- await actor(101,`update team_events set cancelled=true where id=${lit(902)} returning id`,'22023');
- console.log('PASS full integrated archived RLS: family-selected weekdays, planned attendance, two scoped menus and privacy-safe cross-site makeup; rain cancellation still blocked');
+ await actor(101,`update team_events set cancelled=true where id=${lit(902)} returning id`,[uid(902)]);
+ await scalar(`select status from makeup_requests where id='${makeup}'`,'approved');
+ await scalar(`select count(*) from event_attendance where event_id=${lit(902)}`,8);
+ await scalar(`select status from event_attendance where event_id=${lit(901)} and athlete_id=${lit(501)}`,'absent');
+ const cancelled=`select user_id from notifications where reference_id=${lit(902)} and title='予定の中止' order by user_id`;
+ assert.deepEqual((await db.query(cancelled)).rows.map(r=>r.user_id),[...new Set([501,...west].flatMap(a=>[player(a),parent(a)]))].map(uid).sort());
+ console.log('PASS full integrated archived RLS: family-selected weekdays, planned attendance, two scoped menus and privacy-safe cross-site makeup; approved rain cancellation targets only affected households');
  // The prior attendance journey also confirms response-based competitions.
  await actor(101,`insert into team_events(id,team_id,event_type,event_date,title,attendance_required) values(${lit(950)},${lit(402)},'competition',${day},'架空大会',true) returning id`,[uid(950)]);
  for(const a of [501,509])await actor(101,`insert into event_attendance(team_id,event_id,athlete_id) values(${lit(402)},${lit(950)},${lit(a)}) returning athlete_id`,[uid(a)]);
@@ -153,6 +186,28 @@ try{
   await actor(101,`update competition_records set approval_status='approved' where athlete_id=${lit(a)} returning approval_status`,['approved']);
   await actor(player(a),ids('competition_records'),[uid(a)]);
  }
+ const progress=a=>`select to_jsonb(r) from external_location_progress_315(${lit(402)},${lit(a)}) r`;
+ for(const a of athletes){
+  const c=east.includes(a)?301:302;
+  const rows=await actor(c,progress(a),null);
+  assert.deepEqual(rows.map(r=>r.kind).sort(),['diary','record']);
+  assert.ok(rows.every(r=>Object.keys(r).sort().join(',')==='athlete_id,day,grant_id,item_id,kind,summary,team_id'));
+  await actor(c===301?302:301,progress(a),'42501');
+ }
+ for(const who of [102,1199,1299,player(501),parent(501)])await actor(who,progress(501),'42501');
+ await actor(null,progress(501),'42501',null,'anon');
+ const [diary,record]=await actor(301,progress(501),null);
+ const guide=(r,rq,body='架空の助言')=>`select external_location_guide_315(${lit(402)},${lit(501)},'${r.grant_id}','${r.kind}','${r.item_id}','${body}',${lit(rq)})`;
+ for(const [r,rq] of [[diary,5101],[record,5102]]){
+  await actor(302,guide(r,rq),'42501');
+  for(let i=0;i<2;i++)await actor(301,guide(r,rq),[uid(rq)]);
+  await actor(301,guide(r,rq,'別の本文'),'PT409');
+ }
+ const guidance=`select id from staff_feedback_040 where team_id=${lit(402)} order by id`;
+ await actor(player(501),guidance,[uid(5101),uid(5102)]);
+ for(const who of [player(502),parent(501),302,1199])await actor(who,guidance,[]);
+ await actor(301,progress(501),'42501',302);
+ console.log('PASS scoped guidance for 15 athletes, exact retry, foreign and guest denials');
  await actor(101,ids('training_logs'),athletes.map(uid));
  for(const coach of [301,302,102]){await actor(coach,ids('training_logs'),[]);await actor(coach,ids('competition_records'),[]);}
  // Use explicit consent fixture just as the existing v1_candidate_journey.
@@ -209,4 +264,24 @@ try{
  await actor(parent(501),ids('monthly_fees'),[uid(501),uid(509)]);
  await actor(parent(501),ids('training_logs'),[uid(501)]);
  console.log('PASS after reassignment and revocation, individual diary, sprint records, family fee and team roster remain intact');
+ await actor(301,progress(501),'42501');
+ const appoint=async(manager,team,siteId,rq)=>{
+  await actor(manager,`select external_manager_issue_coach_invite_315(${lit(rq)},${lit(team)},'pilot-301@example.invalid',array[${siteLit(siteId)}]::uuid[],${lit(rq+1)})`,[uid(rq)]);
+  await actor(301,`select external_accept_coach_invite_315(${lit(rq+1)})`,[uid(team)]);
+ };
+ await appoint(102,404,414,5300);
+ await actor(301,roster,'42501');
+ await appoint(101,402,410,5400);
+ await actor(301,roster,east.map(uid));
+ await actor(301,`select team_id from external_my_location_teams_315() order by 1`,[uid(402),uid(404)]);
+ await actor(301,`select external_accept_coach_invite_315(${lit(701)})`,'42501');
+ await actor(301,guide(diary,5101),'42501');
+ await actor(301,create(801,901,410,day,'東短距離'),'PT409');
+ await actor(301,menu(811,911,410,day,east),'PT409');
+ await actor(301,`select menu_id from external_location_menu_status_315(${lit(402)},${lit(911)})`,[]);
+ await actor(101,`select external_manager_revoke_location_coach_315(${lit(402)},${lit(301)},0)`,'PT409');
+ await actor(101,`select scope_revision::int from external_manager_location_coaches_315(${lit(402)}) where coach_id=${lit(301)}`,[1]);
+ await actor(301,progress(509),'42501');
+ await actor(301,ids('monthly_fees'),[]);
+ console.log('PASS second club, fresh reappointment and stale invitation, revision, feedback, menu and event rejection');
 }finally{await db.close();}

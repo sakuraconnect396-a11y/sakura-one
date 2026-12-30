@@ -11,7 +11,7 @@ TEAM1=uid(401);TEAM2=uid(402);SITE1=uid(11);SITE2=uid(12);A=uid(21);B=uid(22);E=
 class API(DiaryCalendarAPI):
  def __init__(self,role):
   super().__init__('coach' if role=='scoped' else 'parent' if role=='mixed' else role)
-  self.kind=role;self.calls=[];self.revoked=False;self.bad=False;self.held=None;self.hold=False;self.created=[];self.write_mode='ok';self.writes=[];self.hide_new=False;self.responses={};self.response_writes=[];self.response_mode="ok";self.menu_mode="ok";self.menu_writes=[];self.published=[];self.extra_roster=False;self.menu_wrong=False
+  self.kind=role;self.calls=[];self.revoked=False;self.bad=False;self.held=None;self.hold=False;self.created=[];self.write_mode='ok';self.writes=[];self.hide_new=False;self.responses={};self.response_writes=[];self.response_mode="ok";self.menu_mode="ok";self.menu_writes=[];self.published=[];self.guide_calls=[];self.extra_roster=False;self.menu_wrong=False
   self.scoped=[dict(team_id=TEAM1,team_name='架空短距離クラブ',locations=[dict(id=SITE1,name='東拠点')]),
                dict(team_id=TEAM2,team_name='別の担当クラブ',locations=[dict(id=SITE2,name='西拠点')])] if role in ['scoped','mixed'] else []
  def respond(self,r):
@@ -27,6 +27,15 @@ class API(DiaryCalendarAPI):
    assert self.kind in ['scoped','mixed'] and team in [TEAM1,TEAM2] and r.request.headers['authorization']=='Bearer fixture-token'
    if self.revoked:return r.fulfill(status=403,json={'code':'42501'})
    site=SITE1 if team==TEAM1 else SITE2;athlete=A if team==TEAM1 else B;name='東選手' if team==TEAM1 else '西選手';location='東拠点' if team==TEAM1 else '西拠点'
+   if u.path.endswith('external_location_progress_315'):
+    assert d['p_athlete']==athlete
+    return r.fulfill(json=[dict(team_id=team,athlete_id=athlete,grant_id=uid(601),kind=k,item_id=uid(i),day='2026-12-11',summary=v) for i,k,v in [(501,'diary','架空の走練習'),(502,'record','100m 12.345秒')]])
+   if u.path.endswith('external_location_guide_315'):
+    assert d['p_team']==TEAM1 and d['p_athlete']==A and d['p_grant']==uid(601)
+    assert d['p_item']==uid(501 if d['p_kind']=='diary' else 502)
+    self.guide_calls.append(d)
+    if len(self.guide_calls)==1:return r.fulfill(status=503,json={})
+    return r.fulfill(json=d['p_request'])
    if 'roster' in u.path:
     values=[dict(athlete_id=athlete,athlete_name=name,grade='中1',event='100m',status='active',location_id=SITE2 if self.bad and team==TEAM1 else site,location_name=location)]
     if self.extra_roster and team==TEAM1:
@@ -190,8 +199,18 @@ def run(browser,kind,w,scale):
   assert len(api.writes)==5
  panel.get_by_role('button',name='選手',exact=True).click()
  expect(panel.get_by_text('東選手',exact=True)).to_be_visible();expect(panel.get_by_text('西選手',exact=True)).to_have_count(0)
+ panel.get_by_text('練習日誌・競技記録と指導',exact=True).click()
+ for i,title in enumerate(['練習日誌','競技記録']):
+  panel.get_by_text('2026-12-11 ／ '+title,exact=True).click()
+  item=panel.locator('details').filter(has=page.locator(':scope > summary',has_text='2026-12-11 ／ '+title))
+  item.get_by_label('選手への指導コメント').fill('架空の助言')
+  item.get_by_role('button',name='コメントを送る').click()
+  if not i:item.get_by_role('button',name='同じ送信を再確認').click()
+  expect(item.get_by_text('指導コメントを送りました。')).to_be_visible()
+ assert len(api.guide_calls)==3 and api.guide_calls[0]==api.guide_calls[1]
+ assert panel.evaluate('x=>x.scrollWidth<=x.clientWidth+2')
  panel.get_by_label('担当チーム').select_option(TEAM2)
- expect(panel.get_by_text('西選手',exact=True)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)
+ expect(panel.get_by_text('架空の走練習')).to_have_count(0);expect(panel.get_by_text('西選手',exact=True)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)
  panel.get_by_role('button',name='練習メニュー',exact=True).click()
  expect(panel.get_by_text('60m×5本')).to_be_visible()
  if kind=='scoped':
@@ -265,7 +284,7 @@ def run(browser,kind,w,scale):
  api.hold=True;panel.get_by_role('button',name='選手',exact=True).click();page.wait_for_timeout(350)
  assert api.held
  r,data=api.held;api.hold=False;panel.get_by_label('担当チーム').select_option(TEAM2);r.fulfill(json=data)
- expect(panel.get_by_text('西選手',exact=True)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)
+ expect(panel.get_by_text('架空の走練習')).to_have_count(0);expect(panel.get_by_text('西選手',exact=True)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)
  # Inject a mismatched site in an otherwise authorized response; fail closed.
  api.bad=True;panel.get_by_label('担当チーム').select_option(TEAM1)
  expect(panel.get_by_text('担当情報を取得できませんでした。',exact=False)).to_be_visible();expect(panel.get_by_text('東選手',exact=True)).to_have_count(0)

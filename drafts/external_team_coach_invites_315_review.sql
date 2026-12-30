@@ -136,10 +136,13 @@ end $body$;
 -- Accept only using current verified email and current auth session. A coach
 -- is never inserted into team_members. A replay must still match the original
 -- active grant (including exact scope revision); no resurrection on removal.
+-- Never recycle a revision after dismissal. Old clients cannot revoke or
+-- change a replacement grant using the previous appointment's revision.
+alter table sakura_external_provision_315.coach_receipts add column initial_revision bigint not null default 0;
 create function public.external_accept_coach_invite_315(p_token uuid)
 returns uuid language plpgsql security definer set search_path='' as $body$
 declare v_user uuid:=auth.uid(); v_email text; v_hash bytea; v_inv sakura_external_provision_315.coach_invites%rowtype;
- v_grant sakura_external_provision_315.coach_receipts%rowtype; v_sites uuid[];
+ v_grant sakura_external_provision_315.coach_receipts%rowtype; v_sites uuid[]; v_initial bigint;
 begin
  if v_user is null or p_token is null or coalesce(auth.jwt()->>'is_anonymous','false')<>'false'
  then raise exception 'Invitation unavailable' using errcode='42501'; end if;
@@ -166,7 +169,7 @@ begin
  if v_inv.accepted_at is not null then
   select * into v_grant from sakura_external_provision_315.coach_receipts r where r.request_id=v_inv.request_id for share;
   if not found or (v_grant.team_id,v_grant.manager_id,v_grant.coach_id,v_grant.access_kind,v_grant.scope_revision)
-   is distinct from (v_inv.team_id,v_inv.manager_id,v_user,'location_coach'::text,0::bigint)
+   is distinct from (v_inv.team_id,v_inv.manager_id,v_user,'location_coach'::text,v_grant.initial_revision)
    or v_grant.revoked_at is not null then raise exception 'Invitation unavailable' using errcode='42501'; end if;
   select array_agg(s.location_id order by s.location_id) into v_sites
   from sakura_external_provision_315.coach_location_scope s where s.request_id=v_inv.request_id;
@@ -179,6 +182,9 @@ begin
  and s.id::text=auth.jwt()->>'session_id' and (s.not_after is null or s.not_after>clock_timestamp()))
  then raise exception 'Invitation unavailable' using errcode='42501'; end if;
  if v_inv.accepted_at is null then
+ select coalesce(max(scope_revision)+1,0) into v_initial from sakura_external_provision_315.coach_receipts
+ where team_id=v_inv.team_id and coach_id=v_user and revoked_at is not null;
+ update sakura_external_provision_315.coach_receipts set scope_revision=v_initial,initial_revision=v_initial where request_id=v_inv.request_id;
  update sakura_external_provision_315.coach_invites set accepted_at=clock_timestamp(),accepted_by=v_user where request_id=v_inv.request_id;
  end if;
  return v_inv.team_id;
@@ -203,7 +209,7 @@ begin
  if v_is_manager or v_sites is distinct from v_inv.location_ids
  or not exists(select from sakura_external_provision_315.coach_receipts r where r.request_id=v_inv.request_id
  and r.team_id=v_inv.team_id and r.coach_id=v_user and r.manager_id=v_inv.manager_id
- and r.access_kind='location_coach' and r.revoked_at is null and r.scope_revision=0)
+ and r.access_kind='location_coach' and r.revoked_at is null and r.scope_revision=r.initial_revision)
  then raise exception 'Invitation unavailable' using errcode='42501'; end if;
  return v_inv.team_id;
 end $body$;
@@ -217,7 +223,7 @@ begin
  v_manager:=sakura_external_provision_315.lock_invite_manager(p_team);
  perform sakura_external_provision_315.lock_manager(p_team,v_manager,p_coach);
  select * into v_grant from sakura_external_provision_315.coach_receipts r
- where r.team_id=p_team and r.manager_id=v_manager and r.coach_id=p_coach and r.access_kind='location_coach' for update;
+ where r.team_id=p_team and r.manager_id=v_manager and r.coach_id=p_coach and r.access_kind='location_coach' order by r.scope_revision desc limit 1 for update;
  if not found then raise exception 'Scoped grant unavailable' using errcode='42501'; end if;
  perform sakura_external_provision_315.lock_invite_manager(p_team);
  if v_grant.scope_revision is distinct from p_expected_revision then raise exception 'Assignment changed; reload' using errcode='PT409'; end if;
