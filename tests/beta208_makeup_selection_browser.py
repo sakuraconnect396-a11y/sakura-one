@@ -33,6 +33,10 @@ class API(DiaryCalendarAPI):
    rows=[dict(id='new',source_event_id='source2',target_event_id='target',status='pending')] if self.show_new and a==['eq.a'] else []
    if self.hold_history and a==['eq.a']:self.hold_history=False;self.held_history=(r,rows);return
    return r.fulfill(json=rows)
+  if u.path=='/rest/v1/rpc/external_my_location_teams_315':return r.fulfill(json=[])
+  if u.path=='/rest/v1/rpc/external_scoped_makeup_candidates_315':
+   d=r.request.post_data_json;assert d['p_team']=='fixture-team' and d['p_athlete']=='a' and d['p_source'] in ('source','source2')
+   return r.fulfill(json=[])
   if u.path=='/rest/v1/rpc/submit_makeup_request':
    d=r.request.post_data_json;assert d==dict(p_team='fixture-team',p_athlete='a',p_source='source2',p_target='target')
    self.calls.append(d);return r.fulfill(status=503,json={})
