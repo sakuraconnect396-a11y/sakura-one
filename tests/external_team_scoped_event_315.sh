@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Native isolated concurrency, PG16 compatibility on CI / PG17 release rehearsal.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+d=$(mktemp -d /tmp/sakura-event-315-XXXXXX)
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSWORD PGPASSFILE PGDATABASE PGHOST PGUSER PGPORT
+export PGHOST="$d" PGPORT=55583 PGUSER=postgres PGDATABASE=postgres PGPASSFILE="$d/no-password" PSQLRC=/dev/null
+initdb -U postgres -D "$d/db" -A trust --no-locale -E UTF8 >/dev/null
+pg_ctl -D "$d/db" -l "$d/server.log" -o "-h '' -k $d -p $PGPORT" -w start >/dev/null
+trap 'pg_ctl -D "$d/db" -m fast -w stop >/dev/null' EXIT
+sql() { psql -XAtq -v ON_ERROR_STOP=1 -v VERBOSITY=verbose "$@"; }
+must() { [[ "$(sql -c "$1")" == "$2" ]] || { echo "Assertion failed: $1" >&2; exit 1; }; }
+wait_event() {
+ local app="$1" predicate="$2"
+ for i in $(seq 1 100); do
+  if [[ "$(sql -c "select count(*) from pg_stat_activity where application_name='$app' and $predicate")" == 1 ]]; then return 0; fi
+  sleep .05
+ done
+ echo "Did not observe expected concurrent state: $app" >&2; exit 1
+}
+uid() { printf "%s" "$(printf '00000000-0000-4000-8000-%012d' "$1")"; }
+q() { printf "'%s'" "$(uid "$1")"; }
+ns=sakura_external_provision_315
+for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql; do sql -f "$f"; done
+for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
+day="((now() at time zone 'Asia/Tokyo')::date+7)"
+bit="(1<<extract(dow from $day)::int)"
+sql -c "select $ns.provision($(q 401),$(q 402),$(q 101),'架空'); insert into team_locations values($(q 410),$(q 402),'A',true,$bit); insert into athletes(id,team_id,name,status,user_id) values($(q 501),$(q 402),'架空選手','active',$(q 103)); insert into athlete_locations values($(q 402),$(q 501),$(q 410)); insert into practice_week_090 values($(q 402),$(q 501),$bit); insert into team_members(team_id,user_id,role) values($(q 402),$(q 103),'athlete'),($(q 402),$(q 106),'parent'); insert into parent_links values($(q 402),$(q 501),$(q 106));"
+for n in 301 302 303; do sql -c "select $ns.assign_location_coach($(q "$((n+300))"),$(q 402),$(q 101),$(q "$n"),array[$(q 410)]::uuid[])"; done
+actor() {
+ printf "set role authenticated; set request.jwt.claim.sub='%s'; set request.jwt.claims='{\"session_id\":\"%s\",\"is_anonymous\":false}'; " "$(uid "$1")" "$(uid "$1")"
+}
+
+create() {
+ printf "select public.external_location_create_practice_315(%s,%s,%s,%s,%s,'%s','09:00','10:30','集合')" "$(q "$1")" "$(q "$2")" "$(q 402)" "$(q 410)" "$day" "$3"
+}
+check_one() {
+ must "select count(*) from $ns.event_receipts" 1
+ must "select count(*) from $ns.event_targets" 1
+ must "select count(*) from team_events" 1
+ must "select count(*) from event_attendance where event_id=$(q 701)" 1
+ must "select count(*) from notifications where reference_id=$(q 701)" 3
+ must "select count(*) from notifications where reference_id=$(q 701) and user_id not in ($(q 101),$(q 103),$(q 106))" 0
+}
+# Same actor, same request: the second transaction waits for the first.
+call=$(create 801 701 '短距離練習')
+PGAPPNAME=event_first sql -c "begin; $(actor 301) $call; select pg_sleep(4); commit" >"$d/first" 2>&1 & first=$!
+wait_event event_first "wait_event='PgSleep'"
+PGAPPNAME=event_retry sql -c "$(actor 301) $call" >"$d/retry" 2>&1 & retry=$!
+wait_event event_retry "wait_event_type='Lock'"
+# A second coach with another request cannot create the same occurrence.
+PGAPPNAME=event_duplicate sql -c "$(actor 302) $(create 802 702 '短距離練習')" >"$d/duplicate" 2>&1 & duplicate=$!
+wait_event event_duplicate "wait_event_type='Lock'"
+wait "$first"
+wait "$retry"
+grep -Fx "$(uid 701)" "$d/retry"
+if wait "$duplicate"; then echo 'Concurrent duplicate event succeeded' >&2; exit 1; fi
+grep -F '23505' "$d/duplicate"
+check_one
+# Losing permissions before the lock is acquired cannot create a new event.
+PGAPPNAME=event_revoke sql -c "begin; select $ns.revoke_coach($(q 603),$(q 402),$(q 101),$(q 303)); select pg_sleep(4); commit" >"$d/revoke" 2>&1 & revoke=$!
+wait_event event_revoke "wait_event='PgSleep'"
+PGAPPNAME=event_revoked sql -c "$(actor 303) $(create 803 703 '別練習')" >"$d/revoked" 2>&1 & writer=$!
+wait_event event_revoked "wait_event_type='Lock'"
+wait "$revoke"
+if wait "$writer"; then echo 'Revoked creator succeeded' >&2; exit 1; fi
+grep -F '42501' "$d/revoked"
+check_one
+echo 'PASS native scoped event: concurrent replay, duplicate and revoked creation; single event/roster and three notices'
+
+# A manager moves a coach to another site while the old-site writer waits.
+sql -c "insert into team_locations values($(q 411),$(q 402),'B',true,$bit); insert into athletes(id,team_id,name,status) values($(q 502),$(q 402),'架空B選手','active'); insert into athlete_locations values($(q 402),$(q 502),$(q 411)); insert into practice_week_090 values($(q 402),$(q 502),$bit);"
+change="select public.external_manager_change_locations_315($(q 901),$(q 402),$(q 302),0,array[$(q 411)]::uuid[])"
+PGAPPNAME=scope_change sql -c "begin; $(actor 101) $change; select pg_sleep(4); commit" >"$d/change" 2>&1 & change_pid=$!
+wait_event scope_change "wait_event='PgSleep'"
+PGAPPNAME=old_scope sql -c "$(actor 302) $(create 804 704 '旧拠点の新規練習')" >"$d/old-scope" 2>&1 & writer=$!
+wait_event old_scope "wait_event_type='Lock'"
+wait "$change_pid"
+if wait "$writer"; then echo 'Former site write succeeded' >&2; exit 1; fi
+grep -F '42501' "$d/old-scope"
+must "select scope_revision from $ns.coach_receipts where request_id=$(q 602)" 1
+must "select location_id from $ns.coach_location_scope where request_id=$(q 602)" "$(uid 411)"
+must "select count(*) from $ns.scope_changes" 1
+check_one
+must "$(actor 101) $change" 1
+must "$(actor 302) select public.external_location_create_practice_315($(q 805),$(q 705),$(q 402),$(q 411),$day,'B練習','09:00','10:30','集合')" "$(uid 705)"
+must "select athlete_id from event_attendance where event_id=$(q 705)" "$(uid 502)"
+echo 'PASS native scope change: old site concurrent write denied, audited new scope and replay'

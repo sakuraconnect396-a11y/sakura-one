@@ -41,6 +41,7 @@ jobs:
           python3 -B tests/push_concurrency_v1.py
           bash tests/external_team_315.sh
           bash tests/external_team_scoped_write_315.sh
+          bash tests/external_team_scoped_event_315.sh
       - name: Restore fixture in disposable PostgreSQL 16 clusters
         env:
           SAKURA_RECOVERY_BACKEND: local

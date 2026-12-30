@@ -82,4 +82,42 @@ await scalar(`select athlete_id from event_attendance where event_id=${lit(710)}
 await scalar(`select count(*) from notifications where team_id=${lit(10)}`,2);
 await actor('authenticated',7,`select id from team_events where team_id=${lit(10)}`,[{id:uid(710)}]);
 console.log('PASS old team roster/notification and read permissions unchanged');
+// Manager-controlled scope changes do not create team-wide coach membership.
+await db.exec(await read('drafts/external_team_scope_change_315_review.sql'));
+const listScope=team=>`select coach_id,scope_revision::int,location_ids,revoked from public.external_manager_location_coaches_315(${lit(team)}) order by coach_id`;
+const change=(id,coach,rev,sites,team=402)=>`select public.external_manager_change_locations_315(${lit(id)},${lit(team)},${lit(coach)},${rev},array[${sites.map(lit).join(',')}]::uuid[])::int as revision`;
+for(const who of [102,301,302,103,106,7,8]){
+ await actor('authenticated',who,listScope(402),'42501');
+ await actor('authenticated',who,change(901,301,0,[411]),'42501');
+}
+await actor('authenticated',101,listScope(402),[
+ {coach_id:uid(301),scope_revision:0,location_ids:[uid(410)],revoked:false},
+ {coach_id:uid(302),scope_revision:0,location_ids:[uid(411)],revoked:false},
+ {coach_id:uid(303),scope_revision:0,location_ids:[uid(410)],revoked:true}]);
+await actor('authenticated',101,listScope(404),'42501');
+await actor('authenticated',101,change(901,301,0,[411]),'42501',102);
+await actor('authenticated',101,change(901,301,0,[414]),'42501');
+await actor('authenticated',101,change(901,301,0,[]),'22023');
+await actor('authenticated',101,change(901,301,0,[410,410]),'22023');
+await actor('authenticated',101,change(901,303,0,[411]),'42501');
+await actor('anon',101,change(901,301,0,[411]),'42501');
+await actor('service_role',101,change(901,301,0,[411]),'42501');
+await db.exec("alter table "+ns+".scope_changes add constraint forced_failure check(revision<>1)");
+await actor('authenticated',101,change(901,301,0,[411]),'23514');
+await scalar(`select location_id from ${ns}.coach_location_scope where request_id=${lit(601)}`,uid(410));
+await db.exec("alter table "+ns+".scope_changes drop constraint forced_failure");
+await actor('authenticated',101,change(901,301,0,[410,411]),[{revision:1}]);
+await actor('authenticated',101,change(901,301,0,[411,410]),[{revision:1}]);
+await actor('authenticated',101,change(901,301,0,[411]),'PT409');
+await actor('authenticated',101,change(902,301,0,[411]),'PT409');
+await actor('authenticated',101,change(902,301,1,[411]),[{revision:2}]);
+await actor('authenticated',101,change(901,301,0,[410,411]),'PT409');
+await scalar(`select count(*) from ${ns}.scope_changes`,2);
+await scalar(`select count(*) from team_members where user_id=${lit(301)} and team_id=${lit(402)}`,0);
+await actor('authenticated',301,`select athlete_id from public.external_location_roster_315(${lit(402)}) order by athlete_id`,[{athlete_id:uid(502)}]);
+await actor('authenticated',301,`select event_id from public.external_location_events_315(${lit(402)},${date},${date})`,[]);
+await actor('authenticated',301,create(805,705,402,410,'新しいA練習'),'42501');
+await actor('authenticated',301,create(805,705,402,411,'新しいB練習'),[{event_id:uid(705)}]);
+await scalar(`select athlete_id from event_attendance where event_id=${lit(705)}`,uid(502));
+console.log('PASS manager-only multi-site reassignment, active grant/optimistic revision, retry/rollback, old scope denied and new scope applies');
 await db.close();
