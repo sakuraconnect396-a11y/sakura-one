@@ -8,6 +8,9 @@ from urllib.request import Request,build_opener,HTTPRedirectHandler
 from html.parser import HTMLParser
 from concurrent.futures import ThreadPoolExecutor
 import hashlib,json,re,struct,sys
+# Integrity checks below rely on assertions, including redirect restrictions.
+if not __debug__:
+ raise SystemExit('Asset verification requires Python assertions. Disable -O and PYTHONOPTIMIZE.')
 ORIGIN='https://sakura-one-beta.sproutingchicory65.chatgpt.site'
 ROOT=Path(sys.argv[1]).resolve()
 BETA=int(sys.argv[2])

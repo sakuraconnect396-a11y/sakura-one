@@ -67,16 +67,12 @@ def run(b,base):
  State.mode='online';State.version=3;p.get_by_role('link',name='もう一度開く').click();expect(p.get_by_role('heading')).to_have_text('架空オンライン版 3')
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  assert p.evaluate('caches.keys()')==['unrelated-fixture'];assert State.counts['api']>=3 and State.counts['navigation']>=5
- # The Linux WPE engine's set_offline(True) rejects the navigation before
- # even a minimal always-responding worker can handle it (documented control).
- # Do not claim that WPE's 503/disconnect check verifies device airplane mode.
- if b.browser_type.name=='chromium':
-  c.set_offline(True);response=p.goto(base+'/?fixture=offline#notices');assert response.status==200
-  expect(p.get_by_role('status')).to_have_text('インターネットに接続できません。')
-  assert response.headers.get('cache-control')=='no-store' and p.evaluate('caches.keys()')==['unrelated-fixture']
-  c.set_offline(False);State.version=4;p.get_by_role('link',name='もう一度開く').click();expect(p.get_by_role('heading')).to_have_text('架空オンライン版 4')
-  print('PASS Chromium explicit offline-mode retry',flush=True)
- else:print('UNVERIFIED WebKit set_offline: independent minimal SW hits engine internal navigation error',flush=True)
+ # Exercise Playwright's offline mode in both engines. Device flight mode is separate.
+ c.set_offline(True);response=p.goto(base+'/?fixture=offline#notices');assert response.status==200
+ expect(p.get_by_role('status')).to_have_text('インターネットに接続できません。')
+ assert response.headers.get('cache-control')=='no-store' and p.evaluate('caches.keys()')==['unrelated-fixture']
+ c.set_offline(False);State.version=4;p.get_by_role('link',name='もう一度開く').click();expect(p.get_by_role('heading')).to_have_text('架空オンライン版 4')
+ print('PASS',b.browser_type.name,'explicit offline-mode retry',flush=True)
  c.close();print('PASS',b.browser_type.name,'worker activated, only obsolete beta cache removed, API not substituted, 503/disconnect fallback, latest retry, no cached private page',flush=True)
 
 def main():

@@ -33,6 +33,14 @@ class ModuleChecks(unittest.TestCase):
 
 
 class RuntimeGraphChecks(unittest.TestCase):
+    def test_optimized_python_cannot_skip_asset_checks(self):
+        scanner = Path(__file__).resolve().parents[1]/'scripts/check_beta_public_assets_v1.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable, '-O', scanner, tmp, '314', '--list'],
+                                    capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('requires Python assertions', result.stderr)
+
     def test_html_script_and_offline_shell_are_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
