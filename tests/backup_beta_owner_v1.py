@@ -13,8 +13,17 @@ import backup_beta_owner_v1 as backup
 class Backup(unittest.TestCase):
     def test_target(self):
         self.assertEqual(backup.connection(backup.DIRECT,"ca")["PGUSER"],"postgres")
+        production=backup.connection("db."+backup.PROJECTS["production"]+".supabase.co","ca","production")
+        self.assertEqual(production["PGUSER"],"postgres")
+        self.assertEqual(production["PGHOST"],"db."+backup.PROJECTS["production"]+".supabase.co")
         pool = backup.connection("aws-0-ap-northeast-1.pooler.supabase.com","ca")
         self.assertEqual(pool["PGUSER"],"postgres."+backup.REF)
+        production_pool=backup.connection("aws-0-ap-northeast-1.pooler.supabase.com","ca","production")
+        self.assertEqual(production_pool["PGUSER"],"postgres."+backup.PROJECTS["production"])
+        with self.assertRaises(ValueError):
+            backup.connection(backup.DIRECT,"ca","production")
+        with self.assertRaises(ValueError):
+            backup.connection(backup.DIRECT,"ca","unknown")
         for bad in ("localhost", "db.other.supabase.co", backup.DIRECT+".invalid", "host:6543"):
             with self.assertRaises(ValueError):
                 backup.connection(bad,"ca")

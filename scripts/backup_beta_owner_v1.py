@@ -10,29 +10,34 @@ import re
 import subprocess
 import tempfile
 
-REF = "ueyiqauadzsghsvwchhj"
+PROJECTS = {"production": "svpuclllwqcyqyvfsrse", "beta": "ueyiqauadzsghsvwchhj"}
+REF = PROJECTS["beta"]
 DIRECT = f"db.{REF}.supabase.co"
 
 
-def connection(host, cert):
-    if host == DIRECT:
+def connection(host, cert, project="beta"):
+    if project not in PROJECTS:
+        raise ValueError("Choose the production or beta project explicitly")
+    ref = PROJECTS[project]
+    direct = f"db.{ref}.supabase.co"
+    if host == direct:
         user = "postgres"
     elif re.fullmatch(r"aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com", host):
-        user = "postgres." + REF
+        user = "postgres." + ref
     else:
-        raise ValueError("Use the beta direct or session pooler hostname only")
+        raise ValueError("Use this project's direct or session pooler hostname only")
     return dict(PGHOST=host, PGPORT="5432", PGUSER=user, PGDATABASE="postgres",
                 PGSSLMODE="verify-full", PGSSLROOTCERT=cert, PGCONNECT_TIMEOUT="15")
 
 
 @contextmanager
-def prompt_credentials(env):
+def prompt_credentials(env, project="beta"):
     """Linux owner terminal only. Refuse echo fallback and disk passfiles."""
     if not hasattr(os, "memfd_create") or not Path("/proc/self/fd").is_dir():
         raise RuntimeError("Linux memfd and procfs required")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
-        secret = getpass.getpass("Beta DB password (hidden): ")
+        secret = getpass.getpass(f"{project} DB password (hidden): ")
     if not secret or any(c in secret for c in ("\n","\r","\0")):
         raise ValueError("Invalid password input")
     escaped = secret.replace("\\","\\\\").replace(":","\\:")
@@ -91,7 +96,9 @@ def rehearse(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("private_directory", type=Path)
-    parser.add_argument("--host", default=DIRECT)
+    parser.add_argument("--project", choices=tuple(PROJECTS), default="beta",
+                        help="Explicit source project; exports never modify it")
+    parser.add_argument("--host", help="Exact direct or session-pooler host from this project Connect dialog")
     parser.add_argument("--ca", required=True)
     parser.add_argument("--prompt", action="store_true", help="Linux hidden input via anonymous memory file")
     parser.add_argument("--rehearse", action="store_true",
@@ -102,11 +109,11 @@ if __name__ == "__main__":
     if not root.is_dir() or any((p/".git").exists() for p in [root,*root.parents]):
         parser.error("Choose private storage outside Git")
     env = {k:os.environ[k] for k in ("PATH","HOME") if k in os.environ}
-    env.update(connection(args.host,args.ca))
+    env.update(connection(args.host or f"db.{PROJECTS[args.project]}.supabase.co", args.ca, args.project))
     env["PGOPTIONS"] = "-c default_transaction_read_only=on"
     try:
         if args.prompt:
-            with prompt_credentials(env) as private_env:
+            with prompt_credentials(env, args.project) as private_env:
                 folder = export(root,private_env)
         else:
             folder = export(root,env)
