@@ -62,7 +62,7 @@ def run(browser,role,w,scale):
   p.close();return
  p.locator('#adminTab51').click()
  expect(details).to_be_visible(timeout=12000)
- details.locator('summary').click()
+ details.locator(':scope > summary').click()
  expect(details.get_by_text('管理者は全拠点を確認できます。',exact=False)).to_be_visible()
  expect(details.get_by_label('世田谷')).to_be_checked()
  expect(details.get_by_label('横浜')).not_to_be_checked()

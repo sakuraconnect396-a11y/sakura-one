@@ -52,7 +52,7 @@ export function mountManagerLocations315(root,{api,active,teamLabel,onReady=()=>
   const enabled=rows.filter(r=>!r.revoked);
   el(root,'p','担当コーチ '+enabled.length+'名（取消済 '+(rows.length-enabled.length)+'名）');
   const refresh=button(root,'最新の担当拠点を確認',()=>load());
-  if(!rows.length){el(root,'p','担当コーチはまだ登録されていません。最初の登録は運営者へご相談ください。');return;}
+  if(!rows.length){el(root,'p','担当コーチはまだ登録されていません。');return;}
   const label=el(root,'label','コーチを選択'),select=el(label,'select');
   select.setAttribute('aria-label','コーチを選択');
   for(const r of rows){const opt=el(select,'option',r.account_email+(r.revoked?'（取消済）':''));opt.value=r.coach_id;}
