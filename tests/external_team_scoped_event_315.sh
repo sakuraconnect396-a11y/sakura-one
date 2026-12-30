@@ -22,7 +22,7 @@ uid() { printf "%s" "$(printf '00000000-0000-4000-8000-%012d' "$1")"; }
 q() { printf "'%s'" "$(uid "$1")"; }
 ns=sakura_external_provision_315
 for f in tests/external_team_315_fixture.sql tests/external_team_coaches_315_fixture.sql tests/external_team_location_coaches_315_fixture.sql tests/external_team_scoped_schedule_315_fixture.sql tests/external_team_scoped_write_315_fixture.sql tests/external_team_scoped_event_315_fixture.sql tests/external_team_scoped_menu_315_fixture.sql tests/external_team_scoped_makeup_315_fixture.sql; do sql -f "$f"; done
-for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql drafts/external_team_scoped_makeup_315_review.sql drafts/external_team_scoped_event_edit_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
+for f in drafts/external_team_provision_315_review.sql drafts/external_team_coaches_315_review.sql drafts/external_team_location_coaches_315_review.sql drafts/external_team_scoped_schedule_315_review.sql drafts/external_team_scoped_write_315_review.sql drafts/external_team_scoped_event_315_review.sql drafts/external_team_scope_change_315_review.sql drafts/external_team_scoped_menu_315_review.sql drafts/external_team_scoped_makeup_315_review.sql drafts/external_team_scoped_event_edit_315_review.sql drafts/external_team_coach_invites_315_review.sql; do PGOPTIONS='-c sakura.isolated_external_team_test=yes' sql -f "$f"; done
 day="((now() at time zone 'Asia/Tokyo')::date+7)"
 bit="(1<<extract(dow from $day)::int)"
 sql -c "select $ns.provision($(q 401),$(q 402),$(q 101),'架空'); insert into team_locations values($(q 410),$(q 402),'A',true,$bit); insert into athletes(id,team_id,name,status,user_id) values($(q 501),$(q 402),'架空選手','active',$(q 103)); insert into athlete_locations values($(q 402),$(q 501),$(q 410)); insert into practice_week_090 values($(q 402),$(q 501),$bit); insert into team_members(team_id,user_id,role) values($(q 402),$(q 103),'athlete'),($(q 402),$(q 106),'parent'); insert into parent_links values($(q 402),$(q 501),$(q 106));"
@@ -226,3 +226,68 @@ grep -F '42501' "$d/edit-revoked"
 must "select title from team_events where id=$(q 710)" 東編集練習2
 must "select count(*) from $ns.event_edit_receipts where request_id=$(q 955)" 0
 echo 'PASS native scoped event edit: concurrent replay/stale rejection, pending makeup cancellation locks both ways, revocation'
+
+# Invitation creation, concurrent acceptance/revocation, and live session
+# revocation under actual PostgreSQL locks. All identities are synthetic.
+issue_invite() {
+ printf "select public.external_manager_issue_coach_invite_315(%s,%s,'scoped-%s@example.invalid',array[%s]::uuid[],%s)" "$(q "$1")" "$(q 402)" "$3" "$(q "$4")" "$(q "$2")"
+}
+accept_invite() { printf "select public.external_accept_coach_invite_315(%s)" "$(q "$1")"; }
+revoke_invite() { printf "select public.external_manager_revoke_coach_invite_315(%s,%s)" "$(q 402)" "$(q "$1")"; }
+invite_call="$(issue_invite 1501 1601 310 410)"
+PGAPPNAME=invite_first sql -c "begin; $(actor 101) $invite_call; select pg_sleep(4); commit" >"$d/invite-first" 2>&1 & first=$!
+wait_event invite_first "wait_event='PgSleep'"
+PGAPPNAME=invite_retry sql -c "$(actor 101) $invite_call" >"$d/invite-retry" 2>&1 & retry=$!
+wait_event invite_retry "wait_event_type='Lock'"
+PGAPPNAME=invite_duplicate sql -c "$(actor 101) $(issue_invite 1502 1602 310 411)" >"$d/invite-duplicate" 2>&1 & duplicate=$!
+wait_event invite_duplicate "wait_event_type='Lock'"
+wait "$first"; wait "$retry"
+grep -Fx "$(uid 1501)" "$d/invite-retry"
+if wait "$duplicate"; then echo 'Duplicate pending coach invitation succeeded' >&2; exit 1; fi
+grep -F 'PT409' "$d/invite-duplicate"
+must "select count(*) from $ns.coach_invites where intended_email='scoped-310@example.invalid'" 1
+
+# Acceptance first: simultaneous acceptance returns the same grant, while
+# pending-invite revocation must not undo a completed grant.
+accept_call="$(accept_invite 1601)"
+PGAPPNAME=invite_accept_first sql -c "begin; $(actor 310) $accept_call; select pg_sleep(4); commit" >"$d/invite-accept-first" 2>&1 & first=$!
+wait_event invite_accept_first "wait_event='PgSleep'"
+PGAPPNAME=invite_accept_retry sql -c "$(actor 310) $accept_call" >"$d/invite-accept-retry" 2>&1 & retry=$!
+wait_event invite_accept_retry "wait_event_type='Lock'"
+PGAPPNAME=invite_cancel_later sql -c "$(actor 101) $(revoke_invite 1501)" >"$d/invite-cancel-later" 2>&1 & cancel=$!
+wait_event invite_cancel_later "wait_event_type='Lock'"
+wait "$first"; wait "$retry"
+grep -Fx "$(uid 402)" "$d/invite-accept-retry"
+if wait "$cancel"; then echo 'Accepted invitation revoked as pending' >&2; exit 1; fi
+grep -F 'PT409' "$d/invite-cancel-later"
+must "select count(*) from $ns.coach_receipts where request_id=$(q 1501) and coach_id=$(q 310) and revoked_at is null" 1
+must "select count(*) from $ns.coach_location_scope where request_id=$(q 1501)" 1
+must "select count(*) from team_members where user_id=$(q 310)" 0
+
+# Reverse order: a revoked invitation cannot create a grant after waiting.
+must "$(actor 101) $(issue_invite 1503 1603 311 410)" "$(uid 1503)"
+PGAPPNAME=invite_cancel_first sql -c "begin; $(actor 101) $(revoke_invite 1503); select pg_sleep(4); commit" >"$d/invite-cancel-first" 2>&1 & first=$!
+wait_event invite_cancel_first "wait_event='PgSleep'"
+PGAPPNAME=invite_accept_later sql -c "$(actor 311) $(accept_invite 1603)" >"$d/invite-accept-later" 2>&1 & accept_pid=$!
+wait_event invite_accept_later "wait_event_type='Lock'"
+wait "$first"
+if wait "$accept_pid"; then echo 'Revoked invitation accepted' >&2; exit 1; fi
+grep -F '42501' "$d/invite-accept-later"
+must "select count(*) from $ns.coach_receipts where request_id=$(q 1503)" 0
+
+# A deleted auth session cannot be used to accept while the row lock waits.
+must "$(actor 101) $(issue_invite 1504 1604 312 411)" "$(uid 1504)"
+PGAPPNAME=invite_session_delete sql -c "begin; delete from auth.sessions where user_id=$(q 312); select pg_sleep(4); commit" >"$d/invite-session-delete" 2>&1 & first=$!
+wait_event invite_session_delete "wait_event='PgSleep'"
+PGAPPNAME=invite_session_accept sql -c "$(actor 312) $(accept_invite 1604)" >"$d/invite-session-accept" 2>&1 & accept_pid=$!
+wait_event invite_session_accept "wait_event_type='Lock'"
+wait "$first"
+if wait "$accept_pid"; then echo 'Removed session accepted invitation' >&2; exit 1; fi
+grep -F '42501' "$d/invite-session-accept"
+must "select count(*) from $ns.coach_receipts where request_id=$(q 1504)" 0
+
+must "$(actor 101) select public.external_manager_revoke_location_coach_315($(q 402),$(q 310),0)" t
+if sql -c "$(actor 310) $(accept_invite 1601)" >"$d/invite-replay-revoked" 2>&1; then echo 'Revoked grant resurrected by invite' >&2; exit 1; fi
+grep -F '42501' "$d/invite-replay-revoked"
+must "select count(*) from $ns.coach_receipts where request_id=$(q 1501) and revoked_at is not null" 1
+echo 'PASS native scoped coach invites: concurrent issue/replay, acceptance and revocation both orders, session deletion, no broad membership or resurrection'
