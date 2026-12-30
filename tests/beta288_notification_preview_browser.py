@@ -33,6 +33,7 @@ def run(b,role,width,scale):
   assert px>300
   print('BASELINE 30 short lines rendered uncollapsed',role,width,scale,round(px),flush=True)
   p.close();return
+ assert not a.posts
  for card,body in ((first,SHORT_LINES),(second,LONG),(cards.nth(3),BLANK)):
   preview=card.locator('[data-notice-preview237]')
   detail=card.locator('details')
@@ -48,11 +49,15 @@ def run(b,role,width,scale):
  n.get_by_role('button',name='前の通知をさらに表示').click()
  expect(cards).to_have_count(100);expect(first.locator('details p')).to_be_visible()
  expect(first.locator('[data-notice-preview237]')).to_be_hidden()
- assert not a.posts
- n.get_by_role('button',name='既読にする：架空通知 104').click()
+ if '--auto-read' in sys.argv:
+  # 105 returns 503 and 104 succeeds. Reopening 105 must not silently retry.
+  assert a.posts==['notice-105','notice-104']
+ else:
+  assert not a.posts
+  n.get_by_role('button',name='既読にする：架空通知 104').click()
  expect(second.get_by_text('既読',exact=True)).to_be_visible()
  expect(first.locator('details p')).to_be_visible()
- assert a.posts==['notice-104']
+ assert a.posts==(['notice-105','notice-104'] if '--auto-read' in sys.argv else ['notice-104'])
  a.error=403;n.get_by_role('button',name='通知を読み直す').click()
  expect(cards).to_have_count(0)
  expect(n.get_by_text('通知を表示できません。',exact=False)).to_be_visible()

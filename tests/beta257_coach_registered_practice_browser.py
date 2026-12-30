@@ -8,7 +8,7 @@ from diary_calendar_browser import fixture
 ROOT=Path(sys.argv[1]).resolve()
 class API(WeekAPI):
  def __init__(self,role='coach'):
-  super().__init__(role,supported=False);self.exclusion_error=False;self.reads257=0;self.roster_calls=[];self.held=None;self.course_known=True
+  super().__init__(role,supported=False);self.exclusion_error=False;self.reads257=0;self.roster_calls=[];self.held=None;self.course_known=True;self.foreign=False
  def respond(self,r):
   u=urlsplit(r.request.url);q=parse_qs(u.query)
   if u.path.endswith('/rpc/get_family_course_preference_for_coach_v1'):
@@ -23,7 +23,10 @@ class API(WeekAPI):
    assert q['event_id'][0].startswith('in.(')
    ids=q['event_id'][0][4:-1].split(',');self.roster_calls.append(ids)
    assert 'competition' not in ids
-   return r.fulfill(json=[dict(team_id='fixture-team',event_id=i,athlete_id='a',status='attending') for i in ids]+[dict(team_id='other-team',event_id='wed',athlete_id='a',status='attending'),dict(team_id='fixture-team',event_id='other',athlete_id='c',status='attending')])
+   rows=[dict(team_id='fixture-team',event_id=i,athlete_id='a',status='attending') for i in ids]
+   if self.foreign or '--beta314' not in sys.argv:
+    rows+=[dict(team_id='other-team',event_id='wed',athlete_id='a',status='attending'),dict(team_id='fixture-team',event_id='other',athlete_id='c',status='attending')]
+   return r.fulfill(json=rows)
   return super().respond(r)
 def mount(b,role='coach'):
  p=b.new_page(viewport={'width':320,'height':780},is_mobile=True,has_touch=True,service_workers='block')
@@ -64,6 +67,15 @@ def run(b):
  expect(summary).to_contain_text('登録済み練習を取得できません')
  expect(cell('06').locator('[data-calendar-preview251]')).to_have_count(0)
  expect(cell('18').locator('[data-calendar-preview251]')).to_have_count(0)
+ if '--beta314' in sys.argv:
+  # A mixed scope response now invalidates the entire roster.
+  a.exclusion_error=False;a.foreign=True
+  before=len(a.roster_calls)
+  summary.get_by_role('button',name='曜日設定を確認').tap()
+  expect(summary).to_contain_text('登録済み練習を取得できません')
+  assert len(a.roster_calls)>before
+  expect(cell('06').locator('[data-calendar-preview251]')).to_have_count(0)
+  a.foreign=False
  a.exclusion_error=False;summary.get_by_role('button',name='曜日設定を確認').tap()
  expect(summary).to_contain_text('登録済みの参加予定：2日')
  c.get_by_label('選手の表示').select_option('')
