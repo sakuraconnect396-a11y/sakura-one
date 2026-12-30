@@ -25,3 +25,18 @@ PG17ネイティブ試験を `bash tests/external_team_315.sh` として準備�
 - `full_coach` は現在の通常コーチ権限（月謝管理・招待も含む）をそのまま付与するため、初代管理者が全権限を認めた場合に限定。新しい `feedback_staff` は既存の限定スタッフ機構を活用し、指導メッセージの閲覧/作成のみ（編集・ダッシュボード・月謝・通常コーチ用画面なし）。練習メニュー/出欠/選手管理を利用しつつ月謝や管理者権限だけ外す中間ロールは**未実装**で後続の全RPC/RLS/画面監査が必要。一律に全権限を追加しない。
 - 追加・権限取消の受領記録は非公開、運営者限定、初代管理者の現所属と確認済み状態を検査する。付与時に対象アカウントの状態、既存の別の権限を検査し、既存割当を上書き・昇格しない。受領再試行は同一申請のみ。取消済みの再発行は拒否、再任は後続の承認付きフロー。初代管理者はこの経路で削除できない。別経路の変更を検知して不一致を拒否する（staff_permissions に作成時刻がないので同一内容の外部再作成の識別は未証明）。他の独立したスタッフ権限・同じユーザーの別チーム所属は削除しないので、実運用では全残存アクセスの実測・個別通知も必要。
 - `drafts/external_team_coaches_315_review.sql` と `tests/reflection-052/external-team-coaches-315.mjs`、架空の実カタログ形状fixtureを追加。PGliteで3人通常コーチ・独立チーム2つ、限定スタッフ月謝拒否、権限なし・誤管理者・未認証・他チーム・重複/変更済み付与・取消後の再発行拒否・失効・強制ロールバックを確認。実API/メール・15人を含む全画面の検証はまだ。既存の権限/RLS/本番/βを変更していない。
+
+## 12:45追加要件: 担当拠点をコーチごとに選択、管理者は全拠点
+今は3人の安全な利用を優先するが、人数を上限3に固定しない。担当拠点は複数選択、代表管理者は全拠点および未設定の選手を管理。従来のフルコーチ役割を担当拠点付きで付与すると、UIを絞っても直接APIで取得できるため禁止する。
+
+### 実カタログの確認（読み取りのみ）
+β314のDBカタログで coach/staff/admin を参照する public/storage RLS 68件（46テーブル）と、public/private/sakura_sibling_fee_v1/sakura_chat_v1 の coach/staff権限を参照する関数86件を確認した（文字列検出、間接依存を網羅した件数ではない）。特に：
+- 名簿 `athletes`、`athlete_locations`、`parent_links`、練習 `training_menus`、`training_targets`、`training_logs`、予定 `team_events`、`event_attendance`、欠席・振替、競技記録、連絡・ノートにも現行team-wide coach権限が存在。
+- 月謝4表（athlete_fee_settings, fee_courses, fee_deadlines, monthly_fees）と、発行/受領/取消/コース/期日/家族割引等の既存RPC（例: confirm_monthly_fee_issuance_v1, confirm_monthly_fees, preview_monthly_fees_v1, save_fee_enrollment_v1, sakura_sibling_fee_v1.lock_enrollment）は、coachを許す。ここを画面で隠すだけでは財務権限の分離にならない。
+- 現行 `training_menus` は location_id がなく、対象者は training_targets で分離。日誌は location_id（nullable）、チーム予定は calendar_location_id（nullable）、名簿は athlete_locations の複数紐付け。未設定拠点から担当者への自動拡張をしない。合宿・合同練習の複数対象は各イベントの権限設計で別途検証する。
+- 既存チームの coach 権限は変更せず、今回の外部チーム用の新しい担当コーチには legacy coach membership を付与しない。既存の明示的な full_coach/feedback_staff 候補は従来の別用途で、担当拠点コーチの代わりに使用しない。
+
+### 隔離実装・結果
+`drafts/external_team_location_coaches_315_review.sql` に、初代管理者の承認を運営者が確認し、同じチームの有効拠点を1つ以上選び、独立した確認済アカウントに明示割当する非公開関数と、限定名簿読み取りRPC候補を追加。既存割当・別権限・他チーム拠点・未確認アカウントを拒否、同じ拠点集合のみ冪等、変更された申請・取消済みの再付与を拒否。旧full_coach割当との競合も同一受領表で拒否する。取消は受領の失効で即座に次リクエストから遮断、管理者の所属/アカウント失効・拠点無効化にもfail closed。拠点再有効化で未取消割当は有効に戻る。管理者の引継ぎ、担当変更・再任は別の監査可能な処理が必要。
+`public.external_location_roster_315` は認証本人から判定し、指定されたチームへの有効な割当のみで氏名・学年・種目・在籍状態・許可拠点を返す。複数拠点所属選手の担当外拠点は返さない。管理者だけ全拠点と未設定者を返す。金額・ユーザーID・連絡先・健康項目・日誌本文は返さない。新しい一般所属は作らないため、旧チーム全体の操作権限を増やさない。ただし現行の他の全APIで同様に隔離されることの完全証明、実ログイン導線、練習・出欠の担当拠点別読み書き、権限変更UIは次段階である。
+架空15選手（1名は未割当、1名は複数拠点）、4拠点（1無効）、別チーム同名選手、管理者＋12名の限定コーチで PGlite 合格。複数拠点選択・管理者全体表示、担当外と別チーム・匿名・service_role・旧広域権限への昇格・月謝読み取り拒否、担当なし/無効化・停止・取消・代表者失効を確認。旧2候補も回帰合格。 `npm run test:external-teams --prefix tests/reflection-052` を通常のテストに組み込んだ。実環境/公開β/main/Codex候補変更なし。native PG17・本物のAuth・全経路・端末試験は未完了。

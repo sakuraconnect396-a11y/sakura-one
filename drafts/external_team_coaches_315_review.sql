@@ -16,7 +16,7 @@ create table sakura_external_provision_315.coach_receipts (
   team_id uuid not null,
   manager_id uuid not null,
   coach_id uuid not null,
-  access_kind text not null check(access_kind in ('full_coach','feedback_staff')),
+  access_kind text not null check(access_kind in ('full_coach','feedback_staff','location_coach')),
   membership_created_at timestamptz,
   created_at timestamptz not null default now(),
   revoked_at timestamptz,
@@ -133,7 +133,7 @@ begin
        and created_at=v_prev.membership_created_at;
      if not found then raise exception 'Coach membership changed' using errcode='PT409'; end if;
    end if;
- else
+ elsif v_prev.access_kind='feedback_staff' then
    if exists(select from public.staff_permissions_040 where team_id=p_team and user_id=p_coach) then
      delete from public.staff_permissions_040 where team_id=p_team and user_id=p_coach and role='coach'
        and not dashboard_read and feedback_read and feedback_create and not feedback_edit;
