@@ -1,7 +1,7 @@
 """Family weekly initial setup must not silently discard unsaved edits when navigating."""
 import os,sys
 from playwright.sync_api import sync_playwright,expect
-from beta259_required_setup_browser import mount,choose,save
+from beta259_required_setup_browser import mount,choose,save,pending_setup
 from beta201_parent_home_scope_browser import API as MultiAPI,start,TEAM_A,TEAM_B
 from urllib.parse import urlsplit,parse_qs
 BASE='--baseline' in sys.argv
@@ -28,8 +28,8 @@ def week_draft(b,role):
  p.locator('#homeTab45').tap();expect(p.locator('#manage45')).to_have_attribute('data-cloud-tab','home');assert len(a.writes)==1
  if role=='parent':
   expect(target('sibling')).to_be_visible();target('sibling').tap();expect(w.locator('form')).to_be_visible();expect(cal.get_by_label('選手の表示')).to_have_value('sibling');choose(w,'weekly','secondary_plus',('火曜',))
-  p.once('dialog',lambda d:d.accept());p.locator('#homeTab45').tap();expect(card).to_be_visible();target('sibling').tap();expect(w.get_by_label('通い方（必須）')).to_have_value('');assert len(a.writes)==1;expect(badge).to_be_visible()
- p.close();print('PASS cancel navigation preserves edits, confirmed discard, save, sibling and red badge',role,flush=True)
+  p.once('dialog',lambda d:d.accept());p.locator('#homeTab45').tap();expect(card).to_be_visible();target('sibling').tap();expect(w.get_by_label('通い方（必須）')).to_have_value('');assert len(a.writes)==1;pending_setup(p)
+ p.close();print('PASS cancel navigation preserves edits, confirmed discard, save, sibling and setup status',role,flush=True)
 def team_change(b):
  class API(MultiAPI):
   def respond(self,r):

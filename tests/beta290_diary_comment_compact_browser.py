@@ -38,9 +38,11 @@ def run(b,role,w,s):
  h=buttons.last.evaluate('e=>e.getBoundingClientRect().bottom')-buttons.first.evaluate('e=>e.getBoundingClientRect().top')
  assert h<1000;print('COMPACT initial 10 buttons',w,s,round(h),flush=True)
  first=buttons.first
- first.click();detail=box.locator('#diaryCommentDetail133');expect(detail.get_by_text('架空のコーチからの新着')).to_be_visible()
  assert not a.writes
- detail.get_by_role('button',name='既読にする').click()
+ first.click();detail=box.locator('#diaryCommentDetail133');expect(detail.get_by_text('架空のコーチからの新着')).to_be_visible()
+ if '--auto-read' not in sys.argv:
+  assert not a.writes
+  detail.get_by_role('button',name='既読にする').click()
  expect(detail.get_by_text('既読',exact=True)).to_be_visible();assert a.writes==['comment-1']
  expect(box.locator('#diaryCommentStatus133')).to_contain_text('新着 100件以上')
  expect(buttons).to_have_count(10)

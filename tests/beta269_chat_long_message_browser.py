@@ -45,9 +45,11 @@ def run(b,role):
  expect(second.locator('details.chatBody269')).to_have_count(0)
  summary=details.locator('summary');assert summary.evaluate('e=>e.offsetHeight>=44')
  summary.click();expect(full).to_be_visible();expect(preview).to_be_hidden();expect(summary).to_contain_text('本文を閉じる')
- assert not a.touched and not a.sent
- # Explicit mark must still work without closing the read body.
- first.get_by_role('button',name='既読にする',exact=True).click();expect(first.get_by_text('未読',exact=True)).to_be_hidden();expect(full).to_be_visible();assert a.touched==[f.uid(81)]
+ assert not a.sent
+ if '--auto-read' not in sys.argv:
+  assert not a.touched
+  first.get_by_role('button',name='既読にする',exact=True).click()
+ expect(first.get_by_text('未読',exact=True)).to_be_hidden();expect(full).to_be_visible();assert a.touched==[f.uid(81)]
  summary.click();expect(preview).to_be_visible();expect(full).to_be_hidden()
  if role!='coach':
   first.get_by_text('送信元コーチに個別返信',exact=True).click();entry=first.get_by_label('コーチへの個別返信');entry.fill('架空の未送信返信')
@@ -57,8 +59,9 @@ def run(b,role):
  p.locator('#contactTab49').click();expect(cards).to_have_count(2)
  expect(cards.first.locator('details.chatBody269')).not_to_have_attribute('open','')
  if role!='coach':expect(cards.first.get_by_label('コーチへの個別返信')).to_have_value('架空の未送信返信')
+ assert a.touched==[f.uid(81)]
  p.locator('#logout20').click();expect(n).to_have_count(0);assert not a.sent
- p.close();print('PASS long text only, no duplicated visible body, explicit read, reply draft, logout',role,flush=True)
+ p.close();print('PASS long text only, no duplicated visible body, read receipt, reply draft, logout',role,flush=True)
 if __name__=='__main__':
  with sync_playwright() as w:
   engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
