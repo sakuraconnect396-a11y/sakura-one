@@ -124,6 +124,61 @@ def verify_permissions(db, users):
     print('PASS restored role separation, consent, revoked session and rollback')
 
 
+# Optional v12.2.12 Linux static binary, isolated namespace only.
+def verify_rest(db,d,key,users):
+    from urllib.error import HTTPError
+    binary=Path(os.environ['TEST_POSTGREST'])
+    assert sha256(binary.read_bytes()).hexdigest()=='16dbc82fd830db6a28a03231ec99fcd28139fd4558bebe402586d9534376cec1'
+    db.execute('create role fixture_gateway login noinherit;grant anon,authenticated to fixture_gateway')
+    env=dict(PGRST_DB_URI=f'postgres://fixture_gateway@localhost/postgres?host={d}&sslmode=disable',
+             PGRST_DB_SCHEMAS='public',PGRST_DB_ANON_ROLE='anon',PGRST_JWT_SECRET=key,
+             PGRST_SERVER_HOST='127.0.0.1',PGRST_SERVER_PORT='3000')
+    url='http://127.0.0.1:3000/'
+    team='81000000-0000-4000-8000-000000000402'
+    def call(n,path,body=None,expected=200):
+        headers={'Content-Type':'application/json'}
+        if n:
+            headers['Authorization']='Bearer '+users[n]['access']
+        req=urllib.request.Request(url+path,headers=headers,data=json.dumps(body).encode() if body else None)
+        try:
+            res=urllib.request.urlopen(req,timeout=5)
+        except HTTPError as exc:
+            res=exc
+        with res:
+            rows=json.load(res)
+            assert res.status==expected,(n,path,res.status,rows.get('code') if isinstance(rows,dict) else None)
+            if expected!=200:
+                assert rows['code']=='42501'
+            return rows
+    with Popen([binary],env=env,cwd=d,stdout=DEVNULL,stderr=DEVNULL) as proc:
+        try:
+            for _ in range(100):
+                if proc.poll() is not None:
+                    raise RuntimeError('PostgREST unavailable')
+                try:
+                    with urllib.request.urlopen(url,timeout=2):
+                        break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise RuntimeError('REST readiness timeout')
+            for n,count in [(101,15),(301,8),(302,15)]:
+                rows=call(n,'rpc/external_location_roster_315',dict(p_team=team))
+                assert len({x['athlete_id'] for x in rows})==count
+            rpc='rpc/external_location_progress_315'
+            payload=dict(p_team=team,p_athlete='81000000-0000-4000-8000-000000000501')
+            assert {x['kind'] for x in call(301,rpc,payload)}=={'diary','record'}
+            for n in [None,102,1101,1201,1199,1299]:
+                call(n,rpc,payload,403 if n else 401)
+            for n,count in [(101,15),(301,0),(1101,1),(1201,1),(1199,0),(1299,0)]:
+                assert len(call(n,'training_logs?select=id&team_id=eq.'+team))==count
+            db.execute('delete from auth.sessions where id=%s',(users[301]['session'],))
+            call(301,rpc,payload,403)
+            print('PASS restored GoTrue via PostgREST: roster, progress, diary RLS, session revocation')
+        finally:
+            proc.terminate()
+
+
 def main():
     key = secrets.token_hex(32)
     people = [101,102,301,302,1199,1299,*range(1101,1116),*[x for x in range(1201,1216) if x!=1209]]
@@ -160,7 +215,11 @@ def main():
                 sid, = db.execute('select id from auth.sessions where user_id=%s order by created_at desc limit 1',
                                   (users[n]['id'],)).fetchone()
                 users[n]['session'] = str(sid)
+                if os.environ.get('TEST_POSTGREST'):
+                    users[n]['access'] = result['access_token']
         verify_permissions(db,users)
+        if os.environ.get('TEST_POSTGREST'):
+            verify_rest(db,d,key,users)
         print('PASS restored GoTrue re-login and identical UUIDs:',len(users))
 
 

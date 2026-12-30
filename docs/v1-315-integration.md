@@ -16,14 +16,15 @@
 ```sh
 python3 -B scripts/stage_external_315.py "$STATIC" "$DIST"
 npm run test:external-teams --prefix tests/reflection-052
-bash tests/external_team_restore_315.sh "$GOTRUE_BINARY" "$PG_NODE_MODULE"
+bash tests/external_team_restore_315.sh "$GOTRUE_BINARY" "$PG_NODE_MODULE" "$POSTGREST_BINARY"
 python3 -B scripts/check_beta_auth_release_v1.py "$DIST" --chromium "$SAKURA_TEST_CHROMIUM"
 ```
 
-Linuxの名前空間、PG17、psycopg 3、GoTrue v2.177.0、Node 22とpg 8.16.3のモジュールディレクトリを使用。画面試験は[314の手順](v1-314-local-regression.md)の配信先を統合候補に置換。外部チーム用の各ブラウザ試験も両エンジンで実施。別提案のbeta264_ranking_default_choiceは対象外。
+Linuxの名前空間、PG17、psycopg 3、GoTrue v2.177.0、Node 22とpg 8.16.3のモジュールディレクトリを使用。第3引数はPostgREST v12.2.12 Linux x86-64 static。省略時はREST試験をスキップ。画面試験は[314の手順](v1-314-local-regression.md)の配信先を統合候補に置換。外部チーム用の各ブラウザ試験も両エンジンで実施。別提案のbeta264_ranking_default_choiceは対象外。
 
 - 選手15、コーチ3（管理者含む）、保護者14と別団体等の対照3。別クラスタへ復元し117表の行内容を照合。35人の再ログインでUUIDと本人識別情報の件数を確認。復元後に保護者同意、失効、アクセス範囲、ロールバックを再検査。
-- GoTrueは自動メール確認。DB権限試験は実セッションIDを使って認証ロールを設定。画面は架空のAPI応答を使う。実際のPostgREST経由の一貫試験、既存端末のセッション継続、実メール配送までは保証しない。
+- GoTrueは自動メール確認。DB権限試験は実セッションIDを使って認証ロールを設定。画面は架空のAPI応答を使う。復元後のGoTrueトークンからPostgREST経由で名簿、日誌、記録、失効時の拒否を確認。画面から実APIまでの通し操作、既存端末のセッション継続、実メール配送までは保証しない。
+- 別の隔離試験ではGoTrueとメモリ内SMTP受信を使用。6桁・8桁で登録確認、復旧コード、別メール・再利用拒否、パスワード変更、PKCEリンクに合格。専用CIと許可済み試験メールへの実配送は別途必要。
 - PG17で同時招待、承認、取消、権限失効、二重登録、古い編集の拒否を確認。端末・配信・本番スキーマの判定とは分ける。
 
 ## 公開前の順序と停止条件
