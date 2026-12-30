@@ -58,40 +58,58 @@ end $body$;
 revoke all on function sakura_external_provision_315.assign_location_coach(uuid,uuid,uuid,uuid,uuid[])
  from public,anon,authenticated,service_role;
 
--- Narrow, read-only roster projection. This is only an isolated API candidate;
--- no general team membership, financial data, diary, or existing coach RPC grant.
--- A multi-site athlete appears with only permitted location identifiers.
-create function public.external_location_roster_315(p_team uuid)
-returns table(athlete_id uuid, athlete_name text, grade text, event text, status text, location_id uuid, location_name text)
-language plpgsql stable security definer set search_path=''
+-- Every scoped API checks the authenticated live session as well as the grant.
+-- Private schema remains inaccessible to browser roles.
+create function sakura_external_provision_315.read_scope(p_team uuid)
+returns table(is_manager boolean, sites uuid[])
+language plpgsql stable security invoker set search_path=''
 as $body$
-declare v_user uuid := auth.uid(); v_manager boolean;
+declare v_user uuid := auth.uid(); v_manager boolean; v_sites uuid[];
 begin
- if v_user is null or p_team is null or not exists(select from auth.users u where u.id=v_user
+ if v_user is null or p_team is null or not exists(select from auth.users u
+ join auth.sessions sess on sess.user_id=u.id
+ where u.id=v_user and sess.id::text=auth.jwt()->>'session_id'
+ and coalesce(auth.jwt()->>'is_anonymous','false')='false'
+ and (sess.not_after is null or sess.not_after>pg_catalog.statement_timestamp())
  and u.email is not null and u.email_confirmed_at is not null and not u.is_anonymous and u.deleted_at is null
  and (u.banned_until is null or u.banned_until<=pg_catalog.statement_timestamp())) then
   raise exception 'Access unavailable' using errcode='42501'; end if;
  select exists(select from sakura_external_provision_315.receipts r join public.team_members m
  on m.team_id=r.team_id and m.user_id=r.manager_id and m.role='coach'
  where r.team_id=p_team and r.manager_id=v_user) into v_manager;
- if not v_manager then
-  if exists(select from public.team_members m where m.team_id=p_team and m.user_id=v_user)
-  or exists(select from public.staff_permissions_040 s where s.team_id=p_team and s.user_id=v_user)
-  or not exists(select from sakura_external_provision_315.coach_receipts r
-   join sakura_external_provision_315.receipts initial on initial.team_id=r.team_id and initial.manager_id=r.manager_id
-   join public.team_members manager on manager.team_id=r.team_id and manager.user_id=r.manager_id and manager.role='coach'
-   join auth.users u on u.id=r.manager_id
-   where r.team_id=p_team and r.coach_id=v_user and r.access_kind='location_coach' and r.revoked_at is null
-   and u.email_confirmed_at is not null and u.email is not null and not u.is_anonymous and u.deleted_at is null
-   and (u.banned_until is null or u.banned_until<=pg_catalog.statement_timestamp())) then
-   raise exception 'Access unavailable' using errcode='42501'; end if;
- end if;
+ if v_manager then return query select true,array[]::uuid[]; return; end if;
+ if exists(select from public.team_members m where m.team_id=p_team and m.user_id=v_user)
+ or exists(select from public.staff_permissions_040 s where s.team_id=p_team and s.user_id=v_user)
+ or not exists(select from sakura_external_provision_315.coach_receipts r
+  join sakura_external_provision_315.receipts initial on initial.team_id=r.team_id and initial.manager_id=r.manager_id
+  join public.team_members manager on manager.team_id=r.team_id and manager.user_id=r.manager_id and manager.role='coach'
+  join auth.users u on u.id=r.manager_id
+  where r.team_id=p_team and r.coach_id=v_user and r.access_kind='location_coach' and r.revoked_at is null
+  and u.email_confirmed_at is not null and u.email is not null and not u.is_anonymous and u.deleted_at is null
+  and (u.banned_until is null or u.banned_until<=pg_catalog.statement_timestamp())) then
+  raise exception 'Access unavailable' using errcode='42501'; end if;
+ select coalesce(array_agg(l.id order by l.id),array[]::uuid[]) into v_sites
+ from sakura_external_provision_315.coach_receipts r
+ join sakura_external_provision_315.coach_location_scope s on s.request_id=r.request_id
+ join public.team_locations l on l.team_id=r.team_id and l.id=s.location_id and l.is_active
+ where r.team_id=p_team and r.coach_id=v_user and r.access_kind='location_coach' and r.revoked_at is null;
+ return query select false,v_sites;
+end $body$;
+revoke all on function sakura_external_provision_315.read_scope(uuid) from public,anon,authenticated,service_role;
+
+-- Narrow roster projection; never grant broad team membership.
+create function public.external_location_roster_315(p_team uuid)
+returns table(athlete_id uuid, athlete_name text, grade text, event text, status text, location_id uuid, location_name text)
+language plpgsql stable security definer set search_path=''
+as $body$
+declare v_manager boolean; v_sites uuid[];
+begin
+ select sc.is_manager,sc.sites into strict v_manager,v_sites
+ from sakura_external_provision_315.read_scope(p_team) sc;
  return query select a.id,a.name,a.grade,a.event,a.status,l.id,l.name
  from public.athletes a left join public.athlete_locations al on al.team_id=a.team_id and al.athlete_id=a.id
  left join public.team_locations l on l.team_id=a.team_id and l.id=al.location_id
- where a.team_id=p_team and (v_manager or (l.is_active and exists(
-  select from sakura_external_provision_315.coach_receipts r join sakura_external_provision_315.coach_location_scope s on s.request_id=r.request_id
-  where r.team_id=p_team and r.coach_id=v_user and r.access_kind='location_coach' and r.revoked_at is null and s.location_id=l.id)))
+ where a.team_id=p_team and (v_manager or (l.is_active and l.id=any(v_sites)))
  order by a.id,l.id;
 end $body$;
 revoke all on function public.external_location_roster_315(uuid) from public,anon,authenticated,service_role;

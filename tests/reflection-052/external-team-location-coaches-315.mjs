@@ -12,7 +12,7 @@ const grant=(request,team,manager,coach,sites)=>`select ${ns}.assign_location_co
 const roster=t=>`select athlete_name,location_id from public.external_location_roster_315(${lit(t)})`;
 async function actor(role,id,sql,expected){
  try{await db.transaction(async tx=>{
-  await tx.exec(`set local role ${role}; set local request.jwt.claim.sub='${id?uid(id):''}'`);
+  await tx.exec(`set local role ${role}; set local request.jwt.claim.sub='${id?uid(id):''}'; set local request.jwt.claims='${JSON.stringify({session_id:id?uid(id):null,is_anonymous:false})}'`);
   if(expected==='42501'){await assert.rejects(tx.query(sql),e=>e.code==='42501');return;}
   assert.deepEqual((await tx.query(sql)).rows,expected,sql);
  });}catch(e){if(expected==='42501'&&e.code==='25P02')return;throw e;}
@@ -72,6 +72,9 @@ await actor('authenticated',301,roster(402),'42501');
 await db.exec(`update team_locations set is_active=true where id=${lit(410)}`);
 await reject(grant(601,402,101,301,[410,411]),'PT409');
 await actor('authenticated',312,roster(402),all.filter(x=>x.location_id===uid(410)));
+await db.exec(`delete from auth.sessions where user_id=${lit(312)}`);
+await actor('authenticated',312,roster(402),'42501');
+await db.exec(`insert into auth.sessions(id,user_id) values(${lit(312)},${lit(312)})`);
 await db.exec(`delete from team_members where team_id=${lit(402)} and user_id=${lit(101)}`);
 await actor('authenticated',101,roster(402),'42501');
 await actor('authenticated',312,roster(402),'42501');

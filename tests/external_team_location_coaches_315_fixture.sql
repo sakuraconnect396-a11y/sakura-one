@@ -9,3 +9,7 @@ DO $$DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['team_locations','athletes',
 END LOOP; END$$;
 insert into auth.users(id,email,email_confirmed_at) select
  ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'scoped-'||n::text||'@example.invalid',now() from generate_series(301,315) n;
+-- Actual-shape session identifiers; no real tokens, email or account.
+create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users,not_after timestamptz);
+create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb)$$;
+insert into auth.sessions(id,user_id) select id,id from auth.users;
