@@ -17,6 +17,8 @@ jobs:
           node-version: '22'
       - name: Shipped assets, icons and service worker cache version
         run: python3 tests/check_pwa_assets.py
+      - name: Beta314 staging dependency regression (local fixtures only)
+        run: python3 -B tests/stage_modules_314.py
       - name: Ver.1.1 GPS and Garmin integration stays out of Ver.1.0
         run: |
           hits=$(grep -ril --exclude-dir=node_modules --exclude-dir=__pycache__ \
