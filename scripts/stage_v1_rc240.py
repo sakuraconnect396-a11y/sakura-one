@@ -25,6 +25,15 @@ def check_local_modules(directory):
                 raise ValueError(f'Missing or unsafe module: {file.name} -> {name}')
 
 
+def check_runtime_assets(directory):
+    """Verify the exact beta314 runtime graph without contacting the site."""
+    subprocess.run(
+        [sys.executable, str(HERE/'check_beta_public_assets_v1.py'),
+         str(directory), '314', '--list'],
+        check=True, stdout=subprocess.DEVNULL,
+    )
+
+
 def stage(source, destination, *, version=240):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError('Choose a new candidate directory')
@@ -84,6 +93,10 @@ def stage(source, destination, *, version=240):
                 raise ValueError('Expected only the disabled v2 coach memo')
         if version == 314:
             check_local_modules(work)
+            # The module scan alone misses HTML script src URLs with query
+            # strings, manifest/icon dependencies and the offline shell.
+            # Run the existing complete dependency graph in local-only mode.
+            check_runtime_assets(work)
         os.rename(work, destination)
 
 
