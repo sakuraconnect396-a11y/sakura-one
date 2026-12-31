@@ -4,14 +4,28 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
 
 
-TOOLS = ("gpg", "gpgconf", "pg_config", "pg_restore", "psql", "swapon", "findmnt")
+TOOLS = ("gpg", "gpgconf", "swapon", "findmnt")
 INITDB = "initdb"
 PG_CTL = "pg_ctl"
+PG_BIN = None
+EXPECTED_EXTENSIONS = {
+    "pg_cron": "1.6.4",
+    "pg_stat_statements": "1.11",
+    "pgcrypto": "1.3",
+    "plpgsql": "1.0",
+    "supabase_vault": "0.3.2",
+    "uuid-ossp": "1.1",
+}
+REQUIRED_PRELOAD = (
+    "pg_stat_statements", "pgaudit", "plpgsql", "plpgsql_check", "pg_cron", "pg_net",
+    "pgsodium", "auto_explain", "pg_tle", "plan_filter", "supabase_vault",
+)
 
 
 def run(args, **kwargs):
@@ -21,6 +35,60 @@ def run(args, **kwargs):
 
 def child_env():
     return {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+
+
+def discover_supabase_pg17():
+    root = Path.home() / ".supabase/cache/stack/slim-services/postgres/17.12.0.012-r0/linux-amd64"
+    candidates = sorted(root.glob("*/bin/pg_config"))
+    expected = ", ".join(f"{name}={version}" for name, version in EXPECTED_EXTENSIONS.items())
+    for config in candidates:
+        bindir = config.parent
+        try:
+            version = subprocess.check_output([str(config), "--version"], text=True).strip()
+            sharedir = Path(subprocess.check_output([str(config), "--sharedir"], text=True).strip())
+            pkglibdir = Path(subprocess.check_output([str(config), "--pkglibdir"], text=True).strip())
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        if "PostgreSQL 17.12" not in version:
+            continue
+        valid = True
+        for name, required_version in EXPECTED_EXTENSIONS.items():
+            control = sharedir / "extension" / f"{name}.control"
+            library = pkglibdir / f"{name}.so"
+            if not control.is_file():
+                valid = False
+                break
+            match = re.search(r"(?m)^\s*default_version\s*=\s*'([^']+)'", control.read_text())
+            if not match or match.group(1) != required_version:
+                valid = False
+                break
+            module = re.search(r"(?m)^\s*module_pathname\s*=\s*'\$libdir/([^']+)'", control.read_text())
+            if module and not (pkglibdir / f"{module.group(1)}.so").is_file():
+                valid = False
+                break
+        if valid and all((pkglibdir / f"{name}.so").is_file() for name in REQUIRED_PRELOAD):
+            return bindir
+    raise RuntimeError("Matching Supabase PostgreSQL 17.12 extension runtime is missing or incomplete; "
+                       f"required extensions: {expected}; restore refused")
+
+
+def validate_runtime_dependencies(bindir):
+    config = bindir / "pg_config"
+    sharedir = Path(subprocess.check_output([str(config), "--sharedir"], text=True).strip())
+    pkglibdir = Path(subprocess.check_output([str(config), "--pkglibdir"], text=True).strip())
+    missing = [name for name in REQUIRED_PRELOAD if not (pkglibdir / f"{name}.so").is_file()]
+    if missing:
+        raise RuntimeError("Supabase preload dependency bundle is incomplete; restore refused")
+    dependencies = {}
+    for name, version in EXPECTED_EXTENSIONS.items():
+        control = (sharedir / "extension" / f"{name}.control").read_text(encoding="utf-8")
+        requires = re.search(r"(?m)^\s*requires\s*=\s*'([^']*)'", control)
+        dependencies[name] = [item.strip() for item in requires.group(1).split(",") if item.strip()] if requires else []
+        if dependencies[name]:
+            unavailable = [item for item in dependencies[name] if item not in EXPECTED_EXTENSIONS]
+            if unavailable:
+                raise RuntimeError("Supabase extension dependency is not part of the verified bundle; restore refused")
+    return dependencies
 
 
 def secret_fd(secret):
@@ -226,13 +294,22 @@ def restore(archive, roles, passfd):
     port = 55439
     pg_started = False
     try:
+        synthetic_key = secrets.token_hex(32)
+        getkey = root / "synthetic-getkey"
+        getkey.write_text(f"#!/bin/sh\nprintf '%s\\n' '{synthetic_key}'\n", encoding="ascii")
+        os.chmod(getkey, 0o700)
+        synthetic_key = None
         run([INITDB, "-D", str(data), "-U", "supabase_admin", "--no-locale", "--encoding=UTF8",
              "--auth-local=trust", "--auth-host=reject"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        run([PG_CTL, "-D", str(data), "-o", f"-h '' -p {port} -k {sock}", "-l", os.devnull, "-w", "start"],
+        preload = ", ".join(REQUIRED_PRELOAD)
+        run([PG_CTL, "-D", str(data), "-o",
+             f"-h '' -p {port} -k {sock} -c shared_preload_libraries='{preload}' "
+             f"-c cron.database_name=postgres -c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}",
+             "-l", os.devnull, "-w", "start"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pg_started = True
         is_superuser = subprocess.check_output(
-            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
+            [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
              "select coalesce((select rolsuper::text from pg_roles where rolname=current_user),'false')"],
             text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
@@ -240,27 +317,30 @@ def restore(archive, roles, passfd):
             raise RuntimeError("Isolated restore session is not a PostgreSQL superuser; refusing role restore")
         restore_stream(
             roles, passfd,
-            ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
+            [str(PG_BIN / "psql"), "-Xq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-e"],
             "role archive", bootstrap_role="supabase_admin")
         restore_stream(archive, passfd,
-                       ["pg_restore", "--exit-on-error", "-h", str(sock),
+                       [str(PG_BIN / "pg_restore"), "--exit-on-error", "-h", str(sock),
                         "-p", str(port), "-U", "supabase_admin", "-d", "postgres"], "database archive")
+        expected_extension_rows = ",".join(
+            f"('{name}','{version}')" for name, version in EXPECTED_EXTENSIONS.items())
         result = subprocess.check_output(
-            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
+            [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
              "select (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace "
              "where c.relkind='r' and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%'),"
              " (select count(*) from pg_roles), "
              " (select count(*) from auth.users), (select count(*) from storage.objects),"
+             f" (select count(*) from pg_extension where (extname,extversion) in (values {expected_extension_rows})),"
              " pg_database_size('postgres')"],
             text=True, stderr=subprocess.DEVNULL, env=child_env())
         values = result.strip().split("|")
-        if len(values) != 5 or not all(v.isdigit() for v in values):
+        if len(values) != 6 or not all(v.isdigit() for v in values) or values[4] != str(len(EXPECTED_EXTENSIONS)):
             raise RuntimeError("Post-restore aggregate verification returned an unexpected result")
         print("Isolated PostgreSQL 17 restore: PASS")
         print(f"table_count={values[0]} role_count={values[1]} auth_user_count={values[2]} "
-              f"storage_object_count={values[3]} database_bytes={values[4]}")
+              f"storage_object_count={values[3]} extension_count={values[4]} database_bytes={values[5]}")
     finally:
         if pg_started:
             subprocess.run([PG_CTL, "-D", str(data), "-m", "immediate", "-w", "stop"],
@@ -278,13 +358,16 @@ def main():
     for tool in TOOLS:
         if shutil.which(tool) is None:
             parser.error(f"Required local tool is missing: {tool}")
-    bindir = Path(subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
+    bindir = discover_supabase_pg17()
+    validate_runtime_dependencies(bindir)
+    global PG_BIN
+    PG_BIN = bindir
     for tool in ("initdb", "pg_ctl"):
         if not (bindir / tool).is_file():
             parser.error(f"PostgreSQL 17 server tool is missing: {tool}")
-    if "17." not in subprocess.check_output(["pg_restore", "--version"], text=True) or \
+    if "17.12" not in subprocess.check_output([str(bindir / "pg_restore"), "--version"], text=True) or \
             "17." not in subprocess.check_output([str(bindir / "postgres"), "--version"], text=True):
-        parser.error("PostgreSQL 17 pg_restore is required")
+        parser.error("Matching Supabase PostgreSQL 17.12 pg_restore is required")
     global INITDB, PG_CTL
     INITDB, PG_CTL = str(bindir / "initdb"), str(bindir / "pg_ctl")
     archive = args.archive.resolve(strict=True)
