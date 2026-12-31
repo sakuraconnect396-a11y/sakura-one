@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
+const isolated = new WeakSet();
+export const isNativeFixture = db => isolated.has(db);
 export async function nativeFixture(){
  const {socket,marker,users}=JSON.parse(readFileSync(0,'utf8'));
  assert.match(socket,/^\/tmp\/so315-[a-zA-Z0-9_]+$/);
@@ -15,5 +17,6 @@ export async function nativeFixture(){
   await query('begin');
   try{await fn(db);await query('commit');}catch(e){await query('rollback');throw e;}
  }};
+ isolated.add(db);
  return {db,users};
 }

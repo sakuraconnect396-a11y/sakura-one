@@ -42,6 +42,9 @@ try{
    statements[hits[0]]=statements[hits[0]].replace(definition,'');
   }
  }
+ for(const s of statements.splice(0,3))await db.exec(s);
+ const {rehearseLegacySource}=await import('./legacy-source-315.mjs');
+ const verifyLegacy=await rehearseLegacySource(db,read);
  for(const s of statements)await db.exec(s);
  // The archived platform intentionally omits Auth account metadata. Supply
  // only the verified live column shapes to the fictional provider fixture.
@@ -284,4 +287,5 @@ try{
  await actor(301,progress(509),'42501');
  await actor(301,ids('monthly_fees'),[]);
  console.log('PASS second club, fresh reappointment and stale invitation, revision, feedback, menu and event rejection');
+ await verifyLegacy();
 }finally{await db.close();}
