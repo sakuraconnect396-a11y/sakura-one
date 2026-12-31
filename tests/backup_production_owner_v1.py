@@ -13,6 +13,29 @@ import backup_beta_owner_v1 as owner
 
 
 class EncryptedStream(unittest.TestCase):
+    def test_repeated_gpg_archives_rewind_passphrase_fd(self):
+        with tempfile.TemporaryDirectory() as tmp, \\
+             tempfile.TemporaryDirectory(prefix="sakura-gpg-repeat-", dir="/dev/shm") as home_name:
+            root = Path(tmp)
+            home = Path(home_name)
+            os.chmod(home, 0o700)
+            fd = backup.secret_fd("synthetic only passphrase 2026")
+            source = [sys.executable, "-c", "import sys;sys.stdout.buffer.write(b'fictional role SQL')"]
+            try:
+                first = root / "first.gpg"
+                backup.encrypted_stream(source, {"PATH": os.environ["PATH"]}, first, fd, home)
+                backup.verify_roles_archive(first, fd, home)
+                self.assertGreater(os.lseek(fd, 0, os.SEEK_CUR), 0)
+
+                second = root / "second.gpg"
+                backup.encrypted_stream(source, {"PATH": os.environ["PATH"]}, second, fd, home)
+                backup.verify_roles_archive(second, fd, home)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["first.gpg", "second.gpg"])
+            finally:
+                subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                os.close(fd)
+
     def test_restore_list_early_close_still_drains_plaintext(self):
         class EarlyClose:
             def __init__(self):
