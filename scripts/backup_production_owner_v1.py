@@ -155,6 +155,7 @@ def main():
         parser.error(str(error))
     env["PATH"] = os.environ["PATH"]
     env["PGOPTIONS"] = "-c default_transaction_read_only=on"
+    print(f"Target: {env['PGHOST']}:{env['PGPORT']} as {env['PGUSER']} (TLS verify-full, read-only)", flush=True)
     passphrase = prompt_archive_passphrase()
     fd = secret_fd(passphrase)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
