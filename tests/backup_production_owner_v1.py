@@ -8,9 +8,21 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import backup_production_owner_v1 as backup
+import backup_beta_owner_v1 as owner
 
 
 class EncryptedStream(unittest.TestCase):
+    def test_session_pooler_connection_is_ipv4_tls_and_read_only_ready(self):
+        env = backup.production_session_connection(
+            "aws-0-ap-northeast-1.pooler.supabase.com", "/private/ca.crt")
+        self.assertEqual(env["PGPORT"], "5432")
+        self.assertEqual(env["PGUSER"], "postgres." + owner.PROJECTS["production"])
+        self.assertEqual(env["PGSSLMODE"], "verify-full")
+        self.assertEqual(env["PGSSLROOTCERT"], "/private/ca.crt")
+        with self.assertRaises(ValueError):
+            backup.production_session_connection(
+                "db." + owner.PROJECTS["production"] + ".supabase.co", "/private/ca.crt")
+
     def test_encrypt_decrypt_and_verify_fixture_stream(self):
         with tempfile.TemporaryDirectory() as tmp, \
              tempfile.TemporaryDirectory(prefix="sakura-gpg-test-", dir="/dev/shm") as home_name:

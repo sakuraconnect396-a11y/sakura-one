@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import warnings
+import re
 from datetime import datetime, timezone
 
 import backup_beta_owner_v1 as owner
@@ -117,11 +118,21 @@ def checksum(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def production_session_connection(host, cert):
+    env = owner.connection(host, cert, "production")
+    expected_user = "postgres." + owner.PROJECTS["production"]
+    if env["PGUSER"] != expected_user or env["PGPORT"] != "5432" or not re.fullmatch(
+            r"aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com", host):
+        raise ValueError("Production backup requires the exact shared Session Pooler host on port 5432")
+    return env
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="owner-only directory outside Git")
     parser.add_argument("--ca", type=Path, required=True, help="Supabase root CA certificate")
-    parser.add_argument("--host", help="Optional exact Session pooler hostname from Connect")
+    parser.add_argument("--host", required=True,
+                        help="Exact shared Session Pooler hostname from the project's Connect dialog; port 5432")
     args = parser.parse_args()
     os.umask(0o077)
     root = args.output.resolve(strict=True)
@@ -138,7 +149,10 @@ def main():
         version = subprocess.check_output([tool, "--version"], text=True)
         if tool.startswith("pg_") and "PostgreSQL) 17." not in version:
             parser.error("PostgreSQL 17 client tools required")
-    env = owner.connection(args.host or f"db.{owner.PROJECTS['production']}.supabase.co", str(ca), "production")
+    try:
+        env = production_session_connection(args.host, str(ca))
+    except ValueError as error:
+        parser.error(str(error))
     env["PATH"] = os.environ["PATH"]
     env["PGOPTIONS"] = "-c default_transaction_read_only=on"
     passphrase = prompt_archive_passphrase()
