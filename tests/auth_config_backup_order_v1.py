@@ -3,6 +3,8 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from email.message import Message
+from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -67,6 +69,19 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
 
         events = self.run_main(" sbp_fcsynthetic-only ", authorized)
         self.assertEqual(events, ["token_prompt", "GET", "passphrase_prompt"])
+
+    def test_http_error_diagnostic_keeps_only_safe_metadata(self):
+        headers = Message()
+        headers["X-Request-ID"] = "fixture-req-123"
+        body = (b'{"code":"invalid_token","missing_permissions":["auth_config_read"],'
+                b'"message":"PRIVATE synthetic body"}')
+        error = HTTPError(MODULE.API_URL, 401, "synthetic", headers, BytesIO(body))
+        diagnostic = MODULE.safe_http_diagnostic(error)
+        self.assertIn("request_id=fixture-req-123", diagnostic)
+        self.assertIn("api_code=invalid_token", diagnostic)
+        self.assertIn("missing_permissions=auth_config_read", diagnostic)
+        self.assertNotIn("PRIVATE", diagnostic)
+        self.assertNotIn("synthetic body", diagnostic)
 
     def test_target_project_and_endpoint_are_fixed(self):
         self.assertEqual(MODULE.PROJECT_REF, "svpuclllwqcyqyvfsrse")
