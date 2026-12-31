@@ -21,6 +21,8 @@ jobs:
         run: python3 -B tests/stage_modules_314.py
       - name: Auth config scoped token and prompt order (synthetic only)
         run: python3 -B tests/auth_config_backup_order_v1.py
+      - name: Backup TLS and encrypted streams (synthetic only)
+        run: python3 -B tests/backup_production_owner_v1.py
       - name: Device Push deferred; in-app unread and Auth email retained
         run: python3 -B tests/push_deferred_v1.py
       - name: Ver.1.1 GPS and Garmin integration stays out of Ver.1.0

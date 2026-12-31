@@ -14,7 +14,7 @@ import backup_beta_owner_v1 as owner
 
 class EncryptedStream(unittest.TestCase):
     def test_repeated_gpg_archives_rewind_passphrase_fd(self):
-        with tempfile.TemporaryDirectory() as tmp, \\
+        with tempfile.TemporaryDirectory() as tmp, \
              tempfile.TemporaryDirectory(prefix="sakura-gpg-repeat-", dir="/dev/shm") as home_name:
             root = Path(tmp)
             home = Path(home_name)
@@ -58,11 +58,11 @@ class EncryptedStream(unittest.TestCase):
         self.assertTrue(consumer.closed)
 
     def test_source_preflight_requires_backend_tls(self):
-        backup.validate_source_state("17|on|postgres|t\\n")
+        backup.validate_source_state("17|on|postgres|t\n")
         with self.assertRaisesRegex(RuntimeError, "backend_tls='f'"):
-            backup.validate_source_state("17|on|postgres|f\\n")
+            backup.validate_source_state("17|on|postgres|f\n")
         with self.assertRaisesRegex(RuntimeError, "read_only='off'"):
-            backup.validate_source_state("17|off|postgres|t\\n")
+            backup.validate_source_state("17|off|postgres|t\n")
 
     def test_session_pooler_connection_is_ipv4_tls_and_read_only_ready(self):
         env = backup.production_session_connection(
