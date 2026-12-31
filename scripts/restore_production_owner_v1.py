@@ -26,6 +26,7 @@ REQUIRED_PRELOAD = (
     "pg_stat_statements", "pgaudit", "plpgsql", "plpgsql_check", "pg_cron", "pg_net",
     "pgsodium", "auto_explain", "pg_tle", "plan_filter", "supabase_vault",
 )
+REQUIRED_SESSION_PRELOAD = ("supautils",)
 
 
 def run(args, **kwargs):
@@ -79,6 +80,8 @@ def validate_runtime_dependencies(bindir):
     missing = [name for name in REQUIRED_PRELOAD if not (pkglibdir / f"{name}.so").is_file()]
     if missing:
         raise RuntimeError("Supabase preload dependency bundle is incomplete; restore refused")
+    if any(not (pkglibdir / f"{name}.so").is_file() for name in REQUIRED_SESSION_PRELOAD):
+        raise RuntimeError("Supabase session preload dependency bundle is incomplete; restore refused")
     dependencies = {}
     for name, version in EXPECTED_EXTENSIONS.items():
         control = (sharedir / "extension" / f"{name}.control").read_text(encoding="utf-8")
@@ -89,6 +92,15 @@ def validate_runtime_dependencies(bindir):
             if unavailable:
                 raise RuntimeError("Supabase extension dependency is not part of the verified bundle; restore refused")
     return dependencies
+
+
+def configure_supautils(data, bindir):
+    config_source = bindir.parent / "share/supabase-cli/config/supautils.conf"
+    if not config_source.is_file():
+        raise RuntimeError("Matching Supabase supautils configuration is missing; restore refused")
+    shutil.copyfile(config_source, data / "supautils.conf")
+    with (data / "postgresql.conf").open("a", encoding="utf-8") as config:
+        config.write("\ninclude = 'supautils.conf'\n")
 
 
 def secret_fd(secret):
@@ -284,6 +296,73 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, env=child_env())
 
 
+def decrypt_archive_to_tmpfs(archive, passfd, destination):
+    """Decrypt only into owner-only tmpfs; caller must remove the destination."""
+    os.lseek(passfd, 0, os.SEEK_SET)
+    with tempfile.TemporaryDirectory(prefix="sakura-prod-toc-", dir="/dev/shm") as gh:
+        os.chmod(gh, 0o700)
+        gpg_error_file = tempfile.TemporaryFile(mode="w+b", dir=gh)
+        with destination.open("wb") as out:
+            gpg_status = subprocess.run(
+                ["gpg", "--no-options", "--homedir", gh, "--batch", "--no-tty", "--pinentry-mode",
+                 "loopback", "--passphrase-fd", str(passfd), "--decrypt", str(archive)],
+                stdout=out, stderr=gpg_error_file, pass_fds=(passfd,), env=child_env(), check=False).returncode
+        os.chmod(destination, 0o600)
+        if gpg_status != 0:
+            gpg_error_file.seek(0)
+            destination.unlink(missing_ok=True)
+            raise RuntimeError("Encrypted archive decryption/integrity failed: GPG " +
+                               safe_gpg_failure_kind(gpg_error_file.read()))
+
+
+def restore_database_archive(archive, passfd, sock, port):
+    """Restore every TOC item, routing event triggers to their source owners."""
+    root = Path(tempfile.mkdtemp(prefix="sakura-restore-toc-", dir="/dev/shm"))
+    os.chmod(root, 0o700)
+    try:
+        plain_archive = root / "database.dump"
+        decrypt_archive_to_tmpfs(archive, passfd, plain_archive)
+        toc_result = subprocess.run([str(PG_BIN / "pg_restore"), "--list", str(plain_archive)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    env=child_env(), check=False)
+        if toc_result.returncode != 0:
+            detail = safe_pg_error(toc_result.stderr)
+            raise RuntimeError("Decrypted archive TOC verification failed: " +
+                               (detail or "pg_restore list failed"))
+        lines = toc_result.stdout.decode("utf-8", "strict").splitlines()
+        trigger_owners = {}
+        for line in lines:
+            if line.lstrip().startswith(";") or " EVENT TRIGGER - " not in line:
+                continue
+            owner = line.rsplit(None, 1)[-1]
+            if owner not in {"postgres", "supabase_admin"}:
+                raise RuntimeError("Archive contains an event trigger with an unverified owner; restore refused")
+            trigger_owners.setdefault(owner, []).append(line)
+        if not trigger_owners:
+            raise RuntimeError("Archive contains no event trigger TOC entries; source/restore parity is unverified")
+        common = [line for line in lines if not (not line.lstrip().startswith(";") and
+                                                   " EVENT TRIGGER - " in line)]
+        plans = [("supabase_admin", common, "database archive objects")]
+        for owner, owner_lines in trigger_owners.items():
+            plans.append((owner, [line for line in lines if line in owner_lines],
+                          f"event trigger archive objects owned by {owner}"))
+        for index, (owner, selected, label) in enumerate(plans):
+            list_file = root / f"restore-{index}.list"
+            list_file.write_text("\n".join(selected) + "\n", encoding="utf-8")
+            os.chmod(list_file, 0o600)
+            command = [str(PG_BIN / "pg_restore"), "--exit-on-error", "--use-list", str(list_file),
+                       "-h", str(sock), "-p", str(port), "-U", owner, "-d", "postgres", str(plain_archive)]
+            result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                    env=child_env(), check=False)
+            if result.returncode != 0:
+                detail = safe_pg_error(result.stderr)
+                command_text = safe_restore_command_kind(result.stderr)
+                raise RuntimeError(f"{label} PostgreSQL import failed: consumer exit={result.returncode}"
+                                   f"{(' PostgreSQL detail=' + detail) if detail else ''}{command_text}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_vault_secret=None):
     prefix = tempfile.mkdtemp(prefix="sakura-prod-restore-", dir="/dev/shm")
     root = Path(prefix)
@@ -303,9 +382,11 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
         synthetic_key = None
         run([INITDB, "-D", str(data), "-U", "supabase_admin", "--no-locale", "--encoding=UTF8",
              "--auth-local=trust", "--auth-host=reject"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        configure_supautils(data, PG_BIN)
         preload = ", ".join(REQUIRED_PRELOAD)
         run([PG_CTL, "-D", str(data), "-o",
              f"-h '' -p {port} -k {sock} -c shared_preload_libraries='{preload}' "
+             f"-c session_preload_libraries=supautils "
              f"-c cron.database_name=postgres -c cron.launch_active_jobs=off "
              f"-c pg_net.database_name=template1 "
              f"-c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}",
@@ -324,9 +405,15 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
             [str(PG_BIN / "psql"), "-Xq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-e"],
             "role archive", bootstrap_role="supabase_admin")
-        restore_stream(archive, passfd,
-                       [str(PG_BIN / "pg_restore"), "--exit-on-error", "-h", str(sock),
-                        "-p", str(port), "-U", "supabase_admin", "-d", "postgres"], "database archive")
+        # Supabase production's postgres database is owned by postgres. initdb's
+        # bootstrap database is owned by supabase_admin, so reproduce the
+        # production database ownership before importing its schema/archive.
+        subprocess.run(
+            [str(PG_BIN / "psql"), "-Xq", "-h", str(sock), "-p", str(port),
+             "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+             "-c", "ALTER DATABASE postgres OWNER TO postgres"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env())
+        restore_database_archive(archive, passfd, sock, port)
         expected_extension_rows = ",".join(
             f"('{name}','{version}')" for name, version in EXPECTED_EXTENSIONS.items())
         result = subprocess.check_output(
