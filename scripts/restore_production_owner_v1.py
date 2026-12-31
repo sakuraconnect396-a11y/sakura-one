@@ -84,7 +84,7 @@ def require_isolation():
         raise RuntimeError("Less than 512 MiB is available in tmpfs")
 
 
-def restore_stream(archive, passfd, command, stdin_target):
+def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
     os.lseek(passfd, 0, os.SEEK_SET)
     with tempfile.TemporaryDirectory(prefix="sakura-prod-gpg-", dir="/dev/shm") as gh:
         os.chmod(gh, 0o700)
@@ -94,12 +94,41 @@ def restore_stream(archive, passfd, command, stdin_target):
                  "--passphrase-fd", str(passfd), "--decrypt", str(archive)],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(passfd,), env=child_env())
             try:
-                consumer = subprocess.Popen(command, stdin=gpg.stdout, stdout=subprocess.DEVNULL,
-                                            stderr=subprocess.PIPE, env=child_env())
-                gpg.stdout.close()
-                _, consumer_error = consumer.communicate()
-                consumer_status = consumer.returncode
-                gpg_status = gpg.wait()
+                if bootstrap_role:
+                    consumer = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.PIPE, env=child_env())
+                    create_line = re.compile(rb'^\s*CREATE\s+ROLE\s+"?' + re.escape(bootstrap_role.encode()) +
+                                             rb'"?\s*;\s*$', re.IGNORECASE)
+                    skipped = 0
+                    for line in gpg.stdout:
+                        if create_line.fullmatch(line):
+                            skipped += 1
+                            continue
+                        if consumer.stdin is not None:
+                            try:
+                                consumer.stdin.write(line)
+                            except BrokenPipeError:
+                                try:
+                                    consumer.stdin.close()
+                                except BrokenPipeError:
+                                    pass
+                                consumer.stdin = None
+                    if consumer.stdin is not None:
+                        try:
+                            consumer.stdin.close()
+                        except BrokenPipeError:
+                            pass
+                    consumer_error = consumer.stderr.read()
+                    consumer_status = consumer.wait()
+                    gpg.stdout.close()
+                    gpg_status = gpg.wait()
+                else:
+                    consumer = subprocess.Popen(command, stdin=gpg.stdout, stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.PIPE, env=child_env())
+                    gpg.stdout.close()
+                    _, consumer_error = consumer.communicate()
+                    consumer_status = consumer.returncode
+                    gpg_status = gpg.wait()
             except Exception:
                 if gpg.poll() is None:
                     gpg.kill()
@@ -116,6 +145,8 @@ def restore_stream(archive, passfd, command, stdin_target):
             if gpg_status != 0:
                 raise RuntimeError(f"{stdin_target} GPG decryption/integrity failed: GPG exit={gpg_status}; "
                                    "PostgreSQL consumer exited successfully")
+            if bootstrap_role and skipped != 1:
+                raise RuntimeError("Role archive did not contain exactly one bootstrap-role CREATE statement")
         finally:
             subprocess.run(["gpgconf", "--homedir", gh, "--kill", "gpg-agent"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, env=child_env())
@@ -131,26 +162,26 @@ def restore(archive, roles, passfd):
     port = 55439
     pg_started = False
     try:
-        run([INITDB, "-D", str(data), "-U", "sakura_restore", "--no-locale", "--encoding=UTF8",
+        run([INITDB, "-D", str(data), "-U", "postgres", "--no-locale", "--encoding=UTF8",
              "--auth-local=trust", "--auth-host=reject"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         run([PG_CTL, "-D", str(data), "-o", f"-h '' -p {port} -k {sock}", "-l", os.devnull, "-w", "start"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pg_started = True
         is_superuser = subprocess.check_output(
-            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
+            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "postgres", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
              "select coalesce((select rolsuper::text from pg_roles where rolname=current_user),'false')"],
             text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
         if is_superuser != "true":
             raise RuntimeError("Isolated restore session is not a PostgreSQL superuser; refusing role restore")
         restore_stream(roles, passfd,
-                       ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
-                        "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"], "role archive")
+                       ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "postgres", "-d", "postgres",
+                        "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"], "role archive", bootstrap_role="postgres")
         restore_stream(archive, passfd,
                        ["pg_restore", "--exit-on-error", "-h", str(sock),
-                        "-p", str(port), "-U", "sakura_restore", "-d", "postgres"], "database archive")
+                        "-p", str(port), "-U", "postgres", "-d", "postgres"], "database archive")
         result = subprocess.check_output(
-            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
+            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "postgres", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
              "select (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace "
              "where c.relkind='r' and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%'),"
