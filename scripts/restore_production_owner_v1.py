@@ -44,6 +44,31 @@ def safe_pg_error(error):
     return message[:160]
 
 
+def safe_role_statement_hint(trace, bootstrap_role):
+    """Describe the last echoed role DDL without returning role names or settings."""
+    if trace is None:
+        return ""
+    trace.flush()
+    trace.seek(0)
+    last = ""
+    for raw in trace:
+        line = raw.decode("utf-8", "replace").strip()
+        if re.match(r"^(?:CREATE|ALTER|GRANT|REVOKE)\s+ROLE\b", line, re.IGNORECASE):
+            last = line
+    match = re.match(r"^ALTER\s+ROLE\s+(\"(?:\"\"|[^\"])*\"|[^\s;]+)", last, re.IGNORECASE)
+    if match:
+        role = match.group(1)
+        if role.startswith('"') and role.endswith('"'):
+            role = role[1:-1].replace('""', '"')
+        target = "bootstrap" if role.casefold() == bootstrap_role.casefold() else "non-bootstrap"
+        return f" last_role_statement=ALTER ROLE target={target}"
+    if last:
+        command = re.match(r"^(CREATE|GRANT|REVOKE)\s+ROLE", last, re.IGNORECASE)
+        if command:
+            return f" last_role_statement={command.group(1).upper()} ROLE"
+    return ""
+
+
 def verify_manifest(archive, manifest):
     if not archive.is_file() or archive.is_symlink() or not manifest.is_file() or manifest.is_symlink():
         raise RuntimeError("Archive or checksum manifest is missing or unsafe")
@@ -88,6 +113,7 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
     os.lseek(passfd, 0, os.SEEK_SET)
     with tempfile.TemporaryDirectory(prefix="sakura-prod-gpg-", dir="/dev/shm") as gh:
         os.chmod(gh, 0o700)
+        trace = tempfile.TemporaryFile(mode="w+b", dir=gh) if bootstrap_role else None
         try:
             gpg = subprocess.Popen(
                 ["gpg", "--no-options", "--homedir", gh, "--batch", "--no-tty", "--pinentry-mode", "loopback",
@@ -95,7 +121,8 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(passfd,), env=child_env())
             try:
                 if bootstrap_role:
-                    consumer = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                    consumer = subprocess.Popen(command, stdin=subprocess.PIPE,
+                                                stdout=trace if trace is not None else subprocess.DEVNULL,
                                                 stderr=subprocess.PIPE, env=child_env())
                     create_line = re.compile(rb'^\s*CREATE\s+ROLE\s+"?' + re.escape(bootstrap_role.encode()) +
                                              rb'"?\s*;\s*$', re.IGNORECASE)
@@ -139,9 +166,10 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
                 state_text = f" SQLSTATE={sqlstate.group(1).decode('ascii')}" if sqlstate else ""
                 detail = safe_pg_error(consumer_error)
                 detail_text = f" PostgreSQL detail={detail}" if detail else ""
+                trace_text = safe_role_statement_hint(trace, bootstrap_role) if trace is not None else ""
                 gpg_text = f"; GPG exit={gpg_status} (may be a closed-pipe consequence)" if gpg_status else ""
                 raise RuntimeError(f"{stdin_target} PostgreSQL import failed: consumer exit={consumer_status}"
-                                   f"{state_text}{detail_text}{gpg_text}")
+                                   f"{state_text}{detail_text}{trace_text}{gpg_text}")
             if gpg_status != 0:
                 raise RuntimeError(f"{stdin_target} GPG decryption/integrity failed: GPG exit={gpg_status}; "
                                    "PostgreSQL consumer exited successfully")
@@ -177,7 +205,7 @@ def restore(archive, roles, passfd):
         restore_stream(
             roles, passfd,
             ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
-             "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
+             "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-e"],
             "role archive", bootstrap_role="supabase_admin")
         restore_stream(archive, passfd,
                        ["pg_restore", "--exit-on-error", "-h", str(sock),
