@@ -12,6 +12,11 @@ import backup_beta_owner_v1 as owner
 
 
 class EncryptedStream(unittest.TestCase):
+    def test_source_preflight_requires_backend_tls(self):
+        backup.validate_source_state("17|on|postgres|t\\n")
+        with self.assertRaisesRegex(RuntimeError, "backend TLS"):
+            backup.validate_source_state("17|on|postgres|f\\n")
+
     def test_session_pooler_connection_is_ipv4_tls_and_read_only_ready(self):
         env = backup.production_session_connection(
             "aws-1-ap-northeast-1.pooler.supabase.com", "/private/ca.crt")
