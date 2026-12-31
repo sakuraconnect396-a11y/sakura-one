@@ -57,6 +57,9 @@ CREATE ROLE fixture_owner NOLOGIN;
 CREATE ROLE fixture_reader NOLOGIN;
 CREATE ROLE fixture_target NOLOGIN;
 CREATE ROLE fixture_member NOLOGIN;
+CREATE ROLE fixture_altered NOLOGIN;
+ALTER ROLE fixture_altered LOGIN CREATEDB;
+ALTER ROLE fixture_altered SET search_path TO public;
 GRANT fixture_target TO postgres WITH ADMIN OPTION;
 GRANT fixture_target TO fixture_member GRANTED BY postgres;
 CREATE DATABASE fixture;
@@ -85,6 +88,10 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
         assert "GRANTED BY postgres" in roles_text
         assert "WITH ADMIN OPTION" in roles_text
         assert "CREATE ROLE supabase_admin;" in roles_text
+        assert "ALTER ROLE fixture_altered" in roles_text
+        bootstrap_alter = next((line for line in roles_text.splitlines()
+                                if line.startswith("ALTER ROLE supabase_admin ")), "")
+        assert bootstrap_alter
 
         gpg_home = root / "gpg"
         gpg_home.mkdir(mode=0o700)
@@ -111,6 +118,11 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
                 "select rolsuper||':'||rolcreaterole||':'||rolcreatedb||':'||rolcanlogin "
                 "from pg_roles where rolname='postgres'") == "false:true:true:true"
             assert sql(target_sock, 55439,
+                "select rolcreatedb||':'||rolcanlogin from pg_roles where rolname='fixture_altered'") == "true:true"
+            assert sql(target_sock, 55439,
+                "select unnest(setconfig) from pg_db_role_setting s join pg_roles r on r.oid=s.setrole "
+                "where r.rolname='fixture_altered' and s.setdatabase=0") == "search_path=public"
+            assert sql(target_sock, 55439,
                 "select m.admin_option||':'||g.rolname from pg_auth_members m "
                 "join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member "
                 "join pg_roles g on g.oid=m.grantor where r.rolname='fixture_target' "
@@ -126,6 +138,21 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
                 "where c.oid='public.fixture_data'::regclass") == "fixture_owner:true"
             assert sql(target_sock, 55439, "select count(*) from auth.users") == "1"
             assert sql(target_sock, 55439, "select count(*) from storage.objects") == "1"
+            sql(target_sock, 55439, "CREATE ROLE fixture_runner CREATEROLE LOGIN")
+            failing_sql = root / "synthetic-failing-roles.sql"
+            failing_sql.write_text("CREATE ROLE fixture_new;\nALTER ROLE fixture_altered CREATEDB;\n")
+            failing_archive = root / "synthetic-failing-roles.sql.gpg"
+            encrypt(failing_sql, failing_archive, gpg_home, passfd)
+            try:
+                restore_tool.restore_stream(failing_archive, passfd,
+                    ["psql", "-Xq", "-h", str(target_sock), "-p", "55439", "-U", "fixture_runner",
+                     "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-e"],
+                    "synthetic failing role archive", bootstrap_role="supabase_admin")
+                raise AssertionError("synthetic permission denial was not detected")
+            except RuntimeError as exc:
+                message = str(exc)
+                assert "SQLSTATE=42501" in message
+                assert "last_role_statement=ALTER ROLE target=non-bootstrap" in message
         finally:
             run([str(BIN / "pg_ctl"), "-D", str(target), "-m", "immediate", "-w", "stop"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
