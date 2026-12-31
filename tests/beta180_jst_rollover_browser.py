@@ -43,9 +43,10 @@ def member(b,role,tz):
  diary=p.locator('#member22 .family-diary-v1:visible').first;open_details(diary)
  if role=='athlete':expect(diary.locator('form.diary-form036').first.get_by_label('練習日')).to_have_value('2027-01-01')
  else:expect(diary.locator('form.diary-form036')).to_have_count(0)
- wait_calls(p,a.totals,'2027-01-01','2027-02-01');wait_calls(p,a.series,'2027-01-01','2027-02-01')
  stats=diary.locator('.family-diary-summary-v1');open_details(stats)
  if role=='athlete':open_details(stats.locator(':scope > details'))
+ # UX346 lazily loads these aggregates when their panel is opened.
+ wait_calls(p,a.totals,'2027-01-01','2027-02-01');wait_calls(p,a.series,'2027-01-01','2027-02-01')
  period=diary.get_by_label('集計期間',exact=True);period.select_option('week');wait_calls(p,a.totals,'2026-12-28','2027-01-04');period.select_option('year');wait_calls(p,a.totals,'2027-01-01','2028-01-01')
  p.locator('#homeTab45').click();p.locator('#familyQuickV1').get_by_role('button',name='自己ベストを入力' if role=='athlete' else 'お子さんの自己ベストを確認',exact=True).click()
  if role=='parent':
@@ -102,6 +103,7 @@ def before(b):
  dc.TEST_TIME=datetime(2026,12,31,14,59,tzinfo=timezone.utc)
  p=b.new_page(viewport={'width':320,'height':780},timezone_id='America/Los_Angeles',is_mobile=True,has_touch=True,service_workers='block');a=API('athlete');dc.fixture(p,a,ROOT,True);p.locator('#recordsTab49').click()
  diary=p.locator('#member22 .family-diary-v1:visible').first;open_details(diary);expect(diary.locator('form.diary-form036').first.get_by_label('練習日')).to_have_value('2026-12-31')
+ stats=diary.locator('.family-diary-summary-v1');open_details(stats);open_details(stats.locator(':scope > details'))
  wait_calls(p,a.totals,'2026-12-01','2027-01-01');wait_calls(p,a.series,'2026-12-01','2027-01-01');p.close();print('PASS immediately before JST year rollover',flush=True)
 
 if __name__=='__main__':
