@@ -65,6 +65,10 @@ def run(b,role,width,scale):
  if role=='coach':
   vis.first.get_by_role('button',name='承認',exact=True).click()
   expect(panel.locator('.pb145-card').filter(has_text='800m')).to_contain_text('1:40.00')
+  # UX347 keeps the pending filter after processing; explicit confirmation opens the processed record.
+  reveal=panel.get_by_role('button',name='処理した記録を確認',exact=True)
+  if reveal.is_visible():
+   expect(status).to_have_value('pending');expect(vis).to_have_count(0);reveal.click()
   expect(panel.locator('[data-competition-record="pending"]')).to_be_visible();assert len(a.writes)==1
   panel.locator('#competitionAthlete56').select_option('c');expect(panel.get_by_text('別選手の記録',exact=True)).to_be_visible();expect(panel.locator('.pb145-card')).to_have_count(1)
  else:
