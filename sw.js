@@ -15,11 +15,11 @@ async function cacheShell(cache){
   const [page,script]=await Promise.all([
     cache.match(SHELL),cache.match(new URL('team-notes-052.js',ROOT).href)
   ]);
-  if(script.redirected || !/^(text|application)\\/javascript\\b/i.test(script.headers.get('content-type')))
+  if(script.redirected || !/^(text|application)\/javascript\b/i.test(script.headers.get('content-type')))
     throw new Error('Unexpected notes script response');
   const tag='<script src="./team-notes-052.js"></script>';
   const [html,js]=await Promise.all([page.text(),script.text()]);
-  if(!html.includes(tag)||/<\\/script/i.test(js))throw new Error('Invalid offline shell');
+  if(!html.includes(tag)||/<\/script/i.test(js))throw new Error('Invalid offline shell');
   const headers=new Headers(page.headers);
   for(const name of ['content-length','content-encoding','etag','last-modified'])headers.delete(name);
   const body=html.replace(tag,()=>'<script>'+js+'</script>');
