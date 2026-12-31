@@ -1,0 +1,69 @@
+"""Synthetic checks for Auth config PAT validation and prompt ordering."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts/backup_supabase_auth_config_owner_v1.py"
+SPEC = importlib.util.spec_from_file_location("auth_config_backup", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+ORIGINAL_FETCH_CONFIG = MODULE.fetch_config
+
+
+class AuthConfigBackupOrderTest(unittest.TestCase):
+    def run_main(self, token, fetch):
+        events = []
+
+        def prompt(label):
+            if "token" in label.lower():
+                events.append("token_prompt")
+                return token
+            events.append("passphrase_prompt")
+            return "too-short"
+
+        def fetch_wrapper(value):
+            events.append("GET")
+            return fetch(value)
+
+        with tempfile.TemporaryDirectory(prefix="sakura-auth-order-", dir="/dev/shm") as tmp:
+            root = Path(tmp)
+            with patch.object(MODULE.Path, "home", return_value=root), \
+                    patch.object(MODULE.getpass, "getpass", side_effect=prompt), \
+                    patch.object(MODULE, "fetch_config", side_effect=fetch_wrapper), \
+                    patch.object(MODULE.subprocess, "check_output", return_value="tmpfs"):
+                with self.assertRaises((RuntimeError, ValueError)):
+                    MODULE.main()
+        return events
+
+    def test_bad_token_format_stops_before_api_or_passphrase(self):
+        events = self.run_main("synthetic-not-a-pat", lambda _: self.fail("GET must not run"))
+        self.assertEqual(events, ["token_prompt"])
+
+    def test_401_stops_before_passphrase_prompt(self):
+        def unauthorized(_token):
+            with patch.object(MODULE, "urlopen",
+                              side_effect=HTTPError(MODULE.API_URL, 401, "synthetic", None, None)):
+                return ORIGINAL_FETCH_CONFIG(_token)
+
+        events = self.run_main("sbp_fcsynthetic-only", unauthorized)
+        self.assertEqual(events, ["token_prompt", "GET"])
+
+    def test_successful_authentication_precedes_passphrase_prompt(self):
+        def authorized(_token):
+            return b'{"smtp_host":"synthetic.invalid"}', {"smtp_host": "synthetic.invalid"}
+
+        events = self.run_main(" sbp_fcsynthetic-only ", authorized)
+        self.assertEqual(events, ["token_prompt", "GET", "passphrase_prompt"])
+
+    def test_target_project_and_endpoint_are_fixed(self):
+        self.assertEqual(MODULE.PROJECT_REF, "svpuclllwqcyqyvfsrse")
+        self.assertEqual(MODULE.API_URL,
+                         "https://api.supabase.com/v1/projects/svpuclllwqcyqyvfsrse/config/auth")
+
+
+if __name__ == "__main__":
+    unittest.main()
