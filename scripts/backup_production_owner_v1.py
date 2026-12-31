@@ -37,6 +37,35 @@ def gpg_command(fd, home, *args):
             "--pinentry-mode", "loopback", "--passphrase-fd", str(fd), *args]
 
 
+def stream_to_consumer_and_drain(source, consumer, chunk_size=1024 * 1024):
+    """Feed a consumer until it closes early, then drain without saving plaintext."""
+    while True:
+        chunk = source.read(chunk_size)
+        if not chunk:
+            break
+        if consumer is None:
+            continue
+        offset = 0
+        while offset < len(chunk):
+            try:
+                written = consumer.write(chunk[offset:])
+            except BrokenPipeError:
+                try:
+                    consumer.close()
+                except BrokenPipeError:
+                    pass
+                consumer = None
+                break
+            if not written:
+                raise RuntimeError("Restore-list consumer stopped accepting input")
+            offset += written
+    if consumer is not None:
+        try:
+            consumer.close()
+        except BrokenPipeError:
+            pass
+
+
 def encrypted_stream(source_args, env, output, passfd, home, pass_fds=()):
     pg = subprocess.Popen(source_args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           env=env, pass_fds=pass_fds)
@@ -75,16 +104,19 @@ def verify_database_archive(path, passfd, home):
     gpg = subprocess.Popen(gpg_command(passfd, home, "--decrypt", str(path)),
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                            env={"PATH": os.environ["PATH"]}, pass_fds=(passfd,))
-    restore_list = subprocess.Popen(["pg_restore", "--list"], stdin=gpg.stdout,
+    restore_list = subprocess.Popen(["pg_restore", "--list"], stdin=subprocess.PIPE,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                    env={"PATH": os.environ["PATH"]})
-    gpg.stdout.close()
+                                    env={"PATH": os.environ["PATH"]}, bufsize=0)
     try:
+        stream_to_consumer_and_drain(gpg.stdout, restore_list.stdin)
+        gpg.stdout.close()
         restore_status = restore_list.wait()
         gpg_status = gpg.wait()
         if restore_status != 0 or gpg_status != 0:
             raise RuntimeError(f"Encrypted database archive failed restore-list verification (GPG {gpg_status}, pg_restore {restore_status})")
     finally:
+        if gpg.stdout and not gpg.stdout.closed:
+            gpg.stdout.close()
         for proc in (restore_list, gpg):
             if proc.poll() is None:
                 proc.kill()
@@ -104,13 +136,21 @@ def verify_roles_archive(path, passfd, home):
 def encrypt_database(env, output, passfd, home):
     encrypted_stream(["pg_dump", "-w", "-Fc", "--lock-wait-timeout=5s", "postgres"],
                      env, output, passfd, home, (int(env["PGPASSFILE"].rsplit("/", 1)[1]),))
-    verify_database_archive(output, passfd, home)
+    try:
+        verify_database_archive(output, passfd, home)
+    except Exception:
+        output.unlink(missing_ok=True)
+        raise
 
 
 def encrypt_roles(env, output, passfd, home):
     encrypted_stream(["pg_dumpall", "-w", "--roles-only", "--no-role-passwords"],
                      env, output, passfd, home, (int(env["PGPASSFILE"].rsplit("/", 1)[1]),))
-    verify_roles_archive(output, passfd, home)
+    try:
+        verify_roles_archive(output, passfd, home)
+    except Exception:
+        output.unlink(missing_ok=True)
+        raise
 
 
 def checksum(path):
