@@ -52,6 +52,15 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
         events = self.run_main("sbp_fcsynthetic-only", unauthorized)
         self.assertEqual(events, ["token_prompt", "GET"])
 
+    def test_403_permission_denial_stops_before_passphrase_prompt(self):
+        def forbidden(_token):
+            with patch.object(MODULE, "urlopen",
+                              side_effect=HTTPError(MODULE.API_URL, 403, "synthetic", None, None)):
+                return ORIGINAL_FETCH_CONFIG(_token)
+
+        events = self.run_main("sbp_fcsynthetic-only", forbidden)
+        self.assertEqual(events, ["token_prompt", "GET"])
+
     def test_successful_authentication_precedes_passphrase_prompt(self):
         def authorized(_token):
             return b'{"smtp_host":"synthetic.invalid"}', {"smtp_host": "synthetic.invalid"}
