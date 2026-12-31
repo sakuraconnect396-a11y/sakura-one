@@ -158,7 +158,20 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         restore_tool.INITDB, restore_tool.PG_CTL = str(BIN / "initdb"), str(BIN / "pg_ctl")
         restore_tool.restore(enc_dump, enc_roles, passfd)
+        bad_plain = root / "synthetic-invalid-pg-archive"
+        bad_plain.write_bytes(os.urandom(8 * 1024 * 1024))
+        bad_encrypted = root / "synthetic-invalid-pg-archive.gpg"
+        encrypt(bad_plain, bad_encrypted, gpg_home, passfd)
+        try:
+            restore_tool.restore_stream(bad_encrypted, passfd, ["pg_restore", "--list", "-"],
+                                        "synthetic invalid archive")
+            raise AssertionError("invalid synthetic pg_restore archive was accepted")
+        except RuntimeError as exc:
+            message = str(exc)
+            assert "consumer exit=1" in message
+            assert "GPG exit=2: downstream pipe closed (secondary to consumer failure)" in message
         print("PASS PG17 synthetic role create/alter/grant order, explicit GRANTED BY, ownership, ACL, auth/storage fixtures")
+        print("PASS pg_restore consumer failure is reported first; GPG broken-pipe exit is classified as secondary")
     finally:
         os.close(passfd)
         if source_started:
