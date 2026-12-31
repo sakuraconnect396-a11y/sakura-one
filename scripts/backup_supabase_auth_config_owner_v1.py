@@ -14,6 +14,16 @@ from urllib.request import Request, urlopen
 
 PROJECT_REF = "svpuclllwqcyqyvfsrse"
 API_URL = f"https://api.supabase.com/v1/projects/{PROJECT_REF}/config/auth"
+SCOPED_PAT_PREFIX = "sbp_fc"
+
+
+def validate_token(token):
+    token = token.strip()
+    if not token or any(char.isspace() for char in token) or "\0" in token:
+        raise ValueError("A valid token is required")
+    if not token.startswith(SCOPED_PAT_PREFIX):
+        raise ValueError("A scoped Supabase personal access token is required; no API request was made")
+    return token
 
 
 def secret_fd(value, label):
@@ -34,16 +44,18 @@ def fetch_config(token):
                 raise RuntimeError("Auth config GET did not return HTTP 200")
             raw = response.read(5 * 1024 * 1024 + 1)
     except HTTPError as error:
-        if error.code == 401:
+        status = error.code
+        error.close()
+        if status == 401:
             raise RuntimeError(
                 "Management API did not authenticate the bearer token (HTTP 401). "
                 "Check that it is a current Supabase personal access token, copied without spaces, "
                 "and not expired or revoked; no configuration was read or changed.") from None
-        if error.code == 403:
+        if status == 403:
             raise RuntimeError(
                 "Management API denied this project permission (HTTP 403). "
                 "Check project scope and Auth config Read only; do not add write permissions.") from None
-        raise RuntimeError(f"Auth config GET failed (HTTP {error.code}); no configuration was changed") from None
+        raise RuntimeError(f"Auth config GET failed (HTTP {status}); no configuration was changed") from None
     except URLError:
         raise RuntimeError("Auth config GET failed; check network and TLS") from None
     if len(raw) > 5 * 1024 * 1024:
@@ -64,9 +76,11 @@ def main():
     if subprocess.check_output(["findmnt", "-n", "-o", "FSTYPE", "-T", "/dev/shm"], text=True).strip() != "tmpfs":
         raise RuntimeError("Temporary GPG state requires tmpfs")
 
-    token = getpass.getpass("Supabase Management API token with auth:read (hidden): ").strip()
-    if not token or any(char.isspace() for char in token) or "\0" in token:
-        raise ValueError("A valid token is required")
+    token = validate_token(getpass.getpass("Scoped Supabase Management API token (hidden): "))
+    # Authenticate and validate the complete read-only response before asking for
+    # an encryption passphrase. Failed credentials must not trigger a password prompt.
+    raw, config = fetch_config(token)
+    token = None
     passphrase = getpass.getpass("Archive passphrase (hidden): ")
     if len(passphrase) < 20 or any(c in passphrase for c in ("\n", "\r", "\0")):
         raise ValueError("Use a private passphrase of at least 20 characters")
@@ -74,8 +88,7 @@ def main():
 
     archive = sums = None
     try:
-        raw, config = fetch_config(token)
-        token = passphrase = None
+        passphrase = None
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         archive = outdir / f"sakura-production-{stamp}-auth-config.json.gpg"
         sums = outdir / f"sakura-production-{stamp}-auth-config-SHA256SUMS"
