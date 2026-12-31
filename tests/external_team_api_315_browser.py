@@ -21,6 +21,12 @@ def exercise(browser,n):
             if req.method=='OPTIONS':
                 return r.fulfill(status=204,headers={'access-control-allow-origin':site,'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'})
             port,path=next(((port,u.path[len(prefix):]) for prefix,port in [('/auth/v1',9999),('/rest/v1',3000)] if u.path.startswith(prefix+'/')),(None,None))
+            # The isolated GoTrue/PostgREST cluster has no note-image Edge Function.
+            # Only its empty availability probe is simulated. No image or Push calls.
+            if (u.path=='/functions/v1/note-images-v1/ready' and not u.query
+                    and req.method=='POST' and req.post_data_json=={}):
+                return r.fulfill(json={'ready':False},headers={'cache-control':'no-store',
+                    'access-control-allow-origin':site,'content-type':'application/json'})
             if not port:
                 calls.append(('unexpected API',0))
                 return r.abort()
@@ -59,6 +65,13 @@ def exercise(browser,n):
             expect(page.locator('#cloudNav49')).to_be_visible()
         page.wait_for_load_state('networkidle')
         page.wait_for_timeout(550)
+        expect(page.locator('#firstPush215,#chatPushPanelV1')).to_have_count(0)
+        if n != 301:
+            page.locator('#contactTab49').click()
+            expect(page.locator('#notices48 > summary')).to_be_visible()
+            page.wait_for_load_state('networkidle')
+            assert ('/notifications',200) in calls
+        assert not any('chat_push_' in path for path,_ in calls)
         page.locator('#logout20').click()
         expect(page.locator('#email20')).to_be_visible()
         page.wait_for_load_state('networkidle')
@@ -69,7 +82,7 @@ def exercise(browser,n):
         assert all(200<=status<300 for _,status in calls)
         print('PASS',browser.browser_type.name,n,flush=True)
     finally:
-        print('API errors',n,[(path,status) for path,status in calls if status>=400],flush=True)
+        print('API errors',n,[(path,status) for path,status in calls if not 200<=status<300],flush=True)
         page.unroute_all(behavior='wait')
         context.close()
 

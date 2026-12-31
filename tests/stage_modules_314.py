@@ -10,6 +10,32 @@ from stage_v1_rc240 import check_local_modules, check_runtime_assets
 
 
 class ModuleChecks(unittest.TestCase):
+    def test_315_device_push(self):
+        from stage_external_315 import check_device_push_deferred
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            page = root/'index.html'
+            html = ('<div id="notices48"></div><button id="chatUnreadHomeV1"></button>'
+                    'extra.prepend(notices);onUnreadChange:refreshChatUnreadV1;clearDeviceNotices48(revision);'
+                    'subscription.unsubscribe()')
+            page.write_text(html)
+            check_device_push_deferred(root)
+            for filename, code in [('sw.js', "self.addEventListener('push', fn)"),
+                                   ('sw.js', 'registration.showNotification(title)'),
+                                   ('chat.mjs', 'pushManager.subscribe(options)'),
+                                   ('chat-push-settings-216.mjs', ''),
+                                   ('dialog.js', 'Notification.requestPermission()'),
+                                   ('send.js', "request('/rest/v1/rpc/chat_push_sender_state_v1')")]:
+                with self.subTest(code=code):
+                    f = root/filename
+                    f.write_text(code)
+                    with self.assertRaisesRegex(ValueError, 'Device Push'):
+                        check_device_push_deferred(root)
+                    f.unlink()
+            page.write_text(html.replace('chatUnreadHomeV1','missing'))
+            with self.assertRaisesRegex(ValueError, 'unread'):
+                check_device_push_deferred(root)
+
     def test_dynamic_and_transitive(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
