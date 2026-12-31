@@ -67,6 +67,7 @@ def stream_to_consumer_and_drain(source, consumer, chunk_size=1024 * 1024):
 
 
 def encrypted_stream(source_args, env, output, passfd, home, pass_fds=()):
+    os.lseek(passfd, 0, os.SEEK_SET)
     pg = subprocess.Popen(source_args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           env=env, pass_fds=pass_fds)
     created = False
