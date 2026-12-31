@@ -64,6 +64,37 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
         self.assertEqual(MODULE.API_URL,
                          "https://api.supabase.com/v1/projects/svpuclllwqcyqyvfsrse/config/auth")
 
+    def test_get_uses_bearer_and_read_only_method(self):
+        captured = {}
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _limit):
+                return b'{"smtp_host":"fixture.invalid"}'
+
+        def respond(request, timeout):
+            captured["url"] = request.full_url
+            captured["method"] = request.get_method()
+            captured["headers"] = dict(request.header_items())
+            captured["timeout"] = timeout
+            return Response()
+
+        with patch.object(MODULE, "urlopen", side_effect=respond):
+            raw, config = MODULE.fetch_config("sbp_fcsynthetic-only")
+        self.assertEqual(captured["url"], MODULE.API_URL)
+        self.assertEqual(captured["method"], "GET")
+        self.assertEqual(captured["headers"].get("Authorization"), "Bearer sbp_fcsynthetic-only")
+        self.assertEqual(captured["timeout"], 30)
+        self.assertEqual(config, {"smtp_host": "fixture.invalid"})
+        self.assertEqual(raw, b'{"smtp_host":"fixture.invalid"}')
+
 
 if __name__ == "__main__":
     unittest.main()
