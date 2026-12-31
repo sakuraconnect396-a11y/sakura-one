@@ -66,7 +66,8 @@ def main():
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         preload = ", ".join(restore_tool.REQUIRED_PRELOAD)
         source_options = f"-c listen_addresses='' -p 55438 -k {sock} -c shared_preload_libraries='{preload}' " \
-                         f"-c cron.database_name=postgres -c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}"
+                         f"-c cron.database_name=postgres -c cron.launch_active_jobs=off -c pg_net.database_name=template1 " \
+                         f"-c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}"
         run([str(BIN / "pg_ctl"), "-D", str(source), "-o", source_options,
              "-l", os.devnull, "-w", "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         source_started = True
@@ -91,6 +92,8 @@ CREATE EXTENSION supabase_vault WITH SCHEMA vault;
 CREATE EXTENSION "uuid-ossp" WITH SCHEMA extensions;
 SELECT vault.create_secret('synthetic-vault-secret-only', 'synthetic-fixture-secret', 'fictional test fixture');
 """, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
+        assert sql(sock, 55438, "show cron.launch_active_jobs") == "off"
+        assert sql(sock, 55438, "show pg_net.database_name") == "template1"
         run(["psql", "-Xq", "-h", str(sock), "-p", "55438", "-U", "supabase_admin",
              "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input="""
 CREATE SCHEMA auth;
@@ -98,11 +101,15 @@ CREATE SCHEMA storage;
 CREATE TABLE auth.users(id integer primary key, note text);
 CREATE TABLE storage.objects(id integer primary key, name text);
 CREATE TABLE public.fixture_data(id integer primary key, note text);
+CREATE TABLE public.synthetic_payload(id integer primary key, payload bytea);
 ALTER TABLE public.fixture_data OWNER TO fixture_owner;
 GRANT SELECT ON public.fixture_data TO fixture_reader;
 INSERT INTO auth.users VALUES (1, 'fictional auth fixture');
 INSERT INTO storage.objects VALUES (1, 'fictional/object.txt');
 INSERT INTO public.fixture_data VALUES (1, 'fictional record');
+INSERT INTO public.synthetic_payload
+SELECT 1, decode(string_agg(encode(extensions.gen_random_bytes(1024), 'hex'), ''), 'hex')
+FROM generate_series(1, 8192);
 """, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
 
         dump, roles_sql = root / "fixture.dump", root / "roles.sql"
@@ -132,7 +139,8 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
              "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         target_options = f"-c listen_addresses='' -p 55439 -k {target_sock} -c shared_preload_libraries='{preload}' " \
-                         f"-c cron.database_name=postgres -c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}"
+                         f"-c cron.database_name=postgres -c cron.launch_active_jobs=off -c pg_net.database_name=template1 " \
+                         f"-c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}"
         run([str(BIN / "pg_ctl"), "-D", str(target), "-o", target_options,
              "-l", os.devnull, "-w", "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -228,6 +236,8 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
                 message = str(exc)
                 assert "extension" in message and "not available" in message
                 assert "pg_restore_command=CREATE" in message
+                if "GPG exit=2" in message:
+                    assert "downstream pipe closed (secondary to consumer failure)" in message
         finally:
             run([str(system_bin / "pg_ctl"), "-D", str(legacy_data), "-m", "immediate", "-w", "stop"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
