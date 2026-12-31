@@ -20,9 +20,7 @@ def run(args, **kwargs):
 
 
 def child_env():
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
-    env["PGPASSFILE"] = os.devnull
-    return env
+    return {k: v for k, v in os.environ.items() if not k.startswith("PG")}
 
 
 def secret_fd(secret):
@@ -138,11 +136,18 @@ def restore(archive, roles, passfd):
         run([PG_CTL, "-D", str(data), "-o", f"-h '' -p {port} -k {sock}", "-l", os.devnull, "-w", "start"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pg_started = True
+        is_superuser = subprocess.check_output(
+            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
+             "-v", "ON_ERROR_STOP=1", "-c",
+             "select coalesce((select rolsuper::text from pg_roles where rolname=current_user),'false')"],
+            text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
+        if is_superuser != "true":
+            raise RuntimeError("Isolated restore session is not a PostgreSQL superuser; refusing role restore")
         restore_stream(roles, passfd,
                        ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
                         "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"], "role archive")
         restore_stream(archive, passfd,
-                       ["pg_restore", "--exit-on-error", "--no-owner", "--no-privileges", "-h", str(sock),
+                       ["pg_restore", "--exit-on-error", "-h", str(sock),
                         "-p", str(port), "-U", "sakura_restore", "-d", "postgres"], "database archive")
         result = subprocess.check_output(
             ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
