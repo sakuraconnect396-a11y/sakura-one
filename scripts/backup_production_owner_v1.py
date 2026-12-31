@@ -127,6 +127,11 @@ def production_session_connection(host, cert):
     return env
 
 
+def validate_source_state(state):
+    if state.strip() != "17|on|postgres|t":
+        raise RuntimeError("Unexpected source version, transaction mode, database or backend TLS")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="owner-only directory outside Git")
@@ -175,10 +180,10 @@ def main():
                 state = subprocess.check_output(
                     ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c",
                      "select current_setting('server_version_num')::int/10000, "
-                     "current_setting('transaction_read_only'), current_database()"],
+                     "current_setting('transaction_read_only'), current_database(), "
+                     "(select ssl from pg_stat_ssl where pid=pg_backend_pid())"],
                     text=True, env=db_env)
-                if state.strip() != "17|on|postgres":
-                    raise RuntimeError("Unexpected source version, transaction mode or database")
+                validate_source_state(state)
                 encrypt_database(db_env, db_file, fd, home)
                 created.add(db_file)
                 encrypt_roles(db_env, roles_file, fd, home)
