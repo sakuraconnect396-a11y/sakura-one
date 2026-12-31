@@ -284,7 +284,7 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, env=child_env())
 
 
-def restore(archive, roles, passfd):
+def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_vault_secret=None):
     prefix = tempfile.mkdtemp(prefix="sakura-prod-restore-", dir="/dev/shm")
     root = Path(prefix)
     os.chmod(root, 0o700)
@@ -294,7 +294,9 @@ def restore(archive, roles, passfd):
     port = 55439
     pg_started = False
     try:
-        synthetic_key = secrets.token_hex(32)
+        synthetic_key = synthetic_root_key or secrets.token_hex(32)
+        if not re.fullmatch(r"[0-9a-f]{64}", synthetic_key):
+            raise RuntimeError("Synthetic isolated Vault key is invalid")
         getkey = root / "synthetic-getkey"
         getkey.write_text(f"#!/bin/sh\nprintf '%s\\n' '{synthetic_key}'\n", encoding="ascii")
         os.chmod(getkey, 0o700)
@@ -341,6 +343,18 @@ def restore(archive, roles, passfd):
         print("Isolated PostgreSQL 17 restore: PASS")
         print(f"table_count={values[0]} role_count={values[1]} auth_user_count={values[2]} "
               f"storage_object_count={values[3]} extension_count={values[4]} database_bytes={values[5]}")
+        if expected_synthetic_vault_secret is not None:
+            literal = expected_synthetic_vault_secret.replace("'", "''")
+            vault_count = subprocess.check_output(
+                [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin",
+                 "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",
+                 "select count(*) from vault.decrypted_secrets where decrypted_secret='" + literal + "'"],
+                text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
+            if vault_count != "1":
+                raise RuntimeError("Synthetic Vault decrypt/restore verification failed")
+            print("synthetic_vault_decryption=PASS")
+        else:
+            print("vault_decryption=NOT_CHECKED (no production root key loaded)")
     finally:
         if pg_started:
             subprocess.run([PG_CTL, "-D", str(data), "-m", "immediate", "-w", "stop"],
