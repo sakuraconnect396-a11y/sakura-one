@@ -45,7 +45,7 @@ def safe_http_diagnostic(error):
         parts.append("request_id=" + request_id)
     try:
         payload = json.loads(error.read(4096))
-    except (OSError, ValueError, TypeError):
+    except (AttributeError, OSError, ValueError, TypeError):
         payload = None
     if isinstance(payload, dict):
         code = payload.get("code") or payload.get("error")
