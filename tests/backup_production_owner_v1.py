@@ -1,5 +1,6 @@
 """Synthetic GPG stream test; no database, credentials, or user data."""
 from pathlib import Path
+from io import BytesIO
 import os
 import subprocess
 import sys
@@ -12,6 +13,27 @@ import backup_beta_owner_v1 as owner
 
 
 class EncryptedStream(unittest.TestCase):
+    def test_restore_list_early_close_still_drains_plaintext(self):
+        class EarlyClose:
+            def __init__(self):
+                self.calls = 0
+                self.closed = False
+
+            def write(self, data):
+                self.calls += 1
+                if self.calls > 1:
+                    raise BrokenPipeError
+                return len(data)
+
+            def close(self):
+                self.closed = True
+
+        source = BytesIO(b"fictional archive payload" * 64)
+        consumer = EarlyClose()
+        backup.stream_to_consumer_and_drain(source, consumer, chunk_size=32)
+        self.assertEqual(source.tell(), len(source.getvalue()))
+        self.assertTrue(consumer.closed)
+
     def test_source_preflight_requires_backend_tls(self):
         backup.validate_source_state("17|on|postgres|t\\n")
         with self.assertRaisesRegex(RuntimeError, "backend_tls='f'"):
