@@ -429,9 +429,17 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
         values = result.strip().split("|")
         if len(values) != 6 or not all(v.isdigit() for v in values) or values[4] != str(len(EXPECTED_EXTENSIONS)):
             raise RuntimeError("Post-restore aggregate verification returned an unexpected result")
+        vault_rows = subprocess.check_output(
+            [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin",
+             "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",
+             "select count(*) from vault.secrets"],
+            text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
+        if not vault_rows.isdigit():
+            raise RuntimeError("Vault secret row-count check returned an unexpected result")
         print("Isolated PostgreSQL 17 restore: PASS")
         print(f"table_count={values[0]} role_count={values[1]} auth_user_count={values[2]} "
               f"storage_object_count={values[3]} extension_count={values[4]} database_bytes={values[5]}")
+        print(f"vault_secret_row_count={vault_rows}")
         if expected_synthetic_vault_secret is not None:
             literal = expected_synthetic_vault_secret.replace("'", "''")
             vault_count = subprocess.check_output(
@@ -442,8 +450,10 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
             if vault_count != "1":
                 raise RuntimeError("Synthetic Vault decrypt/restore verification failed")
             print("synthetic_vault_decryption=PASS")
+        elif vault_rows == "0":
+            print("vault_status=EMPTY_NO_SECRET_ROWS (no root key needed for database contents)")
         else:
-            print("vault_decryption=NOT_CHECKED (no production root key loaded)")
+            print("vault_decryption=NOT_CHECKED (production root key was not loaded)")
     finally:
         if pg_started:
             subprocess.run([PG_CTL, "-D", str(data), "-m", "immediate", "-w", "stop"],
