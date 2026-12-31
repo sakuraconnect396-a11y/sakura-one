@@ -183,3 +183,12 @@ done
 - 本番変更は未実施。既存の保留キューの内容・送信先を読んだり削除したりしていない。安全な停止後も購読・配送履歴は保全し、Ver.1.1の再開判断まで保持する。
 
 候補CIでは、Service Workerにhandlerが残ること、受信イベントで通知表示を呼ばないこと、アプリ内未読表示とAuth登録メール経路を保つことを合成テストする。Push実配送、iPhone通知、バックエンドの本番停止はこのテストの合格範囲に含めない。
+
+## 2026年12月31日 Auth config GETの再調査
+
+- Supabase現行仕様を照合。scoped PATの `sbp_fc` prefix、`Authorization: Bearer <PAT>`、`GET /v1/projects/{ref}/config/auth` は正しい。対象は `svpuclllwqcyqyvfsrse`。このGETに必要なのは `Auth config: Read only`（API識別子 `auth_config_read`）。PATはManagement APIに正式対応。
+- 現行仕様では認証失敗はHTTP 401、アクセス許可不足はHTTP 403。利用者は保存済みの `sbp_fc` tokenで再度401を確認したと報告。token値の誤り・未完コピー・期限切れ・失効・別アカウント等のどれかは、token自体へアクセスしない限り識別不能。scope不足だけで説明せず、権限の拡大や再発行も要求しない。
+- 既存スクリプトは正しいendpointへBearer GETし、認証後にだけ暗号化パスフレーズを要求する。HTTPエラー本文を捨てていたため、修正版はAPIのcode、許可リストに合うmissing_permissions、request-idだけ表示し、message/body・tokenは表示しない。実tokenでの追加リクエストはしていない。
+- 合成の認証順序・Bearer・401/403停止・秘密本文を出さない診断の7テストに合格。ユーザーの値は保存・記録していない。
+- 代替案はDashboardから目視できる非秘密のAuth/SMTP項目を所有者専用の暗号化メモに保存し、SMTPパスワードは既存のメール事業者保管庫またはパスワード管理庫から別途保全すること。Dashboardで秘密値を再表示できない場合、メールパスワードを再設定せず完全保全済みとは扱わない。これではAPI GETと同等の完全なAuth configアーカイブにならない。
+- 参照: [Supabase Auth config GET](https://supabase.com/docs/reference/api/v1-get-auth-service-config)、[PATと権限対応表](https://supabase.com/docs/guides/platform/personal-access-tokens)、[Scoped PAT GA](https://supabase.com/changelog/scoped-personal-access-tokens-ga)
