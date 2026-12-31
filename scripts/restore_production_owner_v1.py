@@ -86,17 +86,24 @@ def restore_stream(archive, passfd, command, stdin_target):
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(passfd,), env=child_env())
             try:
                 consumer = subprocess.Popen(command, stdin=gpg.stdout, stdout=subprocess.DEVNULL,
-                                            stderr=subprocess.DEVNULL, env=child_env())
+                                            stderr=subprocess.PIPE, env=child_env())
                 gpg.stdout.close()
-                consumer_status = consumer.wait()
+                _, consumer_error = consumer.communicate()
+                consumer_status = consumer.returncode
                 gpg_status = gpg.wait()
             except Exception:
                 if gpg.poll() is None:
                     gpg.kill()
                 gpg.wait()
                 raise
-            if consumer_status != 0 or gpg_status != 0:
-                raise RuntimeError(f"Encrypted {stdin_target} or isolated restore failed")
+            if consumer_status != 0:
+                sqlstate = re.search(rb"ERROR:\s*([0-9A-Z]{5}):", consumer_error)
+                state_text = f" SQLSTATE={sqlstate.group(1).decode('ascii')}" if sqlstate else ""
+                gpg_text = f"; GPG exit={gpg_status} (may be a closed-pipe consequence)" if gpg_status else ""
+                raise RuntimeError(f"{stdin_target} PostgreSQL import failed: consumer exit={consumer_status}{state_text}{gpg_text}")
+            if gpg_status != 0:
+                raise RuntimeError(f"{stdin_target} GPG decryption/integrity failed: GPG exit={gpg_status}; "
+                                   "PostgreSQL consumer exited successfully")
         finally:
             subprocess.run(["gpgconf", "--homedir", gh, "--kill", "gpg-agent"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False, env=child_env())
@@ -119,7 +126,7 @@ def restore(archive, roles, passfd):
         pg_started = True
         restore_stream(roles, passfd,
                        ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "sakura_restore", "-d", "postgres",
-                        "-v", "ON_ERROR_STOP=1"], "role archive")
+                        "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"], "role archive")
         restore_stream(archive, passfd,
                        ["pg_restore", "--exit-on-error", "--no-owner", "--no-privileges", "-h", str(sock),
                         "-p", str(port), "-U", "sakura_restore", "-d", "postgres"], "database archive")
