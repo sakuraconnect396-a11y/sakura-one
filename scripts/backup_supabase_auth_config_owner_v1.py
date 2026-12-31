@@ -36,6 +36,30 @@ def secret_fd(value, label):
     return fd
 
 
+def safe_http_diagnostic(error):
+    """Return only opaque request metadata and documented permission identifiers."""
+    parts = []
+    headers = error.headers or {}
+    request_id = headers.get("x-request-id") or headers.get("x-supabase-request-id")
+    if isinstance(request_id, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", request_id):
+        parts.append("request_id=" + request_id)
+    try:
+        payload = json.loads(error.read(4096))
+    except (OSError, ValueError, TypeError):
+        payload = None
+    if isinstance(payload, dict):
+        code = payload.get("code") or payload.get("error")
+        if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", code):
+            parts.append("api_code=" + code)
+        missing = payload.get("missing_permissions")
+        if isinstance(missing, list):
+            safe = [item for item in missing if isinstance(item, str)
+                    and re.fullmatch(r"[a-z0-9_]{1,80}", item)]
+            if safe:
+                parts.append("missing_permissions=" + ",".join(safe[:8]))
+    return (" (" + "; ".join(parts) + ")") if parts else ""
+
+
 def fetch_config(token):
     req = Request(API_URL, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
     try:
@@ -45,17 +69,20 @@ def fetch_config(token):
             raw = response.read(5 * 1024 * 1024 + 1)
     except HTTPError as error:
         status = error.code
+        diagnostic = safe_http_diagnostic(error)
         error.close()
         if status == 401:
             raise RuntimeError(
                 "Management API did not authenticate the bearer token (HTTP 401). "
-                "Check that it is a current Supabase personal access token, copied without spaces, "
-                "and not expired or revoked; no configuration was read or changed.") from None
+                "The token value/account/expiry state needs checking; no config was read or changed."
+                + diagnostic) from None
         if status == 403:
             raise RuntimeError(
                 "Management API denied this project permission (HTTP 403). "
-                "Check project scope and Auth config Read only; do not add write permissions.") from None
-        raise RuntimeError(f"Auth config GET failed (HTTP {status}); no configuration was changed") from None
+                "Check project scope and Auth config Read only; do not add write permissions."
+                + diagnostic) from None
+        raise RuntimeError(
+            f"Auth config GET failed (HTTP {status}); no configuration was changed" + diagnostic) from None
     except URLError:
         raise RuntimeError("Auth config GET failed; check network and TLS") from None
     if len(raw) > 5 * 1024 * 1024:
