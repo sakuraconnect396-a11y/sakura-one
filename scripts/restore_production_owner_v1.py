@@ -461,12 +461,44 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
         shutil.rmtree(root, ignore_errors=True)
 
 
+def vault_archive_count(archive, passfd):
+    """Count COPY records only. Never execute SQL or expose dump data in errors."""
+    with tempfile.TemporaryDirectory(prefix="sakura-vault-", dir="/dev/shm") as home:
+        dump = Path(home) / "db.dump"
+        decrypt_archive_to_tmpfs(archive, passfd, dump)
+        command = [str(PG_BIN / "pg_restore"), "--data-only", "--schema=vault",
+                   "--table=secrets", "--file=-", str(dump)]
+        count, state = 0, "before"
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              env=child_env()) as process:
+            for line in process.stdout:
+                if state == "copy":
+                    if line == b"\\.\n":
+                        state = "after"
+                    else:
+                        count += 1
+                elif line.startswith(b"COPY "):
+                    if state != "before" or not re.fullmatch(
+                            rb"COPY vault\.secrets \([^)]+\) FROM stdin;\n", line):
+                        state = "invalid"
+                    else:
+                        state = "copy"
+                elif line.startswith(b"INSERT "):
+                    state = "invalid"
+            if process.wait() or state != "after":
+                raise RuntimeError("Vault COPY missing, ambiguous or incomplete; count unknown")
+        return count
+
+
 def main():
     import argparse
+    import warnings
+    warnings.simplefilter("error", getpass.GetPassWarning)
     parser = argparse.ArgumentParser()
     parser.add_argument("archive", type=Path)
     parser.add_argument("roles", type=Path)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--vault-only", action="store_true")
     args = parser.parse_args()
     for tool in TOOLS:
         if shutil.which(tool) is None:
@@ -495,7 +527,14 @@ def main():
     fd = secret_fd(phrase)
     phrase = None
     try:
-        restore(archive, roles, fd)
+        if args.vault_only:
+            rows = vault_archive_count(archive, fd)
+            print(f"vault_secret_row_count={rows}")
+            if rows:
+                raise SystemExit("vault_status=NOT_CHECKED (key verification required)")
+            print("vault_status=EMPTY_NO_SECRET_ROWS")
+        else:
+            restore(archive, roles, fd)
     finally:
         os.close(fd)
 

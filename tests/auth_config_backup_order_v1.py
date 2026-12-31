@@ -33,7 +33,7 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="sakura-auth-order-", dir="/dev/shm") as tmp:
             root = Path(tmp)
-            with patch.object(MODULE.Path, "home", return_value=root), \
+            with patch.object(MODULE.Path, "read_text", return_value="header"), patch.object(MODULE.Path, "home", return_value=root), \
                     patch.object(MODULE.getpass, "getpass", side_effect=prompt), \
                     patch.object(MODULE, "fetch_config", side_effect=fetch_wrapper), \
                     patch.object(MODULE.subprocess, "check_output", return_value="tmpfs"):
@@ -83,6 +83,31 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
         self.assertIn("missing_permissions=auth_config_read", diagnostic)
         self.assertNotIn("PRIVATE", diagnostic)
         self.assertNotIn("synthetic body", diagnostic)
+
+    def test_offline_archive(self):
+        import hashlib
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
+            root = Path(tmp)
+            def answer(label):
+                if "port" in label:
+                    return "587"
+                return "fictional-setting-for-testing-only"
+            with patch.object(MODULE.Path, "home", return_value=root), \
+                    patch.object(MODULE.Path, "read_text", return_value="header"), \
+                    patch.object(MODULE.getpass, "getpass", side_effect=answer), \
+                    patch.object(MODULE, "urlopen", side_effect=AssertionError("network")):
+                MODULE.main(dashboard=True)
+            archive, = root.rglob("*dashboard-partial*.gpg")
+            manifest, = root.rglob("*SHA256SUMS")
+            self.assertNotIn(b"fictional-setting", archive.read_bytes())
+            self.assertEqual(manifest.read_text(), hashlib.sha256(archive.read_bytes()).hexdigest()
+                             + "  " + archive.name + "\n")
+            for path in (archive, manifest):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_redirect_blocked(self):
+        self.assertIsNone(MODULE.RejectRedirect().redirect_request(
+            None, None, 302, "", {}, "https://example.invalid/"))
 
     def test_target_project_and_endpoint_are_fixed(self):
         self.assertEqual(MODULE.PROJECT_REF, "svpuclllwqcyqyvfsrse")

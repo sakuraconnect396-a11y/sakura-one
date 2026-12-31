@@ -9,7 +9,15 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class RejectRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urlopen = build_opener(RejectRedirect()).open
 
 
 PROJECT_REF = "svpuclllwqcyqyvfsrse"
@@ -93,7 +101,35 @@ def fetch_config(token):
     return raw, config
 
 
-def main():
+def dashboard_snapshot():
+    """Offline recovery notes. Never request a PAT, SMTP password or actual user data."""
+    fields = {
+        "site_url": "Site URL",
+        "redirects": "Redirect URLs",
+        "email_policy": "Email signup / confirmation / secure email change",
+        "otp": "Email OTP length and expiry",
+        "rate_limits": "Email rate limits",
+        "templates": "Email template versions or private backup location",
+        "smtp_host": "SMTP host",
+        "smtp_port": "SMTP port",
+        "smtp_user": "SMTP user",
+        "smtp_sender": "Sender address and name",
+        "smtp_interval": "Minimum send interval",
+        "credential_location": "Existing SMTP password manager entry name ONLY",
+    }
+    config = {"source": "dashboard_partial", "project_ref": PROJECT_REF}
+    for name, label in fields.items():
+        value = getpass.getpass(label + " (hidden): ").strip()
+        if not value or len(value) > 4096:
+            raise ValueError("Incomplete Dashboard snapshot")
+        config[name] = value
+    if not config["smtp_port"].isascii() or not config["smtp_port"].isdigit() or not (
+            1 <= int(config["smtp_port"]) <= 65535):
+        raise ValueError("Invalid SMTP port")
+    return json.dumps(config).encode(), config
+
+
+def main(dashboard=False):
     outdir = Path.home() / ".local/share/sakura-one-private"
     outdir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if outdir.is_symlink() or outdir.stat().st_mode & 0o077:
@@ -103,26 +139,31 @@ def main():
     if subprocess.check_output(["findmnt", "-n", "-o", "FSTYPE", "-T", "/dev/shm"], text=True).strip() != "tmpfs":
         raise RuntimeError("Temporary GPG state requires tmpfs")
 
-    token = validate_token(getpass.getpass("Scoped Supabase Management API token (hidden): "))
-    # Authenticate and validate the complete read-only response before asking for
-    # an encryption passphrase. Failed credentials must not trigger a password prompt.
-    raw, config = fetch_config(token)
-    token = None
+    if Path("/proc/swaps").read_text().splitlines()[1:]:
+        raise RuntimeError("Active swap detected. Stop before entering credentials.")
+    if dashboard:
+        raw, config = dashboard_snapshot()
+    else:
+        raw, config = fetch_config(validate_token(getpass.getpass(
+            "Scoped Supabase Management API token (hidden): ")))
     passphrase = getpass.getpass("Archive passphrase (hidden): ")
     if len(passphrase) < 20 or any(c in passphrase for c in ("\n", "\r", "\0")):
         raise ValueError("Use a private passphrase of at least 20 characters")
     fd = secret_fd(passphrase, "sakura-auth-passphrase")
 
-    archive = sums = None
+    created = []
     try:
         passphrase = None
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        if dashboard:
+            stamp += "-dashboard-partial"
         archive = outdir / f"sakura-production-{stamp}-auth-config.json.gpg"
         sums = outdir / f"sakura-production-{stamp}-auth-config-SHA256SUMS"
         with tempfile.TemporaryDirectory(prefix="sakura-auth-gpg-", dir="/dev/shm") as home:
             os.chmod(home, 0o700)
             try:
                 with archive.open("xb") as target:
+                    created.append(archive)
                     os.fchmod(target.fileno(), 0o600)
                     result = subprocess.run(
                         ["gpg", "--no-options", "--homedir", home, "--batch", "--no-tty",
@@ -145,26 +186,29 @@ def main():
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         with sums.open("x", encoding="ascii") as stream:
+            created.append(sums)
             os.fchmod(stream.fileno(), 0o600)
             stream.write(f"{digest}  {archive.name}\n")
             stream.flush()
             os.fsync(stream.fileno())
     except Exception:
-        if archive is not None:
-            archive.unlink(missing_ok=True)
-        if sums is not None:
-            sums.unlink(missing_ok=True)
+        for path in created:
+            path.unlink(missing_ok=True)
         raise
     finally:
         os.close(fd)
         if "raw" in locals():
             raw = b""
-    smtp_present = bool(config.get("smtp_host") and config.get("smtp_user"))
-    smtp_secret_present = bool(config.get("smtp_pass"))
-    print("Encrypted Auth config archive created; no settings changed.")
-    print(f"SMTP configured: {'yes' if smtp_present else 'no'}; SMTP password included: {'yes' if smtp_secret_present else 'no'}")
+    print("Encrypted partial Dashboard notes verified." if dashboard else
+          "Encrypted Auth API response verified.")
+    print("SMTP credential recovery requires separate verification in the existing password manager.")
     print(f"SHA256SUMS: {sums.name}")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    import warnings
+    warnings.simplefilter("error", getpass.GetPassWarning)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dashboard", action="store_true", help="Offline partial notes only")
+    main(parser.parse_args().dashboard)

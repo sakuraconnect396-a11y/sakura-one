@@ -149,6 +149,23 @@ FROM generate_series(1, 8192);
         enc_dump, enc_roles = root / "fixture.dump.gpg", root / "roles.sql.gpg"
         encrypt(dump, enc_dump, gpg_home, passfd)
         encrypt(roles_sql, enc_roles, gpg_home, passfd)
+        sql(sock, 55438, "delete from vault.secrets")
+        for table in ("vault.secrets", "pg_catalog.pg_class"):
+            subset = root / "subset.dump"
+            run([str(BIN / "pg_dump"), "-Fc", "-h", str(sock), "-p", "55438",
+                 "-U", "supabase_admin", "-d", "postgres", "-t", table, "-f", str(subset)])
+            encrypted = root / "subset.gpg"
+            encrypt(subset, encrypted, gpg_home, passfd)
+            if table == "vault.secrets":
+                assert restore_tool.vault_archive_count(encrypted, passfd) == 0
+            else:
+                try:
+                    restore_tool.vault_archive_count(encrypted, passfd)
+                except RuntimeError as exc:
+                    assert "Vault COPY missing" in str(exc)
+                else:
+                    raise AssertionError("Missing Vault table treated as empty")
+            encrypted.unlink()
 
         target, target_sock = root / "target", root / "target-sock"
         target_sock.mkdir(mode=0o700)
@@ -244,6 +261,8 @@ FROM generate_series(1, 8192);
             run([str(BIN / "pg_ctl"), "-D", str(target), "-m", "immediate", "-w", "stop"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         restore_tool.INITDB, restore_tool.PG_CTL = str(BIN / "initdb"), str(BIN / "pg_ctl")
+        assert restore_tool.vault_archive_count(enc_dump, passfd) == 1
+        print("PASS Vault-only archive count")
         restore_tool.restore(enc_dump, enc_roles, passfd,
                              synthetic_root_key=synthetic_key,
                              expected_synthetic_vault_secret=vault_fixture_secret)
