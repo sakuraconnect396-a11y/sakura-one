@@ -101,31 +101,43 @@ def fetch_config(token):
     return raw, config
 
 
+def dashboard_field(label, *, port=False):
+    while True:
+        value = getpass.getpass(label + "（非表示）: ").strip()
+        if not value:
+            print("空欄です。前の項目は保持しています。この項目だけ入力してください。")
+        elif len(value) > 4096 or any(c in value for c in ("\n", "\r", "\0")):
+            print("1行、4096文字以内で入力してください。")
+        elif port and not (re.fullmatch(r"[0-9]{1,5}", value) and 1 <= int(value) <= 65535):
+            print("SMTPポートは1〜65535の半角数字で入力してください。")
+        else:
+            return value
+
+
 def dashboard_snapshot():
     """Offline recovery notes. Never request a PAT, SMTP password or actual user data."""
-    fields = {
-        "site_url": "Site URL",
-        "redirects": "Redirect URLs",
-        "email_policy": "Email signup / confirmation / secure email change",
-        "otp": "Email OTP length and expiry",
-        "rate_limits": "Email rate limits",
-        "templates": "Email template versions or private backup location",
-        "smtp_host": "SMTP host",
-        "smtp_port": "SMTP port",
-        "smtp_user": "SMTP user",
-        "smtp_sender": "Sender address and name",
-        "smtp_interval": "Minimum send interval",
-        "credential_location": "Existing SMTP password manager entry name ONLY",
-    }
     config = {"source": "dashboard_partial", "project_ref": PROJECT_REF}
-    for name, label in fields.items():
-        value = getpass.getpass(label + " (hidden): ").strip()
-        if not value or len(value) > 4096:
-            raise ValueError("Incomplete Dashboard snapshot")
-        config[name] = value
-    if not config["smtp_port"].isascii() or not config["smtp_port"].isdigit() or not (
-            1 <= int(config["smtp_port"]) <= 65535):
-        raise ValueError("Invalid SMTP port")
+    config["site_url"] = dashboard_field("Site URL")
+    redirects = dashboard_field("Redirect URLs（0件なら半角 0、複数は空白区切り）")
+    config["redirects"] = [] if redirects == "0" else redirects.split()
+    for name, label in (
+        ("email_policy", "Email signup / confirmation / secure email change（各ON/OFF）"),
+        ("otp", "Email OTP length and expiry"),
+        ("rate_limits", "Email rate limits（既定なら DEFAULT）"),
+        ("templates", "Email template versions or private backup location（既定なら DEFAULT）"),
+    ):
+        config[name] = dashboard_field(label)
+
+    host = dashboard_field("SMTP host（カスタムSMTPが無効の場合のみ OFF）")
+    config["custom_smtp_enabled"] = host.upper() != "OFF"
+    if config["custom_smtp_enabled"]:
+        config["smtp_host"] = host
+        config["smtp_port"] = dashboard_field("SMTP port", port=True)
+        config["smtp_user"] = dashboard_field("SMTP user")
+        config["smtp_sender"] = dashboard_field("Sender address and name（名前なしならアドレスのみ）")
+        config["smtp_interval"] = dashboard_field("Minimum send interval（既定なら DEFAULT）")
+        config["credential_location"] = dashboard_field(
+            "SMTPの保管庫の項目名のみ。パスワードは入力禁止")
     return json.dumps(config).encode(), config
 
 
@@ -146,9 +158,13 @@ def main(dashboard=False):
     else:
         raw, config = fetch_config(validate_token(getpass.getpass(
             "Scoped Supabase Management API token (hidden): ")))
-    passphrase = getpass.getpass("Archive passphrase (hidden): ")
-    if len(passphrase) < 20 or any(c in passphrase for c in ("\n", "\r", "\0")):
-        raise ValueError("Use a private passphrase of at least 20 characters")
+    while True:
+        passphrase = getpass.getpass("Archive passphrase（20文字以上・非表示）: ")
+        if len(passphrase.strip()) >= 20 and not any(c in passphrase for c in ("\n", "\r", "\0")):
+            break
+        if not dashboard:
+            raise ValueError("Use a private passphrase of at least 20 characters")
+        print("設定は保持しています。保管用パスフレーズは20文字以上で入力してください。")
     fd = secret_fd(passphrase, "sakura-auth-passphrase")
 
     created = []
@@ -201,7 +217,8 @@ def main(dashboard=False):
             raw = b""
     print("Encrypted partial Dashboard notes verified." if dashboard else
           "Encrypted Auth API response verified.")
-    print("SMTP credential recovery requires separate verification in the existing password manager.")
+    if not dashboard or config["custom_smtp_enabled"]:
+        print("SMTP credential recovery requires separate verification in the existing password manager.")
     print(f"SHA256SUMS: {sums.name}")
 
 

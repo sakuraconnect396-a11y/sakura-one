@@ -84,26 +84,101 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
         self.assertNotIn("PRIVATE", diagnostic)
         self.assertNotIn("synthetic body", diagnostic)
 
-    def test_offline_archive(self):
+    dashboard_values = [
+        "https://example.invalid", "0", "ON OFF ON", "8 digits / 300s",
+        "0", "DEFAULT", "smtp.example.invalid", "587", "fake-user", "sender@example.invalid",
+        "0", "fixture-entry",
+    ]
+
+    def test_every_blank_retries_only_current_field(self):
+        for i in range(len(self.dashboard_values)):
+            with self.subTest(index=i):
+                values = self.dashboard_values.copy()
+                values[i:i] = ["", "  "]
+                with patch.object(MODULE.getpass, "getpass", side_effect=values) as prompt, \
+                        patch("builtins.print"):
+                    raw, config = MODULE.dashboard_snapshot()
+                self.assertEqual(prompt.call_count, len(values))
+                self.assertEqual(prompt.call_args_list[i:i+3], [prompt.call_args_list[i]] * 3)
+                self.assertEqual(config["redirects"], [])
+                self.assertEqual(config["rate_limits"], "0")
+                self.assertEqual(config["smtp_interval"], "0")
+                self.assertEqual(config["credential_location"], "fixture-entry")
+
+    def test_redirects_and_invalid_port(self):
+        values = self.dashboard_values.copy()
+        values[1] = " https://example.invalid/**  app://login "
+        values[7:7] = ["0", "-1", "65536", "５８７", "abc", "1" * 4097]
+        with patch.object(MODULE.getpass, "getpass", side_effect=values), patch("builtins.print"):
+            _, config = MODULE.dashboard_snapshot()
+        self.assertEqual(config["redirects"], ["https://example.invalid/**", "app://login"])
+        self.assertEqual(config["smtp_port"], "587")
+
+    def test_dashboard_archives(self):
         import hashlib
+        import json
+        import subprocess
+        from contextlib import redirect_stdout
+        from io import StringIO
+        phrase = "fictional-setting-for-testing-only"
+        for enabled in (True, False):
+            values = self.dashboard_values.copy()
+            if not enabled:
+                values[6:] = ["OFF"]
+                values[1] = "https://example.invalid/login"
+            values.insert(1, "")
+            values.extend(["", "short", phrase])
+            with self.subTest(enabled=enabled), tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
+                root = Path(tmp)
+                output = StringIO()
+                with patch.object(MODULE.Path, "home", return_value=root), \
+                        patch.object(MODULE.Path, "read_text", return_value="header"), \
+                        patch.object(MODULE.getpass, "getpass", side_effect=values) as prompt, \
+                        patch.object(MODULE, "urlopen", side_effect=AssertionError("network")), \
+                        redirect_stdout(output):
+                    MODULE.main(dashboard=True)
+                self.assertEqual(prompt.call_count, len(values))
+                archive, = root.rglob("*dashboard-partial*.gpg")
+                manifest, = root.rglob("*SHA256SUMS")
+                self.assertEqual(set(archive.parent.iterdir()), {archive, manifest})
+                self.assertEqual(manifest.read_text(), hashlib.sha256(archive.read_bytes()).hexdigest()
+                                 + "  " + archive.name + "\n")
+                for path in (archive, manifest):
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                for value in (phrase, "example.invalid", "fixture-entry"):
+                    self.assertNotIn(value, output.getvalue())
+                    self.assertNotIn(value.encode(), archive.read_bytes())
+                with tempfile.TemporaryDirectory(dir="/dev/shm") as home:
+                    try:
+                        raw = subprocess.check_output(
+                            ["gpg", "--no-options", "--homedir", home, "--batch", "--no-tty",
+                             "--pinentry-mode", "loopback", "--passphrase-fd", "0",
+                             "--decrypt", str(archive)], input=(phrase + "\n").encode(),
+                            stderr=subprocess.DEVNULL)
+                    finally:
+                        subprocess.run(["gpgconf", "--homedir", home, "--kill", "gpg-agent"],
+                                       stderr=subprocess.DEVNULL, check=False)
+                config = json.loads(raw)
+                self.assertEqual(config["redirects"], [] if enabled else ["https://example.invalid/login"])
+                self.assertEqual(config["custom_smtp_enabled"], enabled)
+                self.assertEqual(config["site_url"], self.dashboard_values[0])
+                self.assertEqual(config["templates"], "DEFAULT")
+                self.assertEqual("credential_location" in config, enabled)
+                self.assertEqual("smtp_host" in config, enabled)
+                self.assertNotIn("smtp_pass", config)
+                if enabled:
+                    self.assertEqual(config["smtp_port"], "587")
+                    self.assertEqual(config["smtp_interval"], "0")
+
+    def test_cancel_blank_redirect_does_not_save(self):
         with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
             root = Path(tmp)
-            def answer(label):
-                if "port" in label:
-                    return "587"
-                return "fictional-setting-for-testing-only"
             with patch.object(MODULE.Path, "home", return_value=root), \
                     patch.object(MODULE.Path, "read_text", return_value="header"), \
-                    patch.object(MODULE.getpass, "getpass", side_effect=answer), \
-                    patch.object(MODULE, "urlopen", side_effect=AssertionError("network")):
+                    patch.object(MODULE.getpass, "getpass", side_effect=["https://example.invalid", "", EOFError]), \
+                    patch("builtins.print"), self.assertRaises(EOFError):
                 MODULE.main(dashboard=True)
-            archive, = root.rglob("*dashboard-partial*.gpg")
-            manifest, = root.rglob("*SHA256SUMS")
-            self.assertNotIn(b"fictional-setting", archive.read_bytes())
-            self.assertEqual(manifest.read_text(), hashlib.sha256(archive.read_bytes()).hexdigest()
-                             + "  " + archive.name + "\n")
-            for path in (archive, manifest):
-                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(any(p.is_file() for p in root.rglob("*")))
 
     def test_redirect_blocked(self):
         self.assertIsNone(MODULE.RejectRedirect().redirect_request(
