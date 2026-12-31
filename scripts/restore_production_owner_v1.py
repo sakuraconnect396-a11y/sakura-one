@@ -34,7 +34,10 @@ def secret_fd(secret):
 
 
 def safe_pg_error(error):
-    match = re.search(rb"ERROR:\s*[0-9A-Z]{5}:\s*([^\r\n]+)", error)
+    match = re.search(rb"(?:^|\n)(?:pg_restore:\s+error:.*?:\s*)?ERROR:\s*(?:[0-9A-Z]{5}:\s*)?([^\r\n]+)",
+                      error, re.IGNORECASE)
+    if not match:
+        match = re.search(rb"pg_restore:\s+error:\s*([^\r\n]+)", error, re.IGNORECASE)
     if not match:
         return ""
     message = match.group(1).decode("utf-8", "replace")
@@ -42,6 +45,31 @@ def safe_pg_error(error):
     message = re.sub(r"'[^'\r\n]*'", "'[redacted]'", message)
     message = re.sub(r"\s+", " ", message).strip()
     return message[:160]
+
+
+def safe_restore_command_kind(error):
+    match = re.search(rb"(?:^|\n)Command was:\s*([A-Za-z]+)(?:\s+([A-Za-z]+))?", error)
+    if not match:
+        return ""
+    first = match.group(1).decode("ascii", "ignore").upper()
+    second = (match.group(2) or b"").decode("ascii", "ignore").upper()
+    if first in {"ALTER", "CREATE", "DROP", "GRANT", "REVOKE"} and second in {
+            "ROLE", "TABLE", "DATABASE", "SCHEMA", "FUNCTION", "POLICY", "DEFAULT"}:
+        return f" pg_restore_command={first} {second}"
+    if first in {"ALTER", "CREATE", "DROP", "GRANT", "REVOKE"}:
+        return f" pg_restore_command={first}"
+    return ""
+
+
+def safe_gpg_failure_kind(error):
+    lowered = error.lower()
+    if any(token in lowered for token in (b"broken pipe", b"write error", b"errno=32")):
+        return "downstream pipe closed (secondary to consumer failure)"
+    if any(token in lowered for token in (b"bad session key", b"decryption failed", b"no valid openpgp data")):
+        return "decryption/authentication failure"
+    if any(token in lowered for token in (b"bad mdc", b"integrity check failed", b"invalid packet")):
+        return "archive integrity/format failure"
+    return "unclassified GPG failure"
 
 
 def safe_role_statement_hint(trace, bootstrap_role):
@@ -115,10 +143,11 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
         os.chmod(gh, 0o700)
         trace = tempfile.TemporaryFile(mode="w+b", dir=gh) if bootstrap_role else None
         try:
+            gpg_error_file = tempfile.TemporaryFile(mode="w+b", dir=gh)
             gpg = subprocess.Popen(
                 ["gpg", "--no-options", "--homedir", gh, "--batch", "--no-tty", "--pinentry-mode", "loopback",
                  "--passphrase-fd", str(passfd), "--decrypt", str(archive)],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, pass_fds=(passfd,), env=child_env())
+                stdout=subprocess.PIPE, stderr=gpg_error_file, pass_fds=(passfd,), env=child_env())
             try:
                 if bootstrap_role:
                     consumer = subprocess.Popen(command, stdin=subprocess.PIPE,
@@ -166,12 +195,19 @@ def restore_stream(archive, passfd, command, stdin_target, bootstrap_role=None):
                 state_text = f" SQLSTATE={sqlstate.group(1).decode('ascii')}" if sqlstate else ""
                 detail = safe_pg_error(consumer_error)
                 detail_text = f" PostgreSQL detail={detail}" if detail else ""
+                command_text = safe_restore_command_kind(consumer_error)
                 trace_text = safe_role_statement_hint(trace, bootstrap_role) if trace is not None else ""
-                gpg_text = f"; GPG exit={gpg_status} (may be a closed-pipe consequence)" if gpg_status else ""
+                gpg_error_file.seek(0)
+                gpg_error = gpg_error_file.read()
+                gpg_text = (f"; GPG exit={gpg_status}: {safe_gpg_failure_kind(gpg_error)}"
+                            if gpg_status else "")
                 raise RuntimeError(f"{stdin_target} PostgreSQL import failed: consumer exit={consumer_status}"
-                                   f"{state_text}{detail_text}{trace_text}{gpg_text}")
+                                   f"{state_text}{detail_text}{command_text}{trace_text}{gpg_text}")
             if gpg_status != 0:
-                raise RuntimeError(f"{stdin_target} GPG decryption/integrity failed: GPG exit={gpg_status}; "
+                gpg_error_file.seek(0)
+                gpg_error = gpg_error_file.read()
+                raise RuntimeError(f"{stdin_target} GPG decryption/integrity failed: GPG exit={gpg_status} "
+                                   f"({safe_gpg_failure_kind(gpg_error)}); "
                                    "PostgreSQL consumer exited successfully")
             if bootstrap_role and skipped != 1:
                 raise RuntimeError("Role archive did not contain exactly one bootstrap-role CREATE statement")
