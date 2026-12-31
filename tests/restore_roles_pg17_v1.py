@@ -64,8 +64,10 @@ def main():
         run([str(BIN / "initdb"), "-D", str(source), "-U", "supabase_admin", "--no-locale",
              "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        restore_tool.configure_supautils(source, BIN)
         preload = ", ".join(restore_tool.REQUIRED_PRELOAD)
         source_options = f"-c listen_addresses='' -p 55438 -k {sock} -c shared_preload_libraries='{preload}' " \
+                         f"-c session_preload_libraries=supautils " \
                          f"-c cron.database_name=postgres -c cron.launch_active_jobs=off -c pg_net.database_name=template1 " \
                          f"-c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}"
         run([str(BIN / "pg_ctl"), "-D", str(source), "-o", source_options,
@@ -79,10 +81,13 @@ CREATE ROLE fixture_reader NOLOGIN;
 CREATE ROLE fixture_target NOLOGIN;
 CREATE ROLE fixture_member NOLOGIN;
 CREATE ROLE fixture_altered NOLOGIN;
+CREATE ROLE supabase_privileged_role NOLOGIN;
 ALTER ROLE fixture_altered LOGIN CREATEDB;
 ALTER ROLE fixture_altered SET search_path TO public;
+GRANT supabase_privileged_role TO postgres;
 GRANT fixture_target TO postgres WITH ADMIN OPTION;
 GRANT fixture_target TO fixture_member GRANTED BY postgres;
+ALTER DATABASE postgres OWNER TO postgres;
 CREATE SCHEMA extensions;
 CREATE SCHEMA vault;
 CREATE EXTENSION pg_cron WITH SCHEMA pg_catalog;
@@ -91,6 +96,18 @@ CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 CREATE EXTENSION supabase_vault WITH SCHEMA vault;
 CREATE EXTENSION "uuid-ossp" WITH SCHEMA extensions;
 SELECT vault.create_secret('synthetic-vault-secret-only', 'synthetic-fixture-secret', 'fictional test fixture');
+CREATE FUNCTION public.synthetic_event_fn() RETURNS event_trigger LANGUAGE plpgsql
+AS $$ BEGIN NULL; END; $$;
+ALTER FUNCTION public.synthetic_event_fn() OWNER TO postgres;
+CREATE FUNCTION public.synthetic_admin_event_fn() RETURNS event_trigger LANGUAGE plpgsql
+AS $$ BEGIN NULL; END; $$;
+CREATE EVENT TRIGGER synthetic_admin_owned ON ddl_command_end
+EXECUTE FUNCTION public.synthetic_admin_event_fn();
+""", text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
+        run(["psql", "-Xq", "-h", str(sock), "-p", "55438", "-U", "postgres",
+             "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input="""
+CREATE EVENT TRIGGER synthetic_postgres_owned ON ddl_command_start
+EXECUTE FUNCTION public.synthetic_event_fn();
 """, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
         assert sql(sock, 55438, "show cron.launch_active_jobs") == "off"
         assert sql(sock, 55438, "show pg_net.database_name") == "template1"
@@ -138,7 +155,9 @@ FROM generate_series(1, 8192);
         run([str(BIN / "initdb"), "-D", str(target), "-U", "supabase_admin", "--no-locale",
              "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        restore_tool.configure_supautils(target, BIN)
         target_options = f"-c listen_addresses='' -p 55439 -k {target_sock} -c shared_preload_libraries='{preload}' " \
+                         f"-c session_preload_libraries=supautils " \
                          f"-c cron.database_name=postgres -c cron.launch_active_jobs=off -c pg_net.database_name=template1 " \
                          f"-c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}"
         run([str(BIN / "pg_ctl"), "-D", str(target), "-o", target_options,
@@ -148,13 +167,27 @@ FROM generate_series(1, 8192);
                 [str(BIN / "psql"), "-Xq", "-h", str(target_sock), "-p", "55439", "-U", "supabase_admin",
                  "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
                 "synthetic role archive", bootstrap_role="supabase_admin")
-            restore_tool.restore_stream(enc_dump, passfd,
-                [str(BIN / "pg_restore"), "--exit-on-error", "-h", str(target_sock), "-p", "55439",
-                 "-U", "supabase_admin", "-d", "postgres"], "synthetic database archive")
+            run([str(BIN / "psql"), "-Xq", "-h", str(target_sock), "-p", "55439",
+                 "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+                 "-c", "ALTER DATABASE postgres OWNER TO postgres"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            restore_tool.restore_database_archive(enc_dump, passfd, target_sock, 55439)
             assert sql(target_sock, 55439, "select count(*) from pg_extension") == "6"
+            assert sql(target_sock, 55439,
+                "select pg_get_userbyid(datdba) from pg_database where datname='postgres'") == "postgres"
             assert sql(target_sock, 55439,
                 "select string_agg(extname||':'||extversion,',' order by extname) from pg_extension") == \
                 "pg_cron:1.6.4,pg_stat_statements:1.11,pgcrypto:1.3,plpgsql:1.0,supabase_vault:0.3.2,uuid-ossp:1.1"
+            assert sql(target_sock, 55439,
+                "select string_agg(evtname||':'||rolname,',' order by evtname) from pg_event_trigger e "
+                "join pg_roles r on r.oid=e.evtowner where evtname like 'synthetic_%'") == \
+                "synthetic_admin_owned:supabase_admin,synthetic_postgres_owned:postgres"
+            assert sql(target_sock, 55439,
+                "select string_agg(e.evtname||':'||tr.rolname||':'||fn.rolname||':'||e.evtenabled::text,',' "
+                "order by e.evtname) from pg_event_trigger e "
+                "join pg_roles tr on tr.oid=e.evtowner join pg_proc p on p.oid=e.evtfoid "
+                "join pg_roles fn on fn.oid=p.proowner where e.evtname like 'synthetic_%'") == \
+                "synthetic_admin_owned:supabase_admin:supabase_admin:O,synthetic_postgres_owned:postgres:postgres:O"
             assert sql(target_sock, 55439,
                 "select rolsuper||':'||rolcreaterole||':'||rolcreatedb||':'||rolcanlogin "
                 "from pg_roles where rolname='postgres'") == "false:true:true:true"
@@ -173,6 +206,16 @@ FROM generate_series(1, 8192);
                 "join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member "
                 "join pg_roles g on g.oid=m.grantor where r.rolname='fixture_target' "
                 "and u.rolname='fixture_member'") == "false:postgres"
+            assert sql(target_sock, 55439,
+                "select m.admin_option||':'||m.set_option||':'||m.inherit_option||':'||g.rolname "
+                "from pg_auth_members m join pg_roles r on r.oid=m.roleid "
+                "join pg_roles u on u.oid=m.member join pg_roles g on g.oid=m.grantor "
+                "where r.rolname='supabase_privileged_role' and u.rolname='postgres'") == \
+                "false:true:true:supabase_admin"
+            assert sql(target_sock, 55439,
+                "select pg_get_userbyid(datdba)||':'||has_database_privilege('postgres','postgres','CONNECT')||':'||"
+                "has_database_privilege('postgres','postgres','CREATE') from pg_database where datname='postgres'") == \
+                "postgres:true:true"
             assert sql(target_sock, 55439,
                 "select r.rolname||':'||has_table_privilege('fixture_reader', 'public.fixture_data', 'SELECT') "
                 "from pg_class c join pg_roles r on r.oid=c.relowner "
