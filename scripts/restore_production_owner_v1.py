@@ -162,30 +162,33 @@ def restore(archive, roles, passfd):
     port = 55439
     pg_started = False
     try:
-        run([INITDB, "-D", str(data), "-U", "postgres", "--no-locale", "--encoding=UTF8",
+        run([INITDB, "-D", str(data), "-U", "supabase_admin", "--no-locale", "--encoding=UTF8",
              "--auth-local=trust", "--auth-host=reject"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         run([PG_CTL, "-D", str(data), "-o", f"-h '' -p {port} -k {sock}", "-l", os.devnull, "-w", "start"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pg_started = True
         is_superuser = subprocess.check_output(
-            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "postgres", "-d", "postgres",
+            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
              "select coalesce((select rolsuper::text from pg_roles where rolname=current_user),'false')"],
             text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
         if is_superuser != "true":
             raise RuntimeError("Isolated restore session is not a PostgreSQL superuser; refusing role restore")
-        restore_stream(roles, passfd,
-                       ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "postgres", "-d", "postgres",
-                        "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"], "role archive", bootstrap_role="postgres")
+        restore_stream(
+            roles, passfd,
+            ["psql", "-Xq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
+             "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
+            "role archive", bootstrap_role="supabase_admin")
         restore_stream(archive, passfd,
                        ["pg_restore", "--exit-on-error", "-h", str(sock),
-                        "-p", str(port), "-U", "postgres", "-d", "postgres"], "database archive")
+                        "-p", str(port), "-U", "supabase_admin", "-d", "postgres"], "database archive")
         result = subprocess.check_output(
-            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "postgres", "-d", "postgres",
+            ["psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
              "select (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace "
              "where c.relkind='r' and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%'),"
-             " (select count(*) from pg_roles), (select count(*) from auth.users), (select count(*) from storage.objects),"
+             " (select count(*) from pg_roles), "
+             " (select count(*) from auth.users), (select count(*) from storage.objects),"
              " pg_database_size('postgres')"],
             text=True, stderr=subprocess.DEVNULL, env=child_env())
         values = result.strip().split("|")
