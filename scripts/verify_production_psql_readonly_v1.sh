@@ -26,4 +26,4 @@ exec env -i "PATH=$PATH" "HOME=${HOME:-/tmp}" \
   PGOPTIONS='-c default_transaction_read_only=on' \
   psql -X -W -v ON_ERROR_STOP=1 -P pager=off \
     -c "BEGIN READ ONLY; SELECT current_user, current_database(), current_setting('server_version_num')::int / 10000 AS pg_major, current_setting('transaction_read_only') AS read_only, (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()) AS tls; ROLLBACK;" \
-    -c '\\conninfo'
+    -c '\conninfo'
