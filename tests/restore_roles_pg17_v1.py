@@ -1,0 +1,145 @@
+"""Synthetic PG17 role/global and database restore regression for the owner restore tool."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import restore_production_owner_v1 as restore_tool
+
+
+BIN = Path(subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
+PASS = "synthetic-only-passphrase"
+
+
+def run(args, **kw):
+    kw.setdefault("env", restore_tool.child_env())
+    return subprocess.run(args, check=True, **kw)
+
+
+def sql(sock, port, statement, db="postgres", user="supabase_admin"):
+    return subprocess.check_output([
+        "psql", "-XAtq", "-h", str(sock), "-p", str(port), "-U", user,
+        "-d", db, "-v", "ON_ERROR_STOP=1", "-c", statement,
+    ], text=True, env=restore_tool.child_env()).strip()
+
+
+def encrypt(source, destination, home, passfd):
+    os.lseek(passfd, 0, os.SEEK_SET)
+    with destination.open("wb") as out:
+        run(["gpg", "--no-options", "--homedir", str(home), "--batch", "--pinentry-mode",
+             "loopback", "--passphrase-fd", str(passfd), "--symmetric", "--cipher-algo",
+             "AES256", "--output", "-", str(source)], stdout=out, pass_fds=(passfd,),
+            stderr=subprocess.DEVNULL)
+    destination.chmod(0o600)
+
+
+def main():
+    root = Path(tempfile.mkdtemp(prefix="sakura-role-regression-", dir="/dev/shm"))
+    os.chmod(root, 0o700)
+    passfd = restore_tool.secret_fd(PASS)
+    source_started = False
+    try:
+        source, sock = root / "source", root / "sock"
+        sock.mkdir(mode=0o700)
+        run([str(BIN / "initdb"), "-D", str(source), "-U", "supabase_admin", "--no-locale",
+             "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        run([str(BIN / "pg_ctl"), "-D", str(source), "-o", f"-c listen_addresses='' -p 55438 -k {sock}",
+             "-l", os.devnull, "-w", "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        source_started = True
+        run(["psql", "-Xq", "-h", str(sock), "-p", "55438", "-U", "supabase_admin",
+             "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input="""
+CREATE ROLE postgres LOGIN CREATEROLE CREATEDB;
+CREATE ROLE fixture_owner NOLOGIN;
+CREATE ROLE fixture_reader NOLOGIN;
+CREATE ROLE fixture_target NOLOGIN;
+CREATE ROLE fixture_member NOLOGIN;
+GRANT fixture_target TO postgres WITH ADMIN OPTION;
+GRANT fixture_target TO fixture_member GRANTED BY postgres;
+CREATE DATABASE fixture;
+""", text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
+        run(["psql", "-Xq", "-h", str(sock), "-p", "55438", "-U", "supabase_admin",
+             "-d", "fixture", "-v", "ON_ERROR_STOP=1"], input="""
+CREATE SCHEMA auth;
+CREATE SCHEMA storage;
+CREATE TABLE auth.users(id integer primary key, note text);
+CREATE TABLE storage.objects(id integer primary key, name text);
+CREATE TABLE public.fixture_data(id integer primary key, note text);
+ALTER TABLE public.fixture_data OWNER TO fixture_owner;
+GRANT SELECT ON public.fixture_data TO fixture_reader;
+INSERT INTO auth.users VALUES (1, 'fictional auth fixture');
+INSERT INTO storage.objects VALUES (1, 'fictional/object.txt');
+INSERT INTO public.fixture_data VALUES (1, 'fictional record');
+""", text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
+
+        dump, roles_sql = root / "fixture.dump", root / "roles.sql"
+        run([str(BIN / "pg_dump"), "-Fc", "-h", str(sock), "-p", "55438", "-U",
+             "supabase_admin", "-d", "fixture", "-f", str(dump)])
+        with roles_sql.open("wb") as f:
+            run([str(BIN / "pg_dumpall"), "-h", str(sock), "-p", "55438", "-U",
+                 "supabase_admin", "--roles-only", "--no-role-passwords"], stdout=f)
+        roles_text = roles_sql.read_text()
+        assert "GRANTED BY postgres" in roles_text
+        assert "WITH ADMIN OPTION" in roles_text
+        assert "CREATE ROLE supabase_admin;" in roles_text
+
+        gpg_home = root / "gpg"
+        gpg_home.mkdir(mode=0o700)
+        enc_dump, enc_roles = root / "fixture.dump.gpg", root / "roles.sql.gpg"
+        encrypt(dump, enc_dump, gpg_home, passfd)
+        encrypt(roles_sql, enc_roles, gpg_home, passfd)
+
+        target, target_sock = root / "target", root / "target-sock"
+        target_sock.mkdir(mode=0o700)
+        run([str(BIN / "initdb"), "-D", str(target), "-U", "supabase_admin", "--no-locale",
+             "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        run([str(BIN / "pg_ctl"), "-D", str(target), "-o", f"-c listen_addresses='' -p 55439 -k {target_sock}",
+             "-l", os.devnull, "-w", "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            restore_tool.restore_stream(enc_roles, passfd,
+                ["psql", "-Xq", "-h", str(target_sock), "-p", "55439", "-U", "supabase_admin",
+                 "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"],
+                "synthetic role archive", bootstrap_role="supabase_admin")
+            restore_tool.restore_stream(enc_dump, passfd,
+                ["pg_restore", "--exit-on-error", "-h", str(target_sock), "-p", "55439",
+                 "-U", "supabase_admin", "-d", "postgres"], "synthetic database archive")
+            assert sql(target_sock, 55439,
+                "select rolsuper||':'||rolcreaterole||':'||rolcreatedb||':'||rolcanlogin "
+                "from pg_roles where rolname='postgres'") == "false:true:true:true"
+            assert sql(target_sock, 55439,
+                "select m.admin_option||':'||g.rolname from pg_auth_members m "
+                "join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member "
+                "join pg_roles g on g.oid=m.grantor where r.rolname='fixture_target' "
+                "and u.rolname='postgres'") == "true:supabase_admin"
+            assert sql(target_sock, 55439,
+                "select m.admin_option||':'||g.rolname from pg_auth_members m "
+                "join pg_roles r on r.oid=m.roleid join pg_roles u on u.oid=m.member "
+                "join pg_roles g on g.oid=m.grantor where r.rolname='fixture_target' "
+                "and u.rolname='fixture_member'") == "false:postgres"
+            assert sql(target_sock, 55439,
+                "select r.rolname||':'||has_table_privilege('fixture_reader', 'public.fixture_data', 'SELECT') "
+                "from pg_class c join pg_roles r on r.oid=c.relowner "
+                "where c.oid='public.fixture_data'::regclass") == "fixture_owner:true"
+            assert sql(target_sock, 55439, "select count(*) from auth.users") == "1"
+            assert sql(target_sock, 55439, "select count(*) from storage.objects") == "1"
+        finally:
+            run([str(BIN / "pg_ctl"), "-D", str(target), "-m", "immediate", "-w", "stop"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        restore_tool.INITDB, restore_tool.PG_CTL = str(BIN / "initdb"), str(BIN / "pg_ctl")
+        restore_tool.restore(enc_dump, enc_roles, passfd)
+        print("PASS PG17 synthetic role create/alter/grant order, explicit GRANTED BY, ownership, ACL, auth/storage fixtures")
+    finally:
+        os.close(passfd)
+        if source_started:
+            subprocess.run([str(BIN / "pg_ctl"), "-D", str(root / "source"), "-m", "immediate",
+                            "-w", "stop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=False, env=restore_tool.child_env())
+        shutil.rmtree(root, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
