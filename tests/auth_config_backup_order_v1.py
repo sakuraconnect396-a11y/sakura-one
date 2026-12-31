@@ -77,6 +77,7 @@ class AuthConfigBackupOrderTest(unittest.TestCase):
                 b'"message":"PRIVATE synthetic body"}')
         error = HTTPError(MODULE.API_URL, 401, "synthetic", headers, BytesIO(body))
         diagnostic = MODULE.safe_http_diagnostic(error)
+        error.close()
         self.assertIn("request_id=fixture-req-123", diagnostic)
         self.assertIn("api_code=invalid_token", diagnostic)
         self.assertIn("missing_permissions=auth_config_read", diagnostic)
