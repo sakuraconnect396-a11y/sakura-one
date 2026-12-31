@@ -55,7 +55,7 @@ def main():
     getkey = root / "synthetic-getkey"
     getkey.write_text(f"#!/bin/sh\nprintf '%s\\n' '{synthetic_key}'\n", encoding="ascii")
     os.chmod(getkey, 0o700)
-    synthetic_key = None
+    vault_fixture_secret = "synthetic-vault-secret-only"
     passfd = restore_tool.secret_fd(PASS)
     source_started = False
     try:
@@ -89,6 +89,7 @@ CREATE EXTENSION pg_stat_statements WITH SCHEMA extensions;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 CREATE EXTENSION supabase_vault WITH SCHEMA vault;
 CREATE EXTENSION "uuid-ossp" WITH SCHEMA extensions;
+SELECT vault.create_secret('synthetic-vault-secret-only', 'synthetic-fixture-secret', 'fictional test fixture');
 """, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=restore_tool.child_env())
         run(["psql", "-Xq", "-h", str(sock), "-p", "55438", "-U", "supabase_admin",
              "-d", "postgres", "-v", "ON_ERROR_STOP=1"], input="""
@@ -170,6 +171,9 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
                 "where c.oid='public.fixture_data'::regclass") == "fixture_owner:true"
             assert sql(target_sock, 55439, "select count(*) from auth.users") == "1"
             assert sql(target_sock, 55439, "select count(*) from storage.objects") == "1"
+            assert sql(target_sock, 55439,
+                "select count(*) from vault.decrypted_secrets "
+                "where decrypted_secret='synthetic-vault-secret-only'") == "1"
             sql(target_sock, 55439, "CREATE ROLE fixture_runner CREATEROLE LOGIN")
             failing_sql = root / "synthetic-failing-roles.sql"
             failing_sql.write_text("CREATE ROLE fixture_new;\nALTER ROLE fixture_altered CREATEDB;\n")
@@ -189,7 +193,9 @@ INSERT INTO public.fixture_data VALUES (1, 'fictional record');
             run([str(BIN / "pg_ctl"), "-D", str(target), "-m", "immediate", "-w", "stop"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         restore_tool.INITDB, restore_tool.PG_CTL = str(BIN / "initdb"), str(BIN / "pg_ctl")
-        restore_tool.restore(enc_dump, enc_roles, passfd)
+        restore_tool.restore(enc_dump, enc_roles, passfd,
+                             synthetic_root_key=synthetic_key,
+                             expected_synthetic_vault_secret=vault_fixture_secret)
         bad_plain = root / "synthetic-invalid-pg-archive"
         bad_plain.write_bytes(os.urandom(8 * 1024 * 1024))
         bad_encrypted = root / "synthetic-invalid-pg-archive.gpg"
