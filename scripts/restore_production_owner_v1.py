@@ -35,6 +35,17 @@ def secret_fd(secret):
     return fd
 
 
+def safe_pg_error(error):
+    match = re.search(rb"ERROR:\s*[0-9A-Z]{5}:\s*([^\r\n]+)", error)
+    if not match:
+        return ""
+    message = match.group(1).decode("utf-8", "replace")
+    message = re.sub(r'"[^"\r\n]*"', '"[redacted]"', message)
+    message = re.sub(r"'[^'\r\n]*'", "'[redacted]'", message)
+    message = re.sub(r"\s+", " ", message).strip()
+    return message[:160]
+
+
 def verify_manifest(archive, manifest):
     if not archive.is_file() or archive.is_symlink() or not manifest.is_file() or manifest.is_symlink():
         raise RuntimeError("Archive or checksum manifest is missing or unsafe")
@@ -99,8 +110,11 @@ def restore_stream(archive, passfd, command, stdin_target):
             if consumer_status != 0:
                 sqlstate = re.search(rb"ERROR:\s*([0-9A-Z]{5}):", consumer_error)
                 state_text = f" SQLSTATE={sqlstate.group(1).decode('ascii')}" if sqlstate else ""
+                detail = safe_pg_error(consumer_error)
+                detail_text = f" PostgreSQL detail={detail}" if detail else ""
                 gpg_text = f"; GPG exit={gpg_status} (may be a closed-pipe consequence)" if gpg_status else ""
-                raise RuntimeError(f"{stdin_target} PostgreSQL import failed: consumer exit={consumer_status}{state_text}{gpg_text}")
+                raise RuntimeError(f"{stdin_target} PostgreSQL import failed: consumer exit={consumer_status}"
+                                   f"{state_text}{detail_text}{gpg_text}")
             if gpg_status != 0:
                 raise RuntimeError(f"{stdin_target} GPG decryption/integrity failed: GPG exit={gpg_status}; "
                                    "PostgreSQL consumer exited successfully")
