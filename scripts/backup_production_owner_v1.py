@@ -128,8 +128,16 @@ def production_session_connection(host, cert):
 
 
 def validate_source_state(state):
-    if state.strip() != "17|on|postgres|t":
-        raise RuntimeError("Unexpected source version, transaction mode, database or backend TLS")
+    values = state.strip().split("|")
+    if len(values) != 4:
+        raise RuntimeError(f"Unexpected source preflight field count: {len(values)}")
+    major, read_only, database, backend_tls = values
+    if (major, read_only, database, backend_tls) != ("17", "on", "postgres", "t"):
+        raise RuntimeError(
+            "Unexpected source preflight state: "
+            f"pg_major={major!r}, read_only={read_only!r}, "
+            f"database={database!r}, backend_tls={backend_tls!r}"
+        )
 
 
 def main():
@@ -179,9 +187,11 @@ def main():
                         raise RuntimeError("PostgreSQL 17 client tools required")
                 state = subprocess.check_output(
                     ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c",
+                     "BEGIN READ ONLY; "
                      "select current_setting('server_version_num')::int/10000, "
                      "current_setting('transaction_read_only'), current_database(), "
-                     "(select ssl from pg_stat_ssl where pid=pg_backend_pid())"],
+                     "(select ssl from pg_stat_ssl where pid=pg_backend_pid()); "
+                     "ROLLBACK"],
                     text=True, env=db_env)
                 validate_source_state(state)
                 encrypt_database(db_env, db_file, fd, home)
