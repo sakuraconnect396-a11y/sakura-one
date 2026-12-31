@@ -14,8 +14,9 @@ import backup_beta_owner_v1 as owner
 class EncryptedStream(unittest.TestCase):
     def test_session_pooler_connection_is_ipv4_tls_and_read_only_ready(self):
         env = backup.production_session_connection(
-            "aws-0-ap-northeast-1.pooler.supabase.com", "/private/ca.crt")
+            "aws-1-ap-northeast-1.pooler.supabase.com", "/private/ca.crt")
         self.assertEqual(env["PGPORT"], "5432")
+        self.assertEqual(env["PGHOST"], "aws-1-ap-northeast-1.pooler.supabase.com")
         self.assertEqual(env["PGUSER"], "postgres." + owner.PROJECTS["production"])
         self.assertEqual(env["PGSSLMODE"], "verify-full")
         self.assertEqual(env["PGSSLROOTCERT"], "/private/ca.crt")
