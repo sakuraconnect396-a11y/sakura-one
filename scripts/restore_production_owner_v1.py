@@ -306,7 +306,9 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
         preload = ", ".join(REQUIRED_PRELOAD)
         run([PG_CTL, "-D", str(data), "-o",
              f"-h '' -p {port} -k {sock} -c shared_preload_libraries='{preload}' "
-             f"-c cron.database_name=postgres -c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}",
+             f"-c cron.database_name=postgres -c cron.launch_active_jobs=off "
+             f"-c pg_net.database_name=template1 "
+             f"-c pgsodium.getkey_script={getkey} -c vault.getkey_script={getkey}",
              "-l", os.devnull, "-w", "start"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pg_started = True
