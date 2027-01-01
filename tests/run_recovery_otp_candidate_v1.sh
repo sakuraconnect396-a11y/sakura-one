@@ -13,18 +13,20 @@ for i in {1..30}; do if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/
 psql_fixture -c 'create schema if not exists auth; create extension if not exists pgcrypto;'
 mail=$(docker run -d --rm --network "container:$db" axllent/mailpit:v1.35.0)
 template=$(docker run -d --rm --network "container:$db" -v "$PWD/tests/fixtures/recovery_otp_candidate.html:/srv/recovery.html:ro" python:3.12-alpine python -m http.server 18767 --bind 127.0.0.1 --directory /srv)
-key=isolated-recovery-otp-fixture-jwt-not-for-production
+GOTRUE_JWT_SECRET=$(openssl rand -hex 32)
+export GOTRUE_JWT_SECRET
 auth=$(docker run -d --rm --network "container:$db" \
  -e API_EXTERNAL_URL=http://127.0.0.1:9999 -e GOTRUE_API_HOST=127.0.0.1 -e GOTRUE_API_PORT=9999 \
  -e GOTRUE_SITE_URL=http://127.0.0.1:18766/ -e GOTRUE_URI_ALLOW_LIST=http://127.0.0.1:18766/ \
  -e GOTRUE_DB_DRIVER=postgres -e GOTRUE_DB_NAMESPACE=auth \
  -e 'GOTRUE_DB_DATABASE_URL=postgres://postgres@127.0.0.1/postgres?sslmode=disable&search_path=auth' \
- -e GOTRUE_JWT_SECRET="$key" -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
+ -e GOTRUE_JWT_SECRET -e GOTRUE_JWT_AUD=authenticated -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated \
  -e GOTRUE_EXTERNAL_EMAIL_ENABLED=true -e GOTRUE_MAILER_AUTOCONFIRM=false \
  -e GOTRUE_SMTP_HOST=127.0.0.1 -e GOTRUE_SMTP_PORT=1025 -e GOTRUE_SMTP_ADMIN_EMAIL=fixture@example.invalid \
  -e GOTRUE_RATE_LIMIT_EMAIL_SENT=10 -e GOTRUE_MAILER_SUBJECTS_RECOVERY="Reset Password" -e GOTRUE_SMTP_MAX_FREQUENCY=1s -e GOTRUE_MAILER_OTP_LENGTH="$otp_length" \
  -e GOTRUE_MAILER_TEMPLATES_RECOVERY=http://127.0.0.1:18767/recovery.html \
  supabase/gotrue:v2.177.0)
+unset GOTRUE_JWT_SECRET
 for i in {1..30}; do if docker exec "$db" wget -Y off -qO /dev/null http://127.0.0.1:9999/health 2>/dev/null; then break; fi; sleep 1; done
 if [[ ${1:-} == --family ]]; then
   ids=$(docker run --pull=never --rm --network "container:$db" \
@@ -47,7 +49,7 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 select ('10000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000000'::uuid,
  'authenticated','authenticated','otp-fixture-'||i||'@example.invalid',
  public.crypt('isolated-recovery-old',public.gen_salt('bf')),now(),'{"provider":"email","providers":["email"]}'::jsonb,'','','','',now(),now()
-from generate_series(1,2) i;
+from generate_series(1,3) i;
 insert into auth.identities (provider_id,user_id,identity_data,provider,created_at,updated_at)
 select id::text,id,jsonb_build_object('sub',id,'email',email,'email_verified',true),'email',now(),now()
 from auth.users where email like 'otp-fixture-%@example.invalid';
@@ -58,6 +60,60 @@ docker run --rm -i --network "container:$db" -e SAKURA_FIXTURE_OTP_LENGTH="$otp_
 athlete_uid=$(docker run --rm -i --network "container:$db" -e SAKURA_FIXTURE_OTP_LENGTH="$otp_length" python:3.12-alpine python - journey < tests/recovery_otp_real_auth_candidate_v1.py)
 [[ "$athlete_uid" =~ ^[a-f0-9-]{36}$ ]]
 echo "PASS signup, confirmation SMTP link, password login, ${otp_length}-digit recovery, replay rejection, same identity"
+# Extra recipient exists only in this networkless, disposable cluster. Never
+# export its password, email contents, tokens or recovery codes to the host.
+mail_case() {
+  docker run --pull=never --rm -i --network "container:$db" \
+    -e SAKURA_FIXTURE_OTP_LENGTH="$otp_length" \
+    -v "$PWD/tests/recovery_otp_real_auth_candidate_v1.py:/fixture.py:ro" \
+    python:3.12-alpine python -B - "$1" <<'PY'
+import sys,time,re,secrets
+from fixture import req,recover,verify,MAIL,OTP_LENGTH
+address='otp-fixture-3@example.invalid'
+def send():
+    recover(address,secrets.token_urlsafe(48))
+def messages(count):
+    for _ in range(30):
+        rows=req(MAIL+'/api/v1/messages')['messages']
+        ids={x['ID'] for x in rows if x['Subject']=='Reset Password'
+             and any(y['Address']==address for y in x['To'])}
+        if len(ids)==count:
+            return ids
+        time.sleep(.25)
+    raise AssertionError('unexpected number of captured recovery emails')
+def code(ident):
+    html=req(MAIL+'/api/v1/message/'+ident)['HTML']
+    return re.search(r'<strong>([0-9]{'+str(OTP_LENGTH)+r'})</strong>',html)[1]
+if sys.argv[1]=='issue':
+    send()
+    assert messages(1)
+else:
+    first=messages(1)
+    expired=code(next(iter(first)))
+    verify(address,expired,(400,403))
+    send()
+    second=messages(2)
+    replaced=code(next(iter(second-first)))
+    time.sleep(1.2)
+    send()
+    current=code(next(iter(messages(3)-second)))
+    assert current!=replaced
+    verify(address,replaced,(400,403))
+    session=verify(address,current)
+    assert session['user']['email']==address and session['access_token']
+    verify(address,current,(400,403))
+    print('PASS expired, superseded and replayed codes rejected, latest accepted once',OTP_LENGTH)
+PY
+}
+mail_case issue
+psql_fixture <<'SQL'
+do $$begin
+ update auth.users set recovery_sent_at=now()-interval '2 days'
+ where email='otp-fixture-3@example.invalid' and recovery_sent_at is not null;
+ if not found then raise exception 'isolated recovery mail absent'; end if;
+end$$;
+SQL
+mail_case verify
 {
  cat <<'SQL'
 begin;

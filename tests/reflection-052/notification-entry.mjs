@@ -12,16 +12,21 @@ const self={
   clients:{openWindow:async url=>{opened=url}},
 };
 vm.runInNewContext(readFileSync(new URL('../../sw.js',import.meta.url),'utf8'),{self,URL});
-async function dispatch(name,event){
+function disablePush(event){
+  let waited=false;
+  handlers.get('push')({...event,waitUntil:()=>{waited=true}});
+  assert.equal(waited,false,'Ver.1.0 must not display device Push');
+}
+async function dispatchClick(event){
   let work;
-  handlers.get(name)({...event,waitUntil:promise=>{work=promise}});
+  handlers.get('notificationclick')({...event,waitUntil:promise=>{work=promise}});
   assert.ok(work);
   await work;
 }
 const untrusted={title:'private',body:'private',url:'https://outside.invalid/'};
-await dispatch('push',{data:{json:()=>untrusted}});
-assert.deepEqual(shown,{title:'SAKURA ONE',body:'新しいお知らせがあります。',icon:root+'icon-192.png'});
-await dispatch('notificationclick',{notification:{data:untrusted,close(){closed=true}}});
+disablePush({data:{json:()=>untrusted}});
+assert.equal(shown,undefined);
+await dispatchClick({notification:{data:untrusted,close(){closed=true}}});
 assert.ok(closed);
 assert.equal(opened,root+'index.html#notices');
 

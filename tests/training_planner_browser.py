@@ -86,6 +86,15 @@ class TrainingApi:
             route.fulfill(json={"user": {"id": "fixture-signup"}})
             return
         assert request.headers["authorization"] == "Bearer fixture-token"
+        # Historical regression identities have no scoped-coach grants.
+        # The external-team review overlay discovers scope on login; its
+        # dedicated fixtures override these endpoints to test explicit access.
+        if url.path == "/rest/v1/rpc/external_my_location_teams_315":
+            assert request.method=="POST" and request.post_data_json=={}
+            return route.fulfill(json=[])
+        if url.path == "/rest/v1/rpc/external_manager_location_coaches_315":
+            assert request.method=="POST" and self.role=="coach" and set(request.post_data_json)=={"p_team"}
+            return route.fulfill(status=403,json={"code":"42501"})
         # Default synthetic environment is the currently unconnected beta.
         # Dedicated feature fixtures override these calls to exercise writes.
         if url.path in ("/rest/v1/rpc/get_coach_practice_week_v1","/rest/v1/rpc/coach_lesson_bookings_read_v1"):

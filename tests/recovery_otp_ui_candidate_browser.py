@@ -86,8 +86,36 @@ def cancel(b):
  r,val=a.heldOtp.pop();r.fulfill(json=val,headers={'Access-Control-Allow-Origin':ORIGIN})
  p.wait_for_timeout(100)
  expect(p.locator('#newPassword84')).to_be_hidden();assert not a.updates and read_store(p) is None;no_secrets(p);c.close();print('PASS closing recovery discards late OTP session',flush=True)
+def mobile_input(b):
+  for method in ['manual','other-field','cancel']:
+   c=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,service_workers='block')
+   a=OtpFixture(c);a.expected_code='00001234'
+   p=a.page();request(p,A);open_form(p);submit(p,a.expected_code)
+   target=p.locator('#newPassword84')
+   expect(target).to_be_visible()
+   p.evaluate("window.invalidFields=[];document.addEventListener('invalid',e=>invalidFields.push(e.target.id),true)")
+   if method=='other-field':
+    p.locator('#password20').fill(PWD)
+   elif method=='manual':
+    target.tap();target.press_sequentially(PWD)
+   else:target.fill(PWD)
+   if method=='cancel':
+    p.reload();expect(target).to_be_hidden();assert not a.updates
+   else:
+    p.locator('#change84 button[type=submit]').tap()
+    if method=='other-field':
+     assert p.evaluate('invalidFields')==['newPassword84'] and not a.updates
+    else:
+     expect(p.locator('#message84')).to_contain_text('変更しました')
+     assert len(a.updates)==1 and not p.evaluate('invalidFields')
+   print('PASS mobile synthetic 8 digit recovery',method,flush=True)
+   c.close()
+
 with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
  with getattr(pw,engine).launch(**opts) as b:
+  if '--mobile-input-only' in sys.argv:
+   mobile_input(b)
+   sys.exit(0)
   if '--require-eight' in sys.argv or '8桁または6桁' in (root/'index.html').read_text():eight_digits(b)
   success(b);wrong_identity(b);stale(b);cancel(b)

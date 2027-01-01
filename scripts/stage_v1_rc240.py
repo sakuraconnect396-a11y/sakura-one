@@ -25,11 +25,11 @@ def check_local_modules(directory):
                 raise ValueError(f'Missing or unsafe module: {file.name} -> {name}')
 
 
-def check_runtime_assets(directory):
+def check_runtime_assets(directory, *, version=314):
     """Verify the exact beta314 runtime graph without contacting the site."""
     subprocess.run(
         [sys.executable, str(HERE/'check_beta_public_assets_v1.py'),
-         str(directory), '314', '--list'],
+         str(directory), str(version), '--list'],
         check=True, stdout=subprocess.DEVNULL,
     )
 

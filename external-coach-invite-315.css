@@ -1,0 +1,7 @@
+#coachInviteManager315,#coachInviteJoin315,#coachInviteManagerBody315,#coachInviteJoinBody315{min-width:0;overflow-wrap:anywhere}
+#coachInviteManager315 input,#coachInviteJoin315 input{box-sizing:border-box;max-width:100%;min-height:44px;width:100%}
+#coachInviteManager315 input[type=checkbox]{min-height:0;width:1.2em;height:1.2em}
+#coachInviteManager315 button,#coachInviteJoin315 button{min-height:44px;max-width:100%;white-space:normal;margin:.25rem 0}
+#coachInviteManager315 .coach-invite-code315,#coachInviteManager315 .coach-invite-row315{border:1px solid #e7bdce;border-radius:12px;margin:.5rem 0;padding:.65rem;min-width:0}
+#coachInviteManager315 .coach-invite-code315{background:#fff3f8}
+#coachInviteManager315 p,#coachInviteJoin315 p{margin:.45rem 0;line-height:1.5}

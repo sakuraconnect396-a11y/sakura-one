@@ -24,6 +24,19 @@ class PromptTest(unittest.TestCase):
             self.assertFalse(path.exists())
             self.assertNotIn("PGPASSFILE",env)
 
+    def test_production_pooler_username_and_escaping(self):
+        env=backup.connection("aws-1-ap-northeast-1.pooler.supabase.com","ca","production")
+        secret=r"fake:prod\pass"
+        with patch.object(getpass,"getpass",return_value=secret):
+            with backup.prompt_credentials(env,"production") as child:
+                path=Path(child["PGPASSFILE"])
+                expected=("aws-1-ap-northeast-1.pooler.supabase.com:5432:*:postgres."
+                          +backup.PROJECTS["production"]+r":fake\:prod\\pass"+"\n")
+                self.assertEqual(subprocess.check_output(["/bin/cat",path],env=child).decode(),expected)
+                self.assertEqual(child["PGUSER"],"postgres."+backup.PROJECTS["production"])
+                self.assertEqual(child["PGSSLMODE"],"verify-full")
+                self.assertEqual(child["PGPORT"],"5432")
+
     def test_invalid(self):
         for value in ("","bad\npass"):
             with patch.object(getpass,"getpass",return_value=value):
