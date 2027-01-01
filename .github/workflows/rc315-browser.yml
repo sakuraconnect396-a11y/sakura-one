@@ -1,0 +1,68 @@
+name: Candidate 315 isolated browser checks
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/rc315-browser.yml'
+      - 'tests/beta132_coach_diary_review_browser.py'
+      - 'scripts/stage_external_315.py'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.event.pull_request.number == 125
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    container: mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install --quiet 'playwright==1.56.0'
+      - name: Reconstruct the pinned public assets without uploading the candidate
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib, re, urllib.request
+          root=pathlib.Path('input314')
+          root.mkdir()
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  return None
+          client=urllib.request.build_opener(NoRedirect())
+          origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site/'
+          for line in pathlib.Path('scripts/v1_rc314.sha256').read_text().splitlines():
+              digest,name=line.split('  ',1)
+              assert re.fullmatch(r'[A-Za-z0-9_-]+\.(html|png|js|mjs|css|webmanifest)',name)
+              url=origin+('?v=314' if name=='index.html' else name)
+              req=urllib.request.Request(url,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'})
+              with client.open(req,timeout=25) as r:
+                  assert r.status==200
+                  data=r.read(5000001)
+              assert len(data)<=5000000
+              if name.endswith('.html'):
+                  data,n=re.subn(rb'<script>\(function\(\)\{function c\(\)\{.*?__CF\$cv\$params.*?/cdn-cgi/challenge-platform/.*?</script>',b'',data,flags=re.S)
+                  assert n<=1
+              assert hashlib.sha256(data).hexdigest()==digest,name
+              (root/name).write_bytes(data)
+          PY
+          python -B scripts/stage_external_315.py input314 candidate315
+          PYTHONPATH=scripts python -B - <<'PY'
+          from check_beta_auth_release_v1 import artifact_digest
+          from pathlib import Path
+          digest=artifact_digest(Path('candidate315'))
+          assert digest=='95f211ad5f72cce80ca29723592c6a46d9fd39fa85f3fe82902d0a51e4e10d72'
+          print(digest)
+          PY
+      - name: Coach diary, family access and joint roster on both engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SAKURA_BETA_DIST="$PWD/candidate315"
+          export SAKURA_TEST_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          rc=0
+          for engine in chromium webkit; do
+            for suite in beta132_coach_diary_review joint_family_269 external_scoped_coach_315; do
+              echo "$engine $suite"
+              SAKURA_TEST_ENGINE="$engine" python -B "tests/${suite}_browser.py" "$SAKURA_BETA_DIST" || rc=1
+            done
+          done
+          exit "$rc"
