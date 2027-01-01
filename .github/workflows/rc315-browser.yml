@@ -24,19 +24,28 @@ jobs:
       - name: Reconstruct the pinned public assets without uploading the candidate
         run: |
           python - <<'PY'
-          import hashlib, pathlib, re, urllib.request
+          import hashlib, pathlib, re, urllib.request, urllib.parse
           root=pathlib.Path('input314')
           root.mkdir()
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,*args):
-                  return None
-          client=urllib.request.build_opener(NoRedirect())
+          class StaticRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):
+                  target=urllib.parse.urlsplit(newurl)
+                  if target.scheme!='https' or target.netloc!=urllib.parse.urlsplit(origin).netloc:
+                      raise RuntimeError('Asset origin changed. No credentials or cookies will be sent.')
+                  if target.path not in ('/','/index.html','/'+name):
+                      raise RuntimeError('Redirect outside static asset paths refused')
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          client=urllib.request.build_opener(StaticRedirect())
           origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site/'
           for line in pathlib.Path('scripts/v1_rc314.sha256').read_text().splitlines():
               digest,name=line.split('  ',1)
               assert re.fullmatch(r'[A-Za-z0-9_-]+\.(html|png|js|mjs|css|webmanifest)',name)
               url=origin+('?v=314' if name=='index.html' else name)
-              req=urllib.request.Request(url,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'})
+              req=urllib.request.Request(url,headers={'User-Agent':'SAKURA-Beta-Static-Check/1.0','Accept-Encoding':'identity','Cache-Control':'no-cache'})
+              local=pathlib.Path(name)
+              if local.is_file() and not local.is_symlink() and hashlib.sha256(local.read_bytes()).hexdigest()==digest:
+                  (root/name).write_bytes(local.read_bytes())
+                  continue
               with client.open(req,timeout=25) as r:
                   assert r.status==200
                   data=r.read(5000001)
