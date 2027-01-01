@@ -14,7 +14,7 @@ class Mail(fixture['Member']):
     def respond(self, route):
         url = urlsplit(route.request.url)
         if url.path == '/auth/v1/resend':
-            assert parse_qs(url.query) == {'redirect_to':[ui['ORIGIN']+'/']}
+            assert parse_qs(url.query) == {'redirect_to':[ui['ENTRY']]}
             assert route.request.post_data_json == {'email':'new@example.invalid','type':'signup'}
             self.sent += 1
             return route.fulfill(status=429, body='limit',headers={'Retry-After':'120','Access-Control-Expose-Headers':'Retry-After'})
@@ -30,7 +30,7 @@ def signout_keep_page(page):
 
 def run(b):
     api = Mail('athlete')
-    page = ui['page'](b,api,ui['ORIGIN']+'/#error_code=otp_expired&type=signup')
+    page = ui['page'](b,api,ui['ENTRY']+'#error_code=otp_expired&type=signup')
     status = page.locator('#status20')
     expect(status).to_contain_text('期限切れ')
     assert not urlsplit(page.url).fragment

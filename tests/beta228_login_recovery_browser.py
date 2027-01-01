@@ -12,7 +12,7 @@ ORIGIN=ns['ORIGIN'];CODE=ns['INVITE_CODE']
 def submit(p,pwd='fixture-password'):
  p.locator('#email20').fill('new@example.invalid');p.locator('#password20').fill(pwd);p.locator('#login20 button[type=submit]').click()
 def run(b,role):
- a=ns['Recipient'](role);p=ns['page'](b,a,ORIGIN+'/#access_token=fictional-callback&refresh_token=fictional-refresh&type=signup')
+ a=ns['Recipient'](role);p=ns['page'](b,a,ns['ENTRY']+'#access_token=fictional-callback&refresh_token=fictional-refresh&type=signup')
  assert not urlsplit(p.url).fragment
  expect(p.locator('#login20')).to_be_visible();assert not a.signups and not a.accept_calls
  # Merely seeing a callback must never become an authenticated session.
@@ -58,10 +58,10 @@ def run(b,role):
  print('PASS' if candidate else 'BASELINE callback/failed login guidance missing',role,flush=True)
 def reset_flow(b):
  c=context(b);a=Fixture(c);p=a.page()
- p.goto(ORIGIN+'/#recover')
+ p.goto(ns['ENTRY']+'#recover')
  if candidate:
   expect(p.locator('#recoverEmail84')).to_be_visible();assert urlsplit(p.url).fragment=='' and not a.sent and not a.exchanges
-  q=c.new_page();q.goto(ORIGIN+'/#recover');expect(q.locator('#recoverEmail84')).to_be_visible();assert not urlsplit(q.url).fragment and not a.sent and not a.exchanges;q.close()
+  q=c.new_page();q.goto(ns['ENTRY']+'#recover');expect(q.locator('#recoverEmail84')).to_be_visible();assert not urlsplit(q.url).fragment and not a.sent and not a.exchanges;q.close()
  else:
   assert urlsplit(p.url).fragment=='recover' and not a.sent
  request(p,A);follow(p,'first');complete(p)

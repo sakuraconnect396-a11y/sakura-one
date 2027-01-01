@@ -7,7 +7,7 @@ ROOT=Path(sys.argv[1]).resolve();ORIGIN='https://sakura-one-beta.sproutingchicor
 PREFIX='/'
 from fixture_browser_315 import launch_options
 
-if __name__=='__main__' and sys.argv[3:]==['--legacy-315']:
+if (__name__=='__main__' and sys.argv[3:]==['--legacy-315']) or os.environ.get('SAKURA_FIXTURE_315')=='legacy':
  ORIGIN='https://sakuraconnect396-a11y.github.io'
  PROJECT='https://svpuclllwqcyqyvfsrse.supabase.co'
  PREFIX='/sakura-one/'

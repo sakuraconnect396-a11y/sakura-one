@@ -3,7 +3,8 @@ import os,sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
-from beta177_invite_readback_browser import API,ORIGIN
+from beta177_invite_readback_browser import API
+from beta179_recovery_race_browser import ENTRY, PREFIX, ORIGIN, PROJECT
 from training_planner_browser import INVITE_CODE,TEST_TIME,login
 root=Path(sys.argv[1]).resolve();candidate='id="joinReset214"' in (root/'index.html').read_text()
 OTHER='a0000000-0000-0000-0000-000000000002'
@@ -26,12 +27,12 @@ def run(b,role,outcome):
  p.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='125%')")
  def route(r):
   u=urlsplit(r.request.url)
-  if u.hostname and u.hostname.endswith('.supabase.co'):return a.respond(r)
-  if f'{u.scheme}://{u.netloc}'==ORIGIN:
-   f=root/(u.path.lstrip('/') or 'index.html')
+  if f'{u.scheme}://{u.netloc}'==PROJECT:return a.respond(r)
+  if f'{u.scheme}://{u.netloc}'==ORIGIN and u.path.startswith(PREFIX):
+   f=root/(u.path[len(PREFIX):] or 'index.html')
    if f.is_file() and f.parent==root:return r.fulfill(path=f,content_type='text/javascript' if f.suffix=='.mjs' else None)
   r.abort()
- p.route('**/*',route);p.clock.set_fixed_time(TEST_TIME);p.goto(ORIGIN);login(p)
+ p.route('**/*',route);p.clock.set_fixed_time(TEST_TIME);p.goto(ENTRY);login(p)
  expect(p.locator('#status20')).to_have_attribute('data-auth-ready','true');p.locator('#manageTab45').click()
  field=p.locator('#code22');submit=p.locator('#join22 button');action=p.locator('#joinReadback177');status=p.locator('#joinStatus22')
  field.fill(INVITE_CODE);submit.click();expect(action).to_have_text('参加状況を確認する');assert a.codes==[INVITE_CODE]

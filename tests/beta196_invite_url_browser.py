@@ -3,14 +3,15 @@ import os,sys,json
 from urllib.parse import urlsplit,parse_qs
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
-from beta177_invite_readback_browser import API as InviteAPI,ORIGIN
+from beta177_invite_readback_browser import API as InviteAPI
+from beta179_recovery_race_browser import ENTRY, PREFIX, ORIGIN, PROJECT
 from diary_calendar_browser import DiaryCalendarAPI
 from training_planner_browser import INVITE_CODE,TEST_TIME
 ROOT=Path(sys.argv[1]).resolve()
 candidate='id="inviteURL196Style"' in (ROOT/'index.html').read_text()
 card197='id="inviteCard197Style"' in (ROOT/'index.html').read_text()
 PARENT_CODE='a0000000-0000-0000-0000-000000000001'
-def url(code):return ORIGIN+'/#invite='+code
+def url(code):return ENTRY+'#invite='+code
 class Recipient(InviteAPI):
  def __init__(self,role,mode='success'):
   super().__init__(role,mode);self.fail_login=False;self.signups=0;self.received=[]
@@ -20,7 +21,7 @@ class Recipient(InviteAPI):
    if self.fail_login:self.fail_login=False;return r.fulfill(status=400,json={'code':'invalid_credentials'})
    return r.fulfill(json={'access_token':'fixture-token','user':{'id':'fixture-user','email':r.request.post_data_json['email']}})
   if u.path=='/auth/v1/signup':
-   assert parse_qs(u.query)=={'redirect_to':[ORIGIN+'/']}
+   assert parse_qs(u.query)=={'redirect_to':[ENTRY]}
    assert r.request.post_data_json=={'email':'new@example.invalid','password':'fixture-password'}
    self.signups+=1;return r.fulfill(json={'user':{'id':'fictional-signup'}})
   if u.path=='/rest/v1/rpc/accept_invite':
@@ -50,12 +51,12 @@ def page(b,api,link=None):
   u=urlsplit(r.request.url)
   # An invite is a fragment; it should never be sent as a path or query.
   assert INVITE_CODE not in u.path+u.query and PARENT_CODE not in u.path+u.query
-  if u.hostname and u.hostname.endswith('.supabase.co'):return api.respond(r)
-  if f'{u.scheme}://{u.netloc}'==ORIGIN:
-   f=ROOT/(u.path.lstrip('/') or 'index.html')
+  if f'{u.scheme}://{u.netloc}'==PROJECT:return api.respond(r)
+  if f'{u.scheme}://{u.netloc}'==ORIGIN and u.path.startswith(PREFIX):
+   f=ROOT/(u.path[len(PREFIX):] or 'index.html')
    if f.is_file() and f.parent==ROOT:return r.fulfill(path=f,content_type='text/javascript' if f.suffix=='.mjs' else None)
   r.abort()
- p.route('**/*',route);p.clock.set_fixed_time(TEST_TIME);p.goto(link or ORIGIN)
+ p.route('**/*',route);p.clock.set_fixed_time(TEST_TIME);p.goto(link or ENTRY)
  return p
 def login(p,email='new@example.invalid'):
  p.locator('#email20').fill(email);p.locator('#password20').fill('fixture-password');p.locator('#login20 button[type=submit]').click()
@@ -113,7 +114,7 @@ def error(b):
  expect(p.locator('#joinStatus22')).to_contain_text('別の参加手続き');expect(p.locator('#code22')).to_have_value(INVITE_CODE)
  assert a.accept_calls==1;signout(p)
  # Notification hash is unrelated and survives startup until login.
- a=Recipient('athlete');p=page(b,a,ORIGIN+'/#notices');assert urlsplit(p.url).fragment=='notices';expect(p.locator('#inviteWelcome196')).to_be_hidden();p.close()
+ a=Recipient('athlete');p=page(b,a,ENTRY+'#notices');assert urlsplit(p.url).fragment=='notices';expect(p.locator('#inviteWelcome196')).to_be_hidden();p.close()
  print('PASS invalid, expired/rejected, signed-in hash import, conflict, notifications',flush=True)
 def coach(b):
  a=Coach();p=page(b,a);login(p);p.locator('#adminTab51').click()

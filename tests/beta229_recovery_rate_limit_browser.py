@@ -3,7 +3,7 @@ import os,sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
-from beta179_recovery_race_browser import Fixture,context,request,follow,complete,read_store,A,B,ORIGIN
+from beta179_recovery_race_browser import Fixture,context,request,follow,complete,read_store,A,B,ORIGIN,PROJECT
 root=Path(sys.argv[1]).resolve();candidate='acceptedKey229' in (root/'index.html').read_text()
 GEN='sakura.beta.recovery.generation';ACCEPT='sakura.beta.recovery.accepted'
 class RateFixture(Fixture):
@@ -11,7 +11,7 @@ class RateFixture(Fixture):
   super().__init__(c);self.recover_attempts=0;self.mode='ok';self.pending=[]
  def route(self,r):
   u=urlsplit(r.request.url)
-  if u.path=='/auth/v1/recover' and u.hostname=='ueyiqauadzsghsvwchhj.supabase.co':
+  if u.path=='/auth/v1/recover' and f'{u.scheme}://{u.netloc}'==PROJECT:
    self.recover_attempts+=1
    if self.mode=='429':
     return self.reject(r)
