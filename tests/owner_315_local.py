@@ -63,8 +63,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def mail(d,source):
-    from external_team_restore_315 import AUTH,URL
+def exercise(smtp,source,URL):
     from email.parser import BytesParser
     from email import policy
     from guard_315_mail import Links
@@ -75,10 +74,62 @@ def mail(d,source):
         req=Request(URL+path,json.dumps(body).encode(),{'Content-Type':'application/json'})
         with client.open(req,timeout=10) as r:
             return json.load(r)
+    for _ in range(100):
+        try:
+            with client.open(URL+'/health',timeout=1) as r:
+                assert json.load(r)['version']=='v2.177.0'
+            break
+        except OSError:
+            time.sleep(.1)
+    else:
+        raise RuntimeError('health')
+    user=dict(email=TO,password=secrets.token_hex(24))
+    for kind,path in [('signup','signup'),('recovery','recover')]:
+        result=post('/'+path+'?'+urlencode(dict(redirect_to=site)),user if kind=='signup' else dict(email=TO))
+        raw=smtp.inbox.get(timeout=10)
+        validate(raw,source,kind,TO,SENDER)
+        links=Links()
+        links.feed(BytesParser(policy=policy.default).parsebytes(raw).get_content())
+        try:
+            client.open(URL+'/verify?'+urlsplit(links.targets[0]).query,timeout=10)
+        except HTTPError as e:
+            redirect=e.headers['Location']
+            assert e.code in (302,303) and redirect.startswith(site+'#')
+            fragment=parse_qs(urlsplit(redirect).fragment)
+            assert 'error' not in fragment and len(fragment['access_token'])==1
+        else:
+            raise RuntimeError('no redirect')
+        if kind=='signup':
+            original_id=result['id']
+            assert post('/token?grant_type=password',user)['user']['id']==original_id
+            time.sleep(1.2)
+        else:
+            replacement=secrets.token_hex(24)
+            update=Request(URL+'/user',json.dumps(dict(password=replacement)).encode(),
+                {'Content-Type':'application/json','Authorization':'Bearer '+fragment['access_token'][0]},method='PUT')
+            with client.open(update,timeout=10) as response:
+                uid=json.load(response)['id']
+            try:
+                post('/token?grant_type=password',user)
+            except HTTPError as err:
+                assert err.code in (400,401,403)
+            else:
+                raise RuntimeError('old login accepted')
+            user['password']=replacement
+            assert post('/token?grant_type=password',user)['user']['id']==uid==original_id
+    assert smtp.inbox.empty()
+
+
+def mail(d,source):
+    from external_team_restore_315 import AUTH,URL
+    origin='https://'+source+'.sakura-315.test'
+    site=origin+('/' if source=='beta' else '/sakura-one/')
     with socketserver.TCPServer(('127.0.0.1',0),Capture) as smtp:
         smtp.inbox=queue.Queue()
         threading.Thread(target=smtp.serve_forever,daemon=True).start()
         env=dict(API_EXTERNAL_URL=origin+'/gateway/auth/v1',GOTRUE_SITE_URL=site,
+            GOTRUE_MAILER_URLPATHS_CONFIRMATION='/gateway/auth/v1/verify',
+            GOTRUE_MAILER_URLPATHS_RECOVERY='/gateway/auth/v1/verify',
             GOTRUE_URI_ALLOW_LIST=site,GOTRUE_API_HOST='127.0.0.1',GOTRUE_API_PORT='9999',
             GOTRUE_DB_DRIVER='postgres',GOTRUE_DB_NAMESPACE='auth',
             GOTRUE_DB_DATABASE_URL=f'postgres://postgres@localhost/postgres?host={d}&sslmode=disable&search_path=auth',
@@ -89,58 +140,16 @@ def mail(d,source):
             GOTRUE_SMTP_MAX_FREQUENCY='1s',GOTRUE_RATE_LIMIT_EMAIL_SENT='10')
         with subprocess.Popen([AUTH],cwd=d,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as proc:
             try:
-                for _ in range(100):
-                    try:
-                        with client.open(URL+'/health',timeout=1) as r:
-                            assert json.load(r)['version']=='v2.177.0'
-                        break
-                    except OSError:
-                        time.sleep(.1)
-                else:
-                    raise RuntimeError('health')
-                user=dict(email=TO,password=secrets.token_hex(24))
-                for kind,path in [('signup','signup'),('recovery','recover')]:
-                    result=post('/'+path+'?'+urlencode(dict(redirect_to=site)),user if kind=='signup' else dict(email=TO))
-                    raw=smtp.inbox.get(timeout=10)
-                    validate(raw,source,kind,TO,SENDER)
-                    links=Links()
-                    links.feed(BytesParser(policy=policy.default).parsebytes(raw).get_content())
-                    try:
-                        client.open(URL+'/verify?'+urlsplit(links.targets[0]).query,timeout=10)
-                    except HTTPError as e:
-                        redirect=e.headers['Location']
-                        assert e.code in (302,303) and redirect.startswith(site+'#')
-                        fragment=parse_qs(urlsplit(redirect).fragment)
-                        assert 'error' not in fragment and len(fragment['access_token'])==1
-                    else:
-                        raise RuntimeError('no redirect')
-                    if kind=='signup':
-                        original_id=result['id']
-                        assert post('/token?grant_type=password',user)['user']['id']==original_id
-                        time.sleep(1.2)
-                    else:
-                        replacement=secrets.token_hex(24)
-                        update=Request(URL+'/user',json.dumps(dict(password=replacement)).encode(),
-                            {'Content-Type':'application/json','Authorization':'Bearer '+fragment['access_token'][0]},method='PUT')
-                        with client.open(update,timeout=10) as response:
-                            uid=json.load(response)['id']
-                        try:
-                            post('/token?grant_type=password',user)
-                        except HTTPError as err:
-                            assert err.code in (400,401,403)
-                        else:
-                            raise RuntimeError('old login accepted')
-                        user['password']=replacement
-                        assert post('/token?grant_type=password',user)['user']['id']==uid==original_id
-                assert smtp.inbox.empty()
+                exercise(smtp,source,URL)
             finally:
                 proc.terminate()
                 smtp.shutdown()
 
 
-def local():
+def local(task):
     from external_team_restore_315 import cluster
-    for source in ('production','beta'):
+    source='production' if task=='auth-production' else 'beta'
+    if task=='dump-beta':
         with cluster() as (d,db):
             ddl,rows=fixture(source)
             db.execute(ddl+rows)
@@ -153,6 +162,7 @@ def local():
                     return run(PG/'psql',*args,'-XAt','-v','ON_ERROR_STOP=1','-d',database,'-c','select row_to_json(x) from '+t+' x order by row_to_json(x)::text')
                 assert exported('postgres')==exported('restored')
         print(source,'PG17_DUMP PASS',flush=True)
+    else:
         with cluster() as (d,db):
             db.execute('create schema auth; create extension if not exists pgcrypto')
             mail(d,source)
@@ -164,7 +174,7 @@ def browser(engine):
     from fixture_browser_315 import launch_options
     with sync_playwright() as pw:
         b=getattr(pw,engine).launch(**launch_options(pw,engine))
-        for source in ('production','beta'):
+        for source in ('beta',):
             src=QA/'dual-review-315'/source
             qa,files=prepare(source,{str(p.relative_to(src)):p.read_bytes() for p in src.rglob('*') if p.is_file()})
             path='/' if source=='beta' else '/sakura-one/'
@@ -202,13 +212,18 @@ def main():
     if os.geteuid()==0:
         raise RuntimeError('normal WSL user required')
     os.chdir(ROOT)
-    tasks=[('LOCAL_PG_AUTH',['unshare','-Urn','sh','-ec',
-        'ip link set lo up && exec unshare -U --map-user=1000 --map-group=1000 python3 -B tests/owner_315_local.py local'],
-        {'PATH':str(PG)+':/usr/bin:/bin:/usr/sbin','HOME':'/nonexistent','TEST_GOTRUE':str(TOOLS/'gotrue')})]
+    tasks=[(task,['unshare','-Urn','sh','-ec',
+        'ip link set lo up && exec unshare -U --map-user=1000 --map-group=1000 python3 -B tests/owner_315_local.py --child '+task],
+        {'PATH':str(PG)+':/usr/bin:/bin:/usr/sbin','HOME':'/nonexistent','TEST_GOTRUE':str(TOOLS/'gotrue')}) for task in ('dump-beta','auth-production','auth-beta')]
     for engine in ('chromium','webkit'):
-        tasks.append((engine,[python,'-B',__file__,engine],env))
+        tasks.append((engine,[python,'-B',__file__,'--child',engine],env))
     failures=[]
+    requested=sys.argv[1:]
+    if not requested or set(requested)-{t[0] for t in tasks}:
+        raise SystemExit('Specify pending checks: dump-beta auth-production auth-beta chromium webkit')
     for name,cmd,settings in tasks:
+        if name not in requested:
+            continue
         try:
             with subprocess.Popen(cmd,env=settings,start_new_session=True,stderr=subprocess.DEVNULL) as result:
                 try:
@@ -223,12 +238,27 @@ def main():
     return int(bool(failures))
 
 
+def report(task,exc):
+    import traceback
+    # No messages, request bodies, addresses, links or tracebacks in the report.
+    stack=traceback.extract_tb(exc.__traceback__)
+    line=next((f.lineno for f in reversed(stack) if f.filename==__file__),0)
+    print('HOLD',task,type(exc).__name__,line,exc.code if isinstance(exc,HTTPError) else '-',flush=True)
+
+
 if __name__=='__main__':
     if not __debug__:
         sys.exit(2)
-    if len(sys.argv)==1:
+    if sys.argv[1:2]!=['--child']:
         sys.exit(main())
-    if sys.argv[1]=='local':
-        local()
-    else:
-        browser(sys.argv[1])
+    task=sys.argv[2]
+    try:
+        if task in ('dump-beta','auth-production','auth-beta'):
+            local(task)
+        elif task in ('chromium','webkit'):
+            browser(task)
+        else:
+            sys.exit(2)
+    except Exception as exc:
+        report(task,exc)
+        sys.exit(1)

@@ -25,7 +25,8 @@ def prepare(name, files):
             s = s.replace('https://'+ref+'.supabase.co',api)
             # Preserve disabled guards for other project IDs.
             s = HOST.sub('https://disabled.invalid',s)
-            s = KEY.sub('isolated-fixture-only',s).replace(ref,'fixture315')
+            # Preserve the client prefix check. '!' excludes the sentinel from real key syntax.
+            s = KEY.sub('sb_publishable_!fixture' if beta else 'isolated-fixture-only',s).replace(ref,'fixture315')
             if filename == 'index.html':
                 s = s.replace('connect-src '+api+';', "connect-src 'self';")
                 if "connect-src 'self';" not in s or "const base='"+api+"'" not in s:
@@ -78,6 +79,8 @@ def stage():
         (output/(name+'.auth.example')).write_text(
             'GOTRUE_SITE_URL='+route+'\nGOTRUE_URI_ALLOW_LIST='+route+
             '\nAPI_EXTERNAL_URL='+qa+'/gateway/auth/v1\nGOTRUE_MAILER_AUTOCONFIRM=false\n'
+            'GOTRUE_MAILER_URLPATHS_CONFIRMATION=/gateway/auth/v1/verify\n'
+            'GOTRUE_MAILER_URLPATHS_RECOVERY=/gateway/auth/v1/verify\n'
             'GOTRUE_EXTERNAL_EMAIL_ENABLED=true\nGOTRUE_SMTP_HOST=127.0.0.1\nGOTRUE_SMTP_PORT=1025\n')
     (output/'Caddyfile').write_text('\n'.join(config)+'\n')
     (output/'recovery.html').write_bytes((Path(__file__).resolve().parents[1]/'tests/fixtures/recovery_otp_candidate.html').read_bytes())

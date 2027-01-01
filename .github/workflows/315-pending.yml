@@ -1,0 +1,20 @@
+name: Pending 315 isolated checks
+on:
+  push:
+    branches: [codex/315-catalog-review]
+    paths: ['.github/workflows/315-pending.yml','tests/ci_315_pending.*']
+permissions:
+  contents: read
+jobs:
+  pending:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [dump-beta, production, beta]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tests/ci_315_pending.sh "${{ matrix.task }}"
