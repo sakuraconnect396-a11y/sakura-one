@@ -400,6 +400,21 @@ def archive_origin(archive, roles, manifest):
     return match[1]
 
 
+def verify_beta_storage_auth(row):
+    fields = row.split("|")
+    if len(fields) != 9:
+        raise RuntimeError("RESTORE_SUMMARY_FORMAT")
+    buckets, public, objects, options, policies, rules, identities, sessions, rls = fields
+    if identities != "0" or sessions != "0":
+        raise RuntimeError("RESTORE_AUTH_REFERENCE")
+    if objects != "0":
+        raise RuntimeError("RESTORE_STORAGE_OBJECTS_NEED_SEPARATE_VERIFICATION")
+    if (buckets, public, policies, rls) != ("2", "0", "8", "2"):
+        raise RuntimeError("RESTORE_STORAGE_ACCESS")
+    if options != "44f36a640afd9fd169b9dba8caecc593" or rules != "4ab1c221f49f697c0abfe929fdb17046":
+        raise RuntimeError("RESTORE_STORAGE_DEFINITIONS")
+
+
 def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_vault_secret=None, *, project="production"):
     expected = expected_extensions(project)
     prefix = tempfile.mkdtemp(prefix="sakura-prod-restore-", dir="/dev/shm")
@@ -478,7 +493,9 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
             integrity = Path(__file__).with_name("check_315_source_integrity_readonly.sql").read_text()
             if check(integrity) != "12|0|":
                 raise RuntimeError("Restored beta contains unresolved references or billing duplicates")
-            print("Beta catalog and restored source integrity verified")
+            comparison = Path(__file__).with_name("check_315_restore_storage_auth.sql").read_text()
+            verify_beta_storage_auth(check(comparison))
+            print("PASS BETA_DB_INTEGRITY STORAGE_METADATA AUTH_REFERENCES")
         vault_rows = subprocess.check_output(
             [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin",
              "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",

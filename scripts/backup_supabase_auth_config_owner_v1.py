@@ -68,8 +68,11 @@ def safe_http_diagnostic(error):
     return (" (" + "; ".join(parts) + ")") if parts else ""
 
 
-def fetch_config(token):
-    req = Request(API_URL, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+def fetch_config(token, *, project=PROJECT_REF):
+    if project not in {PROJECT_REF, "ueyiqauadzsghsvwchhj"}:
+        raise ValueError("Unexpected Auth configuration source")
+    url = API_URL if project == PROJECT_REF else f"https://api.supabase.com/v1/projects/{project}/config/auth"
+    req = Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
     try:
         with urlopen(req, timeout=30) as response:
             if response.status != 200:
