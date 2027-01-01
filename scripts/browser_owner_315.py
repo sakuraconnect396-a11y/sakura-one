@@ -1,5 +1,7 @@
 """Run existing fictional Auth fixtures against pinned local review artifacts only."""
 from pathlib import Path
+import json
+from datetime import datetime, timezone
 import os
 import re
 import sys
@@ -21,7 +23,22 @@ env = dict(HOME=str(Path.home()), PATH='/usr/bin:/bin', LANG='C.UTF-8',
            PLAYWRIGHT_BROWSERS_PATH=str(tools/'browsers'), SAKURA_TEST_CHROMIUM=str(chrome))
 
 
-def run(label, args, marker):
+def save_result(folder, results, verified):
+    # Only fixed labels and booleans. No browser output, URLs or credentials.
+    passed = verified and all(results.get(k) is True for k in (
+        'BETA_AUTH','LEGACY_RECOVERY_chromium','LEGACY_RECOVERY_webkit'))
+    summary = dict(utc=datetime.now(timezone.utc).isoformat(), artifacts=DIGEST,
+                   checks=results, unchanged=verified, passed=passed)
+    with tempfile.NamedTemporaryFile(mode='w', dir=folder, prefix='browser-315-',
+                                     suffix='.json', delete=False) as report:
+        json.dump(summary,report,sort_keys=True)
+        report.flush()
+        os.fsync(report.fileno())
+    return passed
+
+
+def run(label, args, marker, results):
+    results[label]=False
     try:
         r = subprocess.run([python, *args], cwd=ROOT, env=env, capture_output=True,
                            text=True, timeout=2700, stdin=subprocess.DEVNULL)
@@ -31,8 +48,11 @@ def run(label, args, marker):
     if label=='BETA_AUTH':
         for line in r.stdout.splitlines():
             if re.fullmatch(r'ENGINE_RESULT (chromium|webkit) (PASS|HOLD [a-zA-Z0-9_.: ]{1,128})',line):
+                _,engine,status,*_=line.split()
+                results['BETA_AUTH_'+engine]=status=='PASS'
                 print(line,flush=True)
     if r.returncode == 0 and marker in r.stdout:
+        results[label]=True
         print('PASS',label,flush=True)
         return True
     print('HOLD',label,safe_failure(r.stderr),flush=True)
@@ -50,18 +70,22 @@ def main():
         out=Path(tmp)/'review'
         stage(qa/'315/rc-no-push-a52a16df',out)
         print('LOCAL AUTH FIXTURES ONLY',flush=True)
-        ok=run('BETA_AUTH',['scripts/check_beta_auth_release_v1.py',out/'beta','--chromium',chrome],
-               'PASS AUTH RELEASE GATE')
+        results={}
+        run('BETA_AUTH',['scripts/check_beta_auth_release_v1.py',out/'beta','--chromium',chrome],
+               'PASS AUTH RELEASE GATE',results)
         if pending:
             if DIGEST['production']!='4c2f46d2adc0d24f211d5872dae29b8bb7a49b559e6ad7914cfabb45c74a8d85':
                 raise SystemExit('HOLD LEGACY_CANDIDATE_CHANGED')
+            results['LEGACY_RECOVERY_chromium']=True
+            results['chromium_carried_forward']=True
             print('PRIOR_PASS LEGACY_RECOVERY_chromium',flush=True)
         for engine in (['webkit'] if pending else ['chromium','webkit']):
-            ok=run('LEGACY_RECOVERY_'+engine,['tests/beta179_recovery_race_browser.py',
-                   out/'production',engine,'--legacy-315'],'PASS') and ok
-        for origin in DIGEST:
-            if digest({p.name:p.read_bytes() for p in (out/origin).iterdir()}) != DIGEST[origin]:
-                raise SystemExit('HOLD DIST_CHANGED')
+            run('LEGACY_RECOVERY_'+engine,['tests/beta179_recovery_race_browser.py',
+                   out/'production',engine,'--legacy-315'],'PASS',results)
+        verified=all(digest({p.name:p.read_bytes() for p in (out/o).iterdir()})==DIGEST[o]
+                     for o in DIGEST)
+        ok=save_result(qa/'315',results,verified)
+        print('BROWSER_315', 'PASS' if ok else 'HOLD',flush=True)
         if not ok:
             raise SystemExit(1)
 

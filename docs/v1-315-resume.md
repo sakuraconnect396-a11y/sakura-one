@@ -6,17 +6,15 @@
 
 ## 今回の差分と次の操作
 
-残り4件、今回の大項目解消0件。合格した復元、関数、Vaultを再実行しない。本人の通常PowerShellのみで以下を1回実行。実データ・実メール・管理者権限は使わない。
+公開必須は残り4件。今回の大項目解消0件。復元・関数・Vault・旧本番Chromium回復の合格を保持。本人が修正版 --pending-315 を実行し、PASS表示後PowerShellに復帰したと報告。再実行を依頼しない。当時のランナーは標準出力のみで保存済みの今回の個別結果はない。PRIOR_PASSや部分PASSでも最後に終了し得る。直後の終了コード0、または本人の PASS BETA_AUTH と PASS LEGACY_RECOVERY_webkit 両方の確認とHOLDなしで両方の判定を記録する。未確認を不合格として扱わない。
 
-```powershell
-wsl.exe -d Ubuntu -u kazuya -- /usr/bin/python3 -I -B /home/kazuya/sakura-one-owner-315/scripts/browser_owner_315.py --pending-315
-```
+以降 scripts/browser_owner_315.py は ~/.local/share/sakura-one-qa/315/browser-315-*.json に配信物ダイジェストと結果を本人限定で記録し、末尾に BROWSER_315 の判定を表示する。架空結果で成功・部分失敗・配信物変更・保存権限を確認済み。今回分を遡って作成しない。
 
-本人端末で旧本番 Chromium の回復試験合格。固定配信候補に限り再実行しない。β全体と旧本番WebKitは旧ランナーで BrowserType.launch。βのエンジン別結果は残っていない。旧コマンドの再実行不要。
+旧本番の固定候補で tests/legacy_invite_handlers_315.mjs が合格。登録先・戻り先、登録だけでは参加しないこと、招待差替え、古いセッション、二重送信を架空の通信先で検証。ブラウザ全体、稼働DB、実メールの検証とは区別。
 
 WebKitの自動検出はシステムのldconfig一覧だけを見てGLESとx264を未検出。WSLの既存314ライブラリは両方読み込み可能。tests/fixture_browser_315.py で実際に読み込みを確認し、Playwright自身のWebKit 2413を明示指定。既存10試験の起動設定まで確認。Codex側は起動後のIPCが拒否される。本人端末のIPC失敗は未確認。Chromiumの別実行ファイルでもCodexの制限は解消せず。EdgeはWebKitを代替できない。インストール・権限変更・ブラウザ保護の緩和なし。
 
-修正版の --pending-315 は本人端末の結果待ち。ENGINE_RESULT 単位で記録し、失敗した場合は該当する試験と理由を確認する。BETA_AUTH はβ全認証ゲート、LEGACY_RECOVERY は旧本番向けパスでの回復・複数タブ試験のみ。成功した範囲を記録し、旧本番の招待・登録など残る画面確認を進める。実メールは試験専用宛先と送信許可が必要。認証コードやリンクを共有しない。
+BETA_AUTH はβ全認証ゲート、LEGACY_RECOVERY は旧本番向けパスでの回復・複数タブ試験のみ。成功した範囲を記録し、旧本番の招待・登録など残る画面確認を進める。実メールは試験専用宛先と送信許可が必要。認証コードやリンクを共有しない。
 
 旧本番の公開先は仕様書のGitHub Pages /sakura-one/、βは従来のSiteを仮定。scripts/stage_dual_origins_315.py でローカルの ~/.local/share/sakura-one-qa/315/dual-review-315 に配信元別候補を作成。両方のファイル集合を同スクリプトのDIGESTで固定。tests/dual_origins_315.mjs による接続元・パス拒否、SW、起動先、旧本番の認証戻り先と招待URLを検証。配信先変更時は再ビルドが必要。旧本番にノート画像Edgeがないためβへの転送を禁止し画像クライアントを含めず、テキストのノートを維持する構成。旧本番DBへ接続した動作は未確認。候補はローカルだけに保管し、稼働先に配信しない。
 
