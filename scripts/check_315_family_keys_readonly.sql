@@ -1,0 +1,1 @@
+select string_agg(c.relname||E'\t'||pg_get_constraintdef(k.oid),E'\n' order by c.relname,k.conname) as defs from pg_constraint k join pg_class c on c.oid=k.conrelid where c.relnamespace='public'::regnamespace and c.relname in ('teams','team_members','athletes','parent_links','monthly_fees','team_invites') and k.contype in ('p','u','f');
