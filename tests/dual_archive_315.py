@@ -1,5 +1,6 @@
 """No connections, prompts, encrypted archives or real users required."""
 from pathlib import Path
+from contextlib import nullcontext
 import sys
 import unittest
 import tempfile
@@ -62,11 +63,37 @@ class DualArchive(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             drill.archive_origin(beta[0], old[1], beta[2])
 
+    def test_beta_preflight_before_encryption(self):
+        args = SimpleNamespace(project="beta", rehearse=False)
+        cases = [
+            (0, "17|on|postgres|f", "", "BACKEND_TLS_REQUIRED"),
+            (0, "17|on|postgres|", "", "BACKEND_TLS_UNKNOWN"),
+            (2, "", "password authentication failed for user fixture", "DB_AUTH_REJECTED"),
+            (2, "", "no password supplied: fixture", "DB_CREDENTIAL_UNAVAILABLE"),
+            (2, "", "unrelated network error fixture", "DB_CONNECT_FAILED"),
+        ]
+        with (patch.object(backup.owner, "prompt_credentials", side_effect=lambda *_: nullcontext({})),
+              patch.object(backup.subprocess, "check_output", return_value="psql (PostgreSQL) 17.12"),
+              patch.object(backup.subprocess, "run") as run,
+              patch.object(backup, "prompt_archive_passphrase") as prompt,
+              patch.object(backup, "write_archives") as export):
+            for status, out, err, reason in cases:
+                with self.subTest(reason=reason):
+                    run.return_value = SimpleNamespace(returncode=status, stdout=out, stderr=err)
+                    with self.assertRaisesRegex(backup.BackupHold, reason) as caught:
+                        backup.run_backup(args, Path("/fixture"), {})
+                    self.assertNotIn("fixture", str(caught.exception))
+            prompt.assert_not_called()
+            export.assert_not_called()
+
     def test_one_prompt_only_and_close_on_restore_failure(self):
         args = SimpleNamespace(project="beta", rehearse=True)
         root = Path("/fixture")
         paths = backup.archive_paths(root, "beta", "20270101T000000Z")
-        with (patch.object(drill, "prepare_runtime"),
+        with (patch.object(backup.owner, "prompt_credentials", side_effect=lambda *_: nullcontext({})),
+              patch.object(backup.subprocess, "check_output", side_effect=["psql (PostgreSQL) 17.12"] * 4 + ["t"]),
+              patch.object(backup.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="17|on|postgres|t")),
+              patch.object(drill, "prepare_runtime"),
               patch.object(drill, "require_isolation") as isolation,
               patch.object(backup, "prompt_archive_passphrase", return_value=secrets.token_hex(24)) as prompt,
               patch.object(backup, "write_archives", return_value=paths) as export,

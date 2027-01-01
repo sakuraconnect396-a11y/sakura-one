@@ -1,5 +1,6 @@
 """Owner-run, read-only production or beta export; PostgreSQL output is GPG-encrypted as a stream."""
 import argparse
+from contextlib import ExitStack
 import getpass
 import hashlib
 import os
@@ -179,17 +180,23 @@ def archive_paths(root, project, stamp):
                  ("database.dump.gpg", "roles.sql.gpg", "SHA256SUMS"))
 
 
+class BackupHold(RuntimeError):
+    """Only fixed, non-sensitive messages may be displayed to the owner."""
+
+
 def validate_source_state(state):
     values = state.strip().split("|")
     if len(values) != 4:
-        raise RuntimeError(f"Unexpected source preflight field count: {len(values)}")
+        raise BackupHold("PREFLIGHT_FORMAT: DBの接続確認結果を判定できません。")
     major, read_only, database, backend_tls = values
-    if (major, read_only, database, backend_tls) != ("17", "on", "postgres", "t"):
-        raise RuntimeError(
-            "Unexpected source preflight state: "
-            f"pg_major={major!r}, read_only={read_only!r}, "
-            f"database={database!r}, backend_tls={backend_tls!r}"
-        )
+    if backend_tls == "f":
+        raise BackupHold("BACKEND_TLS_REQUIRED (backend_tls='f'): DB認証成功。PoolerからDBへの通信が未暗号化のため取得前に停止しました。")
+    if backend_tls != "t":
+        raise BackupHold("BACKEND_TLS_UNKNOWN: DB認証成功。DB側のTLSを確認できません。")
+    if read_only != "on":
+        raise BackupHold("READ_ONLY_REQUIRED: read_only='off' または不明。取得を停止しました。")
+    if major != "17" or database != "postgres":
+        raise BackupHold("SOURCE_MISMATCH: DBの種類またはバージョンが一致しません。")
 
 
 def main(argv=None):
@@ -233,9 +240,13 @@ def run_backup(args, root, env):
     if args.rehearse:
         drill.prepare_runtime()
         drill.require_isolation()
-    fd = secret_fd(prompt_archive_passphrase())
-    try:
-        paths = write_archives(args, root, env, fd, drill)
+    with ExitStack() as cleanup:
+        with owner.prompt_credentials(env, args.project) as db_env:
+            preflight(db_env, args, drill)
+            print("DB認証と両区間のTLSを確認しました。", flush=True)
+            fd = secret_fd(prompt_archive_passphrase())
+            cleanup.callback(os.close, fd)
+            paths = write_archives(args, root, db_env, fd)
         if args.rehearse:
             db, roles, manifest = paths
             drill.require_isolation()
@@ -245,11 +256,38 @@ def run_backup(args, root, env):
             drill.verify_manifest(db, manifest)
             drill.verify_manifest(roles, manifest)
             drill.restore(db, roles, fd, project=project)
-    finally:
-        os.close(fd)
 
 
-def write_archives(args, root, env, fd, drill):
+def preflight(db_env, args, drill):
+    for tool in ("psql", "pg_dump", "pg_dumpall", "pg_restore"):
+        version = subprocess.check_output([tool, "--version"], text=True, env=db_env)
+        if "PostgreSQL) 17." not in version:
+            raise BackupHold("PG_CLIENT: PostgreSQL 17のクライアントが必要です。")
+    result = subprocess.run(
+        ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c",
+         "BEGIN READ ONLY; "
+         "select current_setting('server_version_num')::int/10000, "
+         "current_setting('transaction_read_only'), current_database(), "
+         "(select ssl from pg_stat_ssl where pid=pg_backend_pid()); "
+         "ROLLBACK"],
+        text=True, capture_output=True, env={**db_env, "LC_ALL": "C"})
+    if result.returncode:
+        diagnostic = result.stderr.lower()
+        if "password authentication failed" in diagnostic or "invalid password" in diagnostic:
+            raise BackupHold("DB_AUTH_REJECTED: DB認証を拒否されました。接続先と認証情報の組合せを確認してください。")
+        if "no password supplied" in diagnostic:
+            raise BackupHold("DB_CREDENTIAL_UNAVAILABLE: DBにパスワードを渡せませんでした。")
+        raise BackupHold("DB_CONNECT_FAILED: DB接続または接続確認SQLが失敗しました。パスワードの誤りとは断定できません。")
+    validate_source_state(result.stdout)
+    if args.rehearse and args.project == "beta":
+        match = subprocess.check_output(
+            ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c", drill.beta_catalog_check()],
+            text=True, env=db_env)
+        if match.strip() != "t":
+            raise BackupHold("BETA_CATALOG: β版のDB構成が想定と一致しません。")
+
+
+def write_archives(args, root, db_env, fd):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     db_file, roles_file, manifest = archive_paths(root, args.project, stamp)
     created = set()
@@ -257,30 +295,10 @@ def write_archives(args, root, env, fd, drill):
         home = Path(home_name)
         os.chmod(home, 0o700)
         try:
-            with owner.prompt_credentials(env, args.project) as db_env:
-                for tool in ("psql", "pg_dump", "pg_dumpall", "pg_restore"):
-                    version = subprocess.check_output([tool, "--version"], text=True, env=db_env)
-                    if "PostgreSQL) 17." not in version:
-                        raise RuntimeError("PostgreSQL 17 client tools required")
-                state = subprocess.check_output(
-                    ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c",
-                     "BEGIN READ ONLY; "
-                     "select current_setting('server_version_num')::int/10000, "
-                     "current_setting('transaction_read_only'), current_database(), "
-                     "(select ssl from pg_stat_ssl where pid=pg_backend_pid()); "
-                     "ROLLBACK"],
-                    text=True, env=db_env)
-                validate_source_state(state)
-                if args.rehearse and args.project == "beta":
-                    match = subprocess.check_output(
-                        ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c", drill.beta_catalog_check()],
-                        text=True, env=db_env)
-                    if match.strip() != "t":
-                        raise RuntimeError("Beta source changed; review catalog before proceeding")
-                encrypt_database(db_env, db_file, fd, home)
-                created.add(db_file)
-                encrypt_roles(db_env, roles_file, fd, home)
-                created.add(roles_file)
+            encrypt_database(db_env, db_file, fd, home)
+            created.add(db_file)
+            encrypt_roles(db_env, roles_file, fd, home)
+            created.add(roles_file)
             lines = f"{checksum(db_file)}  {db_file.name}\n{checksum(roles_file)}  {roles_file.name}\n"
             with manifest.open("x", encoding="ascii") as stream:
                 created.add(manifest)

@@ -132,7 +132,7 @@ def run(root, check=False):
             print("β版のConnect → Session pooler のHostだけを入力してください。URIは不要です。")
             host = getpass.getpass("Host（非表示）: ").strip()
             tls_probe(host, ca)
-            print("新規の暗号化用合言葉は20文字以上。次にβ版DBパスワードを非表示で入力します。")
+            print("β版DBパスワードを入力してください。接続確認後に暗号化用の合言葉（20文字以上）を入力します。")
             args = ["--project", "beta", "--output", str(root), "--ca", str(ca), "--host", host]
             backup.main(args + (["--rehearse"] if ready else []))
             files = latest(root)
@@ -159,7 +159,7 @@ if __name__ == "__main__":
     warnings.simplefilter("error", getpass.GetPassWarning)
     try:
         status = run(ROOT, args.check)
-    except Hold as exc:
+    except (Hold, backup.BackupHold) as exc:
         print("HOLD", exc)
         sys.exit(1)
     except ssl.SSLError:
