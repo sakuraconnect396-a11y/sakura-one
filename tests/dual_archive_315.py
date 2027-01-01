@@ -3,12 +3,17 @@ from pathlib import Path
 import sys
 import unittest
 import tempfile
+import os
+from types import SimpleNamespace
+from unittest.mock import patch
+import secrets
 from datetime import datetime, timezone
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import backup_production_owner_v1 as backup
 from check_315_archive_pair import pair, _components
 from restore_production_owner_v1 import _check_digest
+import restore_production_owner_v1 as drill
 
 
 class DualArchive(unittest.TestCase):
@@ -44,6 +49,43 @@ class DualArchive(unittest.TestCase):
             db.hardlink_to(roles)
             with self.assertRaises(ValueError):
                 pair(*paths, frozen)
+
+    def test_beta_restore_profile(self):
+        self.assertEqual(set(drill.expected_extensions("production")) -
+                         set(drill.expected_extensions("beta")), {"pg_cron"})
+        self.assertEqual(len(drill.expected_extensions("beta")), 5)
+        root = Path("/fixture")
+        old = backup.archive_paths(root, "production", "20270101T000000Z")
+        beta = backup.archive_paths(root, "beta", "20270101T000000Z")
+        self.assertEqual(drill.archive_origin(*beta), "beta")
+        self.assertEqual(drill.archive_origin(*old), "production")
+        with self.assertRaises(RuntimeError):
+            drill.archive_origin(beta[0], old[1], beta[2])
+
+    def test_one_prompt_only_and_close_on_restore_failure(self):
+        args = SimpleNamespace(project="beta", rehearse=True)
+        root = Path("/fixture")
+        paths = backup.archive_paths(root, "beta", "20270101T000000Z")
+        with (patch.object(drill, "prepare_runtime"),
+              patch.object(drill, "require_isolation") as isolation,
+              patch.object(backup, "prompt_archive_passphrase", return_value=secrets.token_hex(24)) as prompt,
+              patch.object(backup, "write_archives", return_value=paths) as export,
+              patch.object(drill, "verify_manifest") as verify,
+              patch.object(drill, "restore", side_effect=RuntimeError("fixture stop")) as restore):
+            isolation.side_effect = RuntimeError("isolation unavailable")
+            with self.assertRaisesRegex(RuntimeError, "isolation unavailable"):
+                backup.run_backup(args, root, {})
+            prompt.assert_not_called()
+            export.assert_not_called()
+            isolation.side_effect = None
+            with self.assertRaisesRegex(RuntimeError, "fixture stop"):
+                backup.run_backup(args, root, {})
+            prompt.assert_called_once()
+            self.assertEqual(verify.call_count, 2)
+            fd = export.call_args.args[3]
+            restore.assert_called_once_with(paths[0], paths[1], fd, project="beta")
+            with self.assertRaises(OSError):
+                os.fstat(fd)
 
     def test_scope(self):
         host = 'aws-0-example.pooler.supabase.com'

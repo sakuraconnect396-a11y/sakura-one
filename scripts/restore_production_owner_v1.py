@@ -1,4 +1,4 @@
-"""Restore a verified encrypted production dump into a disposable PG17 tmpfs cluster."""
+"""Restore a verified encrypted production or beta dump into a disposable PG17 tmpfs cluster."""
 import getpass
 import hashlib
 import os
@@ -367,7 +367,41 @@ def restore_database_archive(archive, passfd, sock, port):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_vault_secret=None):
+def expected_extensions(project):
+    if project == "production":
+        return EXPECTED_EXTENSIONS.copy()
+    if project == "beta":
+        return {k: v for k, v in EXPECTED_EXTENSIONS.items() if k != "pg_cron"}
+    raise ValueError("Unrecognized archive source")
+
+
+def beta_catalog_check():
+    rows = ",".join(f"('{k}','{v}')" for k, v in expected_extensions("beta").items())
+    return (
+        f"with expected(name,version) as (values {rows}), "
+        "actual as (select extname::text,extversion from pg_extension) "
+        "select current_setting('server_version_num')::int = 170012 "
+        "and not exists ((table expected except table actual) union all "
+        "(table actual except table expected)) "
+        "and (select count(*)=6 and bool_and(pg_get_userbyid(evtowner)='supabase_admin') "
+        "from pg_event_trigger) "
+        "and (select count(*)=63 from pg_class where relnamespace='public'::regnamespace "
+        "and relkind in ('r','p'))"
+    )
+
+
+def archive_origin(archive, roles, manifest):
+    match = re.fullmatch(r"sakura-(production|beta)-[0-9]{8}T[0-9]{6}Z-SHA256SUMS", manifest.name)
+    if not match:
+        raise RuntimeError("Expected a source-qualified backup manifest")
+    prefix = manifest.name.removesuffix("SHA256SUMS")
+    if archive.name != prefix + "database.dump.gpg" or roles.name != prefix + "roles.sql.gpg":
+        raise RuntimeError("Database and roles must match the same source and time")
+    return match[1]
+
+
+def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_vault_secret=None, *, project="production"):
+    expected = expected_extensions(project)
     prefix = tempfile.mkdtemp(prefix="sakura-prod-restore-", dir="/dev/shm")
     root = Path(prefix)
     os.chmod(root, 0o700)
@@ -419,7 +453,7 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env())
         restore_database_archive(archive, passfd, sock, port)
         expected_extension_rows = ",".join(
-            f"('{name}','{version}')" for name, version in EXPECTED_EXTENSIONS.items())
+            f"('{name}','{version}')" for name, version in expected.items())
         result = subprocess.check_output(
             [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin", "-d", "postgres",
              "-v", "ON_ERROR_STOP=1", "-c",
@@ -431,8 +465,20 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
              " pg_database_size('postgres')"],
             text=True, stderr=subprocess.DEVNULL, env=child_env())
         values = result.strip().split("|")
-        if len(values) != 6 or not all(v.isdigit() for v in values) or values[4] != str(len(EXPECTED_EXTENSIONS)):
+        if len(values) != 6 or not all(v.isdigit() for v in values) or values[4] != str(len(expected)):
             raise RuntimeError("Post-restore aggregate verification returned an unexpected result")
+        if project == "beta":
+            cmd = [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port),
+                   "-U", "supabase_admin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c"]
+            def check(sql):
+                return subprocess.check_output(cmd + [sql], text=True, stderr=subprocess.DEVNULL,
+                                               env=child_env()).strip()
+            if check(beta_catalog_check()) != "t":
+                raise RuntimeError("Beta extension, relation or event trigger mismatch")
+            integrity = Path(__file__).with_name("check_315_source_integrity_readonly.sql").read_text()
+            if check(integrity) != "12|0|":
+                raise RuntimeError("Restored beta contains unresolved references or billing duplicates")
+            print("Beta catalog and restored source integrity verified")
         vault_rows = subprocess.check_output(
             [str(PG_BIN / "psql"), "-XAtq", "-h", str(sock), "-p", str(port), "-U", "supabase_admin",
              "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",
@@ -440,6 +486,8 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
             text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
         if not vault_rows.isdigit():
             raise RuntimeError("Vault secret row-count check returned an unexpected result")
+        if project == "beta" and vault_rows != "0":
+            raise RuntimeError("Beta Vault contents need independent key verification")
         print("Isolated PostgreSQL 17 restore: PASS")
         print(f"table_count={values[0]} role_count={values[1]} auth_user_count={values[2]} "
               f"storage_object_count={values[3]} extension_count={values[4]} database_bytes={values[5]}")
@@ -494,6 +542,24 @@ def vault_archive_count(archive, passfd):
         return count
 
 
+def prepare_runtime():
+    for tool in TOOLS:
+        if shutil.which(tool) is None:
+            raise RuntimeError(f"Required local tool is missing: {tool}")
+    bindir = discover_supabase_pg17()
+    validate_runtime_dependencies(bindir)
+    global PG_BIN
+    PG_BIN = bindir
+    for tool in ("initdb", "pg_ctl"):
+        if not (bindir / tool).is_file():
+            raise RuntimeError(f"PostgreSQL 17 server tool is missing: {tool}")
+    if "17.12" not in subprocess.check_output([str(bindir / "pg_restore"), "--version"], text=True) or \
+            "17." not in subprocess.check_output([str(bindir / "postgres"), "--version"], text=True):
+        raise RuntimeError("Matching Supabase PostgreSQL 17.12 pg_restore is required")
+    global INITDB, PG_CTL
+    INITDB, PG_CTL = str(bindir / "initdb"), str(bindir / "pg_ctl")
+
+
 def main():
     import argparse
     import warnings
@@ -504,24 +570,11 @@ def main():
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--vault-only", action="store_true")
     args = parser.parse_args()
-    for tool in TOOLS:
-        if shutil.which(tool) is None:
-            parser.error(f"Required local tool is missing: {tool}")
-    bindir = discover_supabase_pg17()
-    validate_runtime_dependencies(bindir)
-    global PG_BIN
-    PG_BIN = bindir
-    for tool in ("initdb", "pg_ctl"):
-        if not (bindir / tool).is_file():
-            parser.error(f"PostgreSQL 17 server tool is missing: {tool}")
-    if "17.12" not in subprocess.check_output([str(bindir / "pg_restore"), "--version"], text=True) or \
-            "17." not in subprocess.check_output([str(bindir / "postgres"), "--version"], text=True):
-        parser.error("Matching Supabase PostgreSQL 17.12 pg_restore is required")
-    global INITDB, PG_CTL
-    INITDB, PG_CTL = str(bindir / "initdb"), str(bindir / "pg_ctl")
+    prepare_runtime()
     archive = args.archive.resolve(strict=True)
     roles = args.roles.resolve(strict=True)
     manifest = args.manifest.resolve(strict=True)
+    project = archive_origin(archive, roles, manifest)
     verify_manifest(archive, manifest)
     verify_manifest(roles, manifest)
     require_isolation()
@@ -538,7 +591,7 @@ def main():
                 raise SystemExit("vault_status=NOT_CHECKED (key verification required)")
             print("vault_status=EMPTY_NO_SECRET_ROWS")
         else:
-            restore(archive, roles, fd)
+            restore(archive, roles, fd, project=project)
     finally:
         os.close(fd)
 

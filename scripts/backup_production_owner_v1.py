@@ -200,6 +200,8 @@ def main():
     parser.add_argument("--ca", type=Path, required=True, help="Supabase root CA certificate")
     parser.add_argument("--host", required=True,
                         help="Exact shared Session Pooler hostname from the project's Connect dialog; port 5432")
+    parser.add_argument("--rehearse", action="store_true",
+                        help="Immediately verify in a disposable PG17 cluster without re-entering the passphrase")
     args = parser.parse_args()
     os.umask(0o077)
     root = args.output.resolve(strict=True)
@@ -223,8 +225,31 @@ def main():
     env["PATH"] = os.environ["PATH"]
     env["PGOPTIONS"] = "-c default_transaction_read_only=on"
     print(f"Target ({args.project}): {env['PGHOST']}:{env['PGPORT']} as {env['PGUSER']} (TLS verify-full, read-only)", flush=True)
-    passphrase = prompt_archive_passphrase()
-    fd = secret_fd(passphrase)
+    run_backup(args, root, env)
+
+
+def run_backup(args, root, env):
+    import restore_production_owner_v1 as drill
+    if args.rehearse:
+        drill.prepare_runtime()
+        drill.require_isolation()
+    fd = secret_fd(prompt_archive_passphrase())
+    try:
+        paths = write_archives(args, root, env, fd, drill)
+        if args.rehearse:
+            db, roles, manifest = paths
+            drill.require_isolation()
+            project = drill.archive_origin(db, roles, manifest)
+            if project != args.project:
+                raise RuntimeError("Source mismatch")
+            drill.verify_manifest(db, manifest)
+            drill.verify_manifest(roles, manifest)
+            drill.restore(db, roles, fd, project=project)
+    finally:
+        os.close(fd)
+
+
+def write_archives(args, root, env, fd, drill):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     db_file, roles_file, manifest = archive_paths(root, args.project, stamp)
     created = set()
@@ -246,6 +271,12 @@ def main():
                      "ROLLBACK"],
                     text=True, env=db_env)
                 validate_source_state(state)
+                if args.rehearse and args.project == "beta":
+                    match = subprocess.check_output(
+                        ["psql", "-XAtq", "-w", "-v", "ON_ERROR_STOP=1", "-c", drill.beta_catalog_check()],
+                        text=True, env=db_env)
+                    if match.strip() != "t":
+                        raise RuntimeError("Beta source changed; review catalog before proceeding")
                 encrypt_database(db_env, db_file, fd, home)
                 created.add(db_file)
                 encrypt_roles(db_env, roles_file, fd, home)
@@ -263,10 +294,10 @@ def main():
         finally:
             subprocess.run(["gpgconf", "--homedir", str(home), "--kill", "gpg-agent"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    os.close(fd)
     print("Encrypted database and password-free role archives verified.")
     print(f"Files: {db_file.name}, {roles_file.name}, {manifest.name}")
     print("Storage object bodies and Auth/SMTP settings remain separate backup items.")
+    return db_file, roles_file, manifest
 
 
 if __name__ == "__main__":
