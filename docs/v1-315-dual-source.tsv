@@ -1,0 +1,79 @@
+table	scope	production_only_columns	beta_only_columns
+album_media	production	album_id:uuid!,caption:text,created_at:timestamp with time zone!,file_name:text!,file_size:bigint!,id:uuid!,media_type:text!,storage_path:text!,team_id:uuid!,thumbnail_path:text,uploaded_by:uuid!	-
+athlete_fee_settings	same	-	-
+athlete_goals	beta	-	athlete_id:uuid!,created_at:timestamp with time zone!,deadline:date!,event:text!,id:uuid!,target:numeric(12,3)!,team_id:uuid!,unit:text!
+athlete_locations	beta	-	athlete_id:uuid!,created_at:timestamp with time zone!,location_id:uuid!,team_id:uuid!
+athlete_schedule_entries	beta	-	athlete_id:uuid!,discipline:text,end_date:date!,end_time:time without time zone,goal:text,id:uuid!,kind:text!,location:text,notes:text,start_date:date!,start_time:time without time zone,team_id:uuid!,title:text!
+athletes	different	-	competition_category:text
+chat_message_reads	production	message_id:uuid!,read_at:timestamp with time zone!,room_id:uuid!,team_id:uuid!,user_id:uuid!	-
+chat_messages	production	body:text!,created_at:timestamp with time zone!,deleted_at:timestamp with time zone,edited_at:timestamp with time zone,id:uuid!,room_id:uuid!,sender_id:uuid!,team_id:uuid!	-
+chat_poll_options	production	id:uuid!,label:text!,poll_id:uuid!,sort_order:integer!,team_id:uuid!	-
+chat_poll_votes	production	option_id:uuid!,poll_id:uuid!,team_id:uuid!,user_id:uuid!,voted_at:timestamp with time zone!	-
+chat_polls	production	anonymous:boolean!,closed:boolean!,closes_at:timestamp with time zone,created_at:timestamp with time zone!,created_by:uuid!,description:text,id:uuid!,multiple_choice:boolean!,room_id:uuid!,team_id:uuid!,title:text!	-
+chat_room_members	production	joined_at:timestamp with time zone!,room_id:uuid!,team_id:uuid!,user_id:uuid!	-
+chat_rooms	production	archived:boolean!,created_at:timestamp with time zone!,created_by:uuid!,id:uuid!,name:text!,room_type:text!,team_id:uuid!	-
+club_cash_entries_041	beta	-	amount:integer!,course:text,created_at:timestamp with time zone!,id:uuid!,kind:text!,location_id:uuid,occurred_on:date!,rule_id:uuid,team_id:uuid!,title:text!,voided:boolean!
+club_expense_rules_041	beta	-	amount:integer!,course:text,from_month:date!,id:uuid!,location_id:uuid,team_id:uuid!,title:text!,to_month:date
+club_inventory_044	beta	-	id:uuid!,kind:text!,name:text!,stock:integer!,team_id:uuid!,variant:text!
+club_inventory_movements_044	beta	-	item_id:uuid!,operation_id:uuid!,quantity:integer!,reason:text!,recorded_at:timestamp with time zone!,team_id:uuid!
+club_trial_applications_042	beta	-	athlete_id:uuid,contact_name:text!,email:text!,id:uuid!,source:text,status:text!,submitted_at:timestamp with time zone!,team_id:uuid!
+club_trial_links_042	beta	-	code:uuid!,expires_at:timestamp with time zone!,remaining:integer!,team_id:uuid!
+competition_records	same	-	-
+development_milestones	beta	-	athlete_id:uuid!,id:uuid!,kind:text!,mark:numeric!,reached_on:date!,record_id:uuid!,target_id:uuid!,team_id:uuid!
+diary_parent_grants	beta	-	athlete_id:uuid!,owner_id:uuid!,team_id:uuid!
+event_attendance	same	-	-
+fee_courses	same	-	-
+fee_deadlines	same	-	-
+feedback_receipts_040	beta	-	message_id:uuid!,read_at:timestamp with time zone!,reader:uuid!
+health_access_history_040	beta	-	athlete_id:uuid!,fields:text[]!,id:bigint!,read_at:timestamp with time zone!,reader:uuid!,team_id:uuid!
+injury_entries	beta	-	area:text!,athlete_id:uuid!,created_at:timestamp with time zone!,diary_id:uuid,id:uuid!,kind:text!,occurred_on:date!,pain:integer,progress:text,restriction:text,return_date:date,status:text!,team_id:uuid!
+makeup_requests	beta	-	athlete_id:uuid!,decided_at:timestamp with time zone,decided_by:uuid,id:uuid!,requested_at:timestamp with time zone!,requested_by:uuid!,source_event_id:uuid!,status:text!,target_event_id:uuid!,team_id:uuid!
+media_consents	production	athlete_id:uuid!,external_photo:boolean!,external_video:boolean!,internal_photo:boolean!,internal_video:boolean!,parent_user_id:uuid!,team_id:uuid!,updated_at:timestamp with time zone!	-
+meet_standards	beta	-	category:text,event:text!,fiscal_year:integer!,grade:text,id:uuid!,max_wind:numeric(5,2),meet:text!,region:text,requirements:text,sex:text,target:numeric(12,3)!,team_id:uuid!,unit:text!,valid_from:date!,valid_through:date!
+monthly_fees	different	-	sibling_discount_amount:integer!
+notification_settings	production	enabled:boolean!,notification_type:text!,team_id:uuid!,user_id:uuid!	-
+notifications	same	-	-
+organization_modules_041	beta	-	club_finance:boolean!,team_id:uuid!
+parent_links	same	-	-
+practice_absence_090	beta	-	athlete_id:uuid!,practice_date:date!,reason:text!,revision:uuid!,team_id:uuid!
+practice_week_090	beta	-	age_band:text,athlete_id:uuid!,course:text!,days:integer!,revision:uuid!,team_id:uuid!
+push_delivery_queue	production	attempt_count:integer!,created_at:timestamp with time zone!,id:uuid!,last_error:text,next_attempt_at:timestamp with time zone!,notification_id:uuid!,processing_started_at:timestamp with time zone,sent_at:timestamp with time zone,status:text!,subscription_id:uuid!	-
+push_subscriptions	production	auth_key:text!,created_at:timestamp with time zone!,device_name:text,enabled:boolean!,endpoint:text!,id:uuid!,p256dh:text!,updated_at:timestamp with time zone!,user_id:uuid!	-
+reflection_coach_assignments_052	beta	-	athlete_id:uuid!,coach_id:uuid!,team_id:uuid!
+reflection_feedback_052	beta	-	body:text!,coach_id:uuid!,created_at:timestamp with time zone!,id:uuid!,record_id:uuid!,team_id:uuid!
+reflection_privacy_052	beta	-	annual:boolean!,athlete_id:uuid!,camp:boolean!,competition:boolean!,monthly:boolean!,team_id:uuid!
+reflection_records_052	beta	-	answers:jsonb!,athlete_id:uuid!,created_at:timestamp with time zone!,id:uuid!,parent_shared:boolean!,period:text!,revision:bigint!,status:text!,submitted_at:timestamp with time zone,target_key:text!,team_id:uuid!,template_id:uuid!,updated_at:timestamp with time zone!
+reflection_templates_052	beta	-	created_at:timestamp with time zone!,enabled:boolean!,feedback_enabled:boolean!,fields:jsonb!,id:uuid!,period:text!,submission_mode:text!,summary_metrics:text[]!,team_id:uuid!,version:integer!
+reminder_history	production	created_at:timestamp with time zone!,reference_id:uuid!,reminder_date:date!,reminder_type:text!,team_id:uuid!,user_id:uuid!	-
+saved_paces	beta	-	distance:numeric(10,3)!,id:uuid!,name:text!,owner_id:uuid!,seconds:numeric(12,3)!,segment:numeric(10,3)!
+staff_feedback_040	beta	-	athlete_id:uuid!,author:uuid!,body:text!,created_at:timestamp with time zone!,edited_at:timestamp with time zone,id:uuid!,log_id:uuid,team_id:uuid!
+staff_operations_045	beta	-	compensation_yen:integer,happened_on:date!,id:uuid!,kind:text!,minutes:integer,note:text!,subject:text!,team_id:uuid!,voided:boolean!
+staff_permissions_040	beta	-	dashboard_read:boolean!,feedback_create:boolean!,feedback_edit:boolean!,feedback_read:boolean!,role:text!,team_id:uuid!,user_id:uuid!
+staff_training_groups_040	beta	-	athlete_id:uuid!,group_name:text!,team_id:uuid!
+standard_reviews	beta	-	athlete_id:uuid!,id:uuid!,standard_id:uuid!,team_id:uuid!
+team_albums	production	created_at:timestamp with time zone!,created_by:uuid!,description:text,event_date:date,id:uuid!,room_id:uuid!,team_id:uuid!,title:text!	-
+team_events	different	-	calendar_closure:boolean!,calendar_discipline:text,calendar_goal:text,calendar_location_id:uuid,series_120:uuid
+team_invites	same	-	-
+team_locations	beta	-	created_at:timestamp with time zone!,id:uuid!,is_active:boolean!,name:text!,practice_days:smallint,team_id:uuid!
+team_members	same	-	-
+team_note_images_v1	beta	-	byte_size:integer!,content_sha256:text,created_at:timestamp with time zone!,id:uuid!,note_id:uuid!,note_revision:integer!,object_version:text,quota_released:boolean!,state:text!,storage_path:text,team_id:uuid!,upload_started_at:timestamp with time zone,uploader:uuid!,withdrawn_at:timestamp with time zone,withdrawn_by:uuid
+team_notes	production	body:text!,created_at:timestamp with time zone!,created_by:uuid!,id:uuid!,pinned:boolean!,room_id:uuid!,team_id:uuid!,title:text!,updated_at:timestamp with time zone!	-
+team_notes_052	beta	-	archived:boolean!,audience:text!,body:text!,id:uuid!,pinned:boolean!,revision:integer!,team_id:uuid!,title:text!,updated_at:timestamp with time zone!
+team_photos_beta	beta	-	author:uuid!,caption:text!,created_at:timestamp with time zone!,id:uuid!,photo:text!,slot:smallint!,taken_on:date!,team_id:uuid!
+team_ranking_consent_v1	beta	-	allowed:boolean!,athlete_id:uuid!,ranking_key:text!,team_id:uuid!,user_id:uuid!
+team_ranking_visibility_v1	beta	-	enabled:boolean!,ranking_key:text!,team_id:uuid!
+teams	same	-	-
+training_categories	beta	-	active:boolean!,id:uuid!,label:text!,sort_order:integer!,team_id:uuid!
+training_log_corrections	beta	-	after_values:jsonb!,athlete_id:uuid!,before_values:jsonb!,corrected_at:timestamp with time zone!,corrected_by:uuid!,id:uuid!,log_id:uuid!,reason:text,team_id:uuid!
+training_logs	different	-	environment:jsonb,location_id:uuid,session_kind:text
+training_menus	same	-	-
+training_metric_definitions	beta	-	active:boolean!,event_scope:text[]!,id:uuid!,label:text!,sort_order:integer!,team_id:uuid!,unit:text!
+training_metric_values	beta	-	athlete_id:uuid!,log_id:uuid!,metric_id:uuid!,team_id:uuid!,value:numeric(14,3)!
+training_ranking_preferences	beta	-	athlete_id:uuid!,team_id:uuid!,user_id:uuid!,visibility:text!
+training_targets	same	-	-
+training_team_settings	beta	-	morning_fields:text[]!,show_fees:boolean!,show_guardians:boolean!,team_id:uuid!,team_kind:text!
+trip_plans_049	beta	-	event_id:uuid!,lodging:text!,meeting_place:text!,meeting_time:time without time zone,packing:text!,published:boolean!,team_id:uuid!,transport:text!
+wellness_age_settings	beta	-	age_band:text!,athlete_id:uuid!,team_id:uuid!
+wellness_entries	beta	-	athlete_id:uuid!,field:text!,numeric_value:numeric(8,2),recorded_on:date!,team_id:uuid!,text_value:text
+wellness_preferences	beta	-	athlete_id:uuid!,field:text!,scope:text!,team_id:uuid!
+wellness_staff	beta	-	athlete_id:uuid!,team_id:uuid!,user_id:uuid!

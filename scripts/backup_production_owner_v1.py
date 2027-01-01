@@ -1,4 +1,4 @@
-"""Owner-run, read-only production export; PostgreSQL output is GPG-encrypted as a stream."""
+"""Owner-run, read-only production or beta export; PostgreSQL output is GPG-encrypted as a stream."""
 import argparse
 import getpass
 import hashlib
@@ -160,12 +160,23 @@ def checksum(path):
 
 
 def production_session_connection(host, cert):
-    env = owner.connection(host, cert, "production")
-    expected_user = "postgres." + owner.PROJECTS["production"]
+    return project_session_connection(host, cert, "production")
+
+
+def project_session_connection(host, cert, project):
+    env = owner.connection(host, cert, project)
+    expected_user = "postgres." + owner.PROJECTS[project]
     if env["PGUSER"] != expected_user or env["PGPORT"] != "5432" or not re.fullmatch(
             r"aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com", host):
-        raise ValueError("Production backup requires the exact shared Session Pooler host on port 5432")
+        raise ValueError("Encrypted backup requires the exact shared Session Pooler host on port 5432")
     return env
+
+
+def archive_paths(root, project, stamp):
+    if project not in owner.PROJECTS or not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", stamp):
+        raise ValueError("Invalid archive origin or time")
+    return tuple(root / f"sakura-{project}-{stamp}-{suffix}" for suffix in
+                 ("database.dump.gpg", "roles.sql.gpg", "SHA256SUMS"))
 
 
 def validate_source_state(state):
@@ -183,6 +194,8 @@ def validate_source_state(state):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", choices=tuple(owner.PROJECTS), default="production",
+                        help="Explicitly select beta for a separate encrypted beta archive")
     parser.add_argument("--output", type=Path, required=True, help="owner-only directory outside Git")
     parser.add_argument("--ca", type=Path, required=True, help="Supabase root CA certificate")
     parser.add_argument("--host", required=True,
@@ -204,24 +217,22 @@ def main():
         if tool.startswith("pg_") and "PostgreSQL) 17." not in version:
             parser.error("PostgreSQL 17 client tools required")
     try:
-        env = production_session_connection(args.host, str(ca))
+        env = project_session_connection(args.host, str(ca), args.project)
     except ValueError as error:
         parser.error(str(error))
     env["PATH"] = os.environ["PATH"]
     env["PGOPTIONS"] = "-c default_transaction_read_only=on"
-    print(f"Target: {env['PGHOST']}:{env['PGPORT']} as {env['PGUSER']} (TLS verify-full, read-only)", flush=True)
+    print(f"Target ({args.project}): {env['PGHOST']}:{env['PGPORT']} as {env['PGUSER']} (TLS verify-full, read-only)", flush=True)
     passphrase = prompt_archive_passphrase()
     fd = secret_fd(passphrase)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    db_file = root / f"sakura-production-{stamp}-database.dump.gpg"
-    roles_file = root / f"sakura-production-{stamp}-roles.sql.gpg"
-    manifest = root / f"sakura-production-{stamp}-SHA256SUMS"
+    db_file, roles_file, manifest = archive_paths(root, args.project, stamp)
     created = set()
     with tempfile.TemporaryDirectory(prefix="sakura-gpg-", dir="/dev/shm") as home_name:
         home = Path(home_name)
         os.chmod(home, 0o700)
         try:
-            with owner.prompt_credentials(env, "production") as db_env:
+            with owner.prompt_credentials(env, args.project) as db_env:
                 for tool in ("psql", "pg_dump", "pg_dumpall", "pg_restore"):
                     version = subprocess.check_output([tool, "--version"], text=True, env=db_env)
                     if "PostgreSQL) 17." not in version:

@@ -23,7 +23,9 @@ async function actor(id,sql,expected,session=id,role='authenticated'){
 }
 const scalar=async(q,v)=>assert.deepEqual((await db.query(q)).rows.map(r=>Object.values(r)[0]),[v],q);
 try{
- const statements=JSON.parse(execFileSync('python3',[fileURLToPath(new URL('../../tests/external_pilot_archive_315.py',import.meta.url))],{encoding:'utf8',maxBuffer:8*1024*1024}));
+ const archiveInput=process.argv.includes('--archive-stdin') && !native;
+ const statements=JSON.parse(archiveInput ? (await import('node:fs')).readFileSync(0,'utf8')
+   : execFileSync('python3',[fileURLToPath(new URL('../../tests/external_pilot_archive_315.py',import.meta.url))],{encoding:'utf8',maxBuffer:8*1024*1024}));
  if(native){
   // Real disposable GoTrue replaces the provider stubs. Keep the
   // archived access policies, functions and definition guards unchanged.
@@ -140,6 +142,78 @@ try{
  console.log('PASS full archived RLS: real invite RPCs for fifteen fictional athletes, fourteen distinct guardians, two independently invited coaches, two teams');
  const day="((now() at time zone 'Asia/Tokyo')::date+7)",next=day+'+1',bit=d=>`(1<<extract(dow from ${d})::int)`;
  for(const a of athletes)await actor(player(a),`insert into practice_week_090(team_id,athlete_id,course,days) values(${lit(402)},${lit(a)},'weekly',${bit(east.includes(a)?day:next)}) returning athlete_id`,[uid(a)]);
+ if(process.argv.includes('--combined-315')){
+  assert.ok(!native,'combined fixture requires PGlite');
+  const guard=await read('drafts/combined_calendar_315_review.sql');
+  const body=async path=>{
+   const sql=(await read('drafts/'+path)).trim();
+   assert.equal(sql.match(/^begin;$/gm)?.length,1);
+   assert.equal(sql.match(/^commit;$/gm)?.length,1);
+   assert.ok(sql.endsWith('commit;'));
+   return sql.split(/^begin;$/m)[1].slice(0,-7);
+  };
+  const calendar=[guard,await body('joint_attendance_269_review.sql'),
+    await body('coach_lesson_memos_270_review.sql'),await read('drafts/calendar_314_scope.sql'),
+    await body('coach_practice_week_254_review.sql'),'commit;'].join('\n');
+  await db.exec("set sakura.isolated_joint_test='yes'");
+  await db.exec('create trigger unexpected315 after insert on team_events for each row execute function practice_roster_v1()');
+  await assert.rejects(db.exec(calendar),e=>e.code==='P0001' && e.message==='Combined trigger drift');
+  await db.exec('rollback');
+  await scalar("select to_regclass('sakura_private.joint_targets269') is null",true);
+  await scalar("select to_regprocedure('public.get_coach_practice_week_v1(uuid,uuid)') is null",true);
+  await db.exec('drop trigger unexpected315 on team_events');
+  console.log('PASS combined trigger drift rejected without partially installing calendar or weekdays');
+  try{await db.exec(calendar);}catch(e){throw new Error(e.message+' '+e.where+' '+e.detail);}
+  const pair=lit(402)+','+lit(501);
+  const week=`select get_coach_practice_week_v1(${pair})->'plan'->>'revision'`;
+  const [before]=await actor(101,week,null);
+  assert.ok(before);
+  const save=id=>`select save_coach_practice_week_v1(${pair},'weekly',${bit(day)},'${before}',${lit(id)})->'plan'->>'revision'`;
+  for(const who of [301,302,102,player(501),parent(501)]){
+   await actor(who,week,'42501');
+   await actor(who,save(7101),'42501');
+  }
+  await actor(null,save(7101),'42501',null,'anon');
+  for(let retry=0;retry<2;retry++)await actor(101,save(7101),[uid(7101)]);
+  await actor(101,save(7102),'PT409');
+  await actor(101,week,[uid(7101)]);
+  console.log('PASS archived coach weekdays with scoped roles, retry and stale revision');
+  const missing=(await read('docs/v1-315-rpc-inventory-20270101.tsv')).trim().split('\n')
+   .map(row=>row.split('\t')).filter(row=>row[2]==='missing').map(row=>row[0]);
+  assert.equal(new Set(missing).size,27);
+  const access=await db.query(`select proname from pg_proc where pronamespace='public'::regnamespace
+    and proname=any($1::text[]) and has_function_privilege('authenticated',oid,'EXECUTE')
+    and not has_function_privilege('anon',oid,'EXECUTE') order by 1`,[missing]);
+  assert.deepEqual(access.rows.map(row=>row.proname).sort(),missing.sort());
+  const joint=`select create_joint_v1(${lit(402)},array[${lit(501)}]::uuid[],array[${day}+14],
+    '{"title":"合同練習 ／ 架空","start_time":"12:00","end_time":"13:00"}')->0->>'id'`;
+  for(const who of [301,302,102,player(501),parent(501)])await actor(who,joint,'42501');
+  const [event]=await actor(101,joint,null);
+  assert.match(event,/^[0-9a-f-]{36}$/);
+  await actor(101,joint,'23505');
+  const visible=`select id from team_events where id='${event}'`;
+  const attendees=`select athlete_id from event_attendance where event_id='${event}'`;
+  for(const who of [player(501),parent(501)]){
+   await actor(who,visible,[event]);
+   await actor(who,attendees,[uid(501)]);
+  }
+  for(const who of [301,302,102,player(502),parent(502),1199,1299]){
+   await actor(who,visible,[]);
+   await actor(who,attendees,[]);
+  }
+  const change=`select change_joint_v1(${lit(402)},'${event}',array[${lit(501)}]::uuid[],array[${lit(502)}]::uuid[],false)`;
+  await actor(301,change,'42501');
+  await actor(101,change,null);
+  for(const who of [player(501),parent(501)]){
+   await actor(who,visible,[]);
+   await actor(who,attendees,[]);
+  }
+  await actor(parent(502),attendees,[uid(502)]);
+  await actor(101,`select change_joint_v1(${lit(402)},'${event}',array[${lit(502)}]::uuid[],array[]::uuid[],true)`,null);
+  await actor(parent(502),visible,[]);
+  await scalar(`select count(*) from event_attendance where event_id='${event}'`,2);
+  console.log('PASS 27 RPC grants, joint create/duplicate/change/cancel, retained history and removed families');
+ }
  const create=(rq,id,siteId,d,title)=>`select external_location_create_practice_315(${lit(rq)},${lit(id)},${lit(402)},${siteLit(siteId)},${d},'${title}','09:00','10:30','集合')`;
  await actor(301,create(801,901,410,day,'東短距離'),[uid(901)]);
  await actor(302,create(802,902,411,next,'西短距離'),[uid(902)]);
@@ -224,6 +298,23 @@ try{
   assert.equal(res.length,5,event);assert.equal(res[0],best,event);
  }
  console.log('PASS fifteen sprint diaries, 100m/200m/400m competition precision and ranking, explicit guardian diary sharing');
+ if(process.argv.includes('--combined-315')){
+  const entry=`from training_logs where team_id=${lit(402)} and athlete_id=${lit(501)}`;
+  const [id]=await actor(101,'select id '+entry,null);
+  assert.match(id,/^[a-f0-9-]{36}$/);
+  const correct=`select correct_training_log(${lit(402)},${lit(501)},'${id}',
+   '{"detail":"60m×5・200m×3","times":null,"distance_km":null}',
+   '60m×4・200m×3',null,null,'架空の本数訂正')`;
+  for(const who of [301,302,102,player(501),parent(501)])await actor(who,correct,'42501');
+  await actor(null,correct,'42501',null,'anon');
+  const [receipt]=await actor(101,correct,null);
+  assert.ok(receipt);
+  await actor(101,correct,'P0001');
+  await scalar(`select count(*) from training_log_corrections where log_id='${id}'`,1);
+  for(const who of [101,player(501),parent(501)])await actor(who,'select detail '+entry,['60m×4・200m×3']);
+  for(const who of [301,302,102,parent(502),player(502)])await actor(who,'select detail '+entry,[]);
+  console.log('PASS archived coach correction after guidance, audit, stale retry, explicit family grant and denials');
+ }
  // Fully synthetic fee enrollment / issuance via existing guarded RPCs.
  const course=(c,t,id,name,amount)=>actor(c,`select create_fee_course_v1(${lit(t)},${lit(id)},'${name}',${amount})`,[{id:uid(id),name,monthly_fee:amount}]);
  await course(101,402,3001,'架空週1',7000);await course(101,402,3002,'架空フリー',9000);

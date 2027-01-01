@@ -7,6 +7,12 @@ on:
       - 'reflection-*-052.mjs'
       - 'drafts/reflection_*_052.sql'
       - 'tests/reflection-052/**'
+      - 'tests/dual_source_315.sql'
+      - 'tests/isolated_315.py'
+      - 'drafts/combined_calendar_315_review.sql'
+      - 'docs/v1-315-rpc-inventory-20270101.tsv'
+      - 'drafts/coach_practice_week_254_review.sql'
+      - 'drafts/joint_attendance_269_review.sql'
       - 'drafts/sibling_fee_*_v1.sql'
       - 'drafts/family_course_age_v1.sql'
       - 'scripts/check_beta_family_course_age_v1.sql'
@@ -58,6 +64,10 @@ jobs:
       - run: python3 tests/test_beta_history_052.py
       - run: node --test tests/reflection-*-052.test.mjs
       - run: npm ci --prefix tests/reflection-052 --ignore-scripts
+      - name: Dual-source fixture, diary corrections and integrated 315 RPC permissions
+        run: |
+          python3 tests/isolated_315.py
+          node tests/reflection-052/external-team-pilot-archive-315.mjs --combined-315
       - run: npm test --prefix tests/reflection-052
       - run: npm run test:note-images --prefix tests/reflection-052
       - run: node tests/reflection-052/scoped-chat-legacy-room.mjs

@@ -186,6 +186,10 @@ def verify_manifest(archive, manifest):
         raise RuntimeError("Archive and manifest must share an owner-only directory")
     if any((p / ".git").exists() for p in (archive.parent, *archive.parent.parents)):
         raise RuntimeError("Backup files must remain outside Git")
+    _check_digest(archive, manifest)
+
+
+def _check_digest(archive, manifest):
     rows = [line for line in manifest.read_text(encoding="ascii").splitlines() if line]
     if len(rows) != 2:
         raise RuntimeError("Database backup manifest must contain exactly two entries")
