@@ -560,7 +560,7 @@ def prepare_runtime():
     INITDB, PG_CTL = str(bindir / "initdb"), str(bindir / "pg_ctl")
 
 
-def main():
+def main(argv=None):
     import argparse
     import warnings
     warnings.simplefilter("error", getpass.GetPassWarning)
@@ -569,7 +569,7 @@ def main():
     parser.add_argument("roles", type=Path)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--vault-only", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     prepare_runtime()
     archive = args.archive.resolve(strict=True)
     roles = args.roles.resolve(strict=True)

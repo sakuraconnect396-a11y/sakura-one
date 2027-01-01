@@ -192,7 +192,7 @@ def validate_source_state(state):
         )
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", choices=tuple(owner.PROJECTS), default="production",
                         help="Explicitly select beta for a separate encrypted beta archive")
@@ -202,7 +202,7 @@ def main():
                         help="Exact shared Session Pooler hostname from the project's Connect dialog; port 5432")
     parser.add_argument("--rehearse", action="store_true",
                         help="Immediately verify in a disposable PG17 cluster without re-entering the passphrase")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     os.umask(0o077)
     root = args.output.resolve(strict=True)
     if not root.is_dir() or root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
