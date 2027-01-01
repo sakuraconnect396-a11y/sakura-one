@@ -1,6 +1,6 @@
 # 2027-01-01 315 再開点
 
-旧本番とβの両方を継承する決定済み。v1-315-release-decision.md 末尾参照。作業先 ~/sakura-one-owner-315、3fcbcb6 を共通基点にローカルとPRの両方を保持。旧作業先の引き継ぎより本書優先。実環境変更・公開・メール送信なし。Pushは1.1以降。
+旧本番とβの両方を継承する決定済み。v1-315-release-decision.md 末尾参照。作業先 ~/sakura-one-owner-315、3fcbcb6 を共通基点にローカルとPRの両方を保持。旧作業先の引き継ぎより本書優先。オーナーによるβ版SSL設定変更のみ。旧本番変更・公開・メール送信なし。Pushは1.1以降。
 
 隔離アーカイブに曜日RPCを追加し、外部チーム、日誌、助言、権限取消と併存合格。再現は python3 tests/external_pilot_archive_315.py | node tests/reflection-052/external-team-pilot-archive-315.mjs --combined-315 --archive-stdin 。ブラウザはIPC制限で起動不可。旧認証ゲートと今回の画面確認は別扱い。
 
@@ -10,11 +10,9 @@
 
 スクリプトは BACKEND_TLS_REQUIRED と DB_AUTH_REJECTED を区別し、暗号化合言葉は事前確認合格後のみ要求するよう変更。今回の合成試験で未暗号化、TLS不明、認証拒否、認証情報未到達、その他接続失敗の表示と取得前停止を確認した。環境設定を変えずに同じ試行を繰り返さない。
 
-オーナーがβ版の SSL Configuration を確認し、Enforce SSL on incoming connections はOFF。再確認の依頼不要。17:02:16 JSTの集計では他の実行中処理、開いたトランザクション、COPYと索引作成、外部非TLS接続は0件。直前に認証・RPC等のHTTP利用があったので、恒久的な未使用を意味しない。候補はHTTPS接続。接続先の書き換えやパスワード再設定は不要。
+2027-01-01 JST。β版のみオーナーが Enforce SSL on incoming connections をOFFからONにしたと報告。再切替不要。17:05:26 JSTに ACTIVE_HEALTHY、DB読取成功、リカバリ中でないこと、public 63表、管理接続 ssl=true を確認。DB起動時刻は12月13日で、再起動したとは断定しない。当時は別のpostgresユーザーのTLSセッションを観測できず、バックアップ用PoolerのTLSは未確定。
 
-管理用コネクタにはSSL設定変更の権限なし。利用者の保存・ログイン中を避け、本人がβ版だけONにして保存する。共有Poolerの全接続が切れる。DB再起動と一時的な接続断も想定する。接続断直後に認証エラーが出ても、反映完了までは連続試行せず、旧本番には触れない。再送前に登録・支払い等の保存結果を読み直す。既にONなら再切替しない。
-
-ONの連絡後はβのプロジェクト稼働とDBの読取復旧を確認。管理接続とバックアップ用Pooler接続のTLS判定は別。実バックアップは同じWSLの scripts/beta_owner_315.py でのみ再開し、DB事前確認で同セッションのssl=trueを必須とする。ARCHIVE_ONLYは隔離復元未了。swapを自動操作しない。RESTOREDの後も別途切替承認が必要。今回時点で設定反映は未確認、公開必須5件の解消は0件。
+次は本人端末から下記の一括処理を再開する。接続の事前確認は実際のPoolerで ssl=true が必須。認証成功後でも BACKEND_TLS_REQUIRED なら再試行や設定の再切替を繰り返さず、時刻と接続区間を照合する。Codex側は保管先のGit境界でHOLD。swap有効時は暗号化取得だけ進める。未取得のまま実復元完了とは扱わない。公開必須5件の解消は0件。旧本番は変更なし。
 
 ## GitHubからの再開（最優先）
 
