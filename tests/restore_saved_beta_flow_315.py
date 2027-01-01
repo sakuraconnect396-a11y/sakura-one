@@ -12,6 +12,15 @@ SWAP = [["/dev/sdc", "partition", "2097152", "0", "-2"]]
 
 
 class SavedBeta(unittest.TestCase):
+    def test_vault_hold(self):
+        job.restore.check_vault_count("beta", "0")
+        for value in ("1", "23"):
+            with self.assertRaisesRegex(RuntimeError, "^RESTORE_VAULT_KEY_VERIFICATION_REQUIRED$"):
+                job.restore.check_vault_count("beta", value)
+        for value in ("", "00", "unexpected"):
+            with self.assertRaisesRegex(RuntimeError, "^RESTORE_VAULT_COUNT_INVALID$"):
+                job.restore.check_vault_count("beta", value)
+
     def test_owner_path(self):
         import shutil
         for tool in (*job.restore.TOOLS, "swapoff"):

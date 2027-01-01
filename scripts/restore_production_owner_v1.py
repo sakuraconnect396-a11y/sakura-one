@@ -415,6 +415,14 @@ def verify_beta_storage_auth(row):
         raise RuntimeError("RESTORE_STORAGE_DEFINITIONS")
 
 
+def check_vault_count(project, rows):
+    # A DB integrity pass never certifies recovery of a separate Vault key.
+    if not re.fullmatch(r"0|[1-9][0-9]*", rows):
+        raise RuntimeError("RESTORE_VAULT_COUNT_INVALID")
+    if project == "beta" and rows != "0":
+        raise RuntimeError("RESTORE_VAULT_KEY_VERIFICATION_REQUIRED")
+
+
 def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_vault_secret=None, *, project="production"):
     expected = expected_extensions(project)
     prefix = tempfile.mkdtemp(prefix="sakura-prod-restore-", dir="/dev/shm")
@@ -501,10 +509,7 @@ def restore(archive, roles, passfd, synthetic_root_key=None, expected_synthetic_
              "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c",
              "select count(*) from vault.secrets"],
             text=True, stderr=subprocess.DEVNULL, env=child_env()).strip()
-        if not vault_rows.isdigit():
-            raise RuntimeError("Vault secret row-count check returned an unexpected result")
-        if project == "beta" and vault_rows != "0":
-            raise RuntimeError("Beta Vault contents need independent key verification")
+        check_vault_count(project, vault_rows)
         print("Isolated PostgreSQL 17 restore: PASS")
         print(f"table_count={values[0]} role_count={values[1]} auth_user_count={values[2]} "
               f"storage_object_count={values[3]} extension_count={values[4]} database_bytes={values[5]}")
