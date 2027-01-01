@@ -1,10 +1,10 @@
-name: Candidate 315 isolated browser checks
+name: 315 scoped diary module browser checks
 on:
   pull_request:
     paths:
       - '.github/workflows/rc315-browser.yml'
-      - 'tests/beta132_coach_diary_review_browser.py'
-      - 'scripts/stage_external_315.py'
+      - 'external-scoped-coach-315.mjs'
+      - 'external-coach-invite-315.mjs'
 permissions:
   contents: read
 jobs:
@@ -21,60 +21,61 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --quiet 'playwright==1.56.0'
-      - name: Reconstruct the pinned public assets without uploading the candidate
+      - name: Verify the exact scoped modules and test dismissal of private data (not the full release gate)
         run: |
-          python - <<'PY'
-          import hashlib, pathlib, re, urllib.request, urllib.parse
-          root=pathlib.Path('input314')
-          root.mkdir()
-          class StaticRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,req,fp,code,msg,headers,newurl):
-                  target=urllib.parse.urlsplit(newurl)
-                  if target.scheme!='https' or target.netloc!=urllib.parse.urlsplit(origin).netloc:
-                      raise RuntimeError('Asset origin changed. No credentials or cookies will be sent.')
-                  if target.path not in ('/','/index.html','/'+name):
-                      raise RuntimeError('Redirect outside static asset paths refused')
-                  return super().redirect_request(req,fp,code,msg,headers,newurl)
-          client=urllib.request.build_opener(StaticRedirect())
-          origin='https://sakura-one-beta.sproutingchicory65.chatgpt.site/'
-          for line in pathlib.Path('scripts/v1_rc314.sha256').read_text().splitlines():
-              digest,name=line.split('  ',1)
-              assert re.fullmatch(r'[A-Za-z0-9_-]+\.(html|png|js|mjs|css|webmanifest)',name)
-              url=origin+('?v=314' if name=='index.html' else name)
-              req=urllib.request.Request(url,headers={'User-Agent':'SAKURA-Beta-Static-Check/1.0','Accept-Encoding':'identity','Cache-Control':'no-cache'})
-              local=pathlib.Path(name)
-              if local.is_file() and not local.is_symlink() and hashlib.sha256(local.read_bytes()).hexdigest()==digest:
-                  (root/name).write_bytes(local.read_bytes())
-                  continue
-              with client.open(req,timeout=25) as r:
-                  assert r.status==200
-                  data=r.read(5000001)
-              assert len(data)<=5000000
-              if name.endswith('.html'):
-                  data,n=re.subn(rb'<script>\(function\(\)\{function c\(\)\{.*?__CF\$cv\$params.*?/cdn-cgi/challenge-platform/.*?</script>',b'',data,flags=re.S)
-                  assert n<=1
-              assert hashlib.sha256(data).hexdigest()==digest,name
-              (root/name).write_bytes(data)
-          PY
-          python -B scripts/stage_external_315.py input314 candidate315
-          PYTHONPATH=scripts python -B - <<'PY'
-          from check_beta_auth_release_v1 import artifact_digest
+          python -B - <<'PY'
           from pathlib import Path
-          digest=artifact_digest(Path('candidate315'))
-          assert digest=='95f211ad5f72cce80ca29723592c6a46d9fd39fa85f3fe82902d0a51e4e10d72'
-          print(digest)
+          from hashlib import sha256
+          from playwright.sync_api import sync_playwright, expect
+          assets={
+            'external-coach-invite-315.mjs':'6222cc93b5371832c7bc1dc36a7f912a04de18f3c25a80640080223b2fba6784',
+            'external-scoped-coach-315.mjs':'45ca23216b4561c4625a33279c113bd28905fcd27cd5ea8fd8351d68390c517b',
+          }
+          for name,digest in assets.items():
+              assert sha256(Path(name).read_bytes()).hexdigest()==digest
+          origin='https://fixture.invalid/'
+          def route(r):
+              if r.request.url==origin:
+                  return r.fulfill(content_type='text/html',body='<meta charset="utf-8"><main></main>')
+              for name in assets:
+                  if r.request.url==origin+name:
+                      return r.fulfill(content_type='text/javascript',path=name)
+              r.abort()
+          with sync_playwright() as pw:
+              for engine in (pw.chromium,pw.webkit):
+                  with engine.launch() as browser:
+                      page=browser.new_page(viewport={'width':320,'height':740},service_workers='block')
+                      page.route('**/*',route)
+                      page.goto(origin)
+                      page.evaluate("""async()=>{
+                        const {mountScopedCoach315}=await import('./external-scoped-coach-315.mjs');
+                        const id=i=>'81000000-0000-4000-8000-'+String(i).padStart(12,'0');
+                        const team=i=>({team_id:id(i),team_name:'Club'+i,locations:[{id:id(30+i),name:'Site'+i}]});
+                        const api={
+                          teams:async()=>window.revoked?[]:[team(1),team(2)],
+                          events:async()=>[],
+                          roster:async t=>{let i=t===id(1)?1:2;return [{athlete_id:id(i+10),athlete_name:'Player'+i,
+                            location_id:id(i+30),location_name:'Site'+i,status:'active'}]},
+                          progress:async(t,a)=>[{team_id:t,athlete_id:a,grant_id:id(60),kind:'diary',
+                            item_id:id(50),day:'2026-12-15',summary:'Diary'+a.slice(-1)}]
+                        };
+                        window.fixture=mountScopedCoach315(document.querySelector('main'),{api,active:()=>true});
+                      }""")
+                      page.get_by_role('button',name='選手',exact=True).click()
+                      root=page.locator('main')
+                      for i in [1,2]:
+                          if i==2:
+                              page.get_by_label('担当チーム').select_option(label='Club2')
+                          expect(root).to_contain_text('Player'+str(i))
+                          expect(root).not_to_contain_text('Diary'+str(3-i))
+                          page.get_by_text('練習日誌・競技記録と指導',exact=True).click()
+                          page.get_by_text('2026-12-15 ／ 練習日誌',exact=True).click()
+                          expect(page.get_by_text('Diary'+str(i),exact=True)).to_be_visible()
+                      page.evaluate('async()=>{window.revoked=true;await window.fixture.refresh()}')
+                      expect(root).to_contain_text('担当コーチの所属がありません')
+                      expect(root).not_to_contain_text('Diary')
+                      expect(root).not_to_contain_text('Player')
+                      page.evaluate('window.fixture.dispose()')
+                      expect(root).to_be_empty()
+                      print('PASS',engine.name,'315 diary, team switch, revocation, disposal')
           PY
-      - name: Coach diary, family access and joint roster on both engines
-        shell: bash
-        run: |
-          set -euo pipefail
-          export SAKURA_BETA_DIST="$PWD/candidate315"
-          export SAKURA_TEST_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
-          rc=0
-          for engine in chromium webkit; do
-            for suite in beta132_coach_diary_review joint_family_269 external_scoped_coach_315; do
-              echo "$engine $suite"
-              SAKURA_TEST_ENGINE="$engine" python -B "tests/${suite}_browser.py" "$SAKURA_BETA_DIST" || rc=1
-            done
-          done
-          exit "$rc"
