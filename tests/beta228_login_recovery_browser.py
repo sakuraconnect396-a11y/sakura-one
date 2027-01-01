@@ -75,8 +75,9 @@ def reset_flow(b):
   assert p.evaluate("!Object.values(localStorage).some(v=>String(v).includes('fixture-recovery-first')||String(v).includes('fixture-only-new-password'))")
  else:expect(p.locator('#message84').get_by_role('button',name='ログイン画面へ')).to_have_count(0)
  c.close();print('PASS' if candidate else 'BASELINE password reset did not offer login return',flush=True)
+from fixture_browser_315 import launch_options
 with sync_playwright() as pw:
- engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts=launch_options(pw, engine)
  with getattr(pw,engine).launch(**opts) as b:
   for role in ('athlete','parent'):run(b,role)
   reset_flow(b)

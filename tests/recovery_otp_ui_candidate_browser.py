@@ -111,8 +111,9 @@ def mobile_input(b):
    print('PASS mobile synthetic 8 digit recovery',method,flush=True)
    c.close()
 
+from fixture_browser_315 import launch_options
 with sync_playwright() as pw:
- engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts=launch_options(pw, engine)
  with getattr(pw,engine).launch(**opts) as b:
   if '--mobile-input-only' in sys.argv:
    mobile_input(b)

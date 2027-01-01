@@ -74,8 +74,9 @@ def legacy(b):
  a.mode='429';submit(p,A);expect(p.locator('#message84')).to_contain_text('送信制限中')
  assert read_store(p) is None and a.recover_attempts==2
  c.close();print('PASS legacy unmarked prior request not considered accepted',flush=True)
+from fixture_browser_315 import launch_options
 with sync_playwright() as pw:
- engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ engine=os.environ.get('SAKURA_TEST_ENGINE','chromium');opts=launch_options(pw, engine)
  with getattr(pw,engine).launch(**opts) as b:
   run(b)
   if candidate:concurrent(b);uncertain(b);different(b);legacy(b)

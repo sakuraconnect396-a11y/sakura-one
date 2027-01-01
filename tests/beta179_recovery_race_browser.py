@@ -5,6 +5,8 @@ from urllib.parse import urlsplit,parse_qs
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(sys.argv[1]).resolve();ORIGIN='https://sakura-one-beta.sproutingchicory65.chatgpt.site';PROJECT='https://ueyiqauadzsghsvwchhj.supabase.co'
 PREFIX='/'
+from fixture_browser_315 import launch_options
+
 if __name__=='__main__' and sys.argv[3:]==['--legacy-315']:
  ORIGIN='https://sakuraconnect396-a11y.github.io'
  PROJECT='https://svpuclllwqcyqyvfsrse.supabase.co'
@@ -97,6 +99,6 @@ def race(b):
 
 if __name__=='__main__':
  with sync_playwright() as pw:
-  engine=sys.argv[2] if len(sys.argv)>2 else 'chromium';opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+  engine=sys.argv[2] if len(sys.argv)>2 else 'chromium';opts=launch_options(pw, engine)
   with getattr(pw,engine).launch(**opts) as b:
    ordinary(b);invalid(b);cancelled(b);race(b)

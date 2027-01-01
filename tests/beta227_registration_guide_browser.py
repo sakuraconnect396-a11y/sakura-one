@@ -69,8 +69,9 @@ def run(b,role):
  assert a.login_calls==2 and a.signups==1 and not a.accept_calls
  ns['join'](p,a);ns['signout'](p)
  print('PASS' if candidate else 'BASELINE missing preflight and failed callback help',role,flush=True)
+from fixture_browser_315 import launch_options
 with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium')
- opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ opts=launch_options(pw, engine)
  with getattr(pw,engine).launch(**opts) as b:
   for role in ('athlete','parent'):run(b,role)

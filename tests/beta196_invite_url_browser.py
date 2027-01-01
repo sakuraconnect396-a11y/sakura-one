@@ -139,9 +139,10 @@ def coach(b):
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
  p.locator('#manageTab45').click();p.locator('#logout20').click();expect(p.locator('#list21')).to_be_empty();no_store(p);p.close()
  print('PASS coach URL role-specific, clipboard/fallback, no new issuance, revoke/logout',flush=True)
+from fixture_browser_315 import launch_options
 with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium')
- opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ opts=launch_options(pw, engine)
  with getattr(pw,engine).launch(**opts) as b:
   coach(b)
   if candidate:

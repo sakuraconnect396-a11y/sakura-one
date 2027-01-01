@@ -56,9 +56,10 @@ def run(b,role,transition):
   expect(p.locator('#code22')).to_have_value('');ns['no_store'](p)
   print('PASS changed invitation discarded, explicit reopen, logout',role,transition,flush=True)
  p.close()
+from fixture_browser_315 import launch_options
 with sync_playwright() as pw:
  engine=os.environ.get('SAKURA_TEST_ENGINE','chromium')
- opts={'executable_path':os.environ['SAKURA_TEST_CHROMIUM']} if engine=='chromium' else {}
+ opts=launch_options(pw, engine)
  with getattr(pw,engine).launch(**opts) as b:
   for role in ['athlete','parent']:
    for transition in ['link','manual','invalid']:run(b,role,transition)

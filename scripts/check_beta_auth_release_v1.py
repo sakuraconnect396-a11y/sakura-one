@@ -64,6 +64,22 @@ def artifact_digest(dist):
             h.update(hashlib.sha256(p.read_bytes()).digest())
     return h.hexdigest()
 
+def safe_failure(log):
+    for marker,code in (
+        ('Host system is missing dependencies','HOST_LIBRARIES'),
+        ('Operation not permitted','IPC_DENIED'),
+        ('error while loading shared libraries','DYNAMIC_LINK'),
+        ('Permission denied','PERMISSION'),
+        ('BrowserType.launch','LAUNCH'),
+        ('TimeoutError','TIMEOUT'),
+        ('AssertionError','ASSERTION'),
+        ('ModuleNotFoundError','PYTHON_IMPORT'),
+    ):
+        if marker in log:
+            return code
+    return 'TEST_FAILED'
+
+
 def run_engine(dist,engine,env):
     for name in TESTS:
         test=ROOT/"tests"/name
@@ -76,7 +92,7 @@ def run_engine(dist,engine,env):
         print(output,end="",flush=True)
         if result.stderr:print(result.stderr,end="",file=sys.stderr,flush=True)
         if result.returncode or "BASELINE" in output.upper() or "PASS" not in output:
-            raise RuntimeError(f"REJECT {engine}: {name}")
+            raise RuntimeError(f"REJECT {engine}: {name} {safe_failure(result.stderr)}")
         if name=="recovery_otp_ui_candidate_browser.py" and "PASS eight digits including leading zeroes, seven rejected" not in output:
             raise RuntimeError(f"REJECT {engine}: mandatory eight-digit test did not run")
     return engine
@@ -95,7 +111,17 @@ def main():
         print("AUTH RELEASE GATE: local intercepted Chromium + WebKit. Real mail and device delivery are not covered.",flush=True)
         with ThreadPoolExecutor(max_workers=2) as pool:
             results=[pool.submit(run_engine,dist,e,env) for e in ("chromium","webkit")]
-            for result in results:result.result()
+            failed=False
+            for engine,result in zip(('chromium','webkit'),results):
+                try:
+                    result.result()
+                    print(f'ENGINE_RESULT {engine} PASS',flush=True)
+                except (OSError,RuntimeError,subprocess.TimeoutExpired) as exc:
+                    failed=True
+                    detail=str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
+                    print(f'ENGINE_RESULT {engine} HOLD {detail}',flush=True)
+            if failed:
+                raise RuntimeError('Incomplete browser gate')
         after=artifact_digest(dist)
         if before!=after:raise ValueError("Candidate changed during tests")
         print(f"PASS AUTH RELEASE GATE index_sha256={index_sha} artifact_sha256={before}",flush=True)
