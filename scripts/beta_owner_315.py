@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_production_owner_v1 as backup
 import restore_production_owner_v1 as restore
 
+OWNER_PATH = "/usr/lib/postgresql/17/bin:/usr/bin:/bin:/usr/sbin"
 ROOT = Path.home() / ".local/share/sakura-one-private"
 CA_SHA = "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
 HOST = re.compile(r"aws-[0-9]+-ap-northeast-1\.pooler\.supabase\.com")
@@ -155,7 +156,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    os.environ["PATH"] = "/usr/lib/postgresql/17/bin:/usr/bin:/bin"
+    os.environ["PATH"] = OWNER_PATH
     warnings.simplefilter("error", getpass.GetPassWarning)
     try:
         status = run(ROOT, args.check)

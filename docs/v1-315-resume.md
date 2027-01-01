@@ -8,6 +8,8 @@
 
 17:13 JSTのβ版DB・ロール暗号化一式とマニフェストあり。本人報告 ARCHIVE_ONLY。取得成功、隔離復元未確認。SSL再切替、DBパスワード再入力、再取得、旧本番再復元は不要。本人端末で実行済みなら先に結果を確認する。
 
+本人端末で初回は入力前に HOLD RuntimeError。固定PATHに /usr/sbin がなく swapon の検出失敗を再現。検索先を修正し、実PG17の事前確認、swapon読取、swap有効時の復号拒否を確認。修正版での実復元結果待ち。DBパスワードは不要。
+
 Windows PowerShell で一度だけ実行する。
 
 ```powershell

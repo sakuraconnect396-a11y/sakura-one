@@ -12,6 +12,12 @@ SWAP = [["/dev/sdc", "partition", "2097152", "0", "-2"]]
 
 
 class SavedBeta(unittest.TestCase):
+    def test_owner_path(self):
+        import shutil
+        for tool in (*job.restore.TOOLS, "swapoff"):
+            with self.subTest(tool=tool):
+                self.assertIsNotNone(shutil.which(tool, path=job.owner.OWNER_PATH))
+
     def test_swap_consent_and_cleanup(self):
         for choice, outcome in [('NO', 'cancel'), ('YES', 'error'), ('YES', 'ok')]:
             with (self.subTest(outcome=outcome),

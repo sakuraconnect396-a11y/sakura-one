@@ -96,7 +96,13 @@ def main():
         if done and not token:
             print("PREVIOUSLY_RESTORED")
             return
-        restore.prepare_runtime()
+        try:
+            restore.prepare_runtime()
+        except RuntimeError as exc:
+            for tool in restore.TOOLS:
+                if str(exc) == f"Required local tool is missing: {tool}":
+                    raise owner.Hold("MISSING_TOOL_" + tool.upper()) from None
+            raise owner.Hold("PG17_RUNTIME_CHECK_FAILED") from None
         with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp, socket.socket(socket.AF_UNIX) as probe:
             probe.bind(str(Path(tmp) / "check"))
         for sig in (signal.SIGTERM, signal.SIGHUP):
@@ -123,7 +129,7 @@ def main():
 if __name__ == "__main__":
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    os.environ["PATH"] = "/usr/lib/postgresql/17/bin:/usr/bin:/bin"
+    os.environ["PATH"] = owner.OWNER_PATH
     try:
         main()
     except owner.Hold as exc:
