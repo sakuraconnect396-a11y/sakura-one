@@ -53,8 +53,11 @@ class API(DiaryCalendarAPI):
    return route.fulfill(json=rows)
   if u.path=='/rest/v1/training_logs' and sel=='id,log_date,intensity':
    assert self.role=='coach' and route.request.method=='GET';return route.fulfill(json=[])
-  if u.path=='/rest/v1/training_targets' and sel.startswith('training_menus!inner'):
-   assert self.role=='coach';team,ath=self.selected(q);return route.fulfill(json=[dict(training_menus=dict(id='plan-1',training_date='2026-12-25',detail='架空の個別予定',notes='備考',draft=False))] if ath=='a' else [])
+  if u.path=='/rest/v1/training_targets' and 'training_menus.training_date' in q:
+   assert self.role=='coach';team,ath=self.selected(q)
+   # Mirror the scoped projection and date filter of the individual-plan read.
+   row=dict(team_id=team,athlete_id=ath,training_menus=dict(id='plan-1',team_id=team,training_date=q['training_menus.training_date'][0][4:],detail='架空の個別予定',notes='備考',draft=False))
+   return route.fulfill(json=[row] if ath=='a' else [])
   if u.path=='/rest/v1/rpc/read_health_040':
    d=route.request.post_data_json
    if self.health_failure:return route.fulfill(status=503,json={})

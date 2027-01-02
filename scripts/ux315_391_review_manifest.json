@@ -1,0 +1,911 @@
+{
+  "schema": 1,
+  "purpose": "isolated UX review only; not a release distribution",
+  "base_pr": 120,
+  "base_commit": "e0a61d04e8485e979f1afd90357f71c33376661b",
+  "review_pr": 124,
+  "review_commit": "577cc4c0a5acff2cec7c3262fabb0975735429b0",
+  "input_files": {
+    "chat-push-sender-setup-v1.mjs": "6bb669904f93cc85e60f6df7a458364ef3a667fc64b673e00a17fb3ad49353e4",
+    "chat-push-sender-trigger-v1.mjs": "8e3b425c4133040dd33c89e3c32bc59a6a0f4bf90456c34330b75bec712a8c8d",
+    "chat-recipient-roster-v1.mjs": "c868a141d04a1a549c923ee998dba3fce22b8deb9ce4bfaa3e8b156b67a44070",
+    "chat-scoped-foreground-307.mjs": "f6942565d092baea1d5b44c662617244cc62b44e9d270b0aa980ffea53240133",
+    "chat-scoped-foreground-v1.mjs": "2d13d42d9639175d749a9431c5ff62a6d30bbea6d3752c3a76d8f719b932a3bd",
+    "chat-scoped-live-v1.mjs": "5de05c072c4433b9a7626bf533578942aabd64bcd7e163d337cdb0e956e89401",
+    "chat-scoped-rehearsal-v1.mjs": "38d288420e2b1b363fdf4bd61fa4f3467530c152b6deb642d95968a18f3b9a99",
+    "chat-scoped-settings-v1.mjs": "cccfd9bac9c706ec5b5bb7f73c8d26c904918c0510fae59fcbe68b12b79dd1ed",
+    "chat-scoped-unread-v1.mjs": "6b8445a0caa6814f91ee72f50ce39979f5fa3305a5664ddf2ad0a9edc8ccfa60",
+    "coach-diary-trend-v143.mjs": "8be72c30d5f14ffdf18127288962a102ec3b1b1f31409a8e29e4bccae4bf76aa",
+    "coach-fee-deadlines-v1.mjs": "b23b968bc19b1e08d3dd3c38a077495d0ccc555a080a70d32ae5dbc21f40cfbf",
+    "coach-fee-enrollment-v1.mjs": "0d7a3d794ed0fe6770523647ad8d2d6ecdd5178d98ab06f411e08bbd42f32819",
+    "coach-fee-receipts-v1.mjs": "a27626e51398991ed5de120bf2afd1911afb90fd2b37d65d62b12a021fe4fbf2",
+    "coach-sibling-fees-v1.mjs": "9785fbb8fd6702d536483316f55036f4750f7b6045bbc84bfb7caf6d449ed87d",
+    "competition-decision-v1.mjs": "e524178a7acbf0076184e40e77b076c5597d3b2826a579e2810edc1e9ac6957f",
+    "demo-attendance-v1.mjs": "7b2212f2eea196c4ce4ad0b0ff6636aa15fb5bc0035113545b29fe136e97aed9",
+    "demo-contact-v1.mjs": "6ae743d67275bfdc5da0edd5a86f4a27fb1ebad4bfdd51f0f1bc55f057cf78d9",
+    "demo-historical-records-v1.mjs": "8c77fd2d7f58222f157f7c0b9ccfd9a2d32f4540d92e685240bac628e83567be",
+    "demo-private-lesson-270.css": "28097b020807df689a30b9fa9c1dc9d7cfd23b70c9b8a1892d88459d127afc86",
+    "demo-private-lesson-270.mjs": "b208226dfc4e2e241cf22e4e46a0c60c2ad6161f8979eabea6d6a4f065372bd5",
+    "demo-private-lesson-v1.css": "d7bc23da43b144da4784a87f8ff130e385355a8bc113a034101bedfd19556e2b",
+    "demo-private-lesson-v1.mjs": "9bb82d98a485a672f546ee34c340069b0b832236261b05a3d31a2a7384341554",
+    "diary-trend-v144.mjs": "d0ffdc5b1ac6a078f611b0b6342122e7d557fc63c5541c018296428e47838752",
+    "diary-trend-v265.mjs": "94f900699ad56f96adc3015f49feab26b395a5e833951df72bd8fec62b5acb96",
+    "former-athlete-archive-v1.mjs": "ad45e2bbf21d5371bf3cae5db1b3811ec6368bb359612659bb9b7329faaa5434",
+    "historical-records-v1.css": "f7bd925cb4d2493d79fbd64dd6d5b1ab261aec12ead686425ff2e897f88e71a0",
+    "historical-records-v1.mjs": "1f57db0fbeb4551f766f5a7c86f0396d5fc064d53c4f25f6bda8aee257771dd6",
+    "icon-180.png": "4b4328d872e9c05990117a9d6a4bd7fa422b21f95a3cb738cf2585b0a8358657",
+    "icon-192.png": "b0fbff3e668f0a9a38bad7e3c7e90c837ea20eae53ec97a97d8cfecb0e2b21d6",
+    "icon-512.png": "eed9e6486dfb389c3e2a61f447cd0eddb9533604c487565549b966ea27d01b10",
+    "index.html": "9384d904afd42ffa4e414bea8985ae7797e7e10f1f48df1d8082e90a60883b1d",
+    "manifest.webmanifest": "9daa0ba7ab9fa782a8a148f0911b46292cad0d68fecf67e73086da9fa86ae461",
+    "note-image-edge-client-15-v1.js": "9c12fbd3c223d2958f7bcdde73b00fb2c7857072137ca6c19e3d3201b413e4f8",
+    "note-image-edge-client-v1.js": "56d7fd42ed0e300cc97554c0da5d96b5d984eef9274218e802b5814797f6c89f",
+    "note-image-http-client-v1.js": "092153d0a56bedb35eb864ce9e1656e363123534230add19f5eec29c6e341817",
+    "note-images-edge-15-v1.js": "94c9b62938ce98c9a10456959be3c7fd43151dfd69414b7221cafbbc2d24dae0",
+    "note-images-edge-v1.js": "ab2ae8c8d7a47572b89ce72f808cea9b9bb775704f44ea847a5ca7d8312cc4b4",
+    "note-images-v1.js": "1f527e8e053760efed210b5588792915e42a908731f81f8c4b67828690d73de0",
+    "parent-access-v1.mjs": "e44ff82c39e1e238b2819e1da63516e8fc0a47db53ffb906a12703cf0c9b9ca7",
+    "parent-fees-268.mjs": "ebe3708bbe31ccd83efc8624df759fcb5ab0428cc8f426c43ce7e292ef3c927e",
+    "parent-fees-v1.mjs": "84039305659feffffadbdab07704004f5a2b92df5aca8a211c4fdc31436d3c1a",
+    "parent-inbox-307.mjs": "3a0d8937b405dfbaca74c18f8cb38d457529fb64eecc62af8cb0783c4f5d7abe",
+    "parent-inbox-v1.mjs": "f8e5f5d1b5de2813747f462a9b16c148d699b9f203461dd4b7b2a0b700a6f238",
+    "private-lesson-booking-v1.mjs": "72615516ac445133270da3fa028a805cebec9f715d636a0e1519752a825c5b50",
+    "private-lesson-memo-270.mjs": "55d57cabb638444c9c557629513826cd1ab6065e3381f499a3bd4a4db3fcc958",
+    "ranking-share-167.mjs": "b7b36928dabbc531cd935fb329284ae16e9ed2e9f54aeab82382eb97c3b614ce",
+    "ranking-share-v1.mjs": "5686e0614fc538babb831d49005ffe2ee687e3633a726aacbe6907582eb3ceee",
+    "reflection-access-052.mjs": "d761c6a541ce35723ff86297d2b72b35bf732c49ffa9cfdb38f5522748a6cd25",
+    "reflection-actions-052.mjs": "dd5bc3c0ea53b5d33f8a42105b55e8b630b5a0e513443b23ede611e9e4ec6e38",
+    "reflection-app-052.mjs": "08eca509bbf6f9e26c56ea1d85041e018cf17436829c6838f53d06fe2553864e",
+    "reflection-app-242.mjs": "c16b20bb5f5198d53207a68d0e01ca1a765c9e17e17632f03acfef402179a76e",
+    "reflection-coach-052.mjs": "41f17b891c7fe1a81ab9f3a8c41b830876d9cc12bea930884ff4e9b835d566a3",
+    "reflection-core-052.mjs": "5be5e22872218b6f71c6f049337c6ad17bfa94451e07302aba596890a914d604",
+    "reflection-dashboard-052.mjs": "0fd0a11549501fc7f24ff2cd5eae8fb8ca7cc5ef9e5ee47687bf0c22228b6025",
+    "reflection-dashboard-view-052.mjs": "2e44fad6543f0ef062b696ab400fe4c7b3b01df59dd1bc67577298c9eb222381",
+    "reflection-db-adapter-052.mjs": "ae8d2ca17e618a71cdb30294d3471e0a17ff80bce3b33d60ffb2d365c11c3d62",
+    "reflection-deadline-052.mjs": "a40b63ddb3b10af073773e53551706cadf690d133ade56ddf009f7e7e4dfc744",
+    "reflection-editor-052.mjs": "a9eb104585af7891c882fb7809f732acbafc0224d2adbdf8d3a77ec17ed8e24f",
+    "reflection-event-052.mjs": "4949191958bf42d23c63cea7a38d817a23784bd0cc73869bf2a27b785b7e5644",
+    "reflection-feedback-settings-052.mjs": "c24de977f5055db431c2a0b9d31e60e51a4ba4bb6b1a01ba7658a59c6e7223bc",
+    "reflection-form-052.mjs": "53c5445c3b920e7eece040c35ae2ce381495fc1e516dbc86858cdc6211e03619",
+    "reflection-integration-052.mjs": "cef24669ffd02d9f1461ecc3cd4eb80480b84144a8c5d06ed42abc93013a8d1e",
+    "reflection-parent-052.mjs": "5aea62216242ee0c264319c62d2611b14c6895808281f8485ae81e2b4d2dd9e7",
+    "reflection-privacy-052.mjs": "8fd5d16b4b861fb7bae50dadb7ffea5f8a52290a6f667bd29ae57ee372f4ab52",
+    "reflection-privacy-api-052.mjs": "4bd292b3bd988bf8a4e128a59da66367ce7f1698f5a8e805bfe4be34564f7206",
+    "reflection-privacy-controller-052.mjs": "802c2d5ca586e250167a218a73d5098d218350e0ca1ed69692e59ba7b1037c55",
+    "reflection-privacy-view-052.mjs": "4d0ed409a5cf2967890bec739f3097983e50b2679eab6e8272161ce72fe67508",
+    "reflection-record-052.mjs": "ed44594e056ead37a654fc44910990fc49003849f14aefc4c2c0711220b3b636",
+    "reflection-service-052.mjs": "9e33ff349dc9c67bb75eece5cef16b03ec176f258444bf6d095f0a056304a6ce",
+    "reflection-settings-view-052.mjs": "97e527b77564ce161ea89934833623af1f4c3d47a13d87aace36f698fafc4a1b",
+    "reflection-sharing-view-052.mjs": "febdf7900cacb592af3c65997a8f5e2971ffcaa11b8b361da3a8f291d3719203",
+    "reflection-summary-052.mjs": "534cf3164e76ed42b8138f648afeabe3cb7208370544c36e9f8f1cfdf665efc9",
+    "reflection-summary-settings-052.mjs": "32986cf14e35cbc6d576dec42abc4302fb94e84fa4d4b400884e6daa3c12a0a4",
+    "reflection-target-052.mjs": "0cb4f8e5f0860f02e879b463e2f52504cdc0d1a14981e84b626696ca8352d7e8",
+    "reflection-team-settings-052.mjs": "84712c5edc03b4fd38d0806ce836334563ec5f17cebd583ad4f8949009b53262",
+    "reflection-template-service-052.mjs": "154f91ee7d7eccfc9dba88957ea87f68ac3219214334b94e6837f9afbec86a26",
+    "reflection-template-version-052.mjs": "e6cec35f3d972bdbbf8dcfa7e8c78a8cb5d7a2fc1ccee4ed3b7a16c97cb0172b",
+    "sakura-one-logo-transparent.png": "66d509491e80f92a5dce16661dc7c396396b66e74885820386820a68bade8ee5",
+    "sakura-one-logo.png": "7ada0e48728ec04ba984c21fce4f6222365d88be0e1ddf0e2b7c7cf169b13f8d",
+    "sibling-fee-v1.mjs": "70f6eeee8ab9dc6c1dd32f75a5194b94578994ff9a280823f24e866a2e9a13ae",
+    "sw.js": "48c75f5548bee9c2df54ce4502adccf41f63e1dc2259d3dd4f2bc4ff9f32d03c",
+    "team-notes-052.js": "7d2b9e45388b09f5b2825543958ddbd91e90a7b30cc9ad180fa41d5c89ec232f",
+    "team-notes-283.js": "76ef3abd455403fcc3b43deb82f94af1846dd7fedbc433aba0ed6e68a1cd288b",
+    "team-notes-audience-preview-v1.js": "b21edf8a1fd8ae91636ff0fe5b909c01eed2ddf625e44b9b9d743a9fb42ce483",
+    "team-notes-image-15-v1.js": "fa33c1e23f7a94c8163770619e5af776ff215c910b6bdadd3313396082af8063",
+    "team-notes-image-guide-v1.js": "246f69135a7f68f600b68d97277c176ee1d9938143e458f29c57f73e0841ccb7",
+    "team-notes-images-preview-v1.js": "7d2b9e45388b09f5b2825543958ddbd91e90a7b30cc9ad180fa41d5c89ec232f",
+    "team-notes-scoped-chat-v1.js": "57d5a4fc225c0866d0488aef0427cbc907a25d44ec130d32c329e69428e34a42"
+  },
+  "steps": [
+    {
+      "ux": 315,
+      "script": "prepare_ux315_parent_joint_home.py",
+      "sha256": "7bfb456444bb00f27605b8aec3a1cb4ae148187cddde545b6c50fa444869b208",
+      "input_index": "9384d904afd42ffa4e414bea8985ae7797e7e10f1f48df1d8082e90a60883b1d",
+      "output_files": {
+        "index.html": "96ba9bbe32ff84af71034439b2a66abf485c11b6fcea7da89129dc1c6b28da1d"
+      }
+    },
+    {
+      "ux": 316,
+      "script": "prepare_ux316_notice_compact.py",
+      "sha256": "379d0047eb2d97bee155c80646133e2bc631a7a96caa86e6114dec5e16d4960a",
+      "input_index": "96ba9bbe32ff84af71034439b2a66abf485c11b6fcea7da89129dc1c6b28da1d",
+      "output_files": {
+        "index.html": "5f3c8c09d16d2356338c220f1629e0ba33b0aa2599ed9d4092f9dc4fb5019fb2",
+        "parent-inbox-ux316.mjs": "21e5bfbe0f2653f1c3035dd571981c5a8acbd0d92c1f51eddd80943863aaaec4"
+      }
+    },
+    {
+      "ux": 317,
+      "script": "prepare_ux317_annual_empty_months.py",
+      "sha256": "fdbbc81f9375b52e87b99b2e5fb974ed2a806c5e8eb91b165cc05ab5da210c28",
+      "input_index": "5f3c8c09d16d2356338c220f1629e0ba33b0aa2599ed9d4092f9dc4fb5019fb2",
+      "output_files": {
+        "index.html": "0f600fb2f9a7f6dc30af796dc9c553bbd11973f515eb76ebab96704196575ca4"
+      }
+    },
+    {
+      "ux": 318,
+      "script": "prepare_ux318_fee_history.py",
+      "sha256": "97f04c384f82f756980f65825d5054133066201d9f58ff0a64bdd02ab88a4faa",
+      "input_index": "0f600fb2f9a7f6dc30af796dc9c553bbd11973f515eb76ebab96704196575ca4",
+      "output_files": {
+        "index.html": "ef8d1fe41cc9dee848a6b6838e6b1708ab106faa95d7893cbf262d4a9849a412",
+        "parent-fees-ux318.mjs": "879ab2e34e793bef57d40541c163ca94b4a768f2983d32e60b0e83ae5516ff2e"
+      }
+    },
+    {
+      "ux": 319,
+      "script": "prepare_ux319_recent_diaries.py",
+      "sha256": "893956f8ba4bd57d1e0cf03fb8fbdb2f2bda7cbe10e8481fbdac2479428abaf7",
+      "input_index": "ef8d1fe41cc9dee848a6b6838e6b1708ab106faa95d7893cbf262d4a9849a412",
+      "output_files": {
+        "index.html": "140a2f997e2b4d73c6efba38ad44ab1327ac93546180891f9cbdb21d4a871081"
+      }
+    },
+    {
+      "ux": 320,
+      "script": "prepare_ux320_makeup_pending_first.py",
+      "sha256": "11df38a1aad2b77dbce6cce6ccddf0aa52dc7b462049b243691345f5b92bc978",
+      "input_index": "140a2f997e2b4d73c6efba38ad44ab1327ac93546180891f9cbdb21d4a871081",
+      "output_files": {
+        "index.html": "34e654976f37ee9d52d62ed997c0d250676b9363a198a18f4b46da4810212655"
+      }
+    },
+    {
+      "ux": 321,
+      "script": "prepare_ux321_diary_picker_search.py",
+      "sha256": "a6ec37fd55a567b3e48826bc8278ef244d01f354adef92a2cbab2b90cf3510da",
+      "input_index": "34e654976f37ee9d52d62ed997c0d250676b9363a198a18f4b46da4810212655",
+      "output_files": {
+        "index.html": "b4bc552f34267c2ec56b87a002332f8e5e8ce61673914d25af54850fdfed6c00"
+      }
+    },
+    {
+      "ux": 322,
+      "script": "prepare_ux322_coach_attendance_focus.py",
+      "sha256": "85b815cbafe9c4a3e16e76a2307243ba81b06a74e3725e49d8486ed6f730856f",
+      "input_index": "b4bc552f34267c2ec56b87a002332f8e5e8ce61673914d25af54850fdfed6c00",
+      "output_files": {
+        "index.html": "a8c60d0154e6dd0dbed1afce1444a27d3bb1a7a3b4c97f73db04ea9a000cb043"
+      }
+    },
+    {
+      "ux": 323,
+      "script": "prepare_ux323_growth_health_history.py",
+      "sha256": "06a68982920279fc16c0270dcc453a376dd700b4a0d266dd8bd7712a8c7f22ca",
+      "input_index": "a8c60d0154e6dd0dbed1afce1444a27d3bb1a7a3b4c97f73db04ea9a000cb043",
+      "output_files": {
+        "index.html": "aa0b97065518b770039471e9beeb6c33d059b82d9a4bbce17c9cb55183041ba6"
+      }
+    },
+    {
+      "ux": 324,
+      "script": "prepare_ux324_pace_long_table.py",
+      "sha256": "0dc31464db4456483746bae81c75dd97593dc6059151e14c87743b457827b96e",
+      "input_index": "aa0b97065518b770039471e9beeb6c33d059b82d9a4bbce17c9cb55183041ba6",
+      "output_files": {
+        "index.html": "d23da0d31b0a44997ebbc3ff0a78e9d6d315811f80524a7128326c79ab9c0dfc"
+      }
+    },
+    {
+      "ux": 325,
+      "script": "prepare_ux325_family_menu_compact.py",
+      "sha256": "487133f9ce0f1aa4f8f89e1e31f9b726ab830fae7cd5a4c19f2aba7961aaefea",
+      "input_index": "d23da0d31b0a44997ebbc3ff0a78e9d6d315811f80524a7128326c79ab9c0dfc",
+      "output_files": {
+        "index.html": "7ffcc3c6bd92ff8d401e19f664f0a589184d077a576e713f2a98f4742218b3dd"
+      }
+    },
+    {
+      "ux": 326,
+      "script": "prepare_ux326_ranking_result_search.py",
+      "sha256": "78bf9b57876c0f81ca0b8e0746c19db1448a89e1f09d53f276368a1f7f527d20",
+      "input_index": "7ffcc3c6bd92ff8d401e19f664f0a589184d077a576e713f2a98f4742218b3dd",
+      "output_files": {
+        "index.html": "fe8437997cb9e239effc1da68cb0c48699c005be5dc43ea11879a49766e9bdda"
+      }
+    },
+    {
+      "ux": 327,
+      "script": "prepare_ux327_standard_validity_focus.py",
+      "sha256": "9a436e940bb3958a9265cefbf75ea5254cad3923c2901a9c7dcfd704ece21563",
+      "input_index": "fe8437997cb9e239effc1da68cb0c48699c005be5dc43ea11879a49766e9bdda",
+      "output_files": {
+        "index.html": "fe65bbd29c55d5df8fd3a48e6750c83e4e5a6387ca0c1ff16c041ded653c84f1"
+      }
+    },
+    {
+      "ux": 328,
+      "script": "prepare_ux328_development_picker_search.py",
+      "sha256": "4858b3fec5b0495f863181ad4d61e12165d260517fec7205944f6d57bb76bea8",
+      "input_index": "fe65bbd29c55d5df8fd3a48e6750c83e4e5a6387ca0c1ff16c041ded653c84f1",
+      "output_files": {
+        "index.html": "7f8792710416d45073bc871d66ba1b49764c5079ae74387fdf542df56df59d58"
+      }
+    },
+    {
+      "ux": 329,
+      "script": "prepare_ux329_calendar_stale_pages.py",
+      "sha256": "189026d48d452cbc9e381cce14bb754fccd19fef5507128ad7c1a3e2ca359573",
+      "input_index": "7f8792710416d45073bc871d66ba1b49764c5079ae74387fdf542df56df59d58",
+      "output_files": {
+        "index.html": "94cad087c9967a4e6b52a580866d2d3382e385bdc07bf68a109d64dea815e5ae"
+      }
+    },
+    {
+      "ux": 330,
+      "script": "prepare_ux330_competition_japanese_time.py",
+      "sha256": "76760ddefa58a61f24cc200071a131bc316cf3a2c323139ee4cdf6e56f7ed8e7",
+      "input_index": "94cad087c9967a4e6b52a580866d2d3382e385bdc07bf68a109d64dea815e5ae",
+      "output_files": {
+        "index.html": "a3ab801ba8449733bdd03415a9573f6685c8cb2c038fdd143d8cd618e33c05a7"
+      }
+    },
+    {
+      "ux": 331,
+      "script": "prepare_ux331_planner_page_identity.py",
+      "sha256": "dfc5058288db8447d19e1de527846a29200a15487d8078d0f2bf26d5e1d795a9",
+      "input_index": "a3ab801ba8449733bdd03415a9573f6685c8cb2c038fdd143d8cd618e33c05a7",
+      "output_files": {
+        "index.html": "d955c81127b0cfb4bcda71c5858175542dcad7cfd1ef2e4ebae6db957694e402"
+      }
+    },
+    {
+      "ux": 332,
+      "script": "prepare_ux332_goal_save_readback.py",
+      "sha256": "7e34bed6c2200e3e68f7fa147144427d777c20f00697ff91c6f18e7d39cda93e",
+      "input_index": "d955c81127b0cfb4bcda71c5858175542dcad7cfd1ef2e4ebae6db957694e402",
+      "output_files": {
+        "index.html": "680166b6b83f003a43bba2af8948ae7ed5682cb42d615e2ea6c46ad85717b027"
+      }
+    },
+    {
+      "ux": 333,
+      "script": "prepare_ux333_individual_plans.py",
+      "sha256": "1de9d5b84e60903355cd00e1e6af893132bba4f168c0736076b78ec57e93d2ca",
+      "input_index": "680166b6b83f003a43bba2af8948ae7ed5682cb42d615e2ea6c46ad85717b027",
+      "output_files": {
+        "index.html": "b8ff79faa0b45a92118ed276c6c8c0448862e88853b56d6523889b254546e617"
+      }
+    },
+    {
+      "ux": 334,
+      "script": "prepare_ux334_family_menu_identity.py",
+      "sha256": "7466884e5074217af70d5a3e22ce4140bdcea392c10a2ee5aa778fd746e26c4c",
+      "input_index": "b8ff79faa0b45a92118ed276c6c8c0448862e88853b56d6523889b254546e617",
+      "output_files": {
+        "index.html": "b6663ddd1b67a05b935976c305190c2b1b55fd1e35fd45d6b318a1dbbfc65713"
+      }
+    },
+    {
+      "ux": 335,
+      "script": "prepare_ux335_condition_chart_readability.py",
+      "sha256": "25e8bad91f7a8475180d4c1cce1745f5100ccff0616980a6b7ffab66241cad0a",
+      "input_index": "b6663ddd1b67a05b935976c305190c2b1b55fd1e35fd45d6b318a1dbbfc65713",
+      "output_files": {
+        "index.html": "864924fab301b980ebcbbe2a2714d18f83e9777fbcec38c2eb708a9af44ed104"
+      }
+    },
+    {
+      "ux": 336,
+      "script": "prepare_ux336_calendar_nav_reflow.py",
+      "sha256": "66843350b1334673cbd5ff3928b5fed69b8e200a616ec1c8e7da25a31213bdea",
+      "input_index": "864924fab301b980ebcbbe2a2714d18f83e9777fbcec38c2eb708a9af44ed104",
+      "output_files": {
+        "index.html": "843a6d3f5d1141e51c3761fcbbb46753da45855cb1c3381dd48720b545a81335"
+      }
+    },
+    {
+      "ux": 337,
+      "script": "prepare_ux337_large_text_dock.py",
+      "sha256": "e224936bd090b2de982070544fa4a970c488c41cdbf35a2cf678b9158ad7ba97",
+      "input_index": "843a6d3f5d1141e51c3761fcbbb46753da45855cb1c3381dd48720b545a81335",
+      "output_files": {
+        "index.html": "341402c5796aeeb4a266453f295a8688ec6ee996a0085bbcfcb50c68ec9e0795"
+      }
+    },
+    {
+      "ux": 338,
+      "script": "prepare_ux338_family_menu_render_reuse.py",
+      "sha256": "f7aacba34a62af9c12f77224a2d40b9c79e9bf470cccbc921ec2e803dae74cc3",
+      "input_index": "341402c5796aeeb4a266453f295a8688ec6ee996a0085bbcfcb50c68ec9e0795",
+      "output_files": {
+        "index.html": "1756650ab654cfa7ae98c07c48ae194d1cbaee72245c589c0b4e62852c9ecaa8"
+      }
+    },
+    {
+      "ux": 339,
+      "script": "prepare_ux339_roster_site_filter.py",
+      "sha256": "1f61edc960690a152f0701bfd0d443d8c79f6835a60d352d94e33014dfa07909",
+      "input_index": "1756650ab654cfa7ae98c07c48ae194d1cbaee72245c589c0b4e62852c9ecaa8",
+      "output_files": {
+        "index.html": "9a4f8d269d47df581df3d2fcfa6e533db64daf9b137f5da478aab2d582aa6a25"
+      }
+    },
+    {
+      "ux": 340,
+      "script": "prepare_ux340_calendar_time_wrap.py",
+      "sha256": "79a91c46da5b1d2ba28e8f31b78f68c96780bc446974e72b80f6e02b0ef5b36d",
+      "input_index": "9a4f8d269d47df581df3d2fcfa6e533db64daf9b137f5da478aab2d582aa6a25",
+      "output_files": {
+        "index.html": "a8a86652c2cf128c1fc40b7e3c3c948f809cc0c53a2cdd2233a43d4d2978e6a4"
+      }
+    },
+    {
+      "ux": 341,
+      "script": "prepare_ux341_parent_fee_text_scale.py",
+      "sha256": "0ba7c3997c45d4e3bc15eb4c423366bb366c000fe1a3924f408d5cec4cb60783",
+      "input_index": "a8a86652c2cf128c1fc40b7e3c3c948f809cc0c53a2cdd2233a43d4d2978e6a4",
+      "output_files": {
+        "index.html": "834b234dea7b4eaa983bee4e1caa3050fe2ccb2f856c0775e1e0df43d7766418"
+      }
+    },
+    {
+      "ux": 342,
+      "script": "prepare_ux342_attendance_time_order.py",
+      "sha256": "d158a78c54cfc020e875ad4d88d7e6ec79f26be94491785743b330276e6afecf",
+      "input_index": "834b234dea7b4eaa983bee4e1caa3050fe2ccb2f856c0775e1e0df43d7766418",
+      "output_files": {
+        "index.html": "ccf2d8db7f02800c219fe0b3f0af5983a81bbac1d74152a1c4885714b35f608a"
+      }
+    },
+    {
+      "ux": 343,
+      "script": "prepare_ux343_daily_plan_context.py",
+      "sha256": "7f32a858b7efa41bdd4e10ec7d5bf27c347cf628822d24808b942f1bfbb4b90a",
+      "input_index": "ccf2d8db7f02800c219fe0b3f0af5983a81bbac1d74152a1c4885714b35f608a",
+      "output_files": {
+        "index.html": "1880125e6974256fc263c3e72b4c9491ebf158ce42e4e4fc932beba8bb50c9c5"
+      }
+    },
+    {
+      "ux": 344,
+      "script": "prepare_ux344_diary_period_year.py",
+      "sha256": "eb6c0b517b93d899b96859ace3604475f942b30584dbfea556febf19a9f9ac6a",
+      "input_index": "1880125e6974256fc263c3e72b4c9491ebf158ce42e4e4fc932beba8bb50c9c5",
+      "output_files": {
+        "diary-trend-ux344.mjs": "05a5ad1a310ab4572544e938b43004afce76683a947128a74ad2994f184ed0b3",
+        "index.html": "7a6ce46ad14a9ea9c5d9cb9e3e5e32d38051e1bcfefe3c6267d27c1579a55697"
+      }
+    },
+    {
+      "ux": 345,
+      "script": "prepare_ux345_site_weekday_draft_guard.py",
+      "sha256": "d92cea74212cc9dd7fd2c9329a10c44b604fdecb659954551152cef364aafd18",
+      "input_index": "7a6ce46ad14a9ea9c5d9cb9e3e5e32d38051e1bcfefe3c6267d27c1579a55697",
+      "output_files": {
+        "index.html": "5a406dc038722a9d1ccd0e2cfdf00917740fb3c26fbfbe0010cdde244c7ed32d"
+      }
+    },
+    {
+      "ux": 346,
+      "script": "prepare_ux346_diary_metric_lazy.py",
+      "sha256": "2c8c1ba5445c8e607591238e42600b3ebea6ae024ce32ddb8c20ead28ac4ffa4",
+      "input_index": "5a406dc038722a9d1ccd0e2cfdf00917740fb3c26fbfbe0010cdde244c7ed32d",
+      "output_files": {
+        "index.html": "f0a9c065e3fcff41e7b91c198e4e8f21c83b9a0b1b6961d2939eb4e4e329ad0f"
+      }
+    },
+    {
+      "ux": 347,
+      "script": "prepare_ux347_competition_approval_filter.py",
+      "sha256": "7a404ac75b394aaaba5e5783c6a61f7e65cf2b0b01634fc0ee3d69e38146b3de",
+      "input_index": "f0a9c065e3fcff41e7b91c198e4e8f21c83b9a0b1b6961d2939eb4e4e329ad0f",
+      "output_files": {
+        "index.html": "689ffa28e116817abc4b02b5700577fd3b694e40585ae1ef3942807dfea5bca6"
+      }
+    },
+    {
+      "ux": 348,
+      "script": "prepare_ux348_planner_bulk_month.py",
+      "sha256": "d12ccdbec04904045402335569c7ce01eebf5adc16d4aecd2ef3b2a89e088bdf",
+      "input_index": "689ffa28e116817abc4b02b5700577fd3b694e40585ae1ef3942807dfea5bca6",
+      "output_files": {
+        "index.html": "569a27fb2c48fcfaeff6041a18e1659761751b8282b9ce9b13d43ff73ac2a17a"
+      }
+    },
+    {
+      "ux": 349,
+      "script": "prepare_ux349_home_team_context.py",
+      "sha256": "7115e5009d8b70447e071fb077bfc8cb22f550c6e19d981b204fc87fdd0f3737",
+      "input_index": "569a27fb2c48fcfaeff6041a18e1659761751b8282b9ce9b13d43ff73ac2a17a",
+      "output_files": {
+        "index.html": "ecf0ad583bc0dad5b89b88c2773cc3cbf50a0eb6c853ec711d31014392fe047c"
+      }
+    },
+    {
+      "ux": 350,
+      "script": "prepare_ux350_diary_sheet_width.py",
+      "sha256": "79cb2138367465617eae71cbbf7c99978de86216402ba404ee55778331efd003",
+      "input_index": "ecf0ad583bc0dad5b89b88c2773cc3cbf50a0eb6c853ec711d31014392fe047c",
+      "output_files": {
+        "index.html": "aa1d17937f3f6f343f0e99e631563d6034a259df5802c1fbd1df096e670b1132"
+      }
+    },
+    {
+      "ux": 351,
+      "script": "prepare_ux351_attendance_draft_visibility.py",
+      "sha256": "7bc192006761321a222bf5c6c0fb59e467bece8b6abfbfb31ebbed6028185545",
+      "input_index": "aa1d17937f3f6f343f0e99e631563d6034a259df5802c1fbd1df096e670b1132",
+      "output_files": {
+        "index.html": "40664a0ff04b8c886bde7ed33200fa16ce023b9d74d5ec73674f4a3c8b56db93"
+      }
+    },
+    {
+      "ux": 352,
+      "script": "prepare_ux352_training_analysis_empty_date.py",
+      "sha256": "917cac5afaf060c47bc624b29b4ede2c0ba9613f8f50a25aaf284cbf9e997b41",
+      "input_index": "40664a0ff04b8c886bde7ed33200fa16ce023b9d74d5ec73674f4a3c8b56db93",
+      "output_files": {
+        "index.html": "79e0ccb60a835089b5e5590251cbf3ff03fa24424f140b9d90fbb6f35b7e35bc"
+      }
+    },
+    {
+      "ux": 353,
+      "script": "prepare_ux353_trip_instructions_readability.py",
+      "sha256": "2134b4c53acde84306f39da3e027cb7c4a8f9514f3bde002f6de4fcf1b70c0d6",
+      "input_index": "79e0ccb60a835089b5e5590251cbf3ff03fa24424f140b9d90fbb6f35b7e35bc",
+      "output_files": {
+        "index.html": "d9a55c23c1f248cf1d2308030a4415475ac74e629defa328e0df98a374bbe27c"
+      }
+    },
+    {
+      "ux": 354,
+      "script": "prepare_ux354_saved_pace_context.py",
+      "sha256": "f749ee8519f7f0e48f4792fed49705ee9c0749fbffd608e50838a3976124bb42",
+      "input_index": "d9a55c23c1f248cf1d2308030a4415475ac74e629defa328e0df98a374bbe27c",
+      "output_files": {
+        "index.html": "d01a7eb4e5f3696794f241882c72e24b56d79b75faab2b455ec04ab381e1cfb6"
+      }
+    },
+    {
+      "ux": 355,
+      "script": "prepare_ux355_morning_date_guard.py",
+      "sha256": "7c831fe5495875b28c6cbe54ec35995b3c88f49542ad73f22834b022769d593e",
+      "input_index": "d01a7eb4e5f3696794f241882c72e24b56d79b75faab2b455ec04ab381e1cfb6",
+      "output_files": {
+        "index.html": "990156d482429aa21b2ae04b56382804529e65ff994cc8fb1e9eade7f1688a04"
+      }
+    },
+    {
+      "ux": 356,
+      "script": "prepare_ux356_standard_review_guard.py",
+      "sha256": "a4008ed4695c6480fafc1bea998051caa2fa9b9d0e972b130f4bf78e607a03e2",
+      "input_index": "990156d482429aa21b2ae04b56382804529e65ff994cc8fb1e9eade7f1688a04",
+      "output_files": {
+        "index.html": "8536a25b98b343da1ab0296643f05c242b61cc239d1162de0c84ed2021a54c4d"
+      }
+    },
+    {
+      "ux": 357,
+      "script": "prepare_ux357_parent_closure_order.py",
+      "sha256": "85c5055a6c125e1932bc292ce127c2dafdc492e27eb16e66010d47ddfdda93db",
+      "input_index": "8536a25b98b343da1ab0296643f05c242b61cc239d1162de0c84ed2021a54c4d",
+      "output_files": {
+        "index.html": "0401587396686e9a97f0a48bfc2b4b2cb5b21d3ddc8fff45f4ed3ab1273d68c7"
+      }
+    },
+    {
+      "ux": 358,
+      "script": "prepare_ux358_finance_fiscal_context.py",
+      "sha256": "dcd9fb17e5d44227368d709eb394ae34040517542da73b9093824f9d2e9d5810",
+      "input_index": "0401587396686e9a97f0a48bfc2b4b2cb5b21d3ddc8fff45f4ed3ab1273d68c7",
+      "output_files": {
+        "index.html": "585924681f56f3c7d49ecedaed2d39e71c461ced5cfdce12446713bfecc860ab"
+      }
+    },
+    {
+      "ux": 359,
+      "script": "prepare_ux359_team_settings_open.py",
+      "sha256": "14b2b6e4a061059650ef12d867baa49d1a200374461df7b670956cc9ea8e017e",
+      "input_index": "585924681f56f3c7d49ecedaed2d39e71c461ced5cfdce12446713bfecc860ab",
+      "output_files": {
+        "index.html": "536adef63fd7a87d9b484a9a9b3caed9219a956788c90074deed9deaa77d0342"
+      }
+    },
+    {
+      "ux": 360,
+      "script": "prepare_ux360_growth_point_readout.py",
+      "sha256": "571123ecc2a0db71923b2922cba8514a399290de4e237e72e0a86c7a9d774553",
+      "input_index": "536adef63fd7a87d9b484a9a9b3caed9219a956788c90074deed9deaa77d0342",
+      "output_files": {
+        "index.html": "10c7e63950483ef5349409f10318e99fda436a89addabd339f6e56cceca6da97"
+      }
+    },
+    {
+      "ux": 361,
+      "script": "prepare_ux361_pb_grid_reflow.py",
+      "sha256": "8cb43537676ae882afa508ff4ec82a4e1566e10f54937e6996fa9840b8df6ce9",
+      "input_index": "10c7e63950483ef5349409f10318e99fda436a89addabd339f6e56cceca6da97",
+      "output_files": {
+        "index.html": "87402555ff8d1284f8758f23677e652aa7fdf93074de04b14631919d392f6764"
+      }
+    },
+    {
+      "ux": 362,
+      "script": "prepare_ux362_diary_weather_other.py",
+      "sha256": "2c9c671e72ecb8892c960a153afe2aecadd2583091836ccfb00b0808053f73e4",
+      "input_index": "87402555ff8d1284f8758f23677e652aa7fdf93074de04b14631919d392f6764",
+      "output_files": {
+        "index.html": "685a34c022d86c579008560ae6d1073d6637bd8caf3d1636d453557dca310da9"
+      }
+    },
+    {
+      "ux": 363,
+      "script": "prepare_ux363_legacy_competition_roster_ready.py",
+      "sha256": "11edf04c65e5121c26d249dd3d0f24b46ecc887e660ebeed076c31a397a2320d",
+      "input_index": "685a34c022d86c579008560ae6d1073d6637bd8caf3d1636d453557dca310da9",
+      "output_files": {
+        "index.html": "da10e1fcffda6e70c259a4bad735af23bd4a4cdfb1e732c791c20732408434d5"
+      }
+    },
+    {
+      "ux": 364,
+      "script": "prepare_ux364_schedule_event_options.py",
+      "sha256": "4c688ddee1c6e00eda6883cfdcb07bc04db5bc7776827e07e5d322d1460f00e4",
+      "input_index": "da10e1fcffda6e70c259a4bad735af23bd4a4cdfb1e732c791c20732408434d5",
+      "output_files": {
+        "index.html": "9bc4ec907d3b638b6400d2300c2b14740f2301c33798862076b722ff6151e74d"
+      }
+    },
+    {
+      "ux": 365,
+      "script": "prepare_ux365_week_course_selection.py",
+      "sha256": "8345ad1b3b93c53c7f3df5a58a91b777646d753e0992abb62fa197426896fec1",
+      "input_index": "9bc4ec907d3b638b6400d2300c2b14740f2301c33798862076b722ff6151e74d",
+      "output_files": {
+        "index.html": "fa54b340ea885f32e3e823fea030925adff75a9c432e6a832c499f75765e4ff5"
+      }
+    },
+    {
+      "ux": 366,
+      "script": "prepare_ux366_family_calendar_render_reuse.py",
+      "sha256": "7810da6cdbeb0fbdb07e5e8e1df1bf5978c2c1d711b0356163af386dfb847dce",
+      "input_index": "fa54b340ea885f32e3e823fea030925adff75a9c432e6a832c499f75765e4ff5",
+      "output_files": {
+        "index.html": "404721a502d8ad588a1546918145c741d77fe5b09750ab7bb07464fb3a3308de"
+      }
+    },
+    {
+      "ux": 367,
+      "script": "prepare_ux367_goal_event_alias.py",
+      "sha256": "9e2181179760f2282a559085c085ca23f9eeb7476d866df5fee42e18370255a5",
+      "input_index": "404721a502d8ad588a1546918145c741d77fe5b09750ab7bb07464fb3a3308de",
+      "output_files": {
+        "index.html": "541e988c8710a8c975a04725ff0a0a9937cabb8107db215b181cb905c3837f19"
+      }
+    },
+    {
+      "ux": 368,
+      "script": "prepare_ux368_notice_read_viewport.py",
+      "sha256": "e8d6068fabbf3495951435a5766e315d18e2eecc049ebb93e292a8b3907beafc",
+      "input_index": "541e988c8710a8c975a04725ff0a0a9937cabb8107db215b181cb905c3837f19",
+      "output_files": {
+        "index.html": "fc719c00f0d81bb016077a3978d1788790579345d857dfe68ba61167a0a2db8c",
+        "parent-inbox-ux368.mjs": "66acfb48ea0999751b3cca5f94230be036bf53915370ad62896a0aa8effe8bd2"
+      }
+    },
+    {
+      "ux": 369,
+      "script": "prepare_ux369_group_reply_fold.py",
+      "sha256": "fecd04b378c19f66672a15821ae24a924f40ba0bf37cf76f0b448896408026ca",
+      "input_index": "fc719c00f0d81bb016077a3978d1788790579345d857dfe68ba61167a0a2db8c",
+      "output_files": {
+        "chat-scoped-foreground-ux369.mjs": "1bc2acd1b5acc2664f7c3d50147741aee660e829fa034213d7440e3f88546c22",
+        "index.html": "db6c84160a3cc9798b05c3a8a5d6788aff44a179af8f48d9860ed62cc57e5484"
+      }
+    },
+    {
+      "ux": 370,
+      "script": "prepare_ux370_poll_first_page_receipt.py",
+      "sha256": "5917352f79d353585b9b543ccf763f3f5fed477533708713be0bd573e46f8541",
+      "input_index": "db6c84160a3cc9798b05c3a8a5d6788aff44a179af8f48d9860ed62cc57e5484",
+      "output_files": {
+        "index.html": "c72977a9803d3faeac3bcf9d8cf7d2dd01ce52a690e31d49a9d20613a35edac1",
+        "team-notes-ux370.js": "cf941df9cd4672b1aee00533b8078c805c0ed53998cff11711257ec983b27c1a"
+      }
+    },
+    {
+      "ux": 371,
+      "script": "prepare_ux371_roster_edit_draft.py",
+      "sha256": "b216da633df0cf545d7dfced6890c181fadfd1287464065d788aa247e4e26826",
+      "input_index": "c72977a9803d3faeac3bcf9d8cf7d2dd01ce52a690e31d49a9d20613a35edac1",
+      "output_files": {
+        "index.html": "427fc9f68a132eb2aea20497a4bdb72b08d96765390ebe4fa35a5ee95b403758"
+      }
+    },
+    {
+      "ux": 372,
+      "script": "prepare_ux372_calendar_state_text.py",
+      "sha256": "725f2a8df7a0ddb65ee09249d1120dbd6ae38736c0ce202e907703da2dcbb49a",
+      "input_index": "427fc9f68a132eb2aea20497a4bdb72b08d96765390ebe4fa35a5ee95b403758",
+      "output_files": {
+        "index.html": "c952869565c37973180edb8a0d7119786998bbf75ef779bc3d8477a9e1a9a7ea"
+      }
+    },
+    {
+      "ux": 373,
+      "script": "prepare_ux373_injury_filter_date.py",
+      "sha256": "50e114da71a352588585a5140030828b4ead9aa5954941eaa153972f9d24d940",
+      "input_index": "c952869565c37973180edb8a0d7119786998bbf75ef779bc3d8477a9e1a9a7ea",
+      "output_files": {
+        "index.html": "b24dc86ae7fe3c4b4de8d7cca20fbfc0c8e205bcd22dc91b724e1b29b1dfce8c"
+      }
+    },
+    {
+      "ux": 374,
+      "script": "prepare_ux374_note_editor_lazy.py",
+      "sha256": "d83eccca852de71c5a26b7ddac8c4e8ac7658b3e9d9d8891c0eaad469d822c0c",
+      "input_index": "b24dc86ae7fe3c4b4de8d7cca20fbfc0c8e205bcd22dc91b724e1b29b1dfce8c",
+      "output_files": {
+        "index.html": "f68dc403a414c1c5cf9ac45801eb00f4e1cc5070d835e2741f97919271f28149",
+        "team-notes-ux374.js": "a8a2633f10bb39c336a0849399776b2f2eaf12981f52510936e394263fa448a2"
+      }
+    },
+    {
+      "ux": 375,
+      "script": "prepare_ux375_diary_rollover.py",
+      "sha256": "75cfccc13079b932063b09ad327573759f0915a8843a9e3732fa5d709fd6d3d1",
+      "input_index": "f68dc403a414c1c5cf9ac45801eb00f4e1cc5070d835e2741f97919271f28149",
+      "output_files": {
+        "diary-trend-ux375.mjs": "42e9839cf44d468788a1981c46045c69d5ea446e84ea25ab964d047d89fe3643",
+        "index.html": "4104fe4416a11032fcc45b2edb6c282dd7f4f21477d1900798b08bc8a9b00656"
+      }
+    },
+    {
+      "ux": 376,
+      "script": "prepare_ux376_annual_report_mobile.py",
+      "sha256": "d65577437230f117ff4d87d5a7bf7daaa243168fc9dbfe2663f357e2c6a066c6",
+      "input_index": "4104fe4416a11032fcc45b2edb6c282dd7f4f21477d1900798b08bc8a9b00656",
+      "output_files": {
+        "index.html": "1d521eef075c5216cc937f9b02068c309e9ea0c68cb97baf27231b0a7b829c51"
+      }
+    },
+    {
+      "ux": 377,
+      "script": "prepare_ux377_competition_save_scope.py",
+      "sha256": "78cc446f2f833a6e699217ab61de805e2945bcbb6ed5461de06bca1a7eb18216",
+      "input_index": "1d521eef075c5216cc937f9b02068c309e9ea0c68cb97baf27231b0a7b829c51",
+      "output_files": {
+        "index.html": "9ed417204af0b56ee7a35cb5a79786134feae416bcd36586842e059585f732f9"
+      }
+    },
+    {
+      "ux": 378,
+      "script": "prepare_ux378_coach_home_time_order.py",
+      "sha256": "a7de976dc48faa5c7a4b4a7167a4c1ff6a328538a130bc4cac3491151b361b64",
+      "input_index": "9ed417204af0b56ee7a35cb5a79786134feae416bcd36586842e059585f732f9",
+      "output_files": {
+        "index.html": "7893b8996b9975670a370a46f3af165fb32b96930c30448a92d9493a0dae9bf8"
+      }
+    },
+    {
+      "ux": 379,
+      "script": "prepare_ux379_calendar_closure_contrast.py",
+      "sha256": "01098b6c48aa9fa045b499210e000e5f8936e9bb784da4d5486fe87e73a4e829",
+      "input_index": "7893b8996b9975670a370a46f3af165fb32b96930c30448a92d9493a0dae9bf8",
+      "output_files": {
+        "index.html": "7b407172ae3287d477dbb67c5f4768851ea6567312e259100e7d5ed344b2d1b7"
+      }
+    },
+    {
+      "ux": 380,
+      "script": "prepare_ux380_distance_mark_precision.py",
+      "sha256": "0e6368be159a3e29d3279bae1903949190a6a771dee010d237b5e75881773b9f",
+      "input_index": "7b407172ae3287d477dbb67c5f4768851ea6567312e259100e7d5ed344b2d1b7",
+      "output_files": {
+        "index.html": "fac989282bf4be3dea7a079534f41bcb590ed52fb860f2f138d29c99c0aacf49"
+      }
+    },
+    {
+      "ux": 381,
+      "script": "prepare_ux381_staff_dashboard_rollover.py",
+      "sha256": "b6fb3bd7a56edcc7dbdc87af8ace6820841766cad939fbf673af26fb7e9dc660",
+      "input_index": "fac989282bf4be3dea7a079534f41bcb590ed52fb860f2f138d29c99c0aacf49",
+      "output_files": {
+        "index.html": "36846e0b3154856d8bf4d081fb5319d58bc98f8fcbf39b6f6d84f4862cf57876"
+      }
+    },
+    {
+      "ux": 382,
+      "script": "prepare_ux382_schedule_section_touch.py",
+      "sha256": "3ce28640ae233a345e4b7f127e473a1ceebc46e3da7de980c9703a939519980c",
+      "input_index": "36846e0b3154856d8bf4d081fb5319d58bc98f8fcbf39b6f6d84f4862cf57876",
+      "output_files": {
+        "index.html": "bfa7bdf9dcf852a40329ada8a5f6169b574d7f06fdddf4f410cfbc394d752da2"
+      }
+    },
+    {
+      "ux": 383,
+      "script": "prepare_ux383_reflection_comment_draft.py",
+      "sha256": "a6c57bf2349f49b545009e506b7e8142aa4b03cd2675773c4eecea192ca21462",
+      "input_index": "bfa7bdf9dcf852a40329ada8a5f6169b574d7f06fdddf4f410cfbc394d752da2",
+      "output_files": {
+        "index.html": "3bf66f1393d0a9c95ae76cb713b462069b20bd3367c1623b08380592e38d1c3b",
+        "reflection-app-ux383.mjs": "24fe554c2918c787d20a24f74a4a5b1c68c49931815efa5b146c3d125634bb33"
+      }
+    },
+    {
+      "ux": 384,
+      "script": "prepare_ux384_chat_view_queue.py",
+      "sha256": "a8b5f34ee382dfc600873465cda1d24cf87293c8fa4d7788bed9dad2f3d1c012",
+      "input_index": "3bf66f1393d0a9c95ae76cb713b462069b20bd3367c1623b08380592e38d1c3b",
+      "output_files": {
+        "chat-scoped-foreground-ux384.mjs": "613920c9c89119bb6d7679d218785b6288bde23acc8bbeba5af43fc7bb2059b3",
+        "index.html": "2b49eb2983c5d364809a20d760844e912796d8caba66f9b81ab271e9fd053bc5"
+      }
+    },
+    {
+      "ux": 385,
+      "script": "prepare_ux385_planner_shortcut_reveal.py",
+      "sha256": "9d1632c3b526d7d6bfe8ca6f69c13b4006d05f2ca2c3bbb70b35432ed95a1874",
+      "input_index": "2b49eb2983c5d364809a20d760844e912796d8caba66f9b81ab271e9fd053bc5",
+      "output_files": {
+        "index.html": "4758544cea6035eff23d89bf84b324c7afc9b5c2a89e65bb8b4217e9281e7bf1"
+      }
+    },
+    {
+      "ux": 386,
+      "script": "prepare_ux386_training_settings_drafts.py",
+      "sha256": "c8aa03d4570be82ebdc84d85aeb75964898eca5b7172e7e0d48a0343b6db3ad2",
+      "input_index": "4758544cea6035eff23d89bf84b324c7afc9b5c2a89e65bb8b4217e9281e7bf1",
+      "output_files": {
+        "index.html": "ee1de331a1db6ac8c9113200301aee4b55c66516aa5a8f97feb4aa0743c2ebaa"
+      }
+    },
+    {
+      "ux": 387,
+      "script": "prepare_ux387_competition_growth_lazy.py",
+      "sha256": "afefa2a585620ce562902fbf464fae95dd423a2918fe16395e24e57ec6aa337e",
+      "input_index": "ee1de331a1db6ac8c9113200301aee4b55c66516aa5a8f97feb4aa0743c2ebaa",
+      "output_files": {
+        "index.html": "ce3f8b03bca0651cce0476cc24570f988c5788bd9c9f0b23e5fdb186c2fa8556"
+      }
+    },
+    {
+      "ux": 388,
+      "script": "prepare_ux388_diary_comment_edit_guard.py",
+      "sha256": "1f1fd0fd78b556ad0ce58a0b1221483d380c3fcd8e0e47bd5667c6bb0e8f20da",
+      "input_index": "ce3f8b03bca0651cce0476cc24570f988c5788bd9c9f0b23e5fdb186c2fa8556",
+      "output_files": {
+        "index.html": "381f0adab8ae7de2346393a1c05297146bc941ab55977a80ad06ed455db06991"
+      }
+    },
+    {
+      "ux": 389,
+      "script": "prepare_ux389_event_roster_draft.py",
+      "sha256": "09c6d439de1cee4fb1f67e4552829ab83c41ae242db21a19b972d2df2e9aa1e9",
+      "input_index": "381f0adab8ae7de2346393a1c05297146bc941ab55977a80ad06ed455db06991",
+      "output_files": {
+        "index.html": "45b0d9c470c32f13b1b6db1f2bc2fe556cd19e34924f5fd6a3fe39a23a5983ac"
+      }
+    },
+    {
+      "ux": 390,
+      "script": "prepare_ux390_diary_sharing_readback.py",
+      "sha256": "5f108fecfeecef9bfb069d629b4cbcc21915244ce873f4d8bfaff473f147cb7e",
+      "input_index": "45b0d9c470c32f13b1b6db1f2bc2fe556cd19e34924f5fd6a3fe39a23a5983ac",
+      "output_files": {
+        "index.html": "4559109ebcd5bc200d43c419776c53244dd07c00eab1fd04bdbfa802898eff8a"
+      }
+    },
+    {
+      "ux": 391,
+      "script": "prepare_ux391_goal_refresh_draft.py",
+      "sha256": "c53e552a974514e96417b4c479aed120f2846c76384d2c2f91745d447997b0e0",
+      "input_index": "4559109ebcd5bc200d43c419776c53244dd07c00eab1fd04bdbfa802898eff8a",
+      "output_files": {
+        "index.html": "7d69b01e0bb64e0bf44f8af9564efcda52d5bd44ff63887617f83ffabe7d0e69"
+      }
+    }
+  ],
+  "output_files": {
+    "chat-push-sender-setup-v1.mjs": "6bb669904f93cc85e60f6df7a458364ef3a667fc64b673e00a17fb3ad49353e4",
+    "chat-push-sender-trigger-v1.mjs": "8e3b425c4133040dd33c89e3c32bc59a6a0f4bf90456c34330b75bec712a8c8d",
+    "chat-recipient-roster-v1.mjs": "c868a141d04a1a549c923ee998dba3fce22b8deb9ce4bfaa3e8b156b67a44070",
+    "chat-scoped-foreground-307.mjs": "f6942565d092baea1d5b44c662617244cc62b44e9d270b0aa980ffea53240133",
+    "chat-scoped-foreground-ux369.mjs": "1bc2acd1b5acc2664f7c3d50147741aee660e829fa034213d7440e3f88546c22",
+    "chat-scoped-foreground-ux384.mjs": "613920c9c89119bb6d7679d218785b6288bde23acc8bbeba5af43fc7bb2059b3",
+    "chat-scoped-foreground-v1.mjs": "2d13d42d9639175d749a9431c5ff62a6d30bbea6d3752c3a76d8f719b932a3bd",
+    "chat-scoped-live-v1.mjs": "5de05c072c4433b9a7626bf533578942aabd64bcd7e163d337cdb0e956e89401",
+    "chat-scoped-rehearsal-v1.mjs": "38d288420e2b1b363fdf4bd61fa4f3467530c152b6deb642d95968a18f3b9a99",
+    "chat-scoped-settings-v1.mjs": "cccfd9bac9c706ec5b5bb7f73c8d26c904918c0510fae59fcbe68b12b79dd1ed",
+    "chat-scoped-unread-v1.mjs": "6b8445a0caa6814f91ee72f50ce39979f5fa3305a5664ddf2ad0a9edc8ccfa60",
+    "coach-diary-trend-v143.mjs": "8be72c30d5f14ffdf18127288962a102ec3b1b1f31409a8e29e4bccae4bf76aa",
+    "coach-fee-deadlines-v1.mjs": "b23b968bc19b1e08d3dd3c38a077495d0ccc555a080a70d32ae5dbc21f40cfbf",
+    "coach-fee-enrollment-v1.mjs": "0d7a3d794ed0fe6770523647ad8d2d6ecdd5178d98ab06f411e08bbd42f32819",
+    "coach-fee-receipts-v1.mjs": "a27626e51398991ed5de120bf2afd1911afb90fd2b37d65d62b12a021fe4fbf2",
+    "coach-sibling-fees-v1.mjs": "9785fbb8fd6702d536483316f55036f4750f7b6045bbc84bfb7caf6d449ed87d",
+    "competition-decision-v1.mjs": "e524178a7acbf0076184e40e77b076c5597d3b2826a579e2810edc1e9ac6957f",
+    "demo-attendance-v1.mjs": "7b2212f2eea196c4ce4ad0b0ff6636aa15fb5bc0035113545b29fe136e97aed9",
+    "demo-contact-v1.mjs": "6ae743d67275bfdc5da0edd5a86f4a27fb1ebad4bfdd51f0f1bc55f057cf78d9",
+    "demo-historical-records-v1.mjs": "8c77fd2d7f58222f157f7c0b9ccfd9a2d32f4540d92e685240bac628e83567be",
+    "demo-private-lesson-270.css": "28097b020807df689a30b9fa9c1dc9d7cfd23b70c9b8a1892d88459d127afc86",
+    "demo-private-lesson-270.mjs": "b208226dfc4e2e241cf22e4e46a0c60c2ad6161f8979eabea6d6a4f065372bd5",
+    "demo-private-lesson-v1.css": "d7bc23da43b144da4784a87f8ff130e385355a8bc113a034101bedfd19556e2b",
+    "demo-private-lesson-v1.mjs": "9bb82d98a485a672f546ee34c340069b0b832236261b05a3d31a2a7384341554",
+    "diary-trend-ux344.mjs": "05a5ad1a310ab4572544e938b43004afce76683a947128a74ad2994f184ed0b3",
+    "diary-trend-ux375.mjs": "42e9839cf44d468788a1981c46045c69d5ea446e84ea25ab964d047d89fe3643",
+    "diary-trend-v144.mjs": "d0ffdc5b1ac6a078f611b0b6342122e7d557fc63c5541c018296428e47838752",
+    "diary-trend-v265.mjs": "94f900699ad56f96adc3015f49feab26b395a5e833951df72bd8fec62b5acb96",
+    "former-athlete-archive-v1.mjs": "ad45e2bbf21d5371bf3cae5db1b3811ec6368bb359612659bb9b7329faaa5434",
+    "historical-records-v1.css": "f7bd925cb4d2493d79fbd64dd6d5b1ab261aec12ead686425ff2e897f88e71a0",
+    "historical-records-v1.mjs": "1f57db0fbeb4551f766f5a7c86f0396d5fc064d53c4f25f6bda8aee257771dd6",
+    "icon-180.png": "4b4328d872e9c05990117a9d6a4bd7fa422b21f95a3cb738cf2585b0a8358657",
+    "icon-192.png": "b0fbff3e668f0a9a38bad7e3c7e90c837ea20eae53ec97a97d8cfecb0e2b21d6",
+    "icon-512.png": "eed9e6486dfb389c3e2a61f447cd0eddb9533604c487565549b966ea27d01b10",
+    "index.html": "7d69b01e0bb64e0bf44f8af9564efcda52d5bd44ff63887617f83ffabe7d0e69",
+    "manifest.webmanifest": "9daa0ba7ab9fa782a8a148f0911b46292cad0d68fecf67e73086da9fa86ae461",
+    "note-image-edge-client-15-v1.js": "9c12fbd3c223d2958f7bcdde73b00fb2c7857072137ca6c19e3d3201b413e4f8",
+    "note-image-edge-client-v1.js": "56d7fd42ed0e300cc97554c0da5d96b5d984eef9274218e802b5814797f6c89f",
+    "note-image-http-client-v1.js": "092153d0a56bedb35eb864ce9e1656e363123534230add19f5eec29c6e341817",
+    "note-images-edge-15-v1.js": "94c9b62938ce98c9a10456959be3c7fd43151dfd69414b7221cafbbc2d24dae0",
+    "note-images-edge-v1.js": "ab2ae8c8d7a47572b89ce72f808cea9b9bb775704f44ea847a5ca7d8312cc4b4",
+    "note-images-v1.js": "1f527e8e053760efed210b5588792915e42a908731f81f8c4b67828690d73de0",
+    "parent-access-v1.mjs": "e44ff82c39e1e238b2819e1da63516e8fc0a47db53ffb906a12703cf0c9b9ca7",
+    "parent-fees-268.mjs": "ebe3708bbe31ccd83efc8624df759fcb5ab0428cc8f426c43ce7e292ef3c927e",
+    "parent-fees-ux318.mjs": "879ab2e34e793bef57d40541c163ca94b4a768f2983d32e60b0e83ae5516ff2e",
+    "parent-fees-v1.mjs": "84039305659feffffadbdab07704004f5a2b92df5aca8a211c4fdc31436d3c1a",
+    "parent-inbox-307.mjs": "3a0d8937b405dfbaca74c18f8cb38d457529fb64eecc62af8cb0783c4f5d7abe",
+    "parent-inbox-ux316.mjs": "21e5bfbe0f2653f1c3035dd571981c5a8acbd0d92c1f51eddd80943863aaaec4",
+    "parent-inbox-ux368.mjs": "66acfb48ea0999751b3cca5f94230be036bf53915370ad62896a0aa8effe8bd2",
+    "parent-inbox-v1.mjs": "f8e5f5d1b5de2813747f462a9b16c148d699b9f203461dd4b7b2a0b700a6f238",
+    "private-lesson-booking-v1.mjs": "72615516ac445133270da3fa028a805cebec9f715d636a0e1519752a825c5b50",
+    "private-lesson-memo-270.mjs": "55d57cabb638444c9c557629513826cd1ab6065e3381f499a3bd4a4db3fcc958",
+    "ranking-share-167.mjs": "b7b36928dabbc531cd935fb329284ae16e9ed2e9f54aeab82382eb97c3b614ce",
+    "ranking-share-v1.mjs": "5686e0614fc538babb831d49005ffe2ee687e3633a726aacbe6907582eb3ceee",
+    "reflection-access-052.mjs": "d761c6a541ce35723ff86297d2b72b35bf732c49ffa9cfdb38f5522748a6cd25",
+    "reflection-actions-052.mjs": "dd5bc3c0ea53b5d33f8a42105b55e8b630b5a0e513443b23ede611e9e4ec6e38",
+    "reflection-app-052.mjs": "08eca509bbf6f9e26c56ea1d85041e018cf17436829c6838f53d06fe2553864e",
+    "reflection-app-242.mjs": "c16b20bb5f5198d53207a68d0e01ca1a765c9e17e17632f03acfef402179a76e",
+    "reflection-app-ux383.mjs": "24fe554c2918c787d20a24f74a4a5b1c68c49931815efa5b146c3d125634bb33",
+    "reflection-coach-052.mjs": "41f17b891c7fe1a81ab9f3a8c41b830876d9cc12bea930884ff4e9b835d566a3",
+    "reflection-core-052.mjs": "5be5e22872218b6f71c6f049337c6ad17bfa94451e07302aba596890a914d604",
+    "reflection-dashboard-052.mjs": "0fd0a11549501fc7f24ff2cd5eae8fb8ca7cc5ef9e5ee47687bf0c22228b6025",
+    "reflection-dashboard-view-052.mjs": "2e44fad6543f0ef062b696ab400fe4c7b3b01df59dd1bc67577298c9eb222381",
+    "reflection-db-adapter-052.mjs": "ae8d2ca17e618a71cdb30294d3471e0a17ff80bce3b33d60ffb2d365c11c3d62",
+    "reflection-deadline-052.mjs": "a40b63ddb3b10af073773e53551706cadf690d133ade56ddf009f7e7e4dfc744",
+    "reflection-editor-052.mjs": "a9eb104585af7891c882fb7809f732acbafc0224d2adbdf8d3a77ec17ed8e24f",
+    "reflection-event-052.mjs": "4949191958bf42d23c63cea7a38d817a23784bd0cc73869bf2a27b785b7e5644",
+    "reflection-feedback-settings-052.mjs": "c24de977f5055db431c2a0b9d31e60e51a4ba4bb6b1a01ba7658a59c6e7223bc",
+    "reflection-form-052.mjs": "53c5445c3b920e7eece040c35ae2ce381495fc1e516dbc86858cdc6211e03619",
+    "reflection-integration-052.mjs": "cef24669ffd02d9f1461ecc3cd4eb80480b84144a8c5d06ed42abc93013a8d1e",
+    "reflection-parent-052.mjs": "5aea62216242ee0c264319c62d2611b14c6895808281f8485ae81e2b4d2dd9e7",
+    "reflection-privacy-052.mjs": "8fd5d16b4b861fb7bae50dadb7ffea5f8a52290a6f667bd29ae57ee372f4ab52",
+    "reflection-privacy-api-052.mjs": "4bd292b3bd988bf8a4e128a59da66367ce7f1698f5a8e805bfe4be34564f7206",
+    "reflection-privacy-controller-052.mjs": "802c2d5ca586e250167a218a73d5098d218350e0ca1ed69692e59ba7b1037c55",
+    "reflection-privacy-view-052.mjs": "4d0ed409a5cf2967890bec739f3097983e50b2679eab6e8272161ce72fe67508",
+    "reflection-record-052.mjs": "ed44594e056ead37a654fc44910990fc49003849f14aefc4c2c0711220b3b636",
+    "reflection-service-052.mjs": "9e33ff349dc9c67bb75eece5cef16b03ec176f258444bf6d095f0a056304a6ce",
+    "reflection-settings-view-052.mjs": "97e527b77564ce161ea89934833623af1f4c3d47a13d87aace36f698fafc4a1b",
+    "reflection-sharing-view-052.mjs": "febdf7900cacb592af3c65997a8f5e2971ffcaa11b8b361da3a8f291d3719203",
+    "reflection-summary-052.mjs": "534cf3164e76ed42b8138f648afeabe3cb7208370544c36e9f8f1cfdf665efc9",
+    "reflection-summary-settings-052.mjs": "32986cf14e35cbc6d576dec42abc4302fb94e84fa4d4b400884e6daa3c12a0a4",
+    "reflection-target-052.mjs": "0cb4f8e5f0860f02e879b463e2f52504cdc0d1a14981e84b626696ca8352d7e8",
+    "reflection-team-settings-052.mjs": "84712c5edc03b4fd38d0806ce836334563ec5f17cebd583ad4f8949009b53262",
+    "reflection-template-service-052.mjs": "154f91ee7d7eccfc9dba88957ea87f68ac3219214334b94e6837f9afbec86a26",
+    "reflection-template-version-052.mjs": "e6cec35f3d972bdbbf8dcfa7e8c78a8cb5d7a2fc1ccee4ed3b7a16c97cb0172b",
+    "sakura-one-logo-transparent.png": "66d509491e80f92a5dce16661dc7c396396b66e74885820386820a68bade8ee5",
+    "sakura-one-logo.png": "7ada0e48728ec04ba984c21fce4f6222365d88be0e1ddf0e2b7c7cf169b13f8d",
+    "sibling-fee-v1.mjs": "70f6eeee8ab9dc6c1dd32f75a5194b94578994ff9a280823f24e866a2e9a13ae",
+    "sw.js": "48c75f5548bee9c2df54ce4502adccf41f63e1dc2259d3dd4f2bc4ff9f32d03c",
+    "team-notes-052.js": "7d2b9e45388b09f5b2825543958ddbd91e90a7b30cc9ad180fa41d5c89ec232f",
+    "team-notes-283.js": "76ef3abd455403fcc3b43deb82f94af1846dd7fedbc433aba0ed6e68a1cd288b",
+    "team-notes-audience-preview-v1.js": "b21edf8a1fd8ae91636ff0fe5b909c01eed2ddf625e44b9b9d743a9fb42ce483",
+    "team-notes-image-15-v1.js": "fa33c1e23f7a94c8163770619e5af776ff215c910b6bdadd3313396082af8063",
+    "team-notes-image-guide-v1.js": "246f69135a7f68f600b68d97277c176ee1d9938143e458f29c57f73e0841ccb7",
+    "team-notes-images-preview-v1.js": "7d2b9e45388b09f5b2825543958ddbd91e90a7b30cc9ad180fa41d5c89ec232f",
+    "team-notes-scoped-chat-v1.js": "57d5a4fc225c0866d0488aef0427cbc907a25d44ec130d32c329e69428e34a42",
+    "team-notes-ux370.js": "cf941df9cd4672b1aee00533b8078c805c0ed53998cff11711257ec983b27c1a",
+    "team-notes-ux374.js": "a8a2633f10bb39c336a0849399776b2f2eaf12981f52510936e394263fa448a2"
+  },
+  "artifact_sha256": "e94226bac53d737ba503f91014479e8bf9230befad83ab16f2c7bbc5eb827e32",
+  "known_missing_delivery_assets": [
+    "offline.html",
+    "coach-fee-receipts-303.mjs",
+    "chat-push-settings-216.mjs",
+    "drafts/chat-contact-integration-v1.mjs",
+    "historical-records-v140.mjs"
+  ]
+}
